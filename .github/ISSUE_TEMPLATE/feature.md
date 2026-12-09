@@ -1,7 +1,7 @@
 ---
 name: "Feature"
 about: "A new behaviour, specified for development"
-labels: ["feature", "status:refine"]
+labels: ["enhancement", "status:refine"]
 ---
 
 <!-- pacenotes:template feature -->
