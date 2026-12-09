@@ -1,7 +1,7 @@
 ---
 name: "Technical task"
 about: "Migration, dependencies, infrastructure, refactoring"
-labels: ["status:refine"]
+labels: ["tech", "status:refine"]
 ---
 
 <!-- pacenotes:template tech -->
