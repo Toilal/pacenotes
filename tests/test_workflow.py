@@ -322,3 +322,41 @@ def test_json_of_new(
         "url": "https://github.com/o/r/issues/3",
         "labels": ["type:tech", "status:refine", "area:ci"],
     }
+
+
+def test_set_what_the_issue_already_has_changes_nothing(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh, "P2")
+
+    assert main(["set", "7", "--priority", "P2"]) == 0
+
+    assert capsys.readouterr().out == "#7: nothing to change\n"
+    assert not any(call[:2] == ["issue", "edit"] for call in fake_gh.calls)
+
+
+def test_set_a_missing_label_points_to_setup(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh)
+    fake_gh.on("issue", "edit", fails="could not add label: 'P1' not found")
+
+    assert main(["set", "7", "--priority", "P1"]) == 1
+
+    assert "pacenotes setup --apply" in capsys.readouterr().err
+
+
+def test_check_needs_boxes_or_all(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check", "7"]) == 1
+    assert "--all" in capsys.readouterr().err
+
+
+def test_adopt_a_missing_label_points_to_setup(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "view", returns={**issue(1, "bug"), "body": "It crashes."})
+    fake_gh.on("issue", "edit", fails="could not add label: 'type:bug' not found")
+
+    assert main(["adopt", "1", "--apply"]) == 1
+
+    assert "pacenotes setup --apply" in capsys.readouterr().err

@@ -314,6 +314,17 @@ def test_merge_keeps_to_the_methods_allowed(fake_git: FakeGit) -> None:
     assert method({"allow_squash_merge": True}, "develop", Path.cwd()) == "squash"
 
 
+_PR = {
+    "number": 9,
+    "url": "https://github.com/o/r/pull/9",
+    "state": "OPEN",
+    "isDraft": True,
+    "baseRefName": "develop",
+    "headRefName": "trips",
+    "body": "Closes #7",
+}
+
+
 def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") -> None:
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("fetch")
@@ -322,19 +333,7 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_git.on("worktree", "list", returns="worktree /repo\nHEAD abc\n")
     fake_git.on("pull")
     fake_gh.on("api", returns=REPO)
-    fake_gh.on(
-        "pr",
-        "view",
-        returns={
-            "number": 9,
-            "url": "https://github.com/o/r/pull/9",
-            "state": "OPEN",
-            "isDraft": True,
-            "baseRefName": "develop",
-            "headRefName": "trips",
-            "body": body,
-        },
-    )
+    fake_gh.on("pr", "view", returns={**_PR, "body": body})
     fake_gh.on("pr", "ready")
     fake_gh.on("pr", "merge")
 
@@ -429,3 +428,143 @@ def test_merge_keeps_the_status_of_an_issue_left_open(
     assert "PR #9 already merged" in out
     assert "#7 is still open" in out
     assert not any(call[:2] == ["issue", "edit"] for call in fake_gh.calls)
+
+
+def test_search_says_when_nothing_matches(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "list", returns=[])
+
+    assert main(["search", "nothing"]) == 0
+
+    assert capsys.readouterr().out == "no issue found\n"
+
+
+def test_search_json_gives_each_issue_decoded(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(
+        "issue",
+        "list",
+        returns=[{**issue(3, "type:bug", "P1", title="Crash"), "state": "OPEN"}],
+    )
+
+    assert main(["search", "crash", "--json"]) == 0
+
+    [found] = json.loads(capsys.readouterr().out)
+    assert (found["number"], found["kind"], found["priority"], found["state"]) == (
+        3,
+        "bug",
+        "P1",
+        "open",
+    )
+
+
+def test_pr_renames_the_open_one_and_leaves_its_body(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("push")
+    fake_gh.on("api", returns=REPO)
+    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u"}])
+    fake_gh.on("pr", "edit")
+
+    assert main(["pr", "7", "--title", "Trips for riders", "--repo", "o/r"]) == 0
+
+    edit = next(c for c in fake_gh.calls if c[:2] == ["pr", "edit"])
+    assert edit == ["pr", "edit", "9", "--title", "Trips for riders", "--repo", "o/r"]
+    assert capsys.readouterr().out == "PR #9 pushed, title updated: u\n"
+
+
+def test_pr_open_with_nothing_to_change_only_pushes(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("push")
+    fake_gh.on("api", returns=REPO)
+    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u"}])
+
+    assert main(["pr", "7", "--repo", "o/r"]) == 0
+
+    assert not any(call[:2] == ["pr", "edit"] for call in fake_gh.calls)
+    assert capsys.readouterr().out == "PR #9 pushed: u\n"
+
+
+def test_merge_with_no_method_allowed_says_so(fake_git: FakeGit) -> None:
+    with pytest.raises(Exception, match="allows no merge method"):
+        method({}, "develop", Path.cwd())
+
+
+def test_merge_refuses_a_closed_pr(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    fake_gh.on("pr", "view", returns={**_PR, "state": "CLOSED"})
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 1
+
+    assert "closed without being merged" in capsys.readouterr().err
+
+
+def test_merge_held_by_a_queue_says_so(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    original = fake_gh.run
+
+    def run(args: Any, repo: Any = None) -> str:
+        if list(args[:2]) == ["pr", "merge"]:
+            fake_gh.on("pr", "view", returns={**_PR, "state": "OPEN"})
+        return original(args, repo)
+
+    import pacenotes.gh
+
+    monkeypatch.setattr(pacenotes.gh, "run", run)
+
+    assert main(["merge", "7", "--repo", "o/r", "--method", "squash"]) == 1
+
+    assert ["pr", "merge", "9", "--squash", "--repo", "o/r"] in fake_gh.calls
+    assert "not merged yet (OPEN)" in capsys.readouterr().err
+
+
+def test_merge_leaves_the_branch_to_github_and_reports_a_failed_pull(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    fake_gh.on("api", returns={**REPO, "delete_branch_on_merge": True})
+    fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
+    fake_gh.on("issue", "view", returns={"state": "CLOSED", "labels": [], "body": ""})
+    fake_git.on("branch", "--show-current", returns="develop\n")
+    fake_git.on("pull", fails="Not possible to fast-forward")
+
+    assert main(["merge", "7", "--pr", "9", "--repo", "o/r"]) == 0
+
+    assert not any("--delete" in call for call in fake_git.calls)
+    out = capsys.readouterr().out
+    assert "#7 closed\n" in out
+    assert "/repo: not pulled (Not possible to fast-forward)" in out
+
+
+def test_merge_pulls_only_a_main_checkout_on_the_base_branch(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
+    fake_gh.on("issue", "view", returns={"state": "CLOSED", "labels": [], "body": ""})
+    fake_git.on("push", fails="remote ref does not exist")
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 0
+
+    assert not any(call[0] == "pull" for call in fake_git.calls)
+    assert "deleted on origin" not in capsys.readouterr().out
