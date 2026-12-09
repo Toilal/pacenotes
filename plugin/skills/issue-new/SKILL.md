@@ -2,7 +2,7 @@
 name: issue-new
 description: "Open a GitHub issue in this repository from a bug, an idea or the conversation, on its template and with pacenotes' labels: 'open an issue for this', 'file this bug', 'make a ticket of it', 'note this for later'."
 argument-hint: "[what the issue is about]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes template:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes template:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)"]
 ---
 
 # Open an issue
@@ -21,8 +21,9 @@ internal hostname or customer name in it.
 
 1. **Set up?** `pacenotes labels`: when it lists labels to create, the repository is
    not set up: offer the `issue-setup` skill first.
-2. **Not a duplicate**: `gh issue list --state all --search "<key words>"`. An open
-   issue covering it: show it and ask whether to comment on it instead.
+2. **Not a duplicate**: `pacenotes search WORDS` (open and closed issues, one line
+   each). An open issue covering it: show it and ask whether to comment on it
+   instead.
 3. **Decide**: the kind, which is the template and its `type:*` label (`feature` a
    new behaviour, `bug` a defect, `tech` a migration, dependencies, infrastructure,
    refactoring), the priority (`P1` now, `P2`

@@ -1,4 +1,5 @@
-"""The local git checkout: the templates `setup` writes are committed through it."""
+"""The local git checkout: the templates `setup` writes are committed through it, a
+pull request's branch pushed from it."""
 
 from __future__ import annotations
 
@@ -18,6 +19,19 @@ def run(args: Sequence[str], cwd: Path) -> str:
     if done.returncode != 0:
         raise GitError(done.stderr.strip() or f"`git {' '.join(args)}` failed")
     return done.stdout
+
+
+def branch(cwd: Path) -> str:
+    name = run(["branch", "--show-current"], cwd).strip()
+    if not name:
+        raise GitError("HEAD is detached: check a branch out first")
+    return name
+
+
+def main_checkout(cwd: Path) -> Path:
+    """The repository's main working tree, whichever worktree `cwd` is in."""
+    first = run(["worktree", "list", "--porcelain"], cwd).splitlines()[0]
+    return Path(first.removeprefix("worktree "))
 
 
 def commit(root: Path, paths: Sequence[Path], message: str) -> bool:

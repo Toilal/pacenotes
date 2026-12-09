@@ -25,11 +25,11 @@ by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 # them: one ending in `:*` matches its command line alone or followed by a space and
 # anything; one without `*` matches that exact command line and no other.
 PRE_APPROVED = {
-    "issue-new": ["labels", "template:*"],
+    "issue-new": ["labels", "template:*", "search:*"],
     "issue-next": ["next:*", "labels"],
-    "issue-refine": ["section:*", "check:*", "set:*"],
+    "issue-refine": ["show:*", "section:*", "check:*", "set:*", "refinement:*"],
     "issue-setup": [],
-    "issue-ship": ["set:*", "next:*", "section:*"],
+    "issue-ship": ["show:*", "set:*", "next:*", "section:*"],
 }
 
 
@@ -42,6 +42,8 @@ PLACEHOLDERS = {
     "FILE": "body.md",
     "TITLE": "Title",
     "LABEL": "area:ui",
+    "OTHER": "8",
+    "WORDS": "login crash",
 }
 
 

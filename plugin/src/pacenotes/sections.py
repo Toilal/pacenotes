@@ -15,6 +15,7 @@ SEPARATOR = re.compile(r"\n*^---[ \t]*\s*\Z", re.M)
 CHECKBOX = re.compile(r"^\s*[-*] \[([ xX])\]", re.M)
 CHECK = re.compile(r"^(\s*[-*] \[)([ xX])(\] <!-- pacenotes:check ([a-z_]+) -->)", re.M)
 READINESS = "readiness"
+REFINEMENT = "<!-- pacenotes:refinement -->"
 
 
 @dataclass
@@ -37,6 +38,11 @@ class Section:
         if self.content:
             parts += [self.content, ""]
         return "\n".join([*parts, "---", "", ""])
+
+
+def without_hints(text: str) -> str:
+    """The text without its hint comments, pacenotes' anchors kept."""
+    return re.sub(r"\n{3,}", "\n\n", HINT.sub("", text)).strip("\n")
 
 
 class SectionError(Exception):

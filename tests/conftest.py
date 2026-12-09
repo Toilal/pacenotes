@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import gh
+from pacenotes import gh, git
 
 
 @pytest.fixture(autouse=True)
@@ -51,6 +51,9 @@ class FakeGh:
         if "--body-file" in args:
             path = Path(args[list(args).index("--body-file") + 1])
             self.body_files.append(path.read_text(encoding="utf-8"))
+        for arg in args:
+            if arg.startswith("body=@"):
+                self.body_files.append(Path(arg[6:]).read_text(encoding="utf-8"))
         for prefix in sorted(self.answers, key=len, reverse=True):
             if tuple(args[: len(prefix)]) == prefix:
                 answer = self.answers[prefix]
@@ -64,6 +67,34 @@ class FakeGh:
 def fake_gh(monkeypatch: pytest.MonkeyPatch) -> FakeGh:
     fake = FakeGh()
     monkeypatch.setattr(gh, "run", fake.run)
+    return fake
+
+
+@dataclass
+class FakeGit:
+    """Answers `git` calls by their leading arguments, and records them."""
+
+    answers: dict[tuple[str, ...], str | git.GitError] = field(default_factory=dict)
+    calls: list[list[str]] = field(default_factory=list)
+
+    def on(self, *prefix: str, returns: str = "", fails: str | None = None) -> None:
+        self.answers[prefix] = git.GitError(fails) if fails is not None else returns
+
+    def run(self, args: Sequence[str], cwd: Path) -> str:
+        self.calls.append(list(args))
+        for prefix in sorted(self.answers, key=len, reverse=True):
+            if tuple(args[: len(prefix)]) == prefix:
+                answer = self.answers[prefix]
+                if isinstance(answer, git.GitError):
+                    raise answer
+                return answer
+        raise AssertionError(f"unexpected git call: {list(args)}")
+
+
+@pytest.fixture
+def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
+    fake = FakeGit()
+    monkeypatch.setattr(git, "run", fake.run)
     return fake
 
 

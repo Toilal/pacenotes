@@ -12,6 +12,8 @@ from pacenotes.schema import (
 )
 from pacenotes.sections import checks
 
+GROUPS = ("kind", "priority", "size", "status")
+
 
 def _group(label: str) -> str | None:
     if label in KIND_LABELS.values():
@@ -25,54 +27,69 @@ def _group(label: str) -> str | None:
     return None
 
 
-def run(args: argparse.Namespace) -> int:
-    wanted = {
-        "kind": KIND_LABELS[args.kind] if args.kind else None,
-        "priority": args.priority,
-        "size": f"{SIZE_PREFIX}{args.size}" if args.size else None,
-        "status": (
-            None if args.status in (None, "none") else f"{STATUS_PREFIX}{args.status}"
-        ),
-    }
-    given = [
-        group
-        for group, option in (
-            ("kind", args.kind),
-            ("priority", args.priority),
-            ("size", args.size),
-            ("status", args.status),
-        )
-        if option
-    ]
+def relabel(
+    number: int,
+    repo: str | None,
+    *,
+    kind: str | None = None,
+    priority: str | None = None,
+    size: str | None = None,
+    status: str | None = None,
+    force: bool = False,
+) -> list[str]:
+    """Sets one label per group given, replacing the issue's other label of that
+    group; `status="none"` removes the status. Returns the changes, `+x` and `-y`."""
+    options = {"kind": kind, "priority": priority, "size": size, "status": status}
+    given = [group for group in GROUPS if options[group]]
     if not given:
         raise gh.GhError("nothing to set: give --kind, --priority, --size or --status")
+    wanted = {
+        "kind": KIND_LABELS[kind] if kind else None,
+        "priority": priority,
+        "size": f"{SIZE_PREFIX}{size}" if size else None,
+        "status": None if status in (None, "none") else f"{STATUS_PREFIX}{status}",
+    }
     item = gh.run_json(
-        ["issue", "view", str(args.number), "--json", "number,labels,body"], args.repo
+        ["issue", "view", str(number), "--json", "number,labels,body"], repo
     )
     labels = [str(label["name"]) for label in item.get("labels", [])]
-    if args.status == "ready" and not args.force:
-        unticked = [
-            box for box, ticked in checks(str(item.get("body") or "")) if not ticked
-        ]
+    if status == "ready" and not force:
+        body = str(item.get("body") or "")
+        unticked = [box for box, ticked in checks(body) if not ticked]
         if unticked:
             raise gh.GhError(
-                f"#{args.number} is not ready: unticked {', '.join(unticked)} "
-                f"(pacenotes check {args.number} …, or --force)"
+                f"#{number} is not ready: unticked {', '.join(unticked)} "
+                f"(pacenotes check {number} …, or --force)"
             )
-    add = [wanted[g] for g in given if wanted[g] and wanted[g] not in labels]
+    add = [str(wanted[g]) for g in given if wanted[g] and wanted[g] not in labels]
     remove = [x for x in labels if _group(x) in given and x != wanted[_group(x) or ""]]
     if not add and not remove:
-        print(f"#{args.number}: nothing to change")
-        return 0
-    edit = ["issue", "edit", str(args.number)]
+        return []
+    edit = ["issue", "edit", str(number)]
     if add:
-        edit += ["--add-label", ",".join(str(x) for x in add)]
+        edit += ["--add-label", ",".join(add)]
     if remove:
         edit += ["--remove-label", ",".join(remove)]
     try:
-        gh.run(edit, args.repo)
+        gh.run(edit, repo)
     except gh.GhError as error:
         raise gh.missing_label_hint(error) from None
-    changes = [f"+{x}" for x in add] + [f"-{x}" for x in remove]
-    print(f"#{args.number}: {' '.join(str(x) for x in changes)}")
+    return [f"+{x}" for x in add] + [f"-{x}" for x in remove]
+
+
+def describe(number: int, changes: list[str]) -> str:
+    return f"#{number}: {' '.join(changes) if changes else 'nothing to change'}"
+
+
+def run(args: argparse.Namespace) -> int:
+    changes = relabel(
+        args.number,
+        args.repo,
+        kind=args.kind,
+        priority=args.priority,
+        size=args.size,
+        status=args.status,
+        force=args.force,
+    )
+    print(describe(args.number, changes))
     return 0

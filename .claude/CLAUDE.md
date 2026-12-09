@@ -36,7 +36,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
   - `skills/` — the five skills. Each tells how to run
     `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
     `allowed-tools` rules match. Only read-only commands and `set`, `check`,
-    `section --fill` (one issue each) are
+    `section --fill`, `refinement` (one issue each) are
     pre-approved, each named in `tests/test_skills.py`. Descriptions stay under 250
     characters, without `<` or `>`: Claude Code lists every plugin's skills within one
     budget.
@@ -52,7 +52,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
       alone.
     - `issues.py` — an issue read through its labels, and the order to take them in.
     - `gh.py` — the one way to GitHub: the `gh` CLI, with the user's login.
-    - `git.py` — the checkout: `setup` commits the templates it writes.
+    - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
+      the branch, `merge` cleans up.
     - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
 
 ## Commands
@@ -98,14 +99,16 @@ module is imported only when it runs.
   3.10+ API (`zip(strict=)`, `match`…); the CI runs the tests on 3.9.
 - **GitHub only through `gh.py`**: no token handling, no HTTP of our own.
 - **Tests never reach GitHub**: the autouse `no_real_gh` fixture refuses any program a
-  test starts without `@pytest.mark.spawns`; the `fake_gh` fixture answers `gh` calls
-  and records them.
-- **Section anchors are a contract**: `<!-- pacenotes:section ID -->` and
-  `<!-- pacenotes:template KIND -->` are what the skills and the repositories'
+  test starts without `@pytest.mark.spawns`; the `fake_gh` and `fake_git` fixtures
+  answer `gh` and `git` calls and record them.
+- **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,
+  `<!-- pacenotes:check ID -->`, `<!-- pacenotes:template KIND -->` and
+  `<!-- pacenotes:refinement -->` are what the skills and the repositories'
   customized templates rely on. Rename a section id or a kind only with a migration
   path for existing issues and templates.
 - **The CLI does the work, the skills decide**: anything mechanical (labels, templates,
-  setting an issue up, filling sections, ticking boxes, status changes) is a command;
+  setting an issue up, reading it, filling sections, ticking boxes, status changes,
+  the refinement comment, the pull request and its merge) is a command;
   a skill decides (kind, priority, wording) and writes content. `issue-setup` only
   runs `pacenotes setup`. A new step a skill would do by hand becomes a command first.
 - **The skills are generic**: they work in any repository, reading its `CLAUDE.md`,

@@ -14,15 +14,18 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 
 - **Runs** `python3 scripts/pacenotes` (standard library only), which calls the GitHub
   CLI `gh` with your login and `git` in your checkout: it reads the repository's
-  labels and issues; when asked, creates or updates pacenotes' labels, writes and
-  commits issue templates into `.github/ISSUE_TEMPLATE/` (`setup`, `labels`,
-  `templates`), opens issues (`new`), changes an issue's labels (`set`), body
-  sections and readiness boxes (`section --fill`, `check`), and rewrites issues on
-  their template (`adopt`).
-- The skills also have Claude run `gh` and `git` directly: they comment issues, push
-  branches, open and merge pull requests, as each skill says.
-- **Pre-approves** only these command lines: `pacenotes labels`, `next …`,
-  `template …` and `section …` to read; `set …`, `check …` and `section … --fill …`,
-  which change one issue's labels, readiness boxes or sections.
+  settings, labels, issues and comments; when asked, creates or updates pacenotes'
+  labels, writes and commits issue templates into `.github/ISSUE_TEMPLATE/` (`setup`,
+  `labels`, `templates`), opens issues (`new`), changes an issue's labels (`set`),
+  body sections and readiness boxes (`section --fill`, `check`), posts or updates its
+  refinement comment (`refinement`), rewrites issues on their template (`adopt`),
+  pushes the current branch and opens or updates its pull request (`pr`), merges it,
+  deletes its branch on origin and pulls the main checkout (`merge`).
+- The skills also have Claude run `gh` and `git` directly: commits, the CI's checks,
+  as each skill says.
+- **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `show …`,
+  `search …`, `template …` and `section …` to read; `set …`, `check …`,
+  `section … --fill …` and `refinement …`, which change one issue's labels,
+  readiness boxes, sections or refinement comment. `pr` and `merge` always ask.
 - **Stores** nothing on the machine: the state is the issues on GitHub.
 - No hook, no network request of its own beyond `gh`.

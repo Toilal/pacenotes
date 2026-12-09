@@ -162,6 +162,11 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("items", nargs="*", help="the boxes: context, acceptance…")
     check.add_argument("--all", action="store_true", help="every box")
     check.add_argument("--uncheck", action="store_true", help="untick them instead")
+    check.add_argument(
+        "--ready",
+        action="store_true",
+        help="then set status:ready, refused while a box is unticked",
+    )
 
     section = _add_command(
         sub,
@@ -172,6 +177,72 @@ def build_parser() -> argparse.ArgumentParser:
     )
     section.add_argument("number", type=int, help="the issue's number")
     section.add_argument("id", nargs="?", help="the section to print")
+
+    show = _add_command(
+        sub,
+        "show",
+        "An issue in one read: its labels decoded, its sections without their "
+        "hints, its readiness, its comments.",
+        repo,
+    )
+    show.add_argument("number", type=int, help="the issue's number")
+    show.add_argument(
+        "--comments",
+        choices=("all", "refinement", "none"),
+        default="all",
+        help="which comments to print (default: all)",
+    )
+    show.add_argument("--json", action="store_true", help="print JSON")
+
+    refinement = _add_command(
+        sub,
+        "refinement",
+        "Post an issue's refinement comment, or update the one you posted.",
+        repo,
+    )
+    refinement.add_argument("number", type=int, help="the issue's number")
+    refinement.add_argument("file", metavar="FILE", help="the comment, in markdown")
+
+    search = _add_command(
+        sub, "search", "Issues open or closed matching words: one line each.", repo
+    )
+    search.add_argument("words", nargs="+", help="what to look for")
+    search.add_argument(
+        "--limit", type=int, default=10, help="how many to list (default: 10)"
+    )
+    search.add_argument("--json", action="store_true", help="print JSON")
+
+    pr = _add_command(
+        sub,
+        "pr",
+        "Push the current branch and open its draft pull request closing the "
+        "issue, or update it.",
+        repo,
+    )
+    pr.add_argument("number", type=int, help="the issue it closes")
+    pr.add_argument("--title", help="the title (default: the issue's)")
+    pr.add_argument(
+        "--body",
+        metavar="FILE",
+        help="the description; `Closes #N` is added when missing",
+    )
+
+    merge = _add_command(
+        sub,
+        "merge",
+        "Merge the issue's pull request, check the issue closed, remove its status, "
+        "delete the branch on origin and pull the main checkout.",
+        repo,
+    )
+    merge.add_argument("number", type=int, help="the issue it closes")
+    merge.add_argument(
+        "--pr", type=int, help="the pull request (default: the current branch's)"
+    )
+    merge.add_argument(
+        "--method",
+        choices=("squash", "rebase", "merge"),
+        help="default: the allowed one the base branch's history uses most",
+    )
     return parser
 
 

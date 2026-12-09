@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 
 from pacenotes import gh
+from pacenotes.commands.set import describe, relabel
 from pacenotes.sections import SectionError, checks, tick
 
 
@@ -22,4 +23,6 @@ def run(args: argparse.Namespace) -> int:
     done = len(boxes) - len(unticked)
     left = f", unticked: {', '.join(unticked)}" if unticked else ", all ticked"
     print(f"#{args.number}: readiness {done}/{len(boxes)}{left}")
+    if args.ready:
+        print(describe(args.number, relabel(args.number, args.repo, status="ready")))
     return 0

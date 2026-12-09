@@ -7,7 +7,8 @@ pacenotes [--version] COMMAND …
 The commands that reach GitHub take `--repo OWNER/NAME` (default: the repository `gh`
 finds from the current directory) and go through `gh`, with your login. Those that
 change something show what they would do and wait for `--apply`, unless they change a
-single issue as asked (`new`, `set`, `check`, `section --fill`).
+single issue as asked (`new`, `set`, `check`, `section --fill`, `refinement`), or
+work on the current branch's pull request (`pr`, `merge`).
 
 ## Setting a repository up
 
@@ -55,6 +56,20 @@ blocked. `--json` prints `{"next": [...], "doing": [...], "blocked": [...]}`, ea
 issue with its `number`, `title`, `status`, `priority`, `kind`, `size` and `url`.
 
 ```
+pacenotes show NUMBER [--comments {all,refinement,none}] [--json]
+```
+
+An issue in one read: its kind, priority, size, status and other labels, its readiness
+boxes, its sections without their hints (the empty ones only named), and its comments,
+the refinement comment marked. An issue on no template is printed as it is.
+
+```
+pacenotes search WORDS… [--limit N] [--json]
+```
+
+Issues open or closed matching the words, one line each: number, state, status, title.
+
+```
 pacenotes template {feature,bug,tech} [--lang LANG] [--output FILE]
 ```
 
@@ -80,11 +95,19 @@ removes the status. `--status ready` refuses while a readiness box is unticked, 
 `--force`.
 
 ```
-pacenotes check NUMBER (BOX… | --all) [--uncheck]
+pacenotes check NUMBER (BOX… | --all) [--uncheck] [--ready]
 ```
 
 Ticks (or unticks) readiness boxes by their id (`context`, `specs`, `description`,
-`acceptance`, `out_of_scope`, `questions`), and says which are left.
+`acceptance`, `out_of_scope`, `questions`), and says which are left. `--ready` then
+sets `status:ready`, refused while a box is unticked.
+
+```
+pacenotes refinement NUMBER FILE
+```
+
+Posts the refinement comment, marked by an invisible `<!-- pacenotes:refinement -->`,
+or updates the one you posted before: one refinement comment per issue.
 
 ```
 pacenotes section NUMBER [ID] [--fill ID=FILE]…
@@ -94,12 +117,37 @@ An issue's template sections, found by their anchors: without `ID`, each one and
 far it is filled (`filled`, `empty`, or the boxes ticked); with `ID`, its content;
 with `--fill`, replaces the sections named, the rest of the body as it is, in one edit.
 
+## Shipping
+
+Both run in the checkout of the work's branch (a worktree).
+
+```
+pacenotes pr NUMBER [--title TITLE] [--body FILE]
+```
+
+Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
+against the default branch, titled as the issue, its description ending with
+`Closes #NUMBER`. With the pull request open, pushes and updates its title or
+description when given.
+
+```
+pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
+```
+
+Merges the current branch's pull request (or `--pr`), which must close the issue:
+marks it ready, merges it with the method the repository allows that the base
+branch's last 30 commits use most (merge commits, squashed `(#N)` subjects, or a
+linear history: rebase), and stops when a rule holds it. Then checks the issue closed
+and removes its status, deletes the branch on origin (unless GitHub does) and pulls
+the main checkout when it is on the base branch. Run again on a merged pull request,
+it does the rest.
+
 ## In Claude Code
 
 | Skill | Runs |
 |---|---|
-| `issue-new` | `labels`, `template`, `new` |
+| `issue-new` | `labels`, `search`, `template`, `new` |
 | `issue-next` | `next`, `labels` |
-| `issue-refine` | `section`, `check`, `set`, `adopt` |
+| `issue-refine` | `show`, `section`, `refinement`, `check`, `set`, `adopt` |
 | `issue-setup` | `setup` |
-| `issue-ship` | `set`, `next`, `section` |
+| `issue-ship` | `show`, `set`, `section`, `pr`, `merge`, `next` |

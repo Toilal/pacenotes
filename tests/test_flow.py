@@ -1,0 +1,431 @@
+"""The commands of an issue's way from refined to merged: show, refinement,
+check --ready, search, pr, merge."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes.cli import main
+from pacenotes.commands.merge import method
+from pacenotes.commands.pr import closes, with_closes
+from pacenotes.sections import REFINEMENT, fill, tick
+from pacenotes.templates import render, split_frontmatter
+
+from .conftest import FakeGh, FakeGit, issue
+
+FEATURE = split_frontmatter(render("feature"))[1]
+REPO = {
+    "default_branch": "develop",
+    "allow_squash_merge": True,
+    "allow_rebase_merge": True,
+    "allow_merge_commit": True,
+    "delete_branch_on_merge": False,
+}
+
+
+def _issue(*labels: str, body: str = FEATURE, comments: Any = ()) -> dict[str, Any]:
+    return {
+        **issue(7, *labels, title="Trips"),
+        "state": "OPEN",
+        "body": body,
+        "comments": list(comments),
+    }
+
+
+def _comment(body: str, mine: bool = True, number: int = 123) -> dict[str, Any]:
+    return {
+        "author": {"login": "someone"},
+        "body": body,
+        "createdAt": "2026-12-01T10:00:00Z",
+        "url": f"https://github.com/o/r/issues/7#issuecomment-{number}",
+        "viewerDidAuthor": mine,
+    }
+
+
+# show
+
+
+def test_show_reads_an_issue_without_its_hints(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = tick(fill(FEATURE, {"brief": "Riders see their trips."}), ["context"])
+    fake_gh.on(
+        "issue",
+        "view",
+        returns=_issue(
+            "type:feature",
+            "P2",
+            "size:M",
+            "status:refine",
+            "area:ui",
+            body=body,
+            comments=[_comment("A question?"), _comment(f"{REFINEMENT}\nSettled.")],
+        ),
+    )
+
+    assert main(["show", "7"]) == 0
+
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert lines[0] == "#7 Trips (open)"
+    assert lines[2] == "feature · P2 · size:M · refine · area:ui"
+    assert lines[3].startswith("readiness 1/5, unticked: specs, acceptance")
+    assert "empty: context, specs, screens" in out
+    assert "Riders see their trips." in out
+    assert "<!--" not in out
+    assert "@someone 2026-12-01 · refinement\nSettled." in out
+    assert "A question?" in out
+    assert len(out) < len(body) / 2
+
+
+def test_show_prints_the_refinement_comment_alone_when_asked(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(
+        "issue",
+        "view",
+        returns=_issue(comments=[_comment("Chat."), _comment(f"{REFINEMENT}\nDone.")]),
+    )
+
+    assert main(["show", "7", "--comments", "refinement", "--json"]) == 0
+
+    found = json.loads(capsys.readouterr().out)
+    assert [c["body"] for c in found["comments"]] == ["Done."]
+    assert found["template"] is True
+    assert {s["id"]: s["state"] for s in found["sections"]}[
+        "readiness"
+    ] == "0/5 checked"
+
+
+def test_show_points_an_issue_on_no_template_to_adopt(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "view", returns=_issue("bug", body="It crashes."))
+
+    assert main(["show", "7", "--comments", "none"]) == 0
+
+    out = capsys.readouterr().out
+    assert "bug · no status" in out
+    assert "pacenotes adopt 7 --apply" in out
+    assert out.rstrip().endswith("It crashes.")
+
+
+# refinement
+
+
+def test_refinement_posts_a_comment_carrying_its_anchor(
+    fake_gh: FakeGh, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "view", returns={"comments": [_comment("x", mine=False)]})
+    fake_gh.on("issue", "comment", returns="https://github.com/o/r/issues/7#c-1\n")
+    text = tmp_path / "refinement.md"
+    text.write_text("## Refinement\n\n1. Settled.\n")
+
+    assert main(["refinement", "7", str(text)]) == 0
+
+    assert fake_gh.body_files == [f"{REFINEMENT}\n## Refinement\n\n1. Settled.\n"]
+    assert "refinement posted" in capsys.readouterr().out
+
+
+def test_refinement_updates_the_one_you_posted(
+    fake_gh: FakeGh, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(
+        "issue",
+        "view",
+        returns={
+            "comments": [
+                _comment(f"{REFINEMENT}\nTheirs.", mine=False, number=1),
+                _comment(f"{REFINEMENT}\nOld.", number=42),
+            ]
+        },
+    )
+    fake_gh.on("api")
+    text = tmp_path / "refinement.md"
+    text.write_text("New.\n")
+
+    assert main(["refinement", "7", str(text), "--repo", "o/r"]) == 0
+
+    api = next(call for call in fake_gh.calls if call[0] == "api")
+    assert api[1:4] == ["repos/o/r/issues/comments/42", "-X", "PATCH"]
+    assert fake_gh.body_files == [f"{REFINEMENT}\nNew.\n"]
+    assert "refinement updated" in capsys.readouterr().out
+
+
+# check --ready
+
+
+def test_check_ready_ticks_then_sets_ready(
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ticked = tick(FEATURE, None)
+    fake_gh.on("issue", "view", returns={"body": FEATURE, "labels": []})
+    fake_gh.on("issue", "edit")
+
+    def view_after_edit(*_: Any) -> None:
+        fake_gh.on(
+            "issue",
+            "view",
+            returns={"body": ticked, "labels": [{"name": "status:refine"}]},
+        )
+
+    original = fake_gh.run
+
+    def run(args: Any, repo: Any = None) -> str:
+        out = original(args, repo)
+        if list(args[:2]) == ["issue", "edit"] and "--body-file" in args:
+            view_after_edit()
+        return out
+
+    import pacenotes.gh
+
+    monkeypatch.setattr(pacenotes.gh, "run", run)
+
+    assert main(["check", "7", "--all", "--ready"]) == 0
+
+    out = capsys.readouterr().out
+    assert "readiness 5/5, all ticked" in out
+    assert "#7: +status:ready -status:refine" in out
+
+
+def test_check_ready_refuses_while_a_box_is_unticked(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "view", returns={"body": FEATURE, "labels": []})
+    fake_gh.on("issue", "edit")
+
+    assert main(["check", "7", "context", "--ready"]) == 1
+
+    assert "#7 is not ready: unticked" in capsys.readouterr().err
+
+
+# search
+
+
+def test_search_prints_one_line_an_issue(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(
+        "issue",
+        "list",
+        returns=[
+            {**issue(3, "status:ready", title="Login crash"), "state": "OPEN"},
+            {**issue(1, title="Old crash"), "state": "CLOSED"},
+        ],
+    )
+
+    assert main(["search", "crash", "login"]) == 0
+
+    assert capsys.readouterr().out == (
+        "#3 open ready Login crash\n#1 closed - Old crash\n"
+    )
+    assert "crash login" in fake_gh.calls[0]
+
+
+# pr
+
+
+def test_closes_reads_the_keywords_github_reads() -> None:
+    assert closes("Fixes #7.", 7)
+    assert closes("resolved: #7", 7)
+    assert not closes("Closes #70", 7)
+    assert with_closes("What and why.", 7) == "What and why.\n\nCloses #7\n"
+    assert with_closes("Closes #7", 7) == "Closes #7\n"
+
+
+def test_pr_pushes_and_opens_a_draft_closing_the_issue(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("push")
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
+    fake_gh.on("api", returns=REPO)
+    fake_gh.on("pr", "list", returns=[])
+    fake_gh.on("issue", "view", returns={"title": "Trips"})
+    fake_gh.on("pr", "create", returns="https://github.com/o/r/pull/9\n")
+
+    assert main(["pr", "7"]) == 0
+
+    assert ["push", "--force-with-lease", "-u", "origin", "trips"] in fake_git.calls
+    create = next(c for c in fake_gh.calls if c[:2] == ["pr", "create"])
+    assert create[2:8] == ["--draft", "--base", "develop", "--head", "trips", "--title"]
+    assert fake_gh.body_files == ["Closes #7\n"]
+    assert "PR #9 opened as a draft, closing #7" in capsys.readouterr().out
+
+
+def test_pr_updates_the_open_one_with_the_body_given(
+    fake_gh: FakeGh, fake_git: FakeGit, tmp_path: Path
+) -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("push")
+    fake_gh.on("api", returns=REPO)
+    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u"}])
+    fake_gh.on("pr", "edit")
+    body = tmp_path / "pr.md"
+    body.write_text("What and why.\n")
+
+    assert main(["pr", "7", "--body", str(body), "--repo", "o/r"]) == 0
+
+    assert fake_gh.body_files == ["What and why.\n\nCloses #7\n"]
+
+
+def test_pr_refuses_the_default_branch(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="develop\n")
+    fake_gh.on("api", returns=REPO)
+
+    assert main(["pr", "7", "--repo", "o/r"]) == 1
+
+    assert "needs its own branch" in capsys.readouterr().err
+    assert not any(call[0] == "push" for call in fake_git.calls)
+
+
+# merge
+
+
+@pytest.mark.parametrize(
+    ("log", "expected"),
+    [
+        ("a\tfeat: x\nb\tfix: y\n", "rebase"),
+        ("a\tfeat: x (#4)\nb\tfix: y (#3)\nc\tchore\n", "squash"),
+        ("a b\tMerge pull request #4\nc d\tMerge #3\ne\tfix\n", "merge"),
+    ],
+)
+def test_merge_follows_the_history_of_the_base_branch(
+    fake_git: FakeGit, log: str, expected: str
+) -> None:
+    fake_git.on("fetch")
+    fake_git.on("log", returns=log)
+
+    assert method(REPO, "develop", Path.cwd()) == expected
+
+
+def test_merge_keeps_to_the_methods_allowed(fake_git: FakeGit) -> None:
+    fake_git.on("fetch")
+    fake_git.on("log", returns="a b\tMerge #4\n")
+
+    assert method({"allow_squash_merge": True}, "develop", Path.cwd()) == "squash"
+
+
+def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("fetch")
+    fake_git.on("log", returns="a\tfeat: x\n")
+    fake_git.on("push")
+    fake_git.on("worktree", "list", returns="worktree /repo\nHEAD abc\n")
+    fake_git.on("pull")
+    fake_gh.on("api", returns=REPO)
+    fake_gh.on(
+        "pr",
+        "view",
+        returns={
+            "number": 9,
+            "url": "https://github.com/o/r/pull/9",
+            "state": "OPEN",
+            "isDraft": True,
+            "baseRefName": "develop",
+            "headRefName": "trips",
+            "body": body,
+        },
+    )
+    fake_gh.on("pr", "ready")
+    fake_gh.on("pr", "merge")
+
+
+def test_merge_merges_closes_and_cleans_up(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    original = fake_gh.run
+
+    def run(args: Any, repo: Any = None) -> str:
+        if list(args[:2]) == ["pr", "merge"]:
+            fake_gh.on("pr", "view", returns={"state": "MERGED"})
+            fake_gh.on(
+                "issue",
+                "view",
+                returns={
+                    "state": "CLOSED",
+                    "body": "",
+                    "labels": [{"name": "status:doing"}],
+                },
+            )
+        return original(args, repo)
+
+    import pacenotes.gh
+
+    monkeypatch.setattr(pacenotes.gh, "run", run)
+    fake_gh.on("issue", "edit")
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 0
+
+    assert ["pr", "ready", "9", "--repo", "o/r"] in fake_gh.calls
+    assert ["pr", "merge", "9", "--rebase", "--repo", "o/r"] in fake_gh.calls
+    assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
+    out = capsys.readouterr().out
+    assert "PR #9 merged (rebase)" in out
+    assert "#7 closed, -status:doing" in out
+    assert "trips deleted on origin" in out
+
+
+def test_merge_refuses_a_pr_that_does_not_close_the_issue(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge_world(fake_gh, fake_git, body="What and why.")
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 1
+
+    assert "does not close #7" in capsys.readouterr().err
+    assert not any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
+
+
+def test_merge_stops_on_a_rule_that_holds_the_pr(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    fake_gh.on("pr", "merge", fails="Pull request is not mergeable: review required")
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 1
+
+    assert "PR #9 not merged: Pull request is not mergeable" in capsys.readouterr().err
+
+
+def test_merge_keeps_the_status_of_an_issue_left_open(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    fake_gh.on(
+        "pr",
+        "view",
+        returns={
+            "number": 9,
+            "url": "u",
+            "state": "MERGED",
+            "baseRefName": "develop",
+            "headRefName": "trips",
+            "body": "Closes #7",
+        },
+    )
+    fake_gh.on("issue", "view", returns={"state": "OPEN"})
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 0
+
+    out = capsys.readouterr().out
+    assert "PR #9 already merged" in out
+    assert "#7 is still open" in out
+    assert not any(call[:2] == ["issue", "edit"] for call in fake_gh.calls)

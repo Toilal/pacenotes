@@ -50,6 +50,18 @@ def edit_body(number: int, body: str, repo: str | None, *extra: str) -> None:
         run(["issue", "edit", str(number), "--body-file", path, *extra], repo)
 
 
+def repo_name(repo: str | None) -> str:
+    """OWNER/NAME: the one given, else the one gh finds from the current directory."""
+    if repo:
+        return repo
+    return str(run_json(["repo", "view", "--json", "nameWithOwner"])["nameWithOwner"])
+
+
+def api(path: str, repo: str | None, *args: str) -> str:
+    """A REST call on the repository, `path` relative to `repos/OWNER/NAME/`."""
+    return run(["api", f"repos/{repo_name(repo)}/{path}", *args])
+
+
 def missing_label_hint(error: GhError) -> GhError:
     if "not found" in str(error).lower() and "label" in str(error).lower():
         return GhError(

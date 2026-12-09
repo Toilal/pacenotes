@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import argparse
+import re
+import time
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+from pacenotes import gh, git
+from pacenotes.commands.pr import closes, repository
+from pacenotes.commands.set import relabel
+
+METHODS = {
+    "squash": "allow_squash_merge",
+    "rebase": "allow_rebase_merge",
+    "merge": "allow_merge_commit",
+}
+SQUASHED = re.compile(r"\(#\d+\)$")
+CLOSE_WAIT = (1, 2, 3, 4)
+
+
+def method(settings: dict[str, Any], base: str, root: Path) -> str:
+    """The merge method the repository allows that its history uses most."""
+    allowed = [name for name, key in METHODS.items() if settings.get(key)]
+    if not allowed:
+        raise gh.GhError("the repository allows no merge method")
+    git.run(["fetch", "--quiet", "origin", base], root)
+    log = git.run(
+        ["log", "--first-parent", "--format=%P%x09%s", "-n", "30", f"origin/{base}"],
+        root,
+    )
+    used: Counter[str] = Counter()
+    for line in log.splitlines():
+        parents, _, subject = line.partition("\t")
+        if len(parents.split()) > 1:
+            used["merge"] += 1
+        elif SQUASHED.search(subject):
+            used["squash"] += 1
+        else:
+            used["rebase"] += 1
+    return max(allowed, key=lambda name: used[name])
+
+
+def _issue_closed(number: int, repo: str | None) -> bool:
+    for delay in (0, *CLOSE_WAIT):
+        time.sleep(delay)
+        state = gh.run_json(["issue", "view", str(number), "--json", "state"], repo)
+        if str(state["state"]).upper() == "CLOSED":
+            return True
+    return False
+
+
+def run(args: argparse.Namespace) -> int:
+    root = Path.cwd()
+    target = str(args.pr) if args.pr else git.branch(root)
+    pr = gh.run_json(
+        [
+            "pr",
+            "view",
+            target,
+            "--json",
+            "number,url,state,isDraft,baseRefName,headRefName,body",
+        ],
+        args.repo,
+    )
+    number, url, state = int(pr["number"]), str(pr["url"]), str(pr["state"]).upper()
+    base, head = str(pr["baseRefName"]), str(pr["headRefName"])
+    if state == "CLOSED":
+        raise gh.GhError(f"PR #{number} is closed without being merged: {url}")
+    if not closes(str(pr.get("body") or ""), args.number):
+        raise gh.GhError(
+            f"PR #{number} does not close #{args.number}: "
+            f"`pacenotes pr {args.number} --body FILE` adds `Closes #{args.number}`"
+        )
+    settings = repository(args.repo)
+    if state != "MERGED":
+        chosen = args.method or method(settings, base, root)
+        if pr.get("isDraft"):
+            gh.run(["pr", "ready", str(number)], args.repo)
+        try:
+            gh.run(["pr", "merge", str(number), f"--{chosen}"], args.repo)
+        except gh.GhError as error:
+            raise gh.GhError(f"PR #{number} not merged: {error}") from None
+        done = gh.run_json(["pr", "view", str(number), "--json", "state"], args.repo)
+        if str(done["state"]).upper() != "MERGED":
+            raise gh.GhError(
+                f"PR #{number} is not merged yet ({done['state']}): a merge queue "
+                f"or a rule holds it: {url}"
+            )
+        print(f"PR #{number} merged ({chosen}): {url}")
+    else:
+        print(f"PR #{number} already merged: {url}")
+    if _issue_closed(args.number, args.repo):
+        changes = relabel(args.number, args.repo, status="none")
+        print(f"#{args.number} closed{', ' + ' '.join(changes) if changes else ''}")
+    else:
+        print(
+            f"#{args.number} is still open: `Closes #{args.number}` closes it only "
+            f"once merged into the default branch; its status is kept"
+        )
+    if not settings.get("delete_branch_on_merge"):
+        try:
+            git.run(["push", "--quiet", "origin", "--delete", head], root)
+            print(f"{head} deleted on origin")
+        except git.GitError:
+            pass
+    main = git.main_checkout(root)
+    try:
+        if git.branch(main) == base:
+            git.run(["pull", "--ff-only", "--quiet"], main)
+            print(f"{main}: {base} pulled")
+    except git.GitError as error:
+        print(f"{main}: not pulled ({error})")
+    return 0
