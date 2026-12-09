@@ -1,7 +1,7 @@
 ---
 name: "Bug"
 about: "Something does not work as it should"
-labels: ["bug", "status:refine"]
+labels: ["type:bug", "status:refine"]
 ---
 
 <!-- pacenotes:template bug -->
