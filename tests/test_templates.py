@@ -97,7 +97,9 @@ def test_the_french_feature_template_reads_as_pysae_writes_it() -> None:
 
     assert "### 🗣️ En bref" in text
     assert "### ✅ Critères d'acceptation" in text
-    assert "- [ ] Aucune **question ouverte** bloquante" in text
+    assert (
+        "- [ ] <!-- pacenotes:check questions --> Aucune **question ouverte**" in text
+    )
 
 
 def test_an_unknown_language_names_the_ones_there_are(
@@ -189,7 +191,7 @@ def test_template_outside_a_repository_gives_pacenotes_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("pacenotes.commands.template.repo_root", lambda start: None)
+    monkeypatch.setattr("pacenotes.templates.repo_root", lambda start: None)
 
     assert main(["template", "tech", "--lang", "fr"]) == 0
     assert (

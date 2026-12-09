@@ -103,50 +103,6 @@ def test_next_json_and_limit(
     assert found["doing"] == found["blocked"] == []
 
 
-def test_status_replaces_the_issue_status(
-    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
-) -> None:
-    fake_gh.on("issue", "view", returns=issue(7, "bug", "status:refine"))
-    fake_gh.on("issue", "edit")
-
-    assert main(["status", "7", "ready"]) == 0
-
-    assert fake_gh.calls[-1] == [
-        "issue",
-        "edit",
-        "7",
-        "--add-label",
-        "status:ready",
-        "--remove-label",
-        "status:refine",
-    ]
-    assert capsys.readouterr().out == "#7: status:ready (was status:refine)\n"
-
-
-def test_status_none_removes_it_and_an_unchanged_one_edits_nothing(
-    fake_gh: FakeGh,
-) -> None:
-    fake_gh.on("issue", "view", returns=issue(7, "status:doing"))
-    fake_gh.on("issue", "edit")
-
-    assert main(["status", "7", "doing"]) == 0
-    assert main(["status", "7", "none"]) == 0
-
-    edits = [call for call in fake_gh.calls if call[:2] == ["issue", "edit"]]
-    assert edits == [["issue", "edit", "7", "--remove-label", "status:doing"]]
-
-
-def test_a_missing_status_label_points_to_labels_apply(
-    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
-) -> None:
-    fake_gh.on("issue", "view", returns=issue(7))
-    fake_gh.on("issue", "edit", fails="'status:ready' not found")
-
-    assert main(["status", "7", "ready"]) == 1
-
-    assert "pacenotes labels --apply" in capsys.readouterr().err
-
-
 def test_no_command_prints_the_help_and_exits_2(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

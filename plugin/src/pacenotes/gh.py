@@ -4,8 +4,11 @@ its repository resolution are the user's."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
-from collections.abc import Sequence
+import tempfile
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from typing import Any
 
 
@@ -29,3 +32,28 @@ def run(args: Sequence[str], repo: str | None = None) -> str:
 
 def run_json(args: Sequence[str], repo: str | None = None) -> Any:
     return json.loads(run(args, repo))
+
+
+@contextmanager
+def body_file(text: str) -> Iterator[str]:
+    handle, path = tempfile.mkstemp(prefix="pacenotes-", suffix=".md")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(text)
+        yield path
+    finally:
+        os.unlink(path)
+
+
+def edit_body(number: int, body: str, repo: str | None, *extra: str) -> None:
+    with body_file(body) as path:
+        run(["issue", "edit", str(number), "--body-file", path, *extra], repo)
+
+
+def missing_label_hint(error: GhError) -> GhError:
+    if "not found" in str(error).lower() and "label" in str(error).lower():
+        return GhError(
+            f"{error}\nThe repository lacks pacenotes' labels: "
+            "`pacenotes setup --apply` creates them."
+        )
+    return error

@@ -1,15 +1,20 @@
 """An issue body cut at its `pacenotes:section` anchors: each section's heading and
-content, read or replaced without touching the rest."""
+content, read or replaced without touching the rest; and the readiness checklist's
+boxes, ticked by their `pacenotes:check` anchors."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 ANCHOR = re.compile(r"^<!-- pacenotes:section ([a-z_]+) -->[ \t]*\n?", re.M)
 HINT = re.compile(r"<!--(?! pacenotes:).*?-->", re.S)
 SEPARATOR = re.compile(r"\n*^---[ \t]*\s*\Z", re.M)
 CHECKBOX = re.compile(r"^\s*[-*] \[([ xX])\]", re.M)
+CHECK = re.compile(r"^(\s*[-*] \[)([ xX])(\] <!-- pacenotes:check ([a-z_]+) -->)", re.M)
+READINESS = "readiness"
 
 
 @dataclass
@@ -66,7 +71,55 @@ def find(sections: list[Section], wanted: str) -> Section:
     raise SectionError(f"no section {wanted!r} in this issue (sections: {present})")
 
 
-def replace(body: str, wanted: str, content: str) -> str:
+def fill(body: str, contents: Mapping[str, str]) -> str:
+    """The body with each named section's content replaced, its hint with it."""
     prefix, sections = parse(body)
-    find(sections, wanted).content = content.strip("\n")
+    for wanted, content in contents.items():
+        find(sections, wanted).content = content.strip("\n")
+    return render(prefix, sections)
+
+
+def replace(body: str, wanted: str, content: str) -> str:
+    return fill(body, {wanted: content})
+
+
+def read_fills(pairs: Iterable[str]) -> dict[str, str]:
+    """`ID=FILE` pairs read into each section's new content."""
+    contents = {}
+    for pair in pairs:
+        wanted, sep, path = pair.partition("=")
+        if not sep or not wanted or not path:
+            raise SectionError(f"--fill takes ID=FILE, not {pair!r}")
+        contents[wanted] = Path(path).read_text(encoding="utf-8")
+    return contents
+
+
+def checks(body: str) -> list[tuple[str, bool]]:
+    """The readiness boxes: each one's id and whether it is ticked."""
+    _, sections = parse(body)
+    content = next((s.content for s in sections if s.id == READINESS), "")
+    return [
+        (found.group(4), found.group(2) != " ") for found in CHECK.finditer(content)
+    ]
+
+
+def tick(body: str, items: Iterable[str] | None, ticked: bool = True) -> str:
+    """The body with the readiness boxes named (all of them for None) ticked or not."""
+    prefix, sections = parse(body)
+    readiness = find(sections, READINESS)
+    present = [found.group(4) for found in CHECK.finditer(readiness.content)]
+    wanted = set(present) if items is None else set(items)
+    unknown = sorted(wanted - set(present))
+    if unknown:
+        raise SectionError(
+            f"no box {', '.join(unknown)} in the readiness checklist "
+            f"(boxes: {', '.join(present) or 'none'})"
+        )
+    mark = "x" if ticked else " "
+    readiness.content = CHECK.sub(
+        lambda m: (
+            m.group(1) + (mark if m.group(4) in wanted else m.group(2)) + m.group(3)
+        ),
+        readiness.content,
+    )
     return render(prefix, sections)

@@ -1,23 +1,49 @@
 # CLI
 
 ```
-pacenotes [--version] COMMAND [--repo OWNER/NAME] …
+pacenotes [--version] COMMAND …
 ```
 
-Every command works on the repository `gh` finds from the current directory, or the
-one `--repo` names. It reaches GitHub only through `gh`, with your login.
+The commands that reach GitHub take `--repo OWNER/NAME` (default: the repository `gh`
+finds from the current directory) and go through `gh`, with your login. Those that
+change something show what they would do and wait for `--apply`, unless they change a
+single issue as asked (`new`, `set`, `check`, `section --fill`).
 
-## `labels`
+## Setting a repository up
+
+```
+pacenotes setup [--lang LANG] [--apply [--adopt] [--force] [--no-commit]]
+```
+
+Everything at once: `labels`, `templates` (committed), and with `--adopt` the open
+issues rewritten by `adopt --all`. Without `--apply`, the plan of all three.
 
 ```
 pacenotes labels [--apply]
 ```
 
-Compares the repository's labels with pacenotes' own ([labels](labels.md)): `+` for one
-to create, `~` for one whose color or description differs. `--apply` creates and
-updates them; without it, nothing changes.
+pacenotes' [labels](labels.md): `+` to create, `~` whose color or description differs.
+The repository's other labels are kept.
 
-## `next`
+```
+pacenotes templates [--lang LANG] [--apply [--force] [--commit]]
+```
+
+pacenotes' [templates](templates.md) in `LANG` (`en` by default) against the
+checkout's `.github/ISSUE_TEMPLATE/`: `+` to write, `=` up to date, `~` differs
+(customized, or another language; overwritten with `--force` only). `--commit` commits
+the templates written, and only them.
+
+```
+pacenotes adopt (NUMBER… | --all) [--lang LANG] [--kind {feature,bug,tech}] [--apply]
+```
+
+Rewrites issues on the template of their kind (from their labels: `bug`, `enhancement`
+→ feature, `robustness`, `tooling`, `documentation` → tech; or `--kind`), their text
+kept, quoted, in the context section; adds `status:refine` to those without a status.
+Issues already on a template are left alone, those without a kind label listed.
+
+## Working on issues
 
 ```
 pacenotes next [--limit N] [--json]
@@ -27,52 +53,51 @@ The open issues to take, best first (5 by default), then those being built and t
 blocked. `--json` prints `{"next": [...], "doing": [...], "blocked": [...]}`, each
 issue with its `number`, `title`, `status`, `priority`, `kind`, `size` and `url`.
 
-## `status`
-
-```
-pacenotes status NUMBER {refine,ready,doing,blocked,none}
-```
-
-Sets the issue's `status:*` label, removing any other; `none` removes it.
-
-## `templates`
-
-```
-pacenotes templates [--lang LANG] [--apply [--force]]
-```
-
-Compares the repository's `.github/ISSUE_TEMPLATE/` with pacenotes'
-[templates](templates.md) in `LANG` (`en` by default): `+` for one to write, `=` for one
-up to date, `~` for one that differs (customized, or in another language). `--apply`
-writes the missing ones, `--force` also overwrites those that differ. The repository's
-other templates are left alone. It works on the checkout of the current directory.
-
-## `template`
-
 ```
 pacenotes template {feature,bug,tech} [--lang LANG] [--output FILE]
 ```
 
-The body of a new issue of that kind: the repository's own template (in the current
-checkout's `.github/ISSUE_TEMPLATE/`, any file carrying
-`<!-- pacenotes:template KIND -->`), else pacenotes' in `LANG` (`en` by default),
-without its front matter. On stderr: where it came from and the labels it sets.
-
-## `section`
+The body of a new issue: the repository's own template (in the checkout's
+`.github/ISSUE_TEMPLATE/`, any file carrying `<!-- pacenotes:template KIND -->`), else
+pacenotes' in `LANG`. On stderr: where it came from and the labels it sets.
 
 ```
-pacenotes section NUMBER [ID] [--set FILE]
+pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {P1,P2,P3}]
+              [--size {S,M,L}] [--label LABEL]… [--fill ID=FILE]… [--json]
+```
+
+Opens an issue from that template, the sections named filled with the files'
+content, with the template's labels and those given. Prints its number and link.
+
+```
+pacenotes set NUMBER [--kind KIND] [--priority P] [--size S] [--status STATUS] [--force]
+```
+
+Sets labels, each replacing the issue's other label of its group. `--status none`
+removes the status. `--status ready` refuses while a readiness box is unticked, unless
+`--force`.
+
+```
+pacenotes check NUMBER (BOX… | --all) [--uncheck]
+```
+
+Ticks (or unticks) readiness boxes by their id (`context`, `specs`, `description`,
+`acceptance`, `out_of_scope`, `questions`), and says which are left.
+
+```
+pacenotes section NUMBER [ID] [--fill ID=FILE]…
 ```
 
 An issue's template sections, found by their anchors: without `ID`, each one and how
-far it is filled (`filled`, `empty`, or the boxes ticked); with `ID`, its content; with
-`--set`, replaces that content with `FILE`'s, leaving the rest of the body as it is.
+far it is filled (`filled`, `empty`, or the boxes ticked); with `ID`, its content;
+with `--fill`, replaces the sections named, the rest of the body as it is, in one edit.
 
 ## In Claude Code
 
 | Skill | Runs |
 |---|---|
-| `issue-new` | `labels`, `template` |
-| `issue-refine` | `status`, `section` |
-| `issue-next` | `next`, `labels`, `templates` |
-| `issue-ship` | `status`, `next`, `section` |
+| `issue-new` | `labels`, `template`, `new` |
+| `issue-next` | `next`, `labels` |
+| `issue-refine` | `section`, `check`, `set`, `adopt` |
+| `issue-setup` | `setup` |
+| `issue-ship` | `set`, `next`, `section` |

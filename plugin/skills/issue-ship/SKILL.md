@@ -2,7 +2,7 @@
 name: issue-ship
 description: "Take a GitHub issue from spec to merge in a Claude worktree: refine and validate it, implement with tests, adversarial review and fixes, merge gate, PR, merge, cleanup. 'ship #12', 'do ticket #12 and merge it', 'chain #12 and #13'."
 argument-hint: "<issue number, or a description to open one from> [autonomy]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes status:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)"]
 ---
 
 # Ship an issue
@@ -33,7 +33,7 @@ question about progress is answered in a few lines (a table per issue), not a st
 - `status:ready` with a refinement comment the user validated: build on it.
 - Otherwise refine it with the `issue-refine` skill (passing `autonomy` on), and build
   nothing before it is validated.
-- Then `pacenotes status <N> doing`.
+- Then `pacenotes set <N> --status doing`.
 - Any later decision that is the user's (a scope question a review raises, a finding to
   defer) goes through `AskUserQuestion`, not a stop.
 
@@ -102,7 +102,7 @@ question about progress is answered in a few lines (a table per issue), not a st
   `gh pr merge <number> --rebase|--squash|--merge`. When a rule keeps the PR from
   being merged (a required review, a protected branch), stop there and say so.
 - Confirm: `gh pr view <number> --json state,mergeCommit` and
-  `gh issue view <N> --json state` (closed), then `pacenotes status <N> none`.
+  `gh issue view <N> --json state` (closed), then `pacenotes set <N> --status none`.
 
 ## 7. Report and clean up
 

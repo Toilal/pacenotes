@@ -1,0 +1,302 @@
+"""The commands that move an issue along: new, set, check, adopt and setup."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from pacenotes import git
+from pacenotes.cli import main
+from pacenotes.sections import checks, parse, tick
+from pacenotes.templates import TEMPLATE_DIR, render, split_frontmatter
+from tests.conftest import FakeGh, issue
+
+FEATURE = split_frontmatter(render("feature"))[1]
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / ".git").mkdir()
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _view(fake_gh: FakeGh, *labels: str, body: str = FEATURE) -> None:
+    fake_gh.on("issue", "view", returns={**issue(7, *labels), "body": body})
+
+
+def test_new_opens_the_issue_from_its_template_filled_and_labelled(
+    repo: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    brief = repo / "brief.md"
+    brief.write_text("Riders see their trips.\n")
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/12\n")
+
+    assert (
+        main(
+            [
+                "new",
+                "feature",
+                "--title",
+                "Trips",
+                "--priority",
+                "P2",
+                "--size",
+                "M",
+                "--label",
+                "area:ui",
+                "--fill",
+                f"brief={brief}",
+            ]
+        )
+        == 0
+    )
+
+    call = fake_gh.calls[-1]
+    assert call[:4] == ["issue", "create", "--title", "Trips"]
+    assert (
+        call[call.index("--label") + 1] == "enhancement,status:refine,P2,size:M,area:ui"
+    )
+    _, found = parse(fake_gh.body_files[-1])
+    assert found[0].content == "Riders see their trips."
+    assert found[1].empty
+    assert capsys.readouterr().out == "#12 https://github.com/o/r/issues/12\n"
+
+
+def test_new_into_a_repository_without_the_labels_points_to_setup(
+    repo: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(
+        "issue", "create", fails="could not add label: 'status:refine' not found"
+    )
+
+    assert main(["new", "bug", "--title", "Crash"]) == 1
+    assert "pacenotes setup --apply" in capsys.readouterr().err
+
+
+def test_set_replaces_each_group_given_and_leaves_the_others(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh, "bug", "P3", "size:S", "status:refine", "area:ui")
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--priority", "P1", "--status", "doing"]) == 0
+
+    assert fake_gh.calls[-1] == [
+        "issue",
+        "edit",
+        "7",
+        "--add-label",
+        "P1,status:doing",
+        "--remove-label",
+        "P3,status:refine",
+    ]
+    assert capsys.readouterr().out == "#7: +P1 +status:doing -P3 -status:refine\n"
+
+
+def test_set_status_none_removes_it(fake_gh: FakeGh) -> None:
+    _view(fake_gh, "status:doing")
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--status", "none"]) == 0
+    assert fake_gh.calls[-1] == ["issue", "edit", "7", "--remove-label", "status:doing"]
+
+
+def test_set_ready_waits_for_every_readiness_box(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh, "status:refine", body=tick(FEATURE, ["context", "specs"]))
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--status", "ready"]) == 1
+    err = capsys.readouterr().err
+    assert "unticked acceptance, out_of_scope, questions" in err
+    assert not [c for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
+
+    assert main(["set", "7", "--status", "ready", "--force"]) == 0
+
+
+def test_set_ready_once_all_ticked(fake_gh: FakeGh) -> None:
+    _view(fake_gh, "status:refine", body=tick(FEATURE, None))
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--status", "ready"]) == 0
+
+
+def test_set_without_anything_to_set_says_so(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["set", "7"]) == 1
+    assert "nothing to set" in capsys.readouterr().err
+
+
+def test_check_ticks_the_boxes_named_and_says_what_is_left(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh)
+    fake_gh.on("issue", "edit")
+
+    assert main(["check", "7", "context", "acceptance"]) == 0
+
+    assert checks(fake_gh.body_files[-1]) == [
+        ("context", True),
+        ("specs", False),
+        ("acceptance", True),
+        ("out_of_scope", False),
+        ("questions", False),
+    ]
+    assert capsys.readouterr().out == (
+        "#7: readiness 2/5, unticked: specs, out_of_scope, questions\n"
+    )
+
+
+def test_check_an_unknown_box_names_those_there_are(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh)
+
+    assert main(["check", "7", "nope"]) == 1
+    assert "boxes: context, specs" in capsys.readouterr().err
+
+
+def test_check_all_then_uncheck(fake_gh: FakeGh) -> None:
+    _view(fake_gh, body=tick(FEATURE, None))
+    fake_gh.on("issue", "edit")
+
+    assert main(["check", "7", "questions", "--uncheck"]) == 0
+    assert ("questions", False) in checks(fake_gh.body_files[-1])
+
+
+def test_adopt_shows_the_plan_then_rewrites_keeping_the_text(
+    repo: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(
+        "issue",
+        "list",
+        returns=[
+            {**issue(1, "bug", "status:ready"), "body": "It crashes.\n\nOn login."},
+            {**issue(2, "tooling"), "body": ""},
+            {**issue(3), "body": "No kind."},
+            {**issue(4, "enhancement"), "body": FEATURE},
+        ],
+    )
+    fake_gh.on("issue", "edit")
+
+    assert main(["adopt", "--all"]) == 0
+    out = capsys.readouterr().out
+    assert "+ #1 on the bug template" in out
+    assert "+ #2 on the tech template" in out
+    assert "? #3 has no kind label" in out
+    assert "= #4 already on a template" in out
+    assert not fake_gh.body_files
+
+    assert main(["adopt", "--all", "--apply"]) == 0
+    edits = [c for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
+    assert [c[2] for c in edits] == ["1", "2"]
+    assert "--add-label" not in edits[0]
+    assert edits[1][-2:] == ["--add-label", "status:refine"]
+    _, found = parse(fake_gh.body_files[0])
+    assert found[1].id == "context"
+    assert found[1].content == "> It crashes.\n>\n> On login."
+
+
+def test_adopt_needs_issues_or_all(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["adopt"]) == 1
+    assert "--all" in capsys.readouterr().err
+
+
+def test_setup_shows_everything_and_changes_nothing_without_apply(
+    repo: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("label", "list", returns=[])
+    fake_gh.on("issue", "list", returns=[{**issue(1, "bug"), "body": "x"}])
+
+    assert main(["setup", "--lang", "fr"]) == 0
+
+    out = capsys.readouterr().out
+    assert "+ status:ready" in out
+    assert "+ .github/ISSUE_TEMPLATE/feature.md" in out
+    assert "+ #1 on the bug template" in out
+    assert "--apply" in out
+    assert not (repo / TEMPLATE_DIR).exists()
+    assert all(c[1] == "list" for c in fake_gh.calls)
+
+
+def test_setup_apply_creates_labels_writes_and_commits_templates(
+    repo: Path,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_gh.on("label", "list", returns=[])
+    fake_gh.on("label", "create")
+    committed: list[list[str]] = []
+    monkeypatch.setattr(
+        git,
+        "commit",
+        lambda root, paths, message: committed.append([p.name for p in paths]) or True,
+    )
+
+    assert main(["setup", "--lang", "fr", "--apply"]) == 0
+
+    assert sum(c[:2] == ["label", "create"] for c in fake_gh.calls) == 15
+    assert (repo / TEMPLATE_DIR / "bug.md").read_text() == render("bug", "fr")
+    assert committed == [["feature.md", "bug.md", "tech.md"]]
+    assert not [c for c in fake_gh.calls if c[:2] == ["issue", "list"]]
+    assert "Committed: chore: add pacenotes' issue templates" in capsys.readouterr().out
+
+
+def test_setup_apply_adopt_rewrites_the_open_issues(
+    repo: Path, fake_gh: FakeGh
+) -> None:
+    fake_gh.on("label", "list", returns=[])
+    fake_gh.on("label", "create")
+    fake_gh.on("issue", "list", returns=[{**issue(1, "bug"), "body": "x"}])
+    fake_gh.on("issue", "edit")
+
+    assert main(["setup", "--apply", "--adopt", "--no-commit"]) == 0
+    assert [c[2] for c in fake_gh.calls if c[:2] == ["issue", "edit"]] == ["1"]
+
+
+def _git(root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=T", "-c", "user.email=t@example.com", *args],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+@pytest.mark.spawns
+def test_git_commit_commits_those_paths_alone_and_once(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.name", "T")
+    _git(tmp_path, "config", "user.email", "t@example.com")
+    (tmp_path / "other.txt").write_text("staged elsewhere")
+    _git(tmp_path, "add", "other.txt")
+    template = tmp_path / "bug.md"
+    template.write_text("x")
+
+    assert git.commit(tmp_path, [template], "chore: templates") is True
+    assert git.commit(tmp_path, [template], "chore: templates") is False
+
+    assert _git(tmp_path, "log", "--format=%s").splitlines() == ["chore: templates"]
+    assert _git(tmp_path, "show", "--name-only", "--format=").split() == ["bug.md"]
+    assert "other.txt" in _git(tmp_path, "diff", "--cached", "--name-only")
+
+
+def test_json_of_new(
+    repo: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/3\n")
+
+    assert main(["new", "tech", "--title", "Bump", "--label", "tooling", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "number": 3,
+        "url": "https://github.com/o/r/issues/3",
+        "labels": ["status:refine", "tooling"],
+    }

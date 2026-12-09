@@ -9,17 +9,19 @@ from pacenotes import __version__
 
 STATUS_CHOICES = ("refine", "ready", "doing", "blocked", "none")
 TEMPLATE_KINDS = ("feature", "bug", "tech")
+KIND_LABELS = ("bug", "enhancement", "robustness", "tooling", "documentation")
+PRIORITY_CHOICES = ("P1", "P2", "P3")
+SIZE_CHOICES = ("S", "M", "L")
 
 
 def _add_command(
     sub: argparse._SubParsersAction[argparse.ArgumentParser],
     name: str,
     help_text: str,
-    repo: argparse.ArgumentParser | None = None,
+    *parents: argparse.ArgumentParser,
 ) -> argparse.ArgumentParser:
-    parents = [repo] if repo else []
     parser = sub.add_parser(
-        name, help=help_text, description=help_text, parents=parents
+        name, help=help_text, description=help_text, parents=list(parents)
     )
     parser.set_defaults(command=name)
     return parser
@@ -37,15 +39,82 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="OWNER/NAME",
         help="the repository (default: the one gh finds from the current directory)",
     )
-    sub = parser.add_subparsers(metavar="COMMAND")
-
-    labels = _add_command(
-        sub, "labels", "Compare the repository's labels with pacenotes' own.", repo
+    lang = argparse.ArgumentParser(add_help=False)
+    lang.add_argument(
+        "--lang",
+        default="en",
+        help="the language of pacenotes' templates (default: en)",
     )
-    labels.add_argument(
+    apply = argparse.ArgumentParser(add_help=False)
+    apply.add_argument(
         "--apply",
         action="store_true",
-        help="create the missing labels and update the ones that differ",
+        help="make the changes shown (default: show them)",
+    )
+    fills = argparse.ArgumentParser(add_help=False)
+    fills.add_argument(
+        "--fill",
+        action="append",
+        metavar="ID=FILE",
+        help="a section's content, from FILE (repeatable)",
+    )
+    sub = parser.add_subparsers(metavar="COMMAND")
+
+    setup = _add_command(
+        sub,
+        "setup",
+        "Set the repository up: labels, issue templates, and with --adopt the open "
+        "issues rewritten on them.",
+        repo,
+        lang,
+        apply,
+    )
+    setup.add_argument(
+        "--adopt",
+        action="store_true",
+        help="with --apply, rewrite the open issues on their template",
+    )
+    setup.add_argument(
+        "--force", action="store_true", help="overwrite templates that differ"
+    )
+    setup.add_argument(
+        "--no-commit",
+        dest="commit",
+        action="store_false",
+        help="write the templates without committing them",
+    )
+
+    labels = _add_command(
+        sub, "labels", "Create or update pacenotes' labels in the repository.", repo
+    )
+    labels.add_argument("--apply", action="store_true", help="make the changes shown")
+
+    templates = _add_command(
+        sub,
+        "templates",
+        "Write pacenotes' issue templates into .github/ISSUE_TEMPLATE/.",
+        lang,
+        apply,
+    )
+    templates.add_argument(
+        "--force", action="store_true", help="overwrite templates that differ"
+    )
+    templates.add_argument(
+        "--commit", action="store_true", help="commit the templates written"
+    )
+
+    adopt = _add_command(
+        sub,
+        "adopt",
+        "Rewrite issues on the template of their kind, their text kept in context.",
+        repo,
+        lang,
+        apply,
+    )
+    adopt.add_argument("numbers", nargs="*", type=int, help="the issues")
+    adopt.add_argument("--all", action="store_true", help="every open issue")
+    adopt.add_argument(
+        "--kind", choices=TEMPLATE_KINDS, help="the template (default: from the labels)"
     )
 
     next_ = _add_command(sub, "next", "The open issues to take next, best first.", repo)
@@ -54,53 +123,56 @@ def build_parser() -> argparse.ArgumentParser:
     )
     next_.add_argument("--json", action="store_true", help="print JSON")
 
-    status = _add_command(sub, "status", "Set where an issue stands.", repo)
-    status.add_argument("number", type=int, help="the issue's number")
-    status.add_argument(
-        "status",
-        choices=STATUS_CHOICES,
-        help="refine, ready, doing, blocked, or none to remove it",
-    )
-    templates = _add_command(
-        sub,
-        "templates",
-        "Copy pacenotes' issue templates into this repository, to customize them.",
-    )
-    templates.add_argument(
-        "--lang", default="en", help="the templates' language (default: en)"
-    )
-    templates.add_argument(
-        "--apply", action="store_true", help="write the missing templates"
-    )
-    templates.add_argument(
-        "--force",
-        action="store_true",
-        help="with --apply, overwrite the ones that differ too",
-    )
-
     template = _add_command(
         sub,
         "template",
         "The body of a new issue: the repository's template, else pacenotes'.",
+        lang,
     )
     template.add_argument("kind", choices=TEMPLATE_KINDS, help="the issue's kind")
-    template.add_argument(
-        "--lang",
-        default="en",
-        help="the language of pacenotes' template (default: en)",
-    )
     template.add_argument("--output", metavar="FILE", help="write it to FILE")
 
+    new = _add_command(
+        sub, "new", "Open an issue from its template.", repo, lang, fills
+    )
+    new.add_argument("kind", choices=TEMPLATE_KINDS, help="the template")
+    new.add_argument("--title", required=True, help="the issue's title")
+    new.add_argument("--priority", choices=PRIORITY_CHOICES)
+    new.add_argument("--size", choices=SIZE_CHOICES)
+    new.add_argument(
+        "--label", action="append", help="another label: a kind, an area (repeatable)"
+    )
+    new.add_argument("--json", action="store_true", help="print JSON")
+
+    set_ = _add_command(
+        sub, "set", "Set an issue's kind, priority, size or status.", repo
+    )
+    set_.add_argument("number", type=int, help="the issue's number")
+    set_.add_argument("--kind", choices=KIND_LABELS)
+    set_.add_argument("--priority", choices=PRIORITY_CHOICES)
+    set_.add_argument("--size", choices=SIZE_CHOICES)
+    set_.add_argument("--status", choices=STATUS_CHOICES)
+    set_.add_argument(
+        "--force",
+        action="store_true",
+        help="set ready even with readiness boxes unticked",
+    )
+
+    check = _add_command(sub, "check", "Tick an issue's readiness boxes.", repo)
+    check.add_argument("number", type=int, help="the issue's number")
+    check.add_argument("items", nargs="*", help="the boxes: context, acceptance…")
+    check.add_argument("--all", action="store_true", help="every box")
+    check.add_argument("--uncheck", action="store_true", help="untick them instead")
+
     section = _add_command(
-        sub, "section", "Read or replace a section of an issue, by its anchor.", repo
+        sub,
+        "section",
+        "List, print or fill an issue's template sections.",
+        repo,
+        fills,
     )
     section.add_argument("number", type=int, help="the issue's number")
-    section.add_argument(
-        "id", nargs="?", help="the section (without it: list the sections)"
-    )
-    section.add_argument(
-        "--set", metavar="FILE", help="replace the section's content with FILE's"
-    )
+    section.add_argument("id", nargs="?", help="the section to print")
     return parser
 
 
@@ -111,12 +183,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 2
     from pacenotes.gh import GhError
+    from pacenotes.git import GitError
     from pacenotes.sections import SectionError
     from pacenotes.templates import TemplateError
 
     module = importlib.import_module(f"pacenotes.commands.{args.command}")
     try:
         return int(module.run(args))
-    except (GhError, SectionError, TemplateError) as error:
+    except (GhError, GitError, SectionError, TemplateError) as error:
         sys.stderr.write(f"pacenotes: {error}\n")
         return 1

@@ -87,7 +87,7 @@ def test_section_set_edits_the_body_with_that_section_replaced(
     content = tmp_path / "ac.md"
     content.write_text("**AC-1** When it opens, then it shows.\n")
 
-    assert main(["section", "12", "acceptance", "--set", str(content)]) == 0
+    assert main(["section", "12", "--fill", f"acceptance={content}"]) == 0
 
     assert fake_gh.body_files == [
         replace(BODY, "acceptance", "**AC-1** When it opens, then it shows.")

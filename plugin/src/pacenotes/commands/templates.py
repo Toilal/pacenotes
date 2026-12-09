@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from pacenotes import git
 from pacenotes.templates import (
     KINDS,
     MARKER,
@@ -12,13 +13,17 @@ from pacenotes.templates import (
     repo_root,
 )
 
+COMMIT_MESSAGE = "chore: add pacenotes' issue templates"
 
-def run(args: argparse.Namespace) -> int:
+
+def step(lang: str, apply: bool, force: bool, commit: bool) -> int:
+    """Shows the templates to write into `.github/ISSUE_TEMPLATE/` and, with `apply`,
+    writes them (and commits them, with `commit`). Returns how many are to write."""
     root = repo_root(Path.cwd())
     if root is None:
         raise TemplateError("not in a git repository")
     folder = root / TEMPLATE_DIR
-    wanted = {f"{kind}.md": render(kind, args.lang) for kind in KINDS}
+    wanted = {f"{kind}.md": render(kind, lang) for kind in KINDS}
     to_write = []
     for name, text in wanted.items():
         path = folder / name
@@ -29,7 +34,7 @@ def run(args: argparse.Namespace) -> int:
             print(f"= {TEMPLATE_DIR / name}")
         else:
             print(f"~ {TEMPLATE_DIR / name} (differs: customized, or another language)")
-            if args.force:
+            if force:
                 to_write.append(path)
     others = sorted(
         path.name
@@ -39,15 +44,17 @@ def run(args: argparse.Namespace) -> int:
     )
     if others:
         print(f"Other templates kept: {', '.join(others)}")
-    if not args.apply:
-        if to_write or any(not (folder / name).exists() for name in wanted):
-            print("Run again with --apply to write the missing templates (+).")
-        return 0
-    folder.mkdir(parents=True, exist_ok=True)
-    for path in to_write:
-        path.write_text(wanted[path.name], encoding="utf-8")
-    print(
-        f"Wrote {len(to_write)} template(s) in {args.lang}. Commit them: "
-        "pacenotes uses the repository's templates before its own."
-    )
+    if apply and to_write:
+        folder.mkdir(parents=True, exist_ok=True)
+        for path in to_write:
+            path.write_text(wanted[path.name], encoding="utf-8")
+        print(f"Wrote {len(to_write)} template(s) in {lang}.")
+        if commit and git.commit(root, to_write, COMMIT_MESSAGE):
+            print(f"Committed: {COMMIT_MESSAGE}")
+    return len(to_write)
+
+
+def run(args: argparse.Namespace) -> int:
+    if step(args.lang, args.apply, args.force, args.commit) and not args.apply:
+        print("Run again with --apply to write the missing templates (+).")
     return 0

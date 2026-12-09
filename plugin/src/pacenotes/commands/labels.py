@@ -38,10 +38,11 @@ def plan(existing: Iterable[Mapping[str, Any]]) -> Plan:
     return Plan(create, update, kept, others)
 
 
-def run(args: argparse.Namespace) -> int:
+def step(repo: str | None, apply: bool) -> int:
+    """Shows the labels to create or update and, with `apply`, does it. Returns how
+    many changes there are."""
     existing = gh.run_json(
-        ["label", "list", "--limit", "500", "--json", "name,color,description"],
-        args.repo,
+        ["label", "list", "--limit", "500", "--json", "name,color,description"], repo
     )
     found = plan(existing)
     for label in found.create:
@@ -53,24 +54,27 @@ def run(args: argparse.Namespace) -> int:
     if found.others:
         print("  " + ", ".join(found.others))
     changes = found.create + found.update
-    if not changes:
-        return 0
-    if not args.apply:
+    if apply:
+        for label in changes:
+            gh.run(
+                [
+                    "label",
+                    "create",
+                    label.name,
+                    "--color",
+                    label.color,
+                    "--description",
+                    label.description,
+                    "--force",
+                ],
+                repo,
+            )
+        if changes:
+            print(f"Applied {len(changes)} label(s).")
+    return len(changes)
+
+
+def run(args: argparse.Namespace) -> int:
+    if step(args.repo, args.apply) and not args.apply:
         print("Run again with --apply to create (+) and update (~) these labels.")
-        return 0
-    for label in changes:
-        gh.run(
-            [
-                "label",
-                "create",
-                label.name,
-                "--color",
-                label.color,
-                "--description",
-                label.description,
-                "--force",
-            ],
-            args.repo,
-        )
-    print(f"Applied {len(changes)} label(s).")
     return 0

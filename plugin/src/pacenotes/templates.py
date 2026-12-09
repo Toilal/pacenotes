@@ -90,6 +90,15 @@ KINDS = {
 }
 
 
+TEMPLATE_FOR_KIND_LABEL = {
+    "bug": "bug",
+    "enhancement": "feature",
+    "robustness": "tech",
+    "tooling": "tech",
+    "documentation": "tech",
+}
+
+
 class TemplateError(Exception):
     pass
 
@@ -123,7 +132,10 @@ def _hint(text: str) -> str:
 def _content(section: str, kind: str, words: dict[str, Any]) -> list[str]:
     if section == "readiness":
         items = words["items"]
-        return [f"- [ ] {items[item]}" for item in KINDS[kind].readiness]
+        return [
+            f"- [ ] <!-- pacenotes:check {item} --> {items[item]}"
+            for item in KINDS[kind].readiness
+        ]
     if section == "technical":
         return [
             f"- **{field['label']}** {_hint(field['hint'])}"
@@ -177,6 +189,23 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         except ValueError:
             meta[key.strip()] = value
     return meta, text[found.end() :]
+
+
+def body_for(kind: str, lang: str, start: Path) -> tuple[str, list[str], str]:
+    """The body of a new issue of that kind, the labels its template sets, and where
+    it came from: the repository's own template, else pacenotes' in `lang`."""
+    root = repo_root(start)
+    own = repo_template(root, kind) if root else None
+    if own is not None and root is not None:
+        meta, body = split_frontmatter(own.read_text(encoding="utf-8"))
+        source = str(own.relative_to(root))
+    else:
+        meta, body = split_frontmatter(render(kind, lang))
+        source = f"pacenotes ({lang})"
+    labels = meta.get("labels", list(KINDS[kind].labels))
+    if isinstance(labels, str):
+        labels = [label.strip() for label in labels.split(",") if label.strip()]
+    return body, [str(label) for label in labels], source
 
 
 def repo_root(start: Path) -> Path | None:

@@ -27,8 +27,9 @@ by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 PRE_APPROVED = {
     "issue-new": ["labels", "template:*"],
     "issue-next": ["next:*", "labels"],
-    "issue-refine": ["status:*", "section:*"],
-    "issue-ship": ["status:*", "next:*", "section:*"],
+    "issue-refine": ["section:*", "check:*", "set:*"],
+    "issue-setup": [],
+    "issue-ship": ["set:*", "next:*", "section:*"],
 }
 
 
@@ -39,6 +40,8 @@ PLACEHOLDERS = {
     "LANG": "en",
     "ID": "brief",
     "FILE": "body.md",
+    "TITLE": "Title",
+    "LABEL": "tooling",
 }
 
 
@@ -80,13 +83,19 @@ def _parses(argv: list[str]) -> bool:
 
 def _shown(path: Path) -> list[str]:
     """The `pacenotes …` command lines a skill shows, in code spans and blocks."""
-    body = _body(path)
-    spans = re.findall(r"`(pacenotes\s[^`]+)`", body)
-    blocks = re.findall(r"^\s*(pacenotes\s.+)$", body, flags=re.M)
-    return [" ".join(line.split()) for line in [*spans, *blocks]]
+    parts = re.split(r"^\s*```.*$", _body(path), flags=re.M)
+    prose, code = parts[0::2], parts[1::2]
+    spans = [s for part in prose for s in re.findall(r"`(pacenotes\s[^`]+)`", part)]
+    blocks = [
+        line
+        for part in code
+        for line in re.findall(r"^\s*(pacenotes\s.+)$", part, re.M)
+    ]
+    lines = [re.sub(r"\s+#\s.*$", "", line) for line in [*spans, *blocks]]
+    return [" ".join(line.split()) for line in lines]
 
 
-def test_four_skills() -> None:
+def test_five_skills() -> None:
     assert [p.parent.name for p in SKILLS] == sorted(PRE_APPROVED)
 
 
