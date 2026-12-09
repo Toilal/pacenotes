@@ -1,0 +1,96 @@
+# CLAUDE.md
+
+Guidance for Claude Code (and humans) working in this repository.
+
+## What this is
+
+`pacenotes` makes a repository's GitHub issues the database of its development. It
+ships as a Claude Code plugin named `pacenotes` (four skills, also slash commands
+`/pacenotes:…`) and as a Python CLI (PyPI `pacenotes`) the skills run:
+
+- `issue-new`: open an issue, labelled, with a spec body;
+- `issue-refine`: settle what an issue leaves open, post it on the issue, have the user
+  validate it;
+- `issue-next`: rank the open issues and pick the next one;
+- `issue-ship`: take an issue from spec to merge in a Claude worktree (tests,
+  `code-review`, merge gate, PR, merge, cleanup).
+
+The state lives in the issues: labels (`docs/labels.md`: kind, priority, size,
+`status:*`) and comments (the refinement). Nothing is stored on the machine.
+
+`README.md` is the user-facing pitch (also the PyPI page: absolute links only); details
+live in `docs/` (`labels.md`, `cli.md`, `development.md`), the security policy in
+`SECURITY.md`.
+
+## Layout
+
+- `.claude-plugin/marketplace.json` — a single-plugin marketplace: `plugin/` from
+  `main`, a `git-subdir` source over HTTPS.
+- `plugin/` — the plugin, the one folder that ships; every path a skill uses stays
+  inside.
+  - `.claude-plugin/plugin.json` — the manifest.
+  - `README.md` — what the plugin runs, reads and stores.
+  - `skills/` — the four skills. Each tells how to run
+    `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
+    `allowed-tools` rules match. Only read-only commands and `status` are
+    pre-approved, each named in `tests/test_skills.py`. Descriptions stay under 250
+    characters, without `<` or `>`: Claude Code lists every plugin's skills within one
+    budget.
+  - `scripts/pacenotes` — the entry point the skills run; puts `src/` on `sys.path`, so
+    the plugin runs without installing the package.
+  - `src/pacenotes/`
+    - `schema.py` — pacenotes' labels, the database's schema.
+    - `issues.py` — an issue read through its labels, and the order to take them in.
+    - `gh.py` — the one way to GitHub: the `gh` CLI, with the user's login.
+    - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
+
+## Commands
+
+```sh
+uv sync                              # dev env (all groups)
+uv run pytest                        # tests
+uv run pre-commit run --all-files    # ruff check, ruff format, mypy, vermin
+claude plugin validate --strict --profile directory plugin   # the plugin
+claude plugin validate --strict .    # the marketplace
+```
+
+Commit messages follow Conventional Commits (checked by commitizen in `commit-msg` and
+in CI): python-semantic-release derives versions and the changelog from them.
+
+## Branches and releases
+
+- Work on `develop` (the default branch). Never commit or push to `main`: it takes
+  only the owner's pull requests from `develop` (the CI's `main-guard`), merged once
+  `gate` passes.
+- Releasing = the owner merging a pull request `develop` → `main`. The CI `release` job
+  bumps the version (`pyproject.toml`, `__init__.py`, `plugin/.claude-plugin/plugin.json`),
+  updates `CHANGELOG.md` and `uv.lock`, commits and tags `vX.Y.Z`, then pushes both in
+  one `git push --atomic` over SSH with the `RELEASE_DEPLOY_KEY` secret (environment
+  `pypi`). `package` builds from the tag, `publish` uploads to PyPI (trusted
+  publisher: `ci.yml`, environment `pypi`) and makes the GitHub release, `merge-back`
+  merges `main` into `develop`. Never edit versions or `CHANGELOG.md` by hand.
+- Claude Code caches installed plugins by `plugin.json`'s `version`: unreleased changes
+  never reach plugin users.
+
+## Adding a command
+
+Declare it in `cli.build_parser()` with `_add_command`, and write
+`commands/<name>.py` with `run(args: argparse.Namespace) -> int`. Document it in
+`docs/cli.md`. `cli.py` imports nothing of the package but `__version__`: a command's
+module is imported only when it runs.
+
+## Constraints
+
+- **Standard library only** at runtime (`dependencies = []`): the skills run
+  `scripts/pacenotes` with the system `python3`, with no install step. Python ≥ 3.9:
+  every module starts with `from __future__ import annotations` (ruff adds it), and no
+  3.10+ API (`zip(strict=)`, `match`…); the CI runs the tests on 3.9.
+- **GitHub only through `gh.py`**: no token handling, no HTTP of our own.
+- **Tests never reach GitHub**: the autouse `no_real_gh` fixture refuses any program a
+  test starts without `@pytest.mark.spawns`; the `fake_gh` fixture answers `gh` calls
+  and records them.
+- **The skills are generic**: they work in any repository, reading its `CLAUDE.md`,
+  history and settings for its rules (language, commit convention, merge method,
+  checks). Nothing specific to one project goes in them.
+- mypy is strict on `plugin/src/`; vermin holds `plugin/src/` and `plugin/scripts/` to
+  Python 3.9. ruff (line length 88) formats and lints everything.

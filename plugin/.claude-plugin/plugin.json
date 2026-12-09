@@ -1,0 +1,20 @@
+{
+  "name": "pacenotes",
+  "version": "0.0.0",
+  "description": "A repository's GitHub issues as the database of its development: open an issue, refine it with you, pick the next one, and ship it from spec to merge in a worktree, with tests and a review.",
+  "author": {
+    "name": "Toilal",
+    "url": "https://github.com/Toilal"
+  },
+  "homepage": "https://github.com/Toilal/pacenotes",
+  "repository": "https://github.com/Toilal/pacenotes",
+  "license": "MIT",
+  "icon": "./icon.png",
+  "keywords": [
+    "github",
+    "issues",
+    "workflow",
+    "worktree",
+    "code-review"
+  ]
+}

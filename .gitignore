@@ -1,0 +1,14 @@
+__pycache__/
+*.py[codz]
+build/
+dist/
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.claude/worktrees/

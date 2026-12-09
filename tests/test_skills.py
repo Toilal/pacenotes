@@ -1,0 +1,139 @@
+"""The skills' frontmatter stays within what Claude Code lists of them and pre-approves
+only the pacenotes command lines named here; the command lines they show are ones the
+CLI takes."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from pacenotes.cli import build_parser
+
+ROOT = Path(__file__).parent.parent
+PLUGIN = ROOT / "plugin"
+SKILLS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
+DESCRIPTION_LIMIT = 250
+CLI = "python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes"
+
+by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
+
+# Per skill, its `allowed-tools` rules without the `Bash(python3 …/pacenotes ` around
+# them: one ending in `:*` matches its command line alone or followed by a space and
+# anything; one without `*` matches that exact command line and no other.
+PRE_APPROVED = {
+    "issue-new": ["labels"],
+    "issue-next": ["next:*", "labels"],
+    "issue-refine": ["status:*"],
+    "issue-ship": ["status:*", "next:*"],
+}
+
+
+def _frontmatter(path: Path) -> dict[str, str]:
+    text = path.read_text()
+    assert text.startswith("---\n"), path
+    head = text[4:].split("\n---\n", 1)[0]
+    return dict(line.split(": ", 1) for line in head.splitlines())
+
+
+def _body(path: Path) -> str:
+    return path.read_text()[4:].split("\n---\n", 1)[1]
+
+
+def _pre_approved(path: Path) -> list[str]:
+    found = []
+    for rule in json.loads(_frontmatter(path).get("allowed-tools", "[]")):
+        inner = re.fullmatch(r"Bash\((.+)\)", rule)
+        assert inner, rule
+        assert inner[1].startswith(f"{CLI} "), rule
+        found.append(inner[1][len(CLI) + 1 :])
+    return found
+
+
+def _commands() -> set[str]:
+    sub = next(
+        a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction)
+    )
+    return set(sub.choices)
+
+
+def _parses(argv: list[str]) -> bool:
+    try:
+        build_parser().parse_args(argv)
+    except SystemExit:
+        return False
+    return True
+
+
+def _shown(path: Path) -> list[str]:
+    """The `pacenotes …` command lines a skill shows, in code spans and blocks."""
+    body = _body(path)
+    spans = re.findall(r"`(pacenotes\s[^`]+)`", body)
+    blocks = re.findall(r"^\s*(pacenotes\s.+)$", body, flags=re.M)
+    return [" ".join(line.split()) for line in [*spans, *blocks]]
+
+
+def test_four_skills() -> None:
+    assert [p.parent.name for p in SKILLS] == sorted(PRE_APPROVED)
+
+
+@by_name
+def test_a_skill_is_named_after_its_folder(path: Path) -> None:
+    assert _frontmatter(path)["name"] == path.parent.name
+
+
+@by_name
+def test_a_description_is_short_and_plain(path: Path) -> None:
+    description = json.loads(_frontmatter(path)["description"])
+
+    assert len(description) < DESCRIPTION_LIMIT
+    assert "<" not in description
+    assert ">" not in description
+
+
+@by_name
+def test_a_skill_pre_approves_only_the_command_lines_named_here(path: Path) -> None:
+    assert _pre_approved(path) == PRE_APPROVED[path.parent.name]
+
+
+@by_name
+def test_a_pre_approved_rule_names_a_command_and_has_no_other_wildcard(
+    path: Path,
+) -> None:
+    for rule in _pre_approved(path):
+        command_line = rule[:-2] if rule.endswith(":*") else rule
+        assert "*" not in command_line, rule
+        assert command_line.split()[0] in _commands(), rule
+        assert rule.endswith(":*") or _parses(command_line.split()), rule
+
+
+@by_name
+def test_a_skill_writes_the_cli_as_its_rules_do(path: Path) -> None:
+    assert f"The CLI is `{CLI}` (written `pacenotes` below)." in _body(path)
+
+
+def test_the_skills_show_command_lines_to_check() -> None:
+    assert sum(len(_shown(path)) for path in SKILLS) >= 8
+
+
+@by_name
+def test_every_command_line_a_skill_shows_is_one_the_cli_takes(path: Path) -> None:
+    for line in _shown(path):
+        words = [
+            w
+            for w in re.sub(r"\[[^]]*\]", "", line).split()[1:]
+            if w not in {"…", "..."}
+        ]
+        words = ["7" if re.fullmatch(r"<\w+>", w) else w for w in words]
+        assert _parses(words), line
+
+
+def test_each_skill_is_in_the_cli_reference() -> None:
+    cli = (ROOT / "docs" / "cli.md").read_text()
+    table = cli.split("## In Claude Code", 1)[1]
+    listed = re.findall(r"^\| `([a-z-]+)` \|", table, flags=re.M)
+
+    assert sorted(listed) == [p.parent.name for p in SKILLS]

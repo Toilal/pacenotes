@@ -1,0 +1,22 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "pacenotes",
+  "description": "Development skills for Claude Code that keep their state in a repository's GitHub issues.",
+  "owner": {
+    "name": "Toilal",
+    "url": "https://github.com/Toilal"
+  },
+  "plugins": [
+    {
+      "name": "pacenotes",
+      "description": "A repository's GitHub issues as the database of its development: open an issue, refine it with you, pick the next one, and ship it from spec to merge in a worktree, with tests and a review.",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/Toilal/pacenotes.git",
+        "path": "plugin",
+        "ref": "main"
+      },
+      "category": "development"
+    }
+  ]
+}

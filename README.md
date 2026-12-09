@@ -1,0 +1,40 @@
+# pacenotes
+
+**Your repository's GitHub issues, as the notes Claude Code drives by.**
+
+In a rally, the co-driver reads the pace notes and the driver takes each bend as they
+say. pacenotes gives Claude Code the same notes: the repository's GitHub issues. An
+issue is the spec of a piece of work, its labels say what it is and where it stands,
+its comments keep what was decided. Four skills read and write them:
+
+| Skill | What it does |
+|---|---|
+| `/pacenotes:issue-new` | opens an issue from a bug, an idea or the conversation, labelled, with a spec body |
+| `/pacenotes:issue-refine` | reads the code, settles what the issue leaves open, posts it on the issue and has you validate it |
+| `/pacenotes:issue-next` | picks the next issue to work on: refined first, then by priority, bugs first, smaller first |
+| `/pacenotes:issue-ship` | takes an issue from spec to merge in a worktree: tests, adversarial review, merge gate, PR, merge, cleanup |
+
+Claude picks them from plain requests too: *"what should I work on next?"*, *"open an
+issue for this bug"*, *"ship #12 in autonomy"*.
+
+## Install
+
+From Claude Code:
+
+```
+/plugin install pacenotes --marketplace Toilal/pacenotes
+```
+
+It needs the [GitHub CLI](https://cli.github.com), logged in (`gh auth login`), and
+Python 3.9 or newer as `python3`. Then, in a repository, ask Claude *"set up
+pacenotes' labels"*: it shows the labels missing and creates them once you agree
+(`pacenotes labels --apply`). The labels and what each means are in
+[docs/labels.md](https://github.com/Toilal/pacenotes/blob/main/docs/labels.md).
+
+The CLI also installs on its own: `uv tool install pacenotes` (or
+`pipx install pacenotes`); see
+[docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md).
+
+## License
+
+MIT

@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+import pytest
+
+from pacenotes import gh
+
+
+@pytest.fixture(autouse=True)
+def no_real_gh(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A unit test starts no program, `gh` least of all, unless marked `spawns`."""
+    if request.node.get_closest_marker("spawns"):
+        return
+
+    def refused(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError(f"a test started a program: {args[0] if args else ''}")
+
+    monkeypatch.setattr(subprocess, "run", refused)
+    monkeypatch.setattr(subprocess, "Popen", refused)
+
+
+Answer = Callable[[list[str]], Any]
+
+
+@dataclass
+class FakeGh:
+    """Answers `gh` calls by their leading arguments, and records them."""
+
+    answers: dict[tuple[str, ...], Any] = field(default_factory=dict)
+    calls: list[list[str]] = field(default_factory=list)
+
+    def on(self, *prefix: str, returns: Any = "", fails: str | None = None) -> None:
+        self.answers[prefix] = gh.GhError(fails) if fails is not None else returns
+
+    def run(self, args: Sequence[str], repo: str | None = None) -> str:
+        call = [*args, *(["--repo", repo] if repo else [])]
+        self.calls.append(call)
+        for prefix in sorted(self.answers, key=len, reverse=True):
+            if tuple(args[: len(prefix)]) == prefix:
+                answer = self.answers[prefix]
+                if isinstance(answer, gh.GhError):
+                    raise answer
+                return answer if isinstance(answer, str) else json.dumps(answer)
+        raise AssertionError(f"unexpected gh call: {call}")
+
+
+@pytest.fixture
+def fake_gh(monkeypatch: pytest.MonkeyPatch) -> FakeGh:
+    fake = FakeGh()
+    monkeypatch.setattr(gh, "run", fake.run)
+    return fake
+
+
+def issue(
+    number: int, *labels: str, title: str = "", created_at: str = ""
+) -> dict[str, Any]:
+    return {
+        "number": number,
+        "title": title or f"Issue {number}",
+        "labels": [{"name": label} for label in labels],
+        "createdAt": created_at or f"2026-01-{number:02d}T00:00:00Z",
+        "url": f"https://github.com/o/r/issues/{number}",
+    }

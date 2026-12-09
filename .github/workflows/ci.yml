@@ -1,0 +1,427 @@
+name: ci
+on:
+  push:
+    branches: ['**']
+  pull_request: ~
+  # The `plugin` job alone: a Claude Code release that rejects the plugin is found the
+  # next night, not by the next push.
+  schedule:
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish again (vX.Y.Z), on main only
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Runs on main are never cancelled: each gets a group of its own. The nightly run
+# has its own too: it runs on the default branch, whose pushes it must not cancel.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{
+    github.ref == 'refs/heads/main' && github.run_id
+    || github.event_name == 'schedule' && 'nightly'
+    || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  main-guard:
+    # Required by the `main` ruleset, through `gate`: main only takes the owner's
+    # release pull requests, from this repository's develop branch.
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the pull request's author and branch
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ "$AUTHOR" != "$OWNER" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] \
+            || [ "$HEAD_REF" != "develop" ]; then
+            echo "::error::main only takes $OWNER's pull requests from develop" \
+              "(got $AUTHOR from $HEAD_REPO:$HEAD_REF); target develop instead."
+            exit 1
+          fi
+
+  # A branch of this repository is checked by its pushes, not again by its pull
+  # request. The release's pull request is: a required check is read from the latest
+  # run of the workflow on the commit, where a skipped job counts as successful.
+  lint:
+    if: >-
+      github.event_name == 'push' || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          enable-cache: true
+
+      - name: Install Dependencies
+        run: uv sync --locked --no-dev --group lint --group test
+
+      - name: Ruff
+        run: |
+          uv run --no-sync ruff check
+          uv run --no-sync ruff format --check
+
+      - name: Mypy
+        run: uv run --no-sync mypy
+
+      # mypy checks for 3.10 at the oldest; the `python3` macOS ships is 3.9.
+      - name: Nothing newer than Python 3.9
+        run: |
+          uv run --no-sync vermin --target=3.9- --violations --no-tips plugin/src plugin/scripts
+          uv run --no-sync pytest tests/test_tooling.py
+
+  test:
+    if: >-
+      github.event_name == 'push' || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    name: Python ${{ matrix.python-version }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest ]
+        python-version: [ "3.9", "3.10", "3.11", "3.12", "3.13", "3.14" ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+
+      - name: Install Dependencies
+        run: uv sync --locked --no-dev --group test
+
+      - name: Test
+        run: >-
+          uv run --no-sync pytest --cov=pacenotes --cov-report=term-missing
+          ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && '--cov-fail-under=85' || '' }}
+
+  plugin:
+    if: >-
+      github.event_name == 'push' || github.event_name == 'schedule'
+      || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The latest release, whose version the log keeps: a failure can be dated.
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/claude" --version
+
+      - name: Validate the marketplace
+        run: claude plugin validate --strict .
+
+      - name: Validate the plugin
+        run: claude plugin validate --strict --profile directory plugin
+
+  commitizen:
+    if: >-
+      github.event_name == 'push' || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          python-version: "3.14"
+
+      - name: Check commit messages
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          RANGE="$(python3 .github/scripts/commit_range.py)"
+          echo "Checking commit range: ${RANGE}"
+          uv run cz check --rev-range "${RANGE}"
+
+  build:
+    if: >-
+      github.event_name == 'push' || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
+    needs: [ lint, test ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Git User config
+        run: |
+          git config --global user.email "action@github.com"
+          git config --global user.name "github-actions"
+
+      - name: Bump version
+        # python-semantic-release refuses a pull request's detached merge commit;
+        # artifacts built from a pull request are never published.
+        if: github.event_name != 'pull_request'
+        run: uv run --locked --only-group release semantic-release version --no-commit --no-tag --no-push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build
+        run: uv build
+
+      # plugin/scripts/pacenotes reads the stamped checkout: the wheel must carry its version,
+      # and install on the oldest Python it claims.
+      - name: Smoke-test the wheel
+        run: |
+          uv venv --python 3.9 "$RUNNER_TEMP/smoke"
+          uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
+          expected="$(python3 plugin/scripts/pacenotes --version)"
+          test "$("$RUNNER_TEMP/smoke/bin/pacenotes" --version)" = "$expected"
+          test "$("$RUNNER_TEMP/smoke/bin/python" -m pacenotes --version)" = "$expected"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pacenotes-python
+          path: ./dist
+
+  # GitHub counts a skipped job as successful, a required one too, and skips a job
+  # whose needs failed: this one runs whatever became of the others, and is the check
+  # the `main` ruleset requires.
+  gate:
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request')
+    needs: [ main-guard, lint, test, plugin, commitizen, build ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every job's result
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: python3 .github/scripts/gate.py
+
+  release:
+    # The release commit, pushed with the deploy key, triggers a run of its own: skip it.
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name == 'push'
+      && !startsWith(github.event.head_commit.message, 'chore(release):')
+    needs: [ lint, test, plugin, commitizen, build ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Holds RELEASE_DEPLOY_KEY.
+    environment: pypi
+    outputs:
+      tag: ${{ steps.push.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # The deploy key is the only bypass of the `main` ruleset: the release commit
+          # and tag are pushed over SSH with it.
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          python-version: "3.14"
+          enable-cache: false
+
+      - name: Git User config
+        run: |
+          git config --global user.email "action@github.com"
+          git config --global user.name "github-actions"
+
+      - name: Bump version
+        id: version
+        run: uv run --locked --only-group release semantic-release version --no-push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Commits that call for no version (docs, chore…) reach main with nothing to
+      # release. semantic-release pushes branch and tag separately: one atomic push
+      # leaves either both on the remote or neither.
+      - name: Push the release commit and tag
+        id: push
+        if: steps.version.outputs.released == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git push --atomic origin HEAD:main "refs/tags/$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  # The build fetches its backend unpinned: it runs here, with no secret and no right
+  # but to read, and hands the files to `publish`.
+  package:
+    needs: [ release ]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && (
+        github.event_name == 'workflow_dispatch'
+        || (needs.release.result == 'success' && needs.release.outputs.tag != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          python-version: "3.14"
+          enable-cache: false
+
+      - name: Build
+        run: uv build
+
+      - name: Smoke-test the wheel
+        run: |
+          uv venv --python 3.9 "$RUNNER_TEMP/smoke"
+          uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
+          expected="$(python3 plugin/scripts/pacenotes --version)"
+          test "$("$RUNNER_TEMP/smoke/bin/pacenotes" --version)" = "$expected"
+          test "$("$RUNNER_TEMP/smoke/bin/python" -m pacenotes --version)" = "$expected"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pacenotes-release
+          path: ./dist
+          if-no-files-found: error
+          # A run again for the same tag replaces the files of the first.
+          overwrite: true
+
+  # Every step can run again for the same tag: "Re-run failed jobs" or a dispatch with
+  # the tag completes a release this job left halfway.
+  publish:
+    needs: [ release, package ]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && needs.package.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # PyPI's trusted publisher names this workflow file and this environment.
+    environment: pypi
+    permissions:
+      contents: write   # the GitHub release and its files
+      id-token: write   # OIDC token for PyPI Trusted Publishing
+    env:
+      TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag
+        # semantic-release refuses a detached HEAD: a local `main` at the tag.
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$TAG is not a release tag of main"
+            exit 1
+          fi
+          git checkout -B main
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          python-version: "3.14"
+          enable-cache: false
+
+      - name: Download the files `package` built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pacenotes-release
+          path: ./dist
+
+      - name: Upload to PyPI
+        # --check-url skips the files PyPI already has, identical ones only.
+        run: >-
+          uv publish --trusted-publishing always --check-url https://pypi.org/simple/
+          dist/*.tar.gz dist/*.whl
+
+      - name: GitHub release notes
+        run: uv run --locked --only-group release semantic-release changelog --post-to-release-tag "$TAG"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: GitHub release files
+        run: gh release upload "$TAG" dist/*.tar.gz dist/*.whl --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Runs whether `publish` succeeds or not; `develop` is outside the `main` ruleset.
+  merge-back:
+    needs: [ release ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout develop
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - name: Merge main into develop
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git merge --ff --no-edit origin/main
+          git push origin develop
