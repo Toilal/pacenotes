@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from pacenotes.cli import main
+from pacenotes.cli import SIZE_CHOICES, main
 from pacenotes.commands.labels import plan
-from pacenotes.schema import LABELS
+from pacenotes.schema import LABELS, SIZES
 from tests.conftest import FakeGh, issue
 
 LIST = ("issue", "list")
@@ -24,6 +24,14 @@ def _ours(**changes: dict[str, str]) -> list[dict[str, str]]:
         entry.update(changes.get(label.name, {}))
         found.append(entry)
     return found
+
+
+def test_label_descriptions_fit_what_github_takes() -> None:
+    assert all(len(label.description) <= 100 for label in LABELS)
+
+
+def test_the_cli_offers_the_sizes_the_schema_has() -> None:
+    assert SIZE_CHOICES == SIZES
 
 
 def test_a_repository_with_every_label_has_nothing_to_change() -> None:

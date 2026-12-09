@@ -10,6 +10,7 @@ import pytest
 
 from pacenotes import git
 from pacenotes.cli import main
+from pacenotes.schema import LABELS
 from pacenotes.sections import checks, parse, tick
 from pacenotes.templates import TEMPLATE_DIR, render, split_frontmatter
 from tests.conftest import FakeGh, issue
@@ -242,7 +243,7 @@ def test_setup_apply_creates_labels_writes_and_commits_templates(
 
     assert main(["setup", "--lang", "fr", "--apply"]) == 0
 
-    assert sum(c[:2] == ["label", "create"] for c in fake_gh.calls) == 15
+    assert sum(c[:2] == ["label", "create"] for c in fake_gh.calls) == len(LABELS)
     assert (repo / TEMPLATE_DIR / "bug.md").read_text() == render("bug", "fr")
     assert committed == [["feature.md", "bug.md", "tech.md"]]
     assert not [c for c in fake_gh.calls if c[:2] == ["issue", "list"]]

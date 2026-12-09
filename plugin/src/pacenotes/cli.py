@@ -11,7 +11,7 @@ STATUS_CHOICES = ("refine", "ready", "doing", "blocked", "none")
 TEMPLATE_KINDS = ("feature", "bug", "tech")
 KIND_LABELS = ("bug", "enhancement", "robustness", "tooling", "documentation")
 PRIORITY_CHOICES = ("P1", "P2", "P3")
-SIZE_CHOICES = ("S", "M", "L")
+SIZE_CHOICES = ("XS", "S", "M", "L", "XL")
 
 
 def _add_command(

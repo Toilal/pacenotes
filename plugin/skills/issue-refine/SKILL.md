@@ -38,7 +38,17 @@ internal name in what is posted.
   and entry points, the scope left out, the open questions left), then write them all
   at once: `pacenotes section <N> --fill ID=FILE --fill ID=FILE`.
 - Labels: `pacenotes set <N> --kind enhancement --priority P2 --size M` for what is
-  wrong or missing (`size:L`: propose splitting it).
+  wrong or missing.
+- **Size** says what the change is, not how long it takes. Grade what the refined
+  issue shows and take the largest:
+
+  | Size | Scope (its files and entry points) | Uncertainty | Risk |
+  |---|---|---|---|
+  | `XS` | one spot | none | none |
+  | `S` | one module or component | clear behaviour | local |
+  | `M` | several modules of a layer, or two layers | a few points settled | moderate, tested |
+  | `L` | several layers, or a public interface | several design decisions | a migration, a compatibility |
+  | `XL` | too much for one reviewable PR | too many unknowns | propose splitting it |
 
 ## 3. Post it
 

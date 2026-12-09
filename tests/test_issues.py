@@ -46,6 +46,19 @@ def test_an_issue_without_status_ranks_as_one_to_refine() -> None:
     assert _numbers(ranked(issues)) == [2, 1]
 
 
+def test_sizes_rank_from_the_smallest_to_the_largest_then_unsized() -> None:
+    issues = _issues(
+        issue(1, "size:XL"),
+        issue(2),
+        issue(3, "size:M"),
+        issue(4, "size:XS"),
+        issue(5, "size:L"),
+        issue(6, "size:S"),
+    )
+
+    assert _numbers(ranked(issues)) == [4, 6, 3, 5, 1, 2]
+
+
 def test_then_priority_then_bugs_then_size_then_age() -> None:
     issues = _issues(
         issue(1, "P2", "enhancement", "size:S"),

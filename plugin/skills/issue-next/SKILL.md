@@ -15,7 +15,7 @@ pacenotes next [--limit N] [--json] [--repo OWNER/NAME]
 
 Lists the open issues to take, best first: `status:ready` before `status:refine` (or no
 status), then by priority (`P1`, `P2`, `P3`, none), bugs first, the smaller first
-(`size:S`, `M`, `L`, none), the oldest first. Issues `status:doing` and
+(`size:XS`, `S`, `M`, `L`, `XL`, none), the oldest first. Issues `status:doing` and
 `status:blocked` are listed apart, after them. `--json` gives the same as
 `{"next": [...], "doing": [...], "blocked": [...]}`.
 

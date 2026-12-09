@@ -18,7 +18,7 @@ SIZE_PREFIX = "size:"
 
 KINDS = ("bug", "enhancement", "robustness", "tooling", "documentation")
 PRIORITIES = ("P1", "P2", "P3")
-SIZES = ("S", "M", "L")
+SIZES = ("XS", "S", "M", "L", "XL")
 STATUSES = ("refine", "ready", "doing", "blocked")
 
 LABELS = (
@@ -30,9 +30,11 @@ LABELS = (
     Label("P1", "b60205", "Priority: now"),
     Label("P2", "d93f0b", "Priority: next"),
     Label("P3", "fef2c0", "Priority: later"),
-    Label("size:S", "c2e0c6", "A few hours at most"),
-    Label("size:M", "7fd18b", "About a day"),
-    Label("size:L", "2c974b", "Several days: consider splitting it"),
+    Label("size:XS", "e6f4ea", "One spot, nothing to decide, no risk"),
+    Label("size:S", "c2e0c6", "One module, a clear behaviour, a local risk"),
+    Label("size:M", "7fd18b", "Several modules or two layers, a few points settled"),
+    Label("size:L", "2c974b", "Several layers or a public interface, a migration"),
+    Label("size:XL", "1a5c2e", "Too big for one PR, or too unknown: split it"),
     Label("status:refine", "ededed", "Open questions left: refine before building"),
     Label("status:ready", "0e8a16", "Refined and validated: ready to build"),
     Label("status:doing", "1d76db", "Being built"),

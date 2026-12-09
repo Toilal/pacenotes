@@ -63,7 +63,7 @@ pacenotes' in `LANG`. On stderr: where it came from and the labels it sets.
 
 ```
 pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {P1,P2,P3}]
-              [--size {S,M,L}] [--label LABEL]… [--fill ID=FILE]… [--json]
+              [--size {XS,S,M,L,XL}] [--label LABEL]… [--fill ID=FILE]… [--json]
 ```
 
 Opens an issue from that template, the sections named filled with the files'

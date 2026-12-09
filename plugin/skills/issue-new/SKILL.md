@@ -26,9 +26,9 @@ internal hostname or customer name in it.
 3. **Decide**: the template (`feature` a new behaviour, `bug` a defect, `tech` a
    migration, dependencies, infrastructure, refactoring), the kind label for a `tech`
    one (`robustness`, `tooling` or `documentation`), the priority (`P1` now, `P2`
-   next, `P3` later; ask when unclear), the size (`S` hours, `M` a day, `L` days:
-   propose splitting it), the repository's `area:*` labels that apply
-   (`gh label list`), the title.
+   next, `P3` later; ask when unclear), the size (what the change is, not how long it
+   takes: the largest of its scope, uncertainty and risk, as `issue-refine` grades
+   them; `XL` means propose splitting it), the repository's `area:*` labels that apply (`gh label list`), the title.
 4. **Read the sections**: `pacenotes template KIND --lang LANG` prints the template,
    each section after its `<!-- pacenotes:section ID -->` anchor with a hint in a
    comment. `LANG` is the repository's language code (`en` by default); the
