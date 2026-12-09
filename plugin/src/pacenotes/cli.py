@@ -9,7 +9,6 @@ from pacenotes import __version__
 
 STATUS_CHOICES = ("refine", "ready", "doing", "blocked", "none")
 TEMPLATE_KINDS = ("feature", "bug", "tech")
-KIND_LABELS = ("bug", "enhancement", "robustness", "tooling", "documentation")
 PRIORITY_CHOICES = ("P1", "P2", "P3")
 SIZE_CHOICES = ("XS", "S", "M", "L", "XL")
 
@@ -140,7 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
     new.add_argument("--priority", choices=PRIORITY_CHOICES)
     new.add_argument("--size", choices=SIZE_CHOICES)
     new.add_argument(
-        "--label", action="append", help="another label: a kind, an area (repeatable)"
+        "--label", action="append", help="another label, an area… (repeatable)"
     )
     new.add_argument("--json", action="store_true", help="print JSON")
 
@@ -148,7 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
         sub, "set", "Set an issue's kind, priority, size or status.", repo
     )
     set_.add_argument("number", type=int, help="the issue's number")
-    set_.add_argument("--kind", choices=KIND_LABELS)
+    set_.add_argument("--kind", choices=TEMPLATE_KINDS)
     set_.add_argument("--priority", choices=PRIORITY_CHOICES)
     set_.add_argument("--size", choices=SIZE_CHOICES)
     set_.add_argument("--status", choices=STATUS_CHOICES)

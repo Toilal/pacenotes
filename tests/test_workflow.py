@@ -58,9 +58,7 @@ def test_new_opens_the_issue_from_its_template_filled_and_labelled(
 
     call = fake_gh.calls[-1]
     assert call[:4] == ["issue", "create", "--title", "Trips"]
-    assert (
-        call[call.index("--label") + 1] == "enhancement,status:refine,P2,size:M,area:ui"
-    )
+    assert call[call.index("--label") + 1] == "feature,status:refine,P2,size:M,area:ui"
     _, found = parse(fake_gh.body_files[-1])
     assert found[0].content == "Riders see their trips."
     assert found[1].empty
@@ -179,9 +177,10 @@ def test_adopt_shows_the_plan_then_rewrites_keeping_the_text(
         "list",
         returns=[
             {**issue(1, "bug", "status:ready"), "body": "It crashes.\n\nOn login."},
-            {**issue(2, "tooling"), "body": ""},
+            {**issue(2, "tech"), "body": ""},
+            {**issue(5, "enhancement"), "body": "From GitHub's defaults."},
             {**issue(3), "body": "No kind."},
-            {**issue(4, "enhancement"), "body": FEATURE},
+            {**issue(4, "feature"), "body": FEATURE},
         ],
     )
     fake_gh.on("issue", "edit")
@@ -192,13 +191,15 @@ def test_adopt_shows_the_plan_then_rewrites_keeping_the_text(
     assert "+ #2 on the tech template" in out
     assert "? #3 has no kind label" in out
     assert "= #4 already on a template" in out
+    assert "+ #5 on the feature template" in out
     assert not fake_gh.body_files
 
     assert main(["adopt", "--all", "--apply"]) == 0
     edits = [c for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
-    assert [c[2] for c in edits] == ["1", "2"]
+    assert [c[2] for c in edits] == ["1", "2", "5"]
     assert "--add-label" not in edits[0]
     assert edits[1][-2:] == ["--add-label", "status:refine"]
+    assert edits[2][-2:] == ["--add-label", "feature,status:refine"]
     _, found = parse(fake_gh.body_files[0])
     assert found[1].id == "context"
     assert found[1].content == "> It crashes.\n>\n> On login."
@@ -295,9 +296,9 @@ def test_json_of_new(
 ) -> None:
     fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/3\n")
 
-    assert main(["new", "tech", "--title", "Bump", "--label", "tooling", "--json"]) == 0
+    assert main(["new", "tech", "--title", "Bump", "--label", "area:ci", "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == {
         "number": 3,
         "url": "https://github.com/o/r/issues/3",
-        "labels": ["status:refine", "tooling"],
+        "labels": ["tech", "status:refine", "area:ci"],
     }

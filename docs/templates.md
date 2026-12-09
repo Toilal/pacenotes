@@ -10,7 +10,7 @@ infrastructure, refactoring).
 | `bug` | In short, Context, Diagnosis, Steps to reproduce, Expected result, Actual result, Acceptance criteria, Technical information |
 | `tech` | In short, Context, Technical description, Acceptance criteria, Files and entry points, Out of scope, Open questions, Ready for development |
 
-Each one sets its labels: `enhancement` or `bug`, and `status:refine`.
+Each one sets its labels: its kind (`feature`, `bug` or `tech`) and `status:refine`.
 
 ## Invisible anchors
 

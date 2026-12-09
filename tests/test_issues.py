@@ -61,11 +61,11 @@ def test_sizes_rank_from_the_smallest_to_the_largest_then_unsized() -> None:
 
 def test_then_priority_then_bugs_then_size_then_age() -> None:
     issues = _issues(
-        issue(1, "P2", "enhancement", "size:S"),
-        issue(2, "P1", "enhancement", "size:L"),
+        issue(1, "P2", "feature", "size:S"),
+        issue(2, "P1", "feature", "size:L"),
         issue(3, "P2", "bug", "size:L"),
-        issue(4, "P2", "enhancement", "size:M"),
-        issue(5, "P2", "enhancement", "size:S"),
+        issue(4, "P2", "feature", "size:M"),
+        issue(5, "P2", "feature", "size:S"),
         issue(6),
     )
 

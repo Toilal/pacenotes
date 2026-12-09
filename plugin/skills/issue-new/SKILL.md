@@ -23,9 +23,9 @@ internal hostname or customer name in it.
    not set up: offer the `issue-setup` skill first.
 2. **Not a duplicate**: `gh issue list --state all --search "<key words>"`. An open
    issue covering it: show it and ask whether to comment on it instead.
-3. **Decide**: the template (`feature` a new behaviour, `bug` a defect, `tech` a
-   migration, dependencies, infrastructure, refactoring), the kind label for a `tech`
-   one (`robustness`, `tooling` or `documentation`), the priority (`P1` now, `P2`
+3. **Decide**: the kind, which is the template and the label (`feature` a new
+   behaviour, `bug` a defect, `tech` a migration, dependencies, infrastructure,
+   refactoring), the priority (`P1` now, `P2`
    next, `P3` later; ask when unclear), the size (what the change is, not how long it
    takes: the largest of its scope, uncertainty and risk, as `issue-refine` grades
    them; `XL` means propose splitting it), the repository's `area:*` labels that apply (`gh label list`), the title.

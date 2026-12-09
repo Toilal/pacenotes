@@ -37,7 +37,7 @@ internal name in what is posted.
   technical description, the acceptance criteria `AC-1`… as "When … then …", the files
   and entry points, the scope left out, the open questions left), then write them all
   at once: `pacenotes section <N> --fill ID=FILE --fill ID=FILE`.
-- Labels: `pacenotes set <N> --kind enhancement --priority P2 --size M` for what is
+- Labels: `pacenotes set <N> --kind feature --priority P2 --size M` for what is
   wrong or missing.
 - **Size** says what the change is, not how long it takes. Grade what the refined
   issue shows and take the largest:

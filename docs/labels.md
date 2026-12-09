@@ -7,7 +7,7 @@ other labels (`area:*` and the like) are kept, and the skills use them.
 
 | Group | Labels | Meaning |
 |---|---|---|
-| Kind | `bug`, `enhancement`, `robustness`, `tooling`, `documentation` | what kind of work it is, one per issue |
+| Kind | `bug`, `feature`, `tech` | what kind of work it is, one per issue: the issue's [template](templates.md) |
 | Priority | `P1`, `P2`, `P3` | now, next, later |
 | Size | `size:XS`, `size:S`, `size:M`, `size:L`, `size:XL` | how much the change is, not how long it takes: [sizing](#sizing) |
 | Status | `status:refine`, `status:ready`, `status:doing`, `status:blocked` | where the issue stands |

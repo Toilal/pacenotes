@@ -38,8 +38,9 @@ the templates written, and only them.
 pacenotes adopt (NUMBER… | --all) [--lang LANG] [--kind {feature,bug,tech}] [--apply]
 ```
 
-Rewrites issues on the template of their kind (from their labels: `bug`, `enhancement`
-→ feature, `robustness`, `tooling`, `documentation` → tech; or `--kind`), their text
+Rewrites issues on the template of their kind (their `bug`, `feature` or `tech`
+label, else GitHub's `enhancement` → feature or `documentation` → tech, adding the
+kind's label; or `--kind`), their text
 kept, quoted, in the context section; adds `status:refine` to those without a status.
 Issues already on a template are left alone, those without a kind label listed.
 

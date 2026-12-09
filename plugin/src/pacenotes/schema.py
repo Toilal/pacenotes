@@ -1,5 +1,5 @@
 """The labels that make a repository's issues a database: what kind of work an issue
-is, how urgent and how big, and where it stands."""
+is (one per issue template), how urgent and how big, and where it stands."""
 
 from __future__ import annotations
 
@@ -16,17 +16,15 @@ class Label:
 STATUS_PREFIX = "status:"
 SIZE_PREFIX = "size:"
 
-KINDS = ("bug", "enhancement", "robustness", "tooling", "documentation")
+KINDS = ("bug", "feature", "tech")
 PRIORITIES = ("P1", "P2", "P3")
 SIZES = ("XS", "S", "M", "L", "XL")
 STATUSES = ("refine", "ready", "doing", "blocked")
 
 LABELS = (
     Label("bug", "d73a4a", "Something does not work as it should"),
-    Label("enhancement", "a2eeef", "A new behaviour or an improvement"),
-    Label("robustness", "fbca04", "Holds up better under failure, load or bad input"),
-    Label("tooling", "c5def5", "Build, CI, tests or developer tools"),
-    Label("documentation", "0075ca", "Documentation only"),
+    Label("feature", "a2eeef", "A new behaviour, specified for development"),
+    Label("tech", "c5def5", "Migration, dependencies, infrastructure, refactoring"),
     Label("P1", "b60205", "Priority: now"),
     Label("P2", "d93f0b", "Priority: next"),
     Label("P3", "fef2c0", "Priority: later"),

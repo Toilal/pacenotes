@@ -9,7 +9,7 @@ from pacenotes import gh
 from pacenotes.schema import KINDS as KIND_LABELS
 from pacenotes.schema import STATUS_PREFIX
 from pacenotes.sections import fill, parse
-from pacenotes.templates import MARKER, TEMPLATE_FOR_KIND_LABEL, body_for
+from pacenotes.templates import KIND_ALIASES, MARKER, body_for
 
 FIELDS = "number,title,labels,body"
 
@@ -45,12 +45,8 @@ def step(
             print(f"= #{number} already on a template: {title}")
             continue
         chosen = kind or next(
-            (
-                TEMPLATE_FOR_KIND_LABEL[x]
-                for x in labels
-                if x in TEMPLATE_FOR_KIND_LABEL
-            ),
-            None,
+            (x for x in labels if x in KIND_LABELS),
+            next((KIND_ALIASES[x] for x in labels if x in KIND_ALIASES), None),
         )
         if chosen is None:
             print(

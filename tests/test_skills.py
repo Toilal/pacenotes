@@ -41,7 +41,7 @@ PLACEHOLDERS = {
     "ID": "brief",
     "FILE": "body.md",
     "TITLE": "Title",
-    "LABEL": "tooling",
+    "LABEL": "area:ui",
 }
 
 
