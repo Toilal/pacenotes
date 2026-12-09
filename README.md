@@ -14,6 +14,11 @@ its comments keep what was decided. Four skills read and write them:
 | `/pacenotes:issue-next` | picks the next issue to work on: refined first, then by priority, bugs first, smaller first |
 | `/pacenotes:issue-ship` | takes an issue from spec to merge in a worktree: tests, adversarial review, merge gate, PR, merge, cleanup |
 
+Issues are written from templates (feature, bug, technical task) in 14 languages,
+English by default, whose sections carry invisible anchors the skills fill in; copy
+them into your repository to customize them
+([docs/templates.md](https://github.com/Toilal/pacenotes/blob/main/docs/templates.md)).
+
 Claude picks them from plain requests too: *"what should I work on next?"*, *"open an
 issue for this bug"*, *"ship #12 in autonomy"*.
 

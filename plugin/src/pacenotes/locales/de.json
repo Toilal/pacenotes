@@ -1,0 +1,53 @@
+{
+  "language": "Deutsch",
+  "kinds": {
+    "feature": {"name": "Feature", "about": "Ein neues Verhalten, für die Entwicklung spezifiziert"},
+    "bug": {"name": "Bug", "about": "Etwas funktioniert nicht wie vorgesehen"},
+    "tech": {"name": "Technische Aufgabe", "about": "Migration, Abhängigkeiten, Infrastruktur, Refactoring"}
+  },
+  "sections": {
+    "brief": {"title": "Kurz gesagt", "hint": "In 1 bis 2 Sätzen, ohne Fachjargon (keine Datei- oder Klassennamen, keine internen Abkürzungen), so wie Sie es dem Support oder dem Vertrieb erklären würden: was das Feature ermöglicht, und für wen."},
+    "brief.bug": {"hint": "In 1 bis 2 Sätzen, ohne Fachjargon, so wie Sie es dem Support oder dem Vertrieb erklären würden: was nicht funktioniert, für wen, und was stattdessen erwartet wird."},
+    "brief.tech": {"hint": "In 1 bis 2 Sätzen, ohne Fachjargon, so wie Sie es dem Support oder dem Vertrieb erklären würden: was diese Arbeit ändert und warum. Ändert sich nichts Sichtbares, das auch so sagen: „Keine sichtbare Änderung: wir … um … zu vermeiden.“"},
+    "context": {"title": "Kontext", "hint": "In einem Satz das Ziel des Features oder das Problem, das es löst."},
+    "context.bug": {"hint": "Wo der Bug aufgetreten ist: welche Seite, welche Aktion, welche API, welche Umgebung."},
+    "context.tech": {"hint": "Die anstehende technische Arbeit und ihr Ziel (Migration, Aktualisierung von Abhängigkeiten, Infrastruktur…)."},
+    "specs": {"title": "Spezifikationen", "hint": "Alle funktionalen und technischen Spezifikationen: Geschäftsregeln, erwartetes Verhalten, Einschränkungen. Wo zutreffend: anzulegende oder zu ändernde Endpoints (Methoden, Routen, Parameter), Datenmodelle (Ein- und Ausgaben), Validierungsregeln, Verhalten im Fehlerfall, Datenbankänderungen (Migrationen, Relationen)."},
+    "description": {"title": "Technische Beschreibung", "hint": "Die durchzuführenden Schritte oder Änderungen: betroffene Komponenten, Abhängigkeiten, technische Einschränkungen."},
+    "screens": {"title": "Ansichten und Zustände", "hint": "Nur für UI-Features: jede Ansicht und ihre Zustände (Standard, Laden, leer, Fehler, Grenzfälle). Leer lassen, wenn das Feature keine Oberfläche hat."},
+    "links": {"title": "Nützliche Links", "hint": "Links, die helfen, das Feature zu verstehen: Mockups oder Prototyp, Architekturdiagramme, Dokumentation."},
+    "diagnosis": {"title": "Diagnose (Logs, Screenshots, Video)", "hint": "Alles, was hilft, den Bug zu verstehen: Screenshots, Fehlerlogs, ein Video, das ihn zeigt."},
+    "steps": {"title": "Schritte zur Reproduktion", "hint": "Die genauen Schritte, nummeriert: 1. … aufrufen 2. Auf … klicken 3. … beobachten. Ein Fehler, der durch ein Review, ein Audit oder beim Lesen des Codes gefunden und nie reproduziert wurde: „Nicht reproduziert — gefunden durch <Review / Audit>“ schreiben und den fehlerhaften Ausführungspfad unter Diagnose beschreiben. Es bleibt ein Bug."},
+    "expected": {"title": "Erwartetes Ergebnis", "hint": "Das erwartete Verhalten."},
+    "actual": {"title": "Tatsächliches Ergebnis", "hint": "Das heutige Verhalten, und warum es falsch ist. Nicht reproduziert: das fehlerhafte Verhalten, wie es sich aus dem Code ergibt, also was passiert, sobald der Pfad durchlaufen wird."},
+    "acceptance": {"title": "Akzeptanzkriterien", "hint": "Eine überprüfbare Aussage pro Kriterium, nummeriert AC-1, AC-2…, im Format Wenn / Dann. Bei einer UI deren Zustände abdecken (Laden, leer, Fehler, Grenzfälle). Beispiel: AC-1 Wenn der Benutzer einen leeren Posteingang öffnet, dann zeigt die Ansicht „Keine Nachrichten“."},
+    "acceptance.bug": {"hint": "Eine überprüfbare Aussage pro Kriterium, nummeriert AC-1, AC-2…, im Format Wenn / Dann, die die Korrektur belegt: mindestens ein Regressionstest, der vor dem Fix fehlschlägt und danach besteht. Ein Kriterium, das erst nach dem Deployment überprüfbar ist, mit „(nach Deployment)“ kennzeichnen, mit Umgebung, Zeitraum und Messgröße."},
+    "acceptance.tech": {"hint": "Eine überprüfbare Aussage pro Kriterium, nummeriert AC-1, AC-2…, idealerweise im Format Wenn / Dann. Jede wird objektiv geprüft: ein Test, ein Befehl, eine Beobachtung."},
+    "files": {"title": "Dateien und Einstiegspunkte", "hint": "Die zu ändernden Dateien, Funktionen, Routen, Module oder Komponenten mit ihren genauen Pfaden: ein Ausgangspunkt, keine vorgegebene Lösung."},
+    "out_of_scope": {"title": "Nicht im Umfang", "hint": "Was dieses Ticket ausdrücklich NICHT umfasst, damit der Umfang nicht ausufert. Gegebenenfalls auf andere Tickets verweisen."},
+    "questions": {"title": "Offene Fragen", "hint": "Funktionale oder technische Unklarheiten, die vor oder während der Entwicklung zu klären sind. Leer heißt: keine."},
+    "technical": {
+      "title": "Technische Informationen",
+      "hint": "Ausfüllen, was zutrifft.",
+      "fields": [
+        {"label": "Erkennung:", "hint": "in Produktion beobachtet / durch ein Review oder Audit gefunden, nicht reproduziert"},
+        {"label": "Umgebung:", "hint": "Produktion / Staging / lokal"},
+        {"label": "Browser / OS / Gerät:", "hint": "falls relevant"},
+        {"label": "App-Version:", "hint": "falls zutreffend"},
+        {"label": "URL oder Endpoint:", "hint": "bei einer API"}
+      ]
+    },
+    "readiness": {
+      "title": "Bereit für die Entwicklung",
+      "hint": "Ist dieses Ticket bereit zur Bearbeitung? Jedes Kästchen abhaken, sobald es zutrifft.",
+      "items": {
+        "context": "Der **Kontext** ist klar definiert",
+        "specs": "Die **Spezifikationen** sind vollständig und verständlich",
+        "description": "Die **technische Beschreibung** ist vollständig und verständlich",
+        "acceptance": "Die **Akzeptanzkriterien** sind formuliert und abgenommen",
+        "out_of_scope": "Der **Umfang** ist abgegrenzt",
+        "questions": "Keine blockierende **offene Frage** mehr"
+      }
+    }
+  }
+}

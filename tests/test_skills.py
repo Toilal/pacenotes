@@ -25,10 +25,20 @@ by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 # them: one ending in `:*` matches its command line alone or followed by a space and
 # anything; one without `*` matches that exact command line and no other.
 PRE_APPROVED = {
-    "issue-new": ["labels"],
+    "issue-new": ["labels", "template:*"],
     "issue-next": ["next:*", "labels"],
-    "issue-refine": ["status:*"],
-    "issue-ship": ["status:*", "next:*"],
+    "issue-refine": ["status:*", "section:*"],
+    "issue-ship": ["status:*", "next:*", "section:*"],
+}
+
+
+# What a skill's placeholders stand for, to parse the command lines it shows.
+PLACEHOLDERS = {
+    "N": "7",
+    "KIND": "feature",
+    "LANG": "en",
+    "ID": "brief",
+    "FILE": "body.md",
 }
 
 
@@ -127,7 +137,7 @@ def test_every_command_line_a_skill_shows_is_one_the_cli_takes(path: Path) -> No
             for w in re.sub(r"\[[^]]*\]", "", line).split()[1:]
             if w not in {"…", "..."}
         ]
-        words = ["7" if re.fullmatch(r"<\w+>", w) else w for w in words]
+        words = [PLACEHOLDERS.get(w.strip("<>"), w) for w in words]
         assert _parses(words), line
 
 

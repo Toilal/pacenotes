@@ -8,15 +8,19 @@ from collections.abc import Sequence
 from pacenotes import __version__
 
 STATUS_CHOICES = ("refine", "ready", "doing", "blocked", "none")
+TEMPLATE_KINDS = ("feature", "bug", "tech")
 
 
 def _add_command(
     sub: argparse._SubParsersAction[argparse.ArgumentParser],
     name: str,
     help_text: str,
-    repo: argparse.ArgumentParser,
+    repo: argparse.ArgumentParser | None = None,
 ) -> argparse.ArgumentParser:
-    parser = sub.add_parser(name, help=help_text, description=help_text, parents=[repo])
+    parents = [repo] if repo else []
+    parser = sub.add_parser(
+        name, help=help_text, description=help_text, parents=parents
+    )
     parser.set_defaults(command=name)
     return parser
 
@@ -57,6 +61,46 @@ def build_parser() -> argparse.ArgumentParser:
         choices=STATUS_CHOICES,
         help="refine, ready, doing, blocked, or none to remove it",
     )
+    templates = _add_command(
+        sub,
+        "templates",
+        "Copy pacenotes' issue templates into this repository, to customize them.",
+    )
+    templates.add_argument(
+        "--lang", default="en", help="the templates' language (default: en)"
+    )
+    templates.add_argument(
+        "--apply", action="store_true", help="write the missing templates"
+    )
+    templates.add_argument(
+        "--force",
+        action="store_true",
+        help="with --apply, overwrite the ones that differ too",
+    )
+
+    template = _add_command(
+        sub,
+        "template",
+        "The body of a new issue: the repository's template, else pacenotes'.",
+    )
+    template.add_argument("kind", choices=TEMPLATE_KINDS, help="the issue's kind")
+    template.add_argument(
+        "--lang",
+        default="en",
+        help="the language of pacenotes' template (default: en)",
+    )
+    template.add_argument("--output", metavar="FILE", help="write it to FILE")
+
+    section = _add_command(
+        sub, "section", "Read or replace a section of an issue, by its anchor.", repo
+    )
+    section.add_argument("number", type=int, help="the issue's number")
+    section.add_argument(
+        "id", nargs="?", help="the section (without it: list the sections)"
+    )
+    section.add_argument(
+        "--set", metavar="FILE", help="replace the section's content with FILE's"
+    )
     return parser
 
 
@@ -67,10 +111,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 2
     from pacenotes.gh import GhError
+    from pacenotes.sections import SectionError
+    from pacenotes.templates import TemplateError
 
     module = importlib.import_module(f"pacenotes.commands.{args.command}")
     try:
         return int(module.run(args))
-    except GhError as error:
+    except (GhError, SectionError, TemplateError) as error:
         sys.stderr.write(f"pacenotes: {error}\n")
         return 1

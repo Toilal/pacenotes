@@ -29,7 +29,10 @@ and why it ranks there (its status, priority, kind, size). Then say what is bein
 
 When nothing has pacenotes' labels, `pacenotes labels` says which are missing; offer
 `pacenotes labels --apply` (it creates labels on GitHub: ask first) and to label the
-open issues.
+open issues. Setting pacenotes up may also mean its issue templates:
+`pacenotes templates --lang LANG` shows which are missing from
+`.github/ISSUE_TEMPLATE/`, and `--apply` writes them (in English by default) for the
+user to customize and commit; ask first.
 
 ## Pick one
 

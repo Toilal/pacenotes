@@ -16,10 +16,11 @@ ships as a Claude Code plugin named `pacenotes` (four skills, also slash command
   `code-review`, merge gate, PR, merge, cleanup).
 
 The state lives in the issues: labels (`docs/labels.md`: kind, priority, size,
-`status:*`) and comments (the refinement). Nothing is stored on the machine.
+`status:*`), the body, written from a template whose sections carry invisible anchors
+(`docs/templates.md`), and comments (the refinement). Nothing is stored on the machine.
 
 `README.md` is the user-facing pitch (also the PyPI page: absolute links only); details
-live in `docs/` (`labels.md`, `cli.md`, `development.md`), the security policy in
+live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the security policy in
 `SECURITY.md`.
 
 ## Layout
@@ -40,6 +41,12 @@ live in `docs/` (`labels.md`, `cli.md`, `development.md`), the security policy i
     the plugin runs without installing the package.
   - `src/pacenotes/`
     - `schema.py` — pacenotes' labels, the database's schema.
+    - `templates.py` — the issue templates: one structure per kind (`KINDS`), its
+      words from `locales/<lang>.json` (every locale has `en.json`'s keys:
+      `tests/test_templates.py`), rendered with an invisible anchor per section; and
+      the repository's own template, found by its `pacenotes:template` marker.
+    - `sections.py` — an issue body cut at its anchors: a section read or replaced
+      alone.
     - `issues.py` — an issue read through its labels, and the order to take them in.
     - `gh.py` — the one way to GitHub: the `gh` CLI, with the user's login.
     - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
@@ -89,6 +96,10 @@ module is imported only when it runs.
 - **Tests never reach GitHub**: the autouse `no_real_gh` fixture refuses any program a
   test starts without `@pytest.mark.spawns`; the `fake_gh` fixture answers `gh` calls
   and records them.
+- **Section anchors are a contract**: `<!-- pacenotes:section ID -->` and
+  `<!-- pacenotes:template KIND -->` are what the skills and the repositories'
+  customized templates rely on. Rename a section id or a kind only with a migration
+  path for existing issues and templates.
 - **The skills are generic**: they work in any repository, reading its `CLAUDE.md`,
   history and settings for its rules (language, commit convention, merge method,
   checks). Nothing specific to one project goes in them.

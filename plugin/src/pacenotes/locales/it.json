@@ -1,0 +1,53 @@
+{
+  "language": "Italiano",
+  "kinds": {
+    "feature": {"name": "Feature", "about": "Un nuovo comportamento, specificato per lo sviluppo"},
+    "bug": {"name": "Bug", "about": "Qualcosa non funziona come dovrebbe"},
+    "tech": {"name": "Attività tecnica", "about": "Migrazione, dipendenze, infrastruttura, refactoring"}
+  },
+  "sections": {
+    "brief": {"title": "In breve", "hint": "In 1 o 2 frasi, senza gergo (niente nomi di file, classi o sigle interne), come lo spiegheresti al supporto o al commerciale: cosa permetterà di fare la feature, e a chi."},
+    "brief.bug": {"hint": "In 1 o 2 frasi, senza gergo, come lo spiegheresti al supporto o al commerciale: cosa non funziona, per chi, e cosa ci si aspetta invece."},
+    "brief.tech": {"hint": "In 1 o 2 frasi, senza gergo, come lo spiegheresti al supporto o al commerciale: cosa cambia questo lavoro e perché. Se non cambia nulla di visibile, dirlo: «Nessun cambiamento visibile: … per evitare …»."},
+    "context": {"title": "Contesto", "hint": "In una frase, l'obiettivo della feature o il problema che risolve."},
+    "context.bug": {"hint": "Dove si è verificato il bug: quale pagina, quale azione, quale API, quale ambiente."},
+    "context.tech": {"hint": "Il lavoro tecnico da svolgere e il suo obiettivo (migrazione, aggiornamento delle dipendenze, infrastruttura…)."},
+    "specs": {"title": "Specifiche", "hint": "Tutte le specifiche funzionali e tecniche: regole di business, comportamento atteso, vincoli. Dove applicabile: endpoint da creare o modificare (metodi, route, parametri), modelli dati (input, output), regole di validazione, comportamento in caso di errore, modifiche al database (migrazioni, relazioni)."},
+    "description": {"title": "Descrizione tecnica", "hint": "I passi o le modifiche da effettuare: componenti coinvolti, dipendenze, vincoli tecnici."},
+    "screens": {"title": "Schermate e stati", "hint": "Solo feature con UI: ogni schermata e i suoi stati (predefinito, caricamento, vuoto, errore, casi limite). Lasciare vuoto se la feature non ha interfaccia."},
+    "links": {"title": "Link utili", "hint": "I link che aiutano a capire la feature: mockup o prototipo, diagrammi di architettura, documentazione."},
+    "diagnosis": {"title": "Diagnosi (log, screenshot, video)", "hint": "Tutto ciò che aiuta a capire il bug: screenshot, log di errore, un video che lo mostri."},
+    "steps": {"title": "Passi per riprodurre", "hint": "I passi esatti, numerati: 1. Andare su… 2. Cliccare su… 3. Osservare… Un difetto trovato da una review, un audit o leggendo il codice, e mai riprodotto: scrivere «Non riprodotto — trovato da <review / audit>» e descrivere il percorso di esecuzione difettoso in Diagnosi. Resta un bug."},
+    "expected": {"title": "Risultato atteso", "hint": "Il comportamento atteso."},
+    "actual": {"title": "Risultato effettivo", "hint": "Il comportamento attuale, e perché è sbagliato. Non riprodotto: il comportamento difettoso come risulta dal codice, cosa succederà quando quel percorso verrà eseguito."},
+    "acceptance": {"title": "Criteri di accettazione", "hint": "Un'affermazione verificabile per criterio, numerata AC-1, AC-2…, nel formato Quando / Allora. Per una UI, coprire i suoi stati (caricamento, vuoto, errore, casi limite). Esempio: AC-1 Quando l'utente apre una casella di posta vuota, allora la schermata mostra «Nessun messaggio»."},
+    "acceptance.bug": {"hint": "Un'affermazione verificabile per criterio, numerata AC-1, AC-2…, nel formato Quando / Allora, che dimostri la correzione: almeno un test di regressione che fallisce prima del fix e passa dopo. Segnare con «(dopo il deploy)» un criterio verificabile solo una volta rilasciato, indicando ambiente, tempistica e metrica."},
+    "acceptance.tech": {"hint": "Un'affermazione verificabile per criterio, numerata AC-1, AC-2…, idealmente nel formato Quando / Allora. Ognuna si verifica in modo oggettivo: un test, un comando, un'osservazione."},
+    "files": {"title": "File e punti di ingresso", "hint": "I file, le funzioni, le route, i moduli o i componenti da modificare, con i loro percorsi esatti: un punto di partenza, non una soluzione imposta."},
+    "out_of_scope": {"title": "Fuori ambito", "hint": "Ciò che questo ticket esplicitamente NON fa, per evitare che l'ambito si allarghi. Rimandare ad altri ticket se pertinente."},
+    "questions": {"title": "Domande aperte", "hint": "Incertezze funzionali o tecniche da chiarire prima o durante lo sviluppo. Vuoto significa nessuna."},
+    "technical": {
+      "title": "Informazioni tecniche",
+      "hint": "Compilare ciò che si applica.",
+      "fields": [
+        {"label": "Rilevamento:", "hint": "osservato in produzione / trovato da una review o un audit, non riprodotto"},
+        {"label": "Ambiente:", "hint": "produzione / staging / locale"},
+        {"label": "Browser / OS / dispositivo:", "hint": "se rilevante"},
+        {"label": "Versione dell'app:", "hint": "se applicabile"},
+        {"label": "URL o endpoint:", "hint": "per un'API"}
+      ]
+    },
+    "readiness": {
+      "title": "Pronto per lo sviluppo",
+      "hint": "Questo ticket è pronto per essere preso in carico? Spuntare ogni casella quando è soddisfatta.",
+      "items": {
+        "context": "Il **contesto** è definito chiaramente",
+        "specs": "Le **specifiche** sono complete e comprensibili",
+        "description": "La **descrizione tecnica** è completa e comprensibile",
+        "acceptance": "I **criteri di accettazione** sono scritti e validati",
+        "out_of_scope": "L'**ambito** è delimitato",
+        "questions": "Nessuna **domanda aperta** bloccante"
+      }
+    }
+  }
+}

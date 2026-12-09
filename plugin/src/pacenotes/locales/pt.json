@@ -1,0 +1,53 @@
+{
+  "language": "Português",
+  "kinds": {
+    "feature": {"name": "Funcionalidade", "about": "Um novo comportamento, especificado para desenvolvimento"},
+    "bug": {"name": "Bug", "about": "Algo não funciona como deveria"},
+    "tech": {"name": "Tarefa técnica", "about": "Migração, dependências, infraestrutura, refactoring"}
+  },
+  "sections": {
+    "brief": {"title": "Em resumo", "hint": "Em 1 ou 2 frases, sem jargão (sem nomes de ficheiros, classes ou siglas internas), como se explicasse ao suporte ou às vendas: o que a funcionalidade vai permitir fazer, e a quem."},
+    "brief.bug": {"hint": "Em 1 ou 2 frases, sem jargão, como se explicasse ao suporte ou às vendas: o que não funciona, para quem, e o que se espera em vez disso."},
+    "brief.tech": {"hint": "Em 1 ou 2 frases, sem jargão, como se explicasse ao suporte ou às vendas: o que este trabalho muda e com que objetivo. Se nada mudar de forma visível, indicá-lo: «Sem mudança visível: … para evitar …»."},
+    "context": {"title": "Contexto", "hint": "Numa frase, o objetivo da funcionalidade ou o problema que resolve."},
+    "context.bug": {"hint": "Onde o bug foi encontrado: que página, que ação, que API, que ambiente."},
+    "context.tech": {"hint": "O trabalho técnico a realizar e o seu objetivo (migração, atualização de dependências, infraestrutura…)."},
+    "specs": {"title": "Especificações", "hint": "Todas as especificações funcionais e técnicas: regras de negócio, comportamento esperado, restrições. Quando aplicável: endpoints a criar ou alterar (métodos, rotas, parâmetros), modelos de dados (entradas, saídas), regras de validação, comportamento em caso de erro, alterações na base de dados (migrações, relações)."},
+    "description": {"title": "Descrição técnica", "hint": "Os passos ou alterações a fazer: componentes afetados, dependências, restrições técnicas."},
+    "screens": {"title": "Vistas e estados", "hint": "Apenas funcionalidades com UI: cada vista e os seus estados (padrão, carregamento, vazio, erro, casos-limite). Deixar vazio se a funcionalidade não tiver interface."},
+    "links": {"title": "Links úteis", "hint": "Links que ajudam a compreender a funcionalidade: mockups ou protótipo, diagramas de arquitetura, documentação."},
+    "diagnosis": {"title": "Diagnóstico (logs, screenshots, vídeo)", "hint": "Tudo o que ajude a compreender o bug: screenshots, logs de erro, um vídeo que o mostre."},
+    "steps": {"title": "Passos para reproduzir", "hint": "Os passos exatos, numerados: 1. Ir a… 2. Clicar em… 3. Observar… Um defeito encontrado numa revisão, numa auditoria ou ao ler o código, e nunca reproduzido: escrever «Não reproduzido — encontrado por <revisão / auditoria>» e descrever o caminho de execução defeituoso em Diagnóstico. Não deixa de ser um bug."},
+    "expected": {"title": "Resultado esperado", "hint": "O comportamento esperado."},
+    "actual": {"title": "Resultado atual", "hint": "O comportamento atual, e em que está errado. Não reproduzido: o comportamento defeituoso tal como decorre do código, o que vai acontecer quando esse caminho for percorrido."},
+    "acceptance": {"title": "Critérios de aceitação", "hint": "Uma afirmação verificável por critério, numerada AC-1, AC-2…, no formato Quando / Então. Para uma UI, cobrir os seus estados (carregamento, vazio, erro, casos-limite). Exemplo: AC-1 Quando se abre uma caixa de entrada vazia, então aparece «Nenhuma mensagem»."},
+    "acceptance.bug": {"hint": "Uma afirmação verificável por critério, numerada AC-1, AC-2…, no formato Quando / Então, que prove a correção: no mínimo um teste de regressão que falha antes da correção e passa depois. Marcar com «(após o deploy)» um critério só verificável depois do deploy, indicando o ambiente, o prazo e a métrica."},
+    "acceptance.tech": {"hint": "Uma afirmação verificável por critério, numerada AC-1, AC-2…, idealmente no formato Quando / Então. Cada uma verificada de forma objetiva: um teste, um comando, uma observação."},
+    "files": {"title": "Ficheiros e pontos de entrada", "hint": "Os ficheiros, funções, rotas, módulos ou componentes a alterar, com os seus caminhos exatos: um ponto de partida, não uma solução imposta."},
+    "out_of_scope": {"title": "Fora do âmbito", "hint": "O que este ticket explicitamente NÃO faz, para evitar que o âmbito se alargue. Remeter para outros tickets, se for o caso."},
+    "questions": {"title": "Questões em aberto", "hint": "Incertezas funcionais ou técnicas a esclarecer antes ou durante o desenvolvimento. Vazio significa nenhuma."},
+    "technical": {
+      "title": "Informações técnicas",
+      "hint": "Preencher o que se aplicar.",
+      "fields": [
+        {"label": "Origem:", "hint": "observado em produção / encontrado numa revisão ou auditoria, não reproduzido"},
+        {"label": "Ambiente:", "hint": "produção / staging / local"},
+        {"label": "Browser / SO / dispositivo:", "hint": "se relevante"},
+        {"label": "Versão da aplicação:", "hint": "se aplicável"},
+        {"label": "URL ou endpoint:", "hint": "para uma API"}
+      ]
+    },
+    "readiness": {
+      "title": "Pronto para desenvolvimento",
+      "hint": "Este ticket está pronto para ser assumido? Marcar cada caixa quando se verificar.",
+      "items": {
+        "context": "O **contexto** está claramente definido",
+        "specs": "As **especificações** estão completas e compreensíveis",
+        "description": "A **descrição técnica** está completa e compreensível",
+        "acceptance": "Os **critérios de aceitação** estão redigidos e validados",
+        "out_of_scope": "O **âmbito** está delimitado",
+        "questions": "Não resta nenhuma **questão em aberto** bloqueante"
+      }
+    }
+  }
+}

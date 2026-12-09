@@ -1,0 +1,53 @@
+{
+  "language": "English",
+  "kinds": {
+    "feature": {"name": "Feature", "about": "A new behaviour, specified for development"},
+    "bug": {"name": "Bug", "about": "Something does not work as it should"},
+    "tech": {"name": "Technical task", "about": "Migration, dependencies, infrastructure, refactoring"}
+  },
+  "sections": {
+    "brief": {"title": "In short", "hint": "In 1 or 2 sentences, without jargon (no file, class or internal acronym), as you would tell support or sales: what the feature will let people do, and who."},
+    "brief.bug": {"hint": "In 1 or 2 sentences, without jargon, as you would tell support or sales: what does not work, for whom, and what is expected instead."},
+    "brief.tech": {"hint": "In 1 or 2 sentences, without jargon, as you would tell support or sales: what this work changes and why. If nothing visible changes, say so: “No visible change: we … to avoid …”."},
+    "context": {"title": "Context", "hint": "In one sentence, the goal of the feature or the problem it solves."},
+    "context.bug": {"hint": "Where the bug was met: which page, action, API, environment."},
+    "context.tech": {"hint": "The technical work to do and its goal (migration, dependency upgrade, infrastructure…)."},
+    "specs": {"title": "Specifications", "hint": "Every functional and technical specification: business rules, expected behaviour, constraints. Where it applies: endpoints to create or change (methods, routes, parameters), data models (inputs, outputs), validation rules, behaviour on errors, database changes (migrations, relations)."},
+    "description": {"title": "Technical description", "hint": "The steps or changes to make: the components affected, the dependencies, the technical constraints."},
+    "screens": {"title": "Screens and states", "hint": "UI features only: each screen and its states (default, loading, empty, error, edge cases). Leave empty when the feature has no interface."},
+    "links": {"title": "Useful links", "hint": "Links that help understand the feature: mockups or prototype, architecture diagrams, documentation."},
+    "diagnosis": {"title": "Diagnosis (logs, screenshots, video)", "hint": "Anything that helps understand the bug: screenshots, error logs, a video of it happening."},
+    "steps": {"title": "Steps to reproduce", "hint": "The exact steps, numbered: 1. Go to… 2. Click… 3. See… A defect found by a review, an audit or reading the code and never reproduced: write “Not reproduced — found by <review / audit>” and describe the faulty execution path under Diagnosis. It is still a bug."},
+    "expected": {"title": "Expected result", "hint": "The behaviour expected."},
+    "actual": {"title": "Actual result", "hint": "The behaviour today, and why it is wrong. Not reproduced: the faulty behaviour as the code implies it, what will happen once the path is taken."},
+    "acceptance": {"title": "Acceptance criteria", "hint": "One checkable statement per criterion, numbered AC-1, AC-2…, as When / Then. For a UI, cover its states (loading, empty, error, edge cases). Example: AC-1 When the user opens an empty inbox, then the screen says “No message”."},
+    "acceptance.bug": {"hint": "One checkable statement per criterion, numbered AC-1, AC-2…, as When / Then, proving the fix: at least a regression test that fails before the fix and passes after. Mark “(after deployment)” a criterion only checkable once deployed, with the environment, the delay and the measure."},
+    "acceptance.tech": {"hint": "One checkable statement per criterion, numbered AC-1, AC-2…, ideally as When / Then. Each one checked objectively: a test, a command, an observation."},
+    "files": {"title": "Files and entry points", "hint": "The files, functions, routes, modules or components to change, with their exact paths: a starting point, not an imposed solution."},
+    "out_of_scope": {"title": "Out of scope", "hint": "What this issue explicitly does NOT do, to keep the scope from creeping. Point to other issues where relevant."},
+    "questions": {"title": "Open questions", "hint": "Functional or technical uncertainties to clear before or during development. Empty means none."},
+    "technical": {
+      "title": "Technical information",
+      "hint": "Fill in what applies.",
+      "fields": [
+        {"label": "Detection:", "hint": "seen in production / found by a review or an audit, not reproduced"},
+        {"label": "Environment:", "hint": "production / staging / local"},
+        {"label": "Browser / OS / device:", "hint": "if relevant"},
+        {"label": "App version:", "hint": "if applicable"},
+        {"label": "URL or endpoint:", "hint": "for an API"}
+      ]
+    },
+    "readiness": {
+      "title": "Ready for development",
+      "hint": "Is this issue ready to be picked up? Tick each box once it holds.",
+      "items": {
+        "context": "The **context** is clearly defined",
+        "specs": "The **specifications** are complete and understandable",
+        "description": "The **technical description** is complete and understandable",
+        "acceptance": "The **acceptance criteria** are written and validated",
+        "out_of_scope": "The **scope** is bounded",
+        "questions": "No blocking **open question** is left"
+      }
+    }
+  }
+}

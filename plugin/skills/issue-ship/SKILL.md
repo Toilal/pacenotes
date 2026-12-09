@@ -2,7 +2,7 @@
 name: issue-ship
 description: "Take a GitHub issue from spec to merge in a Claude worktree: refine and validate it, implement with tests, adversarial review and fixes, merge gate, PR, merge, cleanup. 'ship #12', 'do ticket #12 and merge it', 'chain #12 and #13'."
 argument-hint: "<issue number, or a description to open one from> [autonomy]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes status:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes status:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)"]
 ---
 
 # Ship an issue
@@ -73,8 +73,9 @@ question about progress is answered in a few lines (a table per issue), not a st
 - Run the `code-review` skill on the branch, everything committed:
   `args: "high <branch>"`; `medium` for a fix confined to one module. Never `max` or
   `ultra` unless the user asks. No `--fix`: a fix lands with its test.
-- The review checks correctness and the repository's rules, not the spec: check the
-  issue's acceptance points against the diff yourself.
+- The review checks correctness and the repository's rules, not the spec: check each
+  of the issue's acceptance criteria (`pacenotes section <N> acceptance`, `AC-1`…)
+  against the diff and its tests yourself.
 - Fix the material findings with tests, each mutation-checked, then commit. Fix the
   pre-existing findings of the same class as the issue too; open a **new issue**
   (`issue-new`, linked) for the others rather than widening the PR. Take a nit only
@@ -94,8 +95,8 @@ question about progress is answered in a few lines (a table per issue), not a st
 ## 6. Finish the PR and merge
 
 - Bring the draft's body up to date (`gh pr edit <number> --body-file <file>`): what
-  and why (the root cause for a bug), the checks run and their results, the mutation
-  checks, the review's findings fixed and those filed elsewhere, `Closes #N`.
+  and why (the root cause for a bug), each acceptance criterion and the test or check
+  that proves it, the checks run and their results, the mutation checks, the review's findings fixed and those filed elsewhere, `Closes #N`.
 - `gh pr ready <number>`, then merge it with a method the repository allows and its
   history uses (`gh repo view --json mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed`):
   `gh pr merge <number> --rebase|--squash|--merge`. When a rule keeps the PR from

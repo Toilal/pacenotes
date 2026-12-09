@@ -1,0 +1,53 @@
+{
+  "language": "Nederlands",
+  "kinds": {
+    "feature": {"name": "Feature", "about": "Nieuw gedrag, uitgewerkt voor ontwikkeling"},
+    "bug": {"name": "Bug", "about": "Iets werkt niet zoals het hoort"},
+    "tech": {"name": "Technische taak", "about": "Migratie, dependencies, infrastructuur, refactoring"}
+  },
+  "sections": {
+    "brief": {"title": "In het kort", "hint": "In 1 of 2 zinnen, zonder jargon (geen bestanden, klassen of interne afkortingen), zoals je het aan support of sales zou uitleggen: wat de feature mogelijk maakt, en voor wie."},
+    "brief.bug": {"hint": "In 1 of 2 zinnen, zonder jargon, zoals je het aan support of sales zou uitleggen: wat niet werkt, voor wie, en wat er in plaats daarvan verwacht wordt."},
+    "brief.tech": {"hint": "In 1 of 2 zinnen, zonder jargon, zoals je het aan support of sales zou uitleggen: wat dit werk verandert en waarom. Verandert er niets zichtbaars, zeg dat dan: „Geen zichtbare wijziging: we … om … te voorkomen”."},
+    "context": {"title": "Context", "hint": "In één zin het doel van de feature of het probleem dat ze oplost."},
+    "context.bug": {"hint": "Waar de bug zich voordeed: welke pagina, actie, API, omgeving."},
+    "context.tech": {"hint": "Het technische werk en het doel ervan (migratie, upgrade van dependencies, infrastructuur…)."},
+    "specs": {"title": "Specificaties", "hint": "Alle functionele en technische specificaties: bedrijfsregels, verwacht gedrag, beperkingen. Waar van toepassing: endpoints om aan te maken of te wijzigen (methoden, routes, parameters), datamodellen (input, output), validatieregels, gedrag bij fouten, databasewijzigingen (migraties, relaties)."},
+    "description": {"title": "Technische beschrijving", "hint": "De stappen of wijzigingen: de betrokken componenten, de dependencies, de technische beperkingen."},
+    "screens": {"title": "Schermen en toestanden", "hint": "Alleen voor UI-features: elk scherm en zijn toestanden (standaard, laden, leeg, fout, randgevallen). Leeg laten als de feature geen interface heeft."},
+    "links": {"title": "Nuttige links", "hint": "Links die helpen de feature te begrijpen: mockups of prototype, architectuurdiagrammen, documentatie."},
+    "diagnosis": {"title": "Diagnose (logs, screenshots, video)", "hint": "Alles wat helpt de bug te begrijpen: screenshots, foutlogs, een video waarop het gebeurt."},
+    "steps": {"title": "Stappen om te reproduceren", "hint": "De exacte stappen, genummerd: 1. Ga naar… 2. Klik op… 3. Zie… Een defect gevonden via een review, een audit of het lezen van de code en nooit gereproduceerd: schrijf „Niet gereproduceerd — gevonden via <review / audit>” en beschrijf het foutieve uitvoeringspad onder Diagnose. Het blijft een bug."},
+    "expected": {"title": "Verwacht resultaat", "hint": "Het verwachte gedrag."},
+    "actual": {"title": "Werkelijk resultaat", "hint": "Het huidige gedrag, en waarom het fout is. Niet gereproduceerd: het foutieve gedrag zoals de code het laat vermoeden, wat er gebeurt zodra het pad doorlopen wordt."},
+    "acceptance": {"title": "Acceptatiecriteria", "hint": "Eén controleerbare bewering per criterium, genummerd AC-1, AC-2…, in de vorm Als / Dan. Voor een UI: dek de toestanden af (laden, leeg, fout, randgevallen). Voorbeeld: AC-1 Als de gebruiker een lege inbox opent, dan toont het scherm „Geen berichten”."},
+    "acceptance.bug": {"hint": "Eén controleerbare bewering per criterium, genummerd AC-1, AC-2…, in de vorm Als / Dan, die de fix aantoont: minstens een regressietest die faalt vóór de fix en slaagt erna. Markeer met „(na deployment)” een criterium dat pas na deployment te controleren is, met de omgeving, de termijn en de meting."},
+    "acceptance.tech": {"hint": "Eén controleerbare bewering per criterium, genummerd AC-1, AC-2…, bij voorkeur in de vorm Als / Dan. Elk criterium objectief te controleren: een test, een commando, een observatie."},
+    "files": {"title": "Bestanden en entry points", "hint": "De bestanden, functies, routes, modules of componenten om aan te passen, met hun exacte paden: een startpunt, geen opgelegde oplossing."},
+    "out_of_scope": {"title": "Buiten scope", "hint": "Wat dit issue expliciet NIET doet, zodat de scope niet uitdijt. Verwijs waar nodig naar andere issues."},
+    "questions": {"title": "Open vragen", "hint": "Functionele of technische onzekerheden om vóór of tijdens de ontwikkeling op te helderen. Leeg betekent geen."},
+    "technical": {
+      "title": "Technische informatie",
+      "hint": "Vul in wat van toepassing is.",
+      "fields": [
+        {"label": "Detectie:", "hint": "gezien in productie / gevonden via een review of een audit, niet gereproduceerd"},
+        {"label": "Omgeving:", "hint": "productie / staging / lokaal"},
+        {"label": "Browser / OS / apparaat:", "hint": "indien relevant"},
+        {"label": "App-versie:", "hint": "indien van toepassing"},
+        {"label": "URL of endpoint:", "hint": "voor een API"}
+      ]
+    },
+    "readiness": {
+      "title": "Klaar voor ontwikkeling",
+      "hint": "Is dit issue klaar om opgepakt te worden? Vink elk vakje aan zodra het klopt.",
+      "items": {
+        "context": "De **context** is duidelijk omschreven",
+        "specs": "De **specificaties** zijn volledig en begrijpelijk",
+        "description": "De **technische beschrijving** is volledig en begrijpelijk",
+        "acceptance": "De **acceptatiecriteria** zijn geschreven en gevalideerd",
+        "out_of_scope": "De **scope** is afgebakend",
+        "questions": "Er staat geen blokkerende **open vraag** meer open"
+      }
+    }
+  }
+}

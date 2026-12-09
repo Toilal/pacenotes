@@ -4,6 +4,7 @@ import json
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -33,6 +34,7 @@ class FakeGh:
 
     answers: dict[tuple[str, ...], Any] = field(default_factory=dict)
     calls: list[list[str]] = field(default_factory=list)
+    body_files: list[str] = field(default_factory=list)
 
     def on(self, *prefix: str, returns: Any = "", fails: str | None = None) -> None:
         self.answers[prefix] = gh.GhError(fails) if fails is not None else returns
@@ -40,6 +42,9 @@ class FakeGh:
     def run(self, args: Sequence[str], repo: str | None = None) -> str:
         call = [*args, *(["--repo", repo] if repo else [])]
         self.calls.append(call)
+        if "--body-file" in args:
+            path = Path(args[list(args).index("--body-file") + 1])
+            self.body_files.append(path.read_text(encoding="utf-8"))
         for prefix in sorted(self.answers, key=len, reverse=True):
             if tuple(args[: len(prefix)]) == prefix:
                 answer = self.answers[prefix]

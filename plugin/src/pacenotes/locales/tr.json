@@ -1,0 +1,53 @@
+{
+  "language": "Türkçe",
+  "kinds": {
+    "feature": {"name": "Özellik", "about": "Geliştirme için tanımlanmış yeni bir davranış"},
+    "bug": {"name": "Hata", "about": "Bir şey olması gerektiği gibi çalışmıyor"},
+    "tech": {"name": "Teknik görev", "about": "Migration, bağımlılıklar, altyapı, refactoring"}
+  },
+  "sections": {
+    "brief": {"title": "Kısaca", "hint": "Destek ya da satış ekibine anlatır gibi, jargon kullanmadan (dosya, sınıf ya da şirket içi kısaltma olmadan) 1–2 cümleyle: bu özellik kimin neyi yapmasını sağlayacak."},
+    "brief.bug": {"hint": "Destek ya da satış ekibine anlatır gibi, jargon kullanmadan 1–2 cümleyle: ne çalışmıyor, kimin için ve bunun yerine ne bekleniyor."},
+    "brief.tech": {"hint": "Destek ya da satış ekibine anlatır gibi, jargon kullanmadan 1–2 cümleyle: bu çalışma neyi, neden değiştiriyor. Görünür bir değişiklik yoksa bunu belirtin: “Görünür bir değişiklik yok: … önlemek için … yapıyoruz”."},
+    "context": {"title": "Bağlam", "hint": "Tek cümleyle, özelliğin amacı ya da çözdüğü sorun."},
+    "context.bug": {"hint": "Hatayla nerede karşılaşıldı: hangi sayfa, işlem, API, ortam."},
+    "context.tech": {"hint": "Yapılacak teknik iş ve amacı (migration, bağımlılık güncellemesi, altyapı…)."},
+    "specs": {"title": "Spesifikasyonlar", "hint": "Tüm işlevsel ve teknik spesifikasyonlar: iş kuralları, beklenen davranış, kısıtlar. Uygun olduğunda: oluşturulacak ya da değiştirilecek endpoint'ler (metotlar, route'lar, parametreler), veri modelleri (girdiler, çıktılar), doğrulama kuralları, hata durumundaki davranış, veritabanı değişiklikleri (migration'lar, ilişkiler)."},
+    "description": {"title": "Teknik açıklama", "hint": "Yapılacak adımlar ya da değişiklikler: etkilenen bileşenler, bağımlılıklar, teknik kısıtlar."},
+    "screens": {"title": "Ekranlar ve durumlar", "hint": "Yalnızca arayüzü olan özellikler için: her ekran ve durumları (varsayılan, yükleniyor, boş, hata, uç durumlar). Özelliğin arayüzü yoksa boş bırakın."},
+    "links": {"title": "Faydalı bağlantılar", "hint": "Özelliği anlamaya yardımcı bağlantılar: mockup'lar ya da prototip, mimari diyagramlar, dokümantasyon."},
+    "diagnosis": {"title": "Teşhis (loglar, ekran görüntüleri, video)", "hint": "Hatayı anlamaya yardımcı her şey: ekran görüntüleri, hata logları, hatanın oluşunu gösteren bir video."},
+    "steps": {"title": "Yeniden üretme adımları", "hint": "Kesin adımlar, numaralı: 1. Şuraya gidin… 2. Şuna tıklayın… 3. Şunu görün… Bir inceleme, denetim ya da kod okuması sırasında bulunmuş ve hiç yeniden üretilmemiş bir kusur için: “Yeniden üretilmedi — <inceleme / denetim> ile bulundu” yazın ve hatalı çalışma yolunu Teşhis bölümünde açıklayın. Yine de bir hatadır."},
+    "expected": {"title": "Beklenen sonuç", "hint": "Beklenen davranış."},
+    "actual": {"title": "Gerçekleşen sonuç", "hint": "Bugünkü davranış ve neden yanlış olduğu. Yeniden üretilmediyse: kodun işaret ettiği hatalı davranış, bu yoldan geçildiğinde ne olacağı."},
+    "acceptance": {"title": "Kabul kriterleri", "hint": "Kriter başına doğrulanabilir tek bir ifade, AC-1, AC-2… şeklinde numaralı, Eğer / O zaman biçiminde. Arayüz için durumlarını kapsayın (yükleniyor, boş, hata, uç durumlar). Örnek: AC-1 Eğer kullanıcı boş bir gelen kutusunu açarsa, o zaman ekranda “Mesaj yok” yazar."},
+    "acceptance.bug": {"hint": "Kriter başına doğrulanabilir tek bir ifade, AC-1, AC-2… şeklinde numaralı, Eğer / O zaman biçiminde, düzeltmeyi kanıtlayan: en azından düzeltmeden önce başarısız olan, sonra geçen bir regresyon testi. Yalnızca dağıtımdan sonra doğrulanabilen bir kriteri ortam, bekleme süresi ve ölçütle birlikte “(dağıtımdan sonra)” olarak işaretleyin."},
+    "acceptance.tech": {"hint": "Kriter başına doğrulanabilir tek bir ifade, AC-1, AC-2… şeklinde numaralı, ideal olarak Eğer / O zaman biçiminde. Her biri nesnel olarak doğrulanır: bir test, bir komut, bir gözlem."},
+    "files": {"title": "Dosyalar ve giriş noktaları", "hint": "Değiştirilecek dosyalar, fonksiyonlar, route'lar, modüller ya da bileşenler, tam yollarıyla: dayatılmış bir çözüm değil, bir başlangıç noktası."},
+    "out_of_scope": {"title": "Kapsam dışı", "hint": "Kapsamın kaymasını önlemek için bu issue'nun açıkça YAPMADIĞI şeyler. Gerektiğinde başka issue'lara yönlendirin."},
+    "questions": {"title": "Açık sorular", "hint": "Geliştirmeden önce ya da geliştirme sırasında netleştirilecek işlevsel veya teknik belirsizlikler. Boşsa yok demektir."},
+    "technical": {
+      "title": "Teknik bilgiler",
+      "hint": "Geçerli olanları doldurun.",
+      "fields": [
+        {"label": "Tespit:", "hint": "production'da görüldü / bir inceleme ya da denetimle bulundu, yeniden üretilmedi"},
+        {"label": "Ortam:", "hint": "production / staging / local"},
+        {"label": "Tarayıcı / OS / cihaz:", "hint": "ilgiliyse"},
+        {"label": "Uygulama sürümü:", "hint": "varsa"},
+        {"label": "URL ya da endpoint:", "hint": "API için"}
+      ]
+    },
+    "readiness": {
+      "title": "Geliştirmeye hazır",
+      "hint": "Bu issue ele alınmaya hazır mı? Her kutuyu, koşul sağlandığında işaretleyin.",
+      "items": {
+        "context": "**Bağlam** net biçimde tanımlanmış",
+        "specs": "**Spesifikasyonlar** eksiksiz ve anlaşılır",
+        "description": "**Teknik açıklama** eksiksiz ve anlaşılır",
+        "acceptance": "**Kabul kriterleri** yazılmış ve onaylanmış",
+        "out_of_scope": "**Kapsam** sınırlandırılmış",
+        "questions": "Engelleyici **açık soru** kalmamış"
+      }
+    }
+  }
+}

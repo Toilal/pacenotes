@@ -1,0 +1,206 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes import sections
+from pacenotes.cli import TEMPLATE_KINDS, main
+from pacenotes.templates import (
+    EMOJIS,
+    KINDS,
+    LOCALES,
+    languages,
+    render,
+    split_frontmatter,
+)
+
+LANGUAGES = languages()
+
+
+def _shape(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _shape(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_shape(item) for item in value]
+    return str
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, dict):
+        return [s for item in value.values() for s in _strings(item)]
+    if isinstance(value, list):
+        return [s for item in value for s in _strings(item)]
+    return [value]
+
+
+def _load(lang: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(
+        (LOCALES / f"{lang}.json").read_text(encoding="utf-8")
+    )
+    return loaded
+
+
+def test_english_and_french_are_among_the_languages() -> None:
+    assert {"en", "fr"} <= set(LANGUAGES)
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_a_locale_has_every_word_english_has(lang: str) -> None:
+    assert _shape(_load(lang)) == _shape(_load("en"))
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_no_word_breaks_the_comment_it_goes_in(lang: str) -> None:
+    for text in _strings(_load(lang)):
+        assert text.strip(), lang
+        assert "-->" not in text
+        assert "<!--" not in text
+
+
+def test_the_cli_and_the_templates_know_the_same_kinds() -> None:
+    assert set(TEMPLATE_KINDS) == set(KINDS)
+
+
+def test_every_section_has_an_emoji_and_english_words() -> None:
+    words = _load("en")["sections"]
+    for kind in KINDS.values():
+        for section in kind.sections:
+            assert section in EMOJIS
+            assert section in words
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_a_template_anchors_its_sections_and_reads_back_empty(
+    kind: str, lang: str
+) -> None:
+    meta, body = split_frontmatter(render(kind, lang))
+
+    assert meta["labels"] == list(KINDS[kind].labels)
+    assert meta["name"] == _load(lang)["kinds"][kind]["name"]
+    assert body.startswith(f"<!-- pacenotes:template {kind} -->\n")
+    _, found = sections.parse(body)
+    assert [section.id for section in found] == list(KINDS[kind].sections)
+    for section in found:
+        assert section.heading.startswith(f"### {EMOJIS[section.id]} ")
+        if section.id == "readiness":
+            assert section.checked == (0, len(KINDS[kind].readiness))
+        elif section.id != "technical":
+            assert section.empty, section.id
+
+
+def test_the_french_feature_template_reads_as_pysae_writes_it() -> None:
+    text = render("feature", "fr")
+
+    assert "### 🗣️ En bref" in text
+    assert "### ✅ Critères d'acceptation" in text
+    assert "- [ ] Aucune **question ouverte** bloquante" in text
+
+
+def test_an_unknown_language_names_the_ones_there_are(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["template", "bug", "--lang", "xx"]) == 1
+    assert "pick one of" in capsys.readouterr().err
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "src").mkdir()
+    monkeypatch.chdir(tmp_path / "src")
+    return tmp_path
+
+
+def test_templates_writes_nothing_without_apply(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["templates"]) == 0
+
+    assert not (repo / ".github").exists()
+    out = capsys.readouterr().out
+    assert "+ .github/ISSUE_TEMPLATE/feature.md" in out
+    assert "--apply" in out
+
+
+def test_templates_apply_writes_them_in_the_language_asked(repo: Path) -> None:
+    assert main(["templates", "--apply", "--lang", "fr"]) == 0
+
+    folder = repo / ".github" / "ISSUE_TEMPLATE"
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "bug.md",
+        "feature.md",
+        "tech.md",
+    ]
+    assert (folder / "bug.md").read_text(encoding="utf-8") == render("bug", "fr")
+
+
+def test_templates_keeps_a_customized_one_unless_forced(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = repo / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (folder / "bug.md").write_text("custom\n", encoding="utf-8")
+    (folder / "question.md").write_text("ask\n", encoding="utf-8")
+
+    assert main(["templates", "--apply"]) == 0
+    assert (folder / "bug.md").read_text(encoding="utf-8") == "custom\n"
+    out = capsys.readouterr().out
+    assert "~ .github/ISSUE_TEMPLATE/bug.md" in out
+    assert "Other templates kept: question.md" in out
+
+    assert main(["templates", "--apply", "--force"]) == 0
+    assert (folder / "bug.md").read_text(encoding="utf-8") == render("bug")
+
+
+def test_template_gives_pacenotes_one_in_english_by_default(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["template", "feature"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == split_frontmatter(render("feature"))[1]
+    assert (
+        captured.err == "template: pacenotes (en)\nlabels: enhancement,status:refine\n"
+    )
+
+
+def test_template_prefers_the_repository_own_whatever_its_file_name(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = repo / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    own = render("bug", "fr").replace("### 🧩 Contexte", "### 🧩 Où ça casse")
+    (folder / "1-anomalie.md").write_text(own, encoding="utf-8")
+    output = tmp_path / "body.md"
+
+    assert main(["template", "bug", "--lang", "en", "--output", str(output)]) == 0
+
+    assert "### 🧩 Où ça casse" in output.read_text(encoding="utf-8")
+    assert capsys.readouterr().err == (
+        "template: .github/ISSUE_TEMPLATE/1-anomalie.md\nlabels: bug,status:refine\n"
+    )
+
+
+def test_template_outside_a_repository_gives_pacenotes_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("pacenotes.commands.template.repo_root", lambda start: None)
+
+    assert main(["template", "tech", "--lang", "fr"]) == 0
+    assert (
+        capsys.readouterr().err == "template: pacenotes (fr)\nlabels: status:refine\n"
+    )
+
+
+def test_templates_outside_a_repository_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("pacenotes.commands.templates.repo_root", lambda start: None)
+
+    assert main(["templates"]) == 1
+    assert "not in a git repository" in capsys.readouterr().err

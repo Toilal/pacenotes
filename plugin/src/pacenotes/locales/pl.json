@@ -1,0 +1,53 @@
+{
+  "language": "Polski",
+  "kinds": {
+    "feature": {"name": "Feature", "about": "Nowe zachowanie, wyspecyfikowane do implementacji"},
+    "bug": {"name": "Bug", "about": "Coś nie działa tak, jak powinno"},
+    "tech": {"name": "Zadanie techniczne", "about": "Migracja, zależności, infrastruktura, refaktoryzacja"}
+  },
+  "sections": {
+    "brief": {"title": "W skrócie", "hint": "W 1–2 zdaniach, bez żargonu (bez nazw plików, klas ani wewnętrznych skrótów), tak jak wyjaśnia się to supportowi lub działowi sprzedaży: co funkcjonalność umożliwi i komu."},
+    "brief.bug": {"hint": "W 1–2 zdaniach, bez żargonu, tak jak wyjaśnia się to supportowi lub działowi sprzedaży: co nie działa, u kogo i czego oczekuje się zamiast tego."},
+    "brief.tech": {"hint": "W 1–2 zdaniach, bez żargonu, tak jak wyjaśnia się to supportowi lub działowi sprzedaży: co zmienia ta praca i dlaczego. Jeśli nic widocznego się nie zmienia, napisz to wprost: „Brak widocznych zmian: …, aby uniknąć …”."},
+    "context": {"title": "Kontekst", "hint": "Jednym zdaniem: cel funkcjonalności lub problem, który rozwiązuje."},
+    "context.bug": {"hint": "Gdzie wystąpił bug: która strona, akcja, API, środowisko."},
+    "context.tech": {"hint": "Prace techniczne do wykonania i ich cel (migracja, aktualizacja zależności, infrastruktura…)."},
+    "specs": {"title": "Specyfikacja", "hint": "Wszystkie wymagania funkcjonalne i techniczne: reguły biznesowe, oczekiwane zachowanie, ograniczenia. W stosownych przypadkach: endpointy do utworzenia lub zmiany (metody, ścieżki, parametry), modele danych (wejście, wyjście), reguły walidacji, zachowanie w razie błędów, zmiany w bazie danych (migracje, relacje)."},
+    "description": {"title": "Opis techniczny", "hint": "Kroki lub zmiany do wprowadzenia: komponenty, których dotyczą, zależności, ograniczenia techniczne."},
+    "screens": {"title": "Ekrany i stany", "hint": "Tylko funkcjonalności z UI: każdy ekran i jego stany (domyślny, ładowanie, pusty, błąd, przypadki brzegowe). Zostaw puste, jeśli funkcjonalność nie ma interfejsu."},
+    "links": {"title": "Przydatne linki", "hint": "Linki pomagające zrozumieć funkcjonalność: makiety lub prototyp, diagramy architektury, dokumentacja."},
+    "diagnosis": {"title": "Diagnostyka (logi, zrzuty ekranu, wideo)", "hint": "Wszystko, co pomaga zrozumieć bug: zrzuty ekranu, logi błędów, nagranie, na którym widać problem."},
+    "steps": {"title": "Kroki do odtworzenia", "hint": "Dokładne kroki, ponumerowane: 1. Przejdź do… 2. Kliknij… 3. Zobacz… Defekt znaleziony podczas review, audytu lub lektury kodu i nigdy nieodtworzony: napisz „Nie odtworzono — źródło: <review / audyt>” i opisz błędną ścieżkę wykonania w sekcji Diagnostyka. To nadal bug."},
+    "expected": {"title": "Oczekiwany rezultat", "hint": "Oczekiwane zachowanie."},
+    "actual": {"title": "Rzeczywisty rezultat", "hint": "Obecne zachowanie i dlaczego jest błędne. Nie odtworzono: błędne zachowanie wynikające z kodu, czyli to, co się stanie, gdy ta ścieżka zostanie wykonana."},
+    "acceptance": {"title": "Kryteria akceptacji", "hint": "Jedno weryfikowalne stwierdzenie na kryterium, numerowane AC-1, AC-2…, w formie Gdy / Wtedy. Dla UI uwzględnij stany (ładowanie, pusty, błąd, przypadki brzegowe). Przykład: AC-1 Gdy użytkownik otwiera pustą skrzynkę odbiorczą, wtedy ekran wyświetla „Brak wiadomości”."},
+    "acceptance.bug": {"hint": "Jedno weryfikowalne stwierdzenie na kryterium, numerowane AC-1, AC-2…, w formie Gdy / Wtedy, dowodzące poprawki: co najmniej test regresji, który nie przechodzi przed poprawką, a przechodzi po niej. Oznacz „(po wdrożeniu)” kryterium weryfikowalne dopiero po wdrożeniu, podając środowisko, czas i miarę."},
+    "acceptance.tech": {"hint": "Jedno weryfikowalne stwierdzenie na kryterium, numerowane AC-1, AC-2…, najlepiej w formie Gdy / Wtedy. Każde weryfikowane obiektywnie: testem, poleceniem, obserwacją."},
+    "files": {"title": "Pliki i punkty wejścia", "hint": "Pliki, funkcje, endpointy, moduły lub komponenty do zmiany, z dokładnymi ścieżkami: punkt wyjścia, a nie narzucone rozwiązanie."},
+    "out_of_scope": {"title": "Poza zakresem", "hint": "Czego to zgłoszenie wprost NIE obejmuje, aby zakres się nie rozrastał. W razie potrzeby wskaż inne zgłoszenia."},
+    "questions": {"title": "Otwarte pytania", "hint": "Niejasności funkcjonalne lub techniczne do wyjaśnienia przed developmentem lub w jego trakcie. Puste oznacza brak."},
+    "technical": {
+      "title": "Informacje techniczne",
+      "hint": "Uzupełnij to, co dotyczy.",
+      "fields": [
+        {"label": "Wykrycie:", "hint": "zaobserwowane na produkcji / znalezione podczas review lub audytu, nieodtworzone"},
+        {"label": "Środowisko:", "hint": "produkcja / staging / lokalne"},
+        {"label": "Przeglądarka / system / urządzenie:", "hint": "jeśli istotne"},
+        {"label": "Wersja aplikacji:", "hint": "jeśli dotyczy"},
+        {"label": "URL lub endpoint:", "hint": "dla API"}
+      ]
+    },
+    "readiness": {
+      "title": "Gotowe do realizacji",
+      "hint": "Czy to zgłoszenie jest gotowe do podjęcia? Zaznacz każde pole, gdy warunek jest spełniony.",
+      "items": {
+        "context": "**Kontekst** jest jasno określony",
+        "specs": "**Specyfikacja** jest kompletna i zrozumiała",
+        "description": "**Opis techniczny** jest kompletny i zrozumiały",
+        "acceptance": "**Kryteria akceptacji** są spisane i zatwierdzone",
+        "out_of_scope": "**Zakres** jest wyznaczony",
+        "questions": "Nie ma blokujących **otwartych pytań**"
+      }
+    }
+  }
+}

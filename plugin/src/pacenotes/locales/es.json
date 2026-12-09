@@ -1,0 +1,53 @@
+{
+  "language": "Español",
+  "kinds": {
+    "feature": {"name": "Funcionalidad", "about": "Un nuevo comportamiento, especificado para el desarrollo"},
+    "bug": {"name": "Bug", "about": "Algo no funciona como debería"},
+    "tech": {"name": "Tarea técnica", "about": "Migración, dependencias, infraestructura, refactorización"}
+  },
+  "sections": {
+    "brief": {"title": "En resumen", "hint": "En 1 o 2 frases, sin jerga (ni archivos, ni clases, ni siglas internas), como se lo explicarías a soporte o a ventas: qué permitirá hacer la funcionalidad, y a quién."},
+    "brief.bug": {"hint": "En 1 o 2 frases, sin jerga, como se lo explicarías a soporte o a ventas: qué no funciona, para quién y qué se espera en su lugar."},
+    "brief.tech": {"hint": "En 1 o 2 frases, sin jerga, como se lo explicarías a soporte o a ventas: qué cambia este trabajo y por qué. Si no hay ningún cambio visible, dilo: «Sin cambios visibles: … para evitar …»."},
+    "context": {"title": "Contexto", "hint": "En una frase, el objetivo de la funcionalidad o el problema que resuelve."},
+    "context.bug": {"hint": "Dónde se encontró el bug: qué página, qué acción, qué API, qué entorno."},
+    "context.tech": {"hint": "El trabajo técnico a realizar y su objetivo (migración, actualización de dependencias, infraestructura…)."},
+    "specs": {"title": "Especificaciones", "hint": "Todas las especificaciones funcionales y técnicas: reglas de negocio, comportamiento esperado, restricciones. Cuando aplique: endpoints a crear o modificar (métodos, rutas, parámetros), modelos de datos (entradas, salidas), reglas de validación, comportamiento ante errores, cambios en la base de datos (migraciones, relaciones)."},
+    "description": {"title": "Descripción técnica", "hint": "Los pasos o cambios a realizar: componentes afectados, dependencias, restricciones técnicas."},
+    "screens": {"title": "Pantallas y estados", "hint": "Solo para funcionalidades con UI: cada pantalla y sus estados (por defecto, carga, vacío, error, casos límite). Dejar vacío si la funcionalidad no tiene interfaz."},
+    "links": {"title": "Enlaces útiles", "hint": "Enlaces que ayudan a entender la funcionalidad: maquetas o prototipo, diagramas de arquitectura, documentación."},
+    "diagnosis": {"title": "Diagnóstico (logs, capturas de pantalla, video)", "hint": "Todo lo que ayude a entender el bug: capturas de pantalla, logs de error, un video que lo muestre."},
+    "steps": {"title": "Pasos para reproducir", "hint": "Los pasos exactos, numerados: 1. Ir a… 2. Hacer clic en… 3. Observar… Un defecto encontrado en una revisión, una auditoría o leyendo el código, y nunca reproducido: escribir «No reproducido — encontrado en <revisión / auditoría>» y describir el camino de ejecución defectuoso en Diagnóstico. Sigue siendo un bug."},
+    "expected": {"title": "Resultado esperado", "hint": "El comportamiento esperado."},
+    "actual": {"title": "Resultado actual", "hint": "El comportamiento actual, y por qué es incorrecto. No reproducido: el comportamiento defectuoso tal como se desprende del código, lo que ocurrirá cuando se recorra ese camino."},
+    "acceptance": {"title": "Criterios de aceptación", "hint": "Un enunciado verificable por criterio, numerado AC-1, AC-2…, en formato Cuando / Entonces. Para una UI, cubrir sus estados (carga, vacío, error, casos límite). Ejemplo: AC-1 Cuando el usuario abre una bandeja de entrada vacía, entonces la pantalla muestra «No hay mensajes»."},
+    "acceptance.bug": {"hint": "Un enunciado verificable por criterio, numerado AC-1, AC-2…, en formato Cuando / Entonces, que demuestre la corrección: como mínimo un test de regresión que falle antes de la corrección y pase después. Marcar con «(tras el despliegue)» el criterio que solo se pueda verificar una vez desplegado, indicando el entorno, el plazo y la medida."},
+    "acceptance.tech": {"hint": "Un enunciado verificable por criterio, numerado AC-1, AC-2…, idealmente en formato Cuando / Entonces. Cada uno se verifica de forma objetiva: un test, un comando, una observación."},
+    "files": {"title": "Archivos y puntos de entrada", "hint": "Los archivos, funciones, rutas, módulos o componentes a modificar, con su ubicación exacta: un punto de partida, no una solución impuesta."},
+    "out_of_scope": {"title": "Fuera de alcance", "hint": "Lo que este ticket explícitamente NO hace, para evitar que el alcance se desborde. Remitir a otros tickets si procede."},
+    "questions": {"title": "Preguntas abiertas", "hint": "Dudas funcionales o técnicas a resolver antes o durante el desarrollo. Vacío significa ninguna."},
+    "technical": {
+      "title": "Información técnica",
+      "hint": "Completar lo que aplique.",
+      "fields": [
+        {"label": "Detección:", "hint": "observado en producción / encontrado en una revisión o auditoría, no reproducido"},
+        {"label": "Entorno:", "hint": "producción / staging / local"},
+        {"label": "Navegador / SO / dispositivo:", "hint": "si es relevante"},
+        {"label": "Versión de la app:", "hint": "si aplica"},
+        {"label": "URL o endpoint:", "hint": "para una API"}
+      ]
+    },
+    "readiness": {
+      "title": "Listo para desarrollo",
+      "hint": "¿Está este ticket listo para empezar? Marcar cada casilla cuando se cumpla.",
+      "items": {
+        "context": "El **contexto** está claramente definido",
+        "specs": "Las **especificaciones** están completas y son comprensibles",
+        "description": "La **descripción técnica** está completa y es comprensible",
+        "acceptance": "Los **criterios de aceptación** están redactados y validados",
+        "out_of_scope": "El **alcance** está delimitado",
+        "questions": "No queda ninguna **pregunta abierta** bloqueante"
+      }
+    }
+  }
+}
