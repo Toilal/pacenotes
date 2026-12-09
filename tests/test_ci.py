@@ -187,6 +187,20 @@ def test_a_before_the_clone_does_not_hold_leaves_the_last_commit_checked(
     assert _push("develop", before="1" * 40) == "HEAD~1..HEAD"
 
 
+@pytest.mark.spawns
+def test_the_first_push_of_a_repository_has_its_root_commit_checked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _git("init", "--initial-branch", "develop")
+    _commit("feat: the first commit")
+
+    found = _push("develop")
+
+    assert found == "HEAD"
+    assert _git("log", "--format=%s", found).splitlines() == ["feat: the first commit"]
+
+
 def test_a_pull_request_has_its_own_commits_checked() -> None:
     env = {"EVENT_NAME": "pull_request", "PR_BASE_SHA": "abc", "PR_HEAD_SHA": "def"}
 

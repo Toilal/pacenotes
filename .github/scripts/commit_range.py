@@ -21,6 +21,12 @@ def _git(*args: str) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def _last_commit() -> str:
+    """The last commit alone, as a range: the root commit has no parent."""
+    has_parent = _git("rev-parse", "--verify", "--quiet", "HEAD~1") is not None
+    return "HEAD~1..HEAD" if has_parent else "HEAD"
+
+
 def commit_range(env: Mapping[str, str]) -> str:
     if env["EVENT_NAME"] == "pull_request":
         return f"{env['PR_BASE_SHA']}..{env['PR_HEAD_SHA']}"
@@ -31,7 +37,7 @@ def commit_range(env: Mapping[str, str]) -> str:
     before = env.get("BEFORE") or NO_COMMIT
     # A force-push leaves a "before" this clone may not hold.
     if before == NO_COMMIT or _git("cat-file", "-e", f"{before}^{{commit}}") is None:
-        return "HEAD~1..HEAD"
+        return _last_commit()
     return f"{before}..{env['AFTER']}"
 
 
