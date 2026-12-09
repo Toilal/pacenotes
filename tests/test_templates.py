@@ -141,7 +141,7 @@ def test_templates_apply_writes_them_in_the_language_asked(repo: Path) -> None:
 
 
 def test_templates_keeps_a_customized_one_unless_forced(
-    repo: Path, capsys: pytest.CaptureFixture[str]
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     folder = repo / ".github" / "ISSUE_TEMPLATE"
     folder.mkdir(parents=True)
@@ -154,8 +154,14 @@ def test_templates_keeps_a_customized_one_unless_forced(
     assert "~ .github/ISSUE_TEMPLATE/bug.md" in out
     assert "Other templates kept: question.md" in out
 
-    assert main(["templates", "--apply", "--force"]) == 0
+    committed: list[str] = []
+    monkeypatch.setattr(
+        "pacenotes.git.commit",
+        lambda root, paths, message: committed.append(message) or True,
+    )
+    assert main(["templates", "--apply", "--force", "--commit"]) == 0
     assert (folder / "bug.md").read_text(encoding="utf-8") == render("bug")
+    assert committed == ["chore: update pacenotes' issue templates"]
 
 
 def test_template_gives_pacenotes_one_in_english_by_default(

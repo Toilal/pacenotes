@@ -13,7 +13,8 @@ from pacenotes.templates import (
     repo_root,
 )
 
-COMMIT_MESSAGE = "chore: add pacenotes' issue templates"
+ADDED = "chore: add pacenotes' issue templates"
+UPDATED = "chore: update pacenotes' issue templates"
 
 
 def step(lang: str, apply: bool, force: bool, commit: bool) -> int:
@@ -45,12 +46,13 @@ def step(lang: str, apply: bool, force: bool, commit: bool) -> int:
     if others:
         print(f"Other templates kept: {', '.join(others)}")
     if apply and to_write:
+        message = UPDATED if any(path.exists() for path in to_write) else ADDED
         folder.mkdir(parents=True, exist_ok=True)
         for path in to_write:
             path.write_text(wanted[path.name], encoding="utf-8")
         print(f"Wrote {len(to_write)} template(s) in {lang}.")
-        if commit and git.commit(root, to_write, COMMIT_MESSAGE):
-            print(f"Committed: {COMMIT_MESSAGE}")
+        if commit and git.commit(root, to_write, message):
+            print(f"Committed: {message}")
     return len(to_write)
 
 
