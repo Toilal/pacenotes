@@ -3,12 +3,18 @@ from __future__ import annotations
 import argparse
 
 from pacenotes import gh
-from pacenotes.schema import KINDS, PRIORITIES, SIZE_PREFIX, SIZES, STATUS_PREFIX
+from pacenotes.schema import (
+    KIND_LABELS,
+    PRIORITIES,
+    SIZE_PREFIX,
+    SIZES,
+    STATUS_PREFIX,
+)
 from pacenotes.sections import checks
 
 
 def _group(label: str) -> str | None:
-    if label in KINDS:
+    if label in KIND_LABELS.values():
         return "kind"
     if label in PRIORITIES:
         return "priority"
@@ -21,7 +27,7 @@ def _group(label: str) -> str | None:
 
 def run(args: argparse.Namespace) -> int:
     wanted = {
-        "kind": args.kind,
+        "kind": KIND_LABELS[args.kind] if args.kind else None,
         "priority": args.priority,
         "size": f"{SIZE_PREFIX}{args.size}" if args.size else None,
         "status": (

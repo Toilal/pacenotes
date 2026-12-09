@@ -6,7 +6,13 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from pacenotes.schema import KINDS, PRIORITIES, SIZE_PREFIX, SIZES, STATUS_PREFIX
+from pacenotes.schema import (
+    KIND_LABELS,
+    PRIORITIES,
+    SIZE_PREFIX,
+    SIZES,
+    STATUS_PREFIX,
+)
 
 FIELDS = "number,title,labels,createdAt,url"
 TO_TAKE = (None, "refine", "ready")
@@ -49,7 +55,9 @@ class Issue:
 
     @property
     def kind(self) -> str | None:
-        return self._first("", KINDS)
+        return next(
+            (kind for kind, label in KIND_LABELS.items() if label in self.labels), None
+        )
 
     def as_json(self) -> dict[str, Any]:
         return {

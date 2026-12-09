@@ -6,10 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import gh
-from pacenotes.schema import KINDS as KIND_LABELS
-from pacenotes.schema import STATUS_PREFIX
+from pacenotes.schema import KIND_LABELS, STATUS_PREFIX, kind_of
 from pacenotes.sections import fill, parse
-from pacenotes.templates import KIND_ALIASES, MARKER, body_for
+from pacenotes.templates import MARKER, body_for
 
 FIELDS = "number,title,labels,body"
 
@@ -44,10 +43,7 @@ def step(
         if MARKER.search(body) or parse(body)[1]:
             print(f"= #{number} already on a template: {title}")
             continue
-        chosen = kind or next(
-            (x for x in labels if x in KIND_LABELS),
-            next((KIND_ALIASES[x] for x in labels if x in KIND_ALIASES), None),
-        )
+        chosen = kind or kind_of(labels)
         if chosen is None:
             print(
                 f"? #{number} has no kind label, skipped "
@@ -63,13 +59,13 @@ def step(
             fill(template, {"context": quoted(body)}) if body.strip() else template
         )
         has_status = any(label.startswith(STATUS_PREFIX) for label in labels)
-        has_kind = any(label in KIND_LABELS for label in labels)
+        has_kind = any(label in KIND_LABELS.values() for label in labels)
         add = [
             label
             for label in template_labels
             if label not in labels
             and not (label.startswith(STATUS_PREFIX) and has_status)
-            and not (label in KIND_LABELS and has_kind)
+            and not (label in KIND_LABELS.values() and has_kind)
         ]
         extra = ["--add-label", ",".join(add)] if add else []
         try:

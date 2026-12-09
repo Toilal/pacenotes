@@ -1,5 +1,6 @@
 """The labels that make a repository's issues a database: what kind of work an issue
-is (one per issue template), how urgent and how big, and where it stands."""
+is (one per issue template, GitHub's default label where there is one), how urgent
+and how big, and where it stands."""
 
 from __future__ import annotations
 
@@ -16,14 +17,16 @@ class Label:
 STATUS_PREFIX = "status:"
 SIZE_PREFIX = "size:"
 
-KINDS = ("bug", "feature", "tech")
+KIND_LABELS = {"feature": "enhancement", "bug": "bug", "tech": "tech"}
+# Other GitHub defaults an existing issue may carry, read to pick its template.
+KIND_ALIASES = {"documentation": "tech"}
 PRIORITIES = ("P1", "P2", "P3")
 SIZES = ("XS", "S", "M", "L", "XL")
 STATUSES = ("refine", "ready", "doing", "blocked")
 
 LABELS = (
-    Label("bug", "d73a4a", "Something does not work as it should"),
-    Label("feature", "a2eeef", "A new behaviour, specified for development"),
+    Label("bug", "d73a4a", "Something isn't working"),
+    Label("enhancement", "a2eeef", "New feature or request"),
     Label("tech", "c5def5", "Migration, dependencies, infrastructure, refactoring"),
     Label("P1", "b60205", "Priority: now"),
     Label("P2", "d93f0b", "Priority: next"),
@@ -38,6 +41,15 @@ LABELS = (
     Label("status:doing", "1d76db", "Being built"),
     Label("status:blocked", "000000", "Waiting on something outside the issue"),
 )
+
+
+def kind_of(labels: list[str]) -> str | None:
+    """The template kind an issue's labels name, its own kind label first."""
+    for label in labels:
+        for kind, kind_label in KIND_LABELS.items():
+            if label == kind_label:
+                return kind
+    return next((KIND_ALIASES[x] for x in labels if x in KIND_ALIASES), None)
 
 
 def status_label(status: str) -> str:

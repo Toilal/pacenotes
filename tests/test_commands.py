@@ -6,8 +6,7 @@ import pytest
 
 from pacenotes.cli import SIZE_CHOICES, TEMPLATE_KINDS, main
 from pacenotes.commands.labels import plan
-from pacenotes.schema import KINDS as SCHEMA_KINDS
-from pacenotes.schema import LABELS, SIZES
+from pacenotes.schema import KIND_LABELS, LABELS, SIZES
 from pacenotes.templates import KINDS as TEMPLATES
 from tests.conftest import FakeGh, issue
 
@@ -37,9 +36,10 @@ def test_the_cli_offers_the_sizes_the_schema_has() -> None:
 
 
 def test_the_kinds_are_the_templates() -> None:
-    assert set(SCHEMA_KINDS) == set(TEMPLATE_KINDS) == set(TEMPLATES)
+    assert set(KIND_LABELS) == set(TEMPLATE_KINDS) == set(TEMPLATES)
     for kind, template in TEMPLATES.items():
-        assert kind in template.labels
+        assert KIND_LABELS[kind] in template.labels
+        assert KIND_LABELS[kind] in {label.name for label in LABELS}
 
 
 def test_a_repository_with_every_label_has_nothing_to_change() -> None:

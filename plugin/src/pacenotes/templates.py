@@ -57,7 +57,7 @@ KINDS = {
             "questions",
             "readiness",
         ),
-        labels=("feature", "status:refine"),
+        labels=("enhancement", "status:refine"),
         readiness=("context", "specs", "acceptance", "out_of_scope", "questions"),
     ),
     "bug": Kind(
@@ -88,10 +88,6 @@ KINDS = {
         readiness=("context", "description", "acceptance", "out_of_scope", "questions"),
     ),
 }
-
-
-# GitHub's default labels an existing issue may carry instead of a kind of pacenotes.
-KIND_ALIASES = {"enhancement": "feature", "documentation": "tech"}
 
 
 class TemplateError(Exception):
