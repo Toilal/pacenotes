@@ -13,6 +13,12 @@ from pacenotes import gh
 
 
 @pytest.fixture(autouse=True)
+def isolated_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test runs outside any checkout: this repository's own templates stay out."""
+    monkeypatch.chdir(tmp_path)
+
+
+@pytest.fixture(autouse=True)
 def no_real_gh(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """A unit test starts no program, `gh` least of all, unless marked `spawns`."""
     if request.node.get_closest_marker("spawns"):

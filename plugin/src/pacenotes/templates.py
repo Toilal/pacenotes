@@ -194,6 +194,7 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
 def body_for(kind: str, lang: str, start: Path) -> tuple[str, list[str], str]:
     """The body of a new issue of that kind, the labels its template sets, and where
     it came from: the repository's own template, else pacenotes' in `lang`."""
+    locale(lang)
     root = repo_root(start)
     own = repo_template(root, kind) if root else None
     if own is not None and root is not None:

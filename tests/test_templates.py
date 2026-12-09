@@ -206,3 +206,14 @@ def test_templates_outside_a_repository_says_so(
 
     assert main(["templates"]) == 1
     assert "not in a git repository" in capsys.readouterr().err
+
+
+def test_an_unknown_language_is_refused_even_with_the_repository_own_template(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = repo / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (folder / "bug.md").write_text(render("bug"), encoding="utf-8")
+
+    assert main(["template", "bug", "--lang", "xx"]) == 1
+    assert "pick one of" in capsys.readouterr().err
