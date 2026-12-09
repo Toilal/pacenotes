@@ -90,7 +90,8 @@ pacenotes set NUMBER [--kind KIND] [--priority P] [--size S] [--status STATUS] [
 ```
 
 Sets labels, each replacing the issue's other label of its group (`--kind feature`
-sets `type:feature`). `--status none`
+sets `type:feature`). `--status ready` waits for every readiness box ticked and for
+acceptance criteria in pacenotes' format. `--status none`
 removes the status. `--status ready` refuses while a readiness box is unticked, unless
 `--force`.
 
@@ -101,6 +102,16 @@ pacenotes check NUMBER (BOX… | --all) [--uncheck] [--ready]
 Ticks (or unticks) readiness boxes by their id (`context`, `specs`, `description`,
 `acceptance`, `out_of_scope`, `questions`), and says which are left. `--ready` then
 sets `status:ready`, refused while a box is unticked.
+
+```
+pacenotes ac NUMBER [AC… (--proof TEXT | --defer HOW | --reset)] [--format] [--json]
+```
+
+The issue's [acceptance criteria](templates.md#acceptance-criteria) and where each
+stands: pending, verified (with its proof) or deferred to after deployment (with how
+to check it then); lines out of format are reported. With criteria named, marks them.
+`--format` puts lines written by hand (`AC-1 When…`, a list item, a sentence) in
+pacenotes' format. `--json` adds what keeps the issue from being merged (`blocking`).
 
 ```
 pacenotes refinement NUMBER FILE
@@ -134,8 +145,9 @@ description when given.
 pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 ```
 
-Merges the current branch's pull request (or `--pr`), which must close the issue:
-marks it ready, merges it with the method the repository allows that the base
+Merges the current branch's pull request (or `--pr`), which must close the issue,
+once every acceptance criterion of the issue is verified or deferred (`--force` to
+merge anyway; it says so): marks it ready, merges it with the method the repository allows that the base
 branch's last 30 commits use most (merge commits, squashed `(#N)` subjects, or a
 linear history: rebase), and stops when a rule holds it. Then checks the issue closed
 and removes its status, deletes the branch on origin (unless GitHub does) and pulls
@@ -148,6 +160,6 @@ it does the rest.
 |---|---|
 | `issue-new` | `labels`, `search`, `template`, `new` |
 | `issue-next` | `next`, `labels` |
-| `issue-refine` | `show`, `section`, `refinement`, `check`, `set`, `adopt` |
+| `issue-refine` | `show`, `section`, `ac`, `refinement`, `check`, `set`, `adopt` |
 | `issue-setup` | `setup` |
-| `issue-ship` | `show`, `set`, `section`, `pr`, `merge`, `next` |
+| `issue-ship` | `show`, `set`, `section`, `ac`, `pr`, `merge`, `next` |

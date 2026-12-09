@@ -2,7 +2,7 @@
 name: issue-ship
 description: "Take a GitHub issue from spec to merge in a Claude worktree: refine and validate it, implement with tests, adversarial review and fixes, merge gate, PR, merge, cleanup. 'ship #12', 'do ticket #12 and merge it', 'chain #12 and #13'."
 argument-hint: "<issue number, or a description to open one from> [autonomy]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)"]
 ---
 
 # Ship an issue
@@ -72,9 +72,14 @@ question about progress is answered in a few lines (a table per issue), not a st
 - Run the `code-review` skill on the branch, everything committed:
   `args: "high <branch>"`; `medium` for a fix confined to one module. Never `max` or
   `ultra` unless the user asks. No `--fix`: a fix lands with its test.
-- The review checks correctness and the repository's rules, not the spec: check each
-  of the issue's acceptance criteria (`AC-1`… in `pacenotes show <N>`, or
-  `pacenotes section <N> acceptance`) against the diff and its tests yourself.
+- The review checks correctness and the repository's rules, not the spec: **verify
+  each acceptance criterion** yourself. `pacenotes ac <N>` lists them and where each
+  stands. For each one, find what proves it in the diff (a test that fails without
+  the change, a command and its output, a check run) and record it:
+  `pacenotes ac <N> AC-1 --proof "tests/test_inbox.py::test_empty"`. One only a
+  deployment can check: `pacenotes ac <N> AC-3 --defer "where, when, what is
+  measured"`. A criterion nothing proves is work left: write its test, or ask the
+  user (`AskUserQuestion`) whether it changes; never mark it to get past the merge.
 - Fix the material findings with tests, each mutation-checked, then commit. Fix the
   pre-existing findings of the same class as the issue too; open a **new issue**
   (`issue-new`, linked) for the others rather than widening the PR. Take a nit only
@@ -94,10 +99,13 @@ question about progress is answered in a few lines (a table per issue), not a st
 ## 6. Finish the PR and merge
 
 - Write the final description to a scratchpad file: what and why (the root cause for
-  a bug), each acceptance criterion and the test or check that proves it, the checks
-  run and their results, the mutation checks, the review's findings fixed and those
-  filed elsewhere. `pacenotes pr <N> --body FILE` puts it on the PR (`Closes #N` kept).
-- `pacenotes merge <N>`: marks the PR ready, merges it with the method the repository
+  a bug), each acceptance criterion and its proof (as `pacenotes ac <N>` lists them),
+  the checks run and their results, the mutation checks, the review's findings fixed
+  and those filed elsewhere. `pacenotes pr <N> --body FILE` puts it on the PR
+  (`Closes #N` kept).
+- `pacenotes merge <N>`: refused while a criterion is pending or out of format (its
+  `--force` is the user's call, never yours). Then marks the PR ready, merges it with
+  the method the repository
   allows that its history uses (`--method` to choose), checks the issue closed and
   removes its status, deletes the branch on origin and pulls the main checkout. When a
   rule keeps the PR from being merged (a required review, a protected branch), it

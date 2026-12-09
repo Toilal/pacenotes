@@ -227,6 +227,30 @@ def build_parser() -> argparse.ArgumentParser:
         help="the description; `Closes #N` is added when missing",
     )
 
+    ac = _add_command(
+        sub,
+        "ac",
+        "An issue's acceptance criteria and where each stands; with criteria named, "
+        "mark them verified (--proof), deferred to after deployment (--defer) or "
+        "pending again (--reset).",
+        repo,
+    )
+    ac.add_argument("number", type=int, help="the issue")
+    ac.add_argument("ids", nargs="*", metavar="AC", help="the criteria: AC-1…")
+    ac.add_argument("--proof", help="what proves them: a test, a check, a run")
+    ac.add_argument(
+        "--defer",
+        metavar="HOW",
+        help="checkable only once deployed: where, when and how to check them",
+    )
+    ac.add_argument("--reset", action="store_true", help="pending again")
+    ac.add_argument(
+        "--format",
+        action="store_true",
+        help="put the section's lines written by hand in pacenotes' format",
+    )
+    ac.add_argument("--json", action="store_true", help="print JSON")
+
     merge = _add_command(
         sub,
         "merge",
@@ -237,6 +261,11 @@ def build_parser() -> argparse.ArgumentParser:
     merge.add_argument("number", type=int, help="the issue it closes")
     merge.add_argument(
         "--pr", type=int, help="the pull request (default: the current branch's)"
+    )
+    merge.add_argument(
+        "--force",
+        action="store_true",
+        help="merge even with acceptance criteria pending or out of format",
     )
     merge.add_argument(
         "--method",
@@ -252,6 +281,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not getattr(args, "command", None):
         parser.print_help()
         return 2
+    from pacenotes.acceptance import AcceptanceError
     from pacenotes.gh import GhError
     from pacenotes.git import GitError
     from pacenotes.sections import SectionError
@@ -260,6 +290,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     module = importlib.import_module(f"pacenotes.commands.{args.command}")
     try:
         return int(module.run(args))
-    except (GhError, GitError, SectionError, TemplateError) as error:
+    except (AcceptanceError, GhError, GitError, SectionError, TemplateError) as error:
         sys.stderr.write(f"pacenotes: {error}\n")
         return 1

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 
 from pacenotes import gh
+from pacenotes.acceptance import prepared
 from pacenotes.sections import SectionError, fill, find, parse, read_fills
 
 
@@ -26,7 +27,8 @@ def run(args: argparse.Namespace) -> int:
             f"`pacenotes adopt {args.number} --apply` puts it on a template"
         )
     if args.fill:
-        gh.edit_body(args.number, fill(body, read_fills(args.fill)), args.repo)
+        contents = prepared(body, read_fills(args.fill))
+        gh.edit_body(args.number, fill(body, contents), args.repo)
         names = ", ".join(pair.partition("=")[0] for pair in args.fill)
         print(f"#{args.number}: {names} updated")
         return 0

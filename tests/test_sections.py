@@ -79,7 +79,21 @@ def test_section_prints_one(
     assert capsys.readouterr().out == "Short.\n"
 
 
-def test_section_set_edits_the_body_with_that_section_replaced(
+def test_section_fill_edits_the_body_with_that_section_replaced(
+    fake_gh: FakeGh, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh, BODY)
+    fake_gh.on("issue", "edit")
+    content = tmp_path / "brief.md"
+    content.write_text("Riders see their trips.\n")
+
+    assert main(["section", "12", "--fill", f"brief={content}"]) == 0
+
+    assert fake_gh.body_files == [replace(BODY, "brief", "Riders see their trips.")]
+    assert capsys.readouterr().out == "#12: brief updated\n"
+
+
+def test_section_fill_writes_the_criteria_in_pacenotes_format(
     fake_gh: FakeGh, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _view(fake_gh, BODY)
@@ -90,9 +104,12 @@ def test_section_set_edits_the_body_with_that_section_replaced(
     assert main(["section", "12", "--fill", f"acceptance={content}"]) == 0
 
     assert fake_gh.body_files == [
-        replace(BODY, "acceptance", "**AC-1** When it opens, then it shows.")
+        replace(
+            BODY,
+            "acceptance",
+            "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When it opens, then it shows.",
+        )
     ]
-    assert capsys.readouterr().out == "#12: acceptance updated\n"
 
 
 def test_section_on_an_issue_without_anchors_says_to_edit_it_whole(

@@ -26,6 +26,13 @@ def repository(repo: str | None) -> dict[str, Any]:
     return dict(json.loads(gh.api("", repo)))
 
 
+def pull_request(number: int | None, repo: str | None) -> dict[str, Any]:
+    """The pull request given, else the current branch's."""
+    target = str(number) if number else git.branch(Path.cwd())
+    fields = "number,url,state,isDraft,baseRefName,headRefName,body"
+    return dict(gh.run_json(["pr", "view", target, "--json", fields], repo))
+
+
 def run(args: argparse.Namespace) -> int:
     root = Path.cwd()
     branch = git.branch(root)
@@ -47,23 +54,9 @@ def run(args: argparse.Namespace) -> int:
             )["title"]
         )
         with gh.body_file(with_closes(given or "", args.number)) as path:
+            create = ["pr", "create", "--draft", "--base", default, "--head", branch]
             url = (
-                gh.run(
-                    [
-                        "pr",
-                        "create",
-                        "--draft",
-                        "--base",
-                        default,
-                        "--head",
-                        branch,
-                        "--title",
-                        title,
-                        "--body-file",
-                        path,
-                    ],
-                    args.repo,
-                )
+                gh.run([*create, "--title", title, "--body-file", path], args.repo)
                 .strip()
                 .splitlines()[-1]
             )
@@ -71,16 +64,16 @@ def run(args: argparse.Namespace) -> int:
         print(f"PR #{opened} opened as a draft, closing #{args.number}: {url}")
         return 0
     number, url = int(found[0]["number"]), str(found[0]["url"])
+    edit = ["pr", "edit", str(number)]
     changed = []
-    if given is not None or args.title:
-        edit = ["pr", "edit", str(number)]
-        if args.title:
-            edit += ["--title", args.title]
-            changed.append("title")
-        with gh.body_file(with_closes(given or "", args.number)) as path:
-            if given is not None:
-                edit += ["--body-file", path]
-                changed.append("body")
+    if args.title:
+        edit += ["--title", args.title]
+        changed.append("title")
+    with gh.body_file(with_closes(given or "", args.number)) as path:
+        if given is not None:
+            edit += ["--body-file", path]
+            changed.append("body")
+        if changed:
             gh.run(edit, args.repo)
     tail = f", {' and '.join(changed)} updated" if changed else ""
     print(f"PR #{number} pushed{tail}: {url}")

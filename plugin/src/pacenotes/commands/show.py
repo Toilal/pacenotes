@@ -4,7 +4,7 @@ import argparse
 import json
 from typing import Any
 
-from pacenotes import gh
+from pacenotes import acceptance, gh
 from pacenotes.commands.set import _group
 from pacenotes.issues import Issue
 from pacenotes.sections import (
@@ -24,6 +24,18 @@ def _state(section: Section) -> str:
     if boxes:
         return f"{done}/{boxes} checked"
     return "empty" if section.empty else "filled"
+
+
+def _content(section: Section) -> str:
+    if section.id != acceptance.ACCEPTANCE:
+        return without_hints(section.content)
+    criteria, malformed = acceptance.read(section.content)
+    lines = []
+    for c in criteria:
+        lines.append(f"{c.id} [{c.status}] {c.text}")
+        if c.note:
+            lines.append(f"  {acceptance.NOTES[c.status]}: {c.note}")
+    return "\n".join([*lines, *(f"out of format: {line}" for line in malformed)])
 
 
 def _comments(item: dict[str, Any]) -> list[dict[str, Any]]:
@@ -51,6 +63,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
     body = str(item.get("body") or "").replace("\r\n", "\n")
     prefix, sections = parse(body)
     boxes = checks(body)
+    _, criteria, _ = acceptance.of_issue(body)
     return {
         "number": issue.number,
         "title": issue.title,
@@ -62,6 +75,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
         "status": issue.status,
         "labels": [label for label in issue.labels if _group(label) is None],
         "template": bool(sections),
+        "acceptance": acceptance.summary(criteria) if criteria else "",
         "readiness": {
             "ticked": [box for box, ticked in boxes if ticked],
             "unticked": [box for box, ticked in boxes if not ticked],
@@ -71,7 +85,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
                 "id": section.id,
                 "heading": section.heading,
                 "state": _state(section),
-                "content": without_hints(section.content),
+                "content": _content(section),
             }
             for section in sections
         ],
@@ -99,6 +113,8 @@ def _text(found: dict[str, Any]) -> str:
         left = readiness["unticked"]
         tail = f", unticked: {', '.join(left)}" if left else ", all ticked"
         lines.append(f"readiness {len(readiness['ticked'])}/{total}{tail}")
+    if found["acceptance"]:
+        lines.append(found["acceptance"])
     sections = found["sections"]
     if not found["template"]:
         lines.append(f"on no template: pacenotes adopt {found['number']} --apply")

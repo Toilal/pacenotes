@@ -50,6 +50,11 @@ def edit_body(number: int, body: str, repo: str | None, *extra: str) -> None:
         run(["issue", "edit", str(number), "--body-file", path, *extra], repo)
 
 
+def edit_pr_body(number: int, body: str, repo: str | None) -> None:
+    with body_file(body) as path:
+        run(["pr", "edit", str(number), "--body-file", path], repo)
+
+
 def repo_name(repo: str | None) -> str:
     """OWNER/NAME: the one given, else the one gh finds from the current directory."""
     if repo:

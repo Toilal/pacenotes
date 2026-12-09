@@ -2,7 +2,7 @@
 name: issue-refine
 description: "Refine a GitHub issue before building it: read the code it touches, settle what it leaves open, fill its sections and have the user validate it. 'refine #12', 'clarify this ticket', 'is #12 ready to build'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes check:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes refinement:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes check:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes refinement:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)"]
 ---
 
 # Refine an issue
@@ -34,9 +34,15 @@ internal name in what is posted.
   compatibility question, the edge of the scope. For a bug, the refinement *is*
   finding the root cause.
 - Write the sections it changes, each to a scratchpad file (the specification or
-  technical description, the acceptance criteria `AC-1`… as "When … then …", the files
-  and entry points, the scope left out, the open questions left), then write them all
-  at once: `pacenotes section <N> --fill ID=FILE --fill ID=FILE`.
+  technical description, the files and entry points, the scope left out, the open
+  questions left), then write them all at once:
+  `pacenotes section <N> --fill ID=FILE --fill ID=FILE`.
+- **Acceptance criteria**: the `acceptance` file holds one criterion a line, each a
+  single statement checkable by a test, a command or an observation, "When …, then
+  …"; one that only a deployment can check says where, when and what is measured.
+  The CLI numbers them and writes them in its format; a criterion rewritten with the
+  same words keeps its id and status. `pacenotes ac <N>` lists them; lines written
+  by hand on GitHub are reported out of format: `pacenotes ac <N> --format`.
 - Labels: `pacenotes set <N> --kind feature --priority P2 --size M` for what is
   wrong or missing.
 - **Size** says what the change is, not how long it takes. Grade what the refined

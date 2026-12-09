@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -27,9 +28,16 @@ by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 PRE_APPROVED = {
     "issue-new": ["labels", "template:*", "search:*"],
     "issue-next": ["next:*", "labels"],
-    "issue-refine": ["show:*", "section:*", "check:*", "set:*", "refinement:*"],
+    "issue-refine": [
+        "show:*",
+        "section:*",
+        "check:*",
+        "set:*",
+        "refinement:*",
+        "ac:*",
+    ],
     "issue-setup": [],
-    "issue-ship": ["show:*", "set:*", "next:*", "section:*"],
+    "issue-ship": ["show:*", "set:*", "next:*", "section:*", "ac:*"],
 }
 
 
@@ -145,7 +153,7 @@ def test_every_command_line_a_skill_shows_is_one_the_cli_takes(path: Path) -> No
     for line in _shown(path):
         words = [
             w
-            for w in re.sub(r"\[[^]]*\]", "", line).split()[1:]
+            for w in shlex.split(re.sub(r"\[[^]]*\]", "", line))[1:]
             if w not in {"…", "..."}
         ]
         words = [PLACEHOLDERS.get(w.strip("<>"), w) for w in words]

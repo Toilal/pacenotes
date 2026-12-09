@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import gh, git
-from pacenotes.commands.pr import closes, repository
+from pacenotes.acceptance import AcceptanceError, blocking, of_issue, summary
+from pacenotes.commands.pr import closes, pull_request, repository
 from pacenotes.commands.set import relabel
 
 METHODS = {
@@ -53,17 +54,7 @@ def _issue_closed(number: int, repo: str | None) -> bool:
 
 def run(args: argparse.Namespace) -> int:
     root = Path.cwd()
-    target = str(args.pr) if args.pr else git.branch(root)
-    pr = gh.run_json(
-        [
-            "pr",
-            "view",
-            target,
-            "--json",
-            "number,url,state,isDraft,baseRefName,headRefName,body",
-        ],
-        args.repo,
-    )
+    pr = pull_request(args.pr, args.repo)
     number, url, state = int(pr["number"]), str(pr["url"]), str(pr["state"]).upper()
     base, head = str(pr["baseRefName"]), str(pr["headRefName"])
     if state == "CLOSED":
@@ -73,6 +64,22 @@ def run(args: argparse.Namespace) -> int:
             f"PR #{number} does not close #{args.number}: "
             f"`pacenotes pr {args.number} --body FILE` adds `Closes #{args.number}`"
         )
+    issue = gh.run_json(
+        ["issue", "view", str(args.number), "--json", "body"], args.repo
+    )
+    present, criteria, malformed = of_issue(str(issue.get("body") or ""))
+    held = blocking(present, criteria, malformed)
+    if held and state != "MERGED" and not args.force:
+        raise AcceptanceError(
+            f"#{args.number} is not accepted: {held} "
+            f"(pacenotes ac {args.number}; AC-… --proof TEXT once verified, "
+            f"--defer HOW for one checkable only once deployed; --force to merge "
+            f"anyway)"
+        )
+    if criteria:
+        print(f"#{args.number} {summary(criteria)}{' (forced)' if held else ''}")
+    elif held:
+        print(f"#{args.number}: {held} (forced)")
     settings = repository(args.repo)
     if state != "MERGED":
         chosen = args.method or method(settings, base, root)

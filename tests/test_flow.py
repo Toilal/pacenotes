@@ -18,6 +18,13 @@ from pacenotes.templates import render, split_frontmatter
 from .conftest import FakeGh, FakeGit, issue
 
 FEATURE = split_frontmatter(render("feature"))[1]
+ACCEPTED = fill(
+    FEATURE,
+    {
+        "acceptance": "- [x] <!-- pacenotes:ac AC-1 --> **AC-1** When x, then y.\n"
+        "  proof: tests/test_x.py::test_y"
+    },
+)
 REPO = {
     "default_branch": "develop",
     "allow_squash_merge": True,
@@ -52,7 +59,17 @@ def _comment(body: str, mine: bool = True, number: int = 123) -> dict[str, Any]:
 def test_show_reads_an_issue_without_its_hints(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    body = tick(fill(FEATURE, {"brief": "Riders see their trips."}), ["context"])
+    body = tick(
+        fill(
+            FEATURE,
+            {
+                "brief": "Riders see their trips.",
+                "acceptance": "- [x] <!-- pacenotes:ac AC-1 --> **AC-1** When a, "
+                "then b.\n  proof: tests/test_a.py",
+            },
+        ),
+        ["context"],
+    )
     fake_gh.on(
         "issue",
         "view",
@@ -77,6 +94,8 @@ def test_show_reads_an_issue_without_its_hints(
     assert "empty: context, specs, screens" in out
     assert "Riders see their trips." in out
     assert "<!--" not in out
+    assert "acceptance 1/1 verified" in out
+    assert "AC-1 [verified] When a, then b.\n  proof: tests/test_a.py" in out
     assert "@someone 2026-12-01 · refinement\nSettled." in out
     assert "A question?" in out
     assert len(out) < len(body) / 2
@@ -164,7 +183,7 @@ def test_check_ready_ticks_then_sets_ready(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    ticked = tick(FEATURE, None)
+    ticked = tick(ACCEPTED, None)
     fake_gh.on("issue", "view", returns={"body": FEATURE, "labels": []})
     fake_gh.on("issue", "edit")
 
@@ -247,7 +266,7 @@ def test_pr_pushes_and_opens_a_draft_closing_the_issue(
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     fake_gh.on("api", returns=REPO)
     fake_gh.on("pr", "list", returns=[])
-    fake_gh.on("issue", "view", returns={"title": "Trips"})
+    fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
     fake_gh.on("pr", "create", returns="https://github.com/o/r/pull/9\n")
 
     assert main(["pr", "7"]) == 0
@@ -265,7 +284,8 @@ def test_pr_updates_the_open_one_with_the_body_given(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
-    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u"}])
+    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u", "body": "Closes #7"}])
+    fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
     fake_gh.on("pr", "edit")
     body = tmp_path / "pr.md"
     body.write_text("What and why.\n")
@@ -336,6 +356,7 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_gh.on("pr", "view", returns={**_PR, "body": body})
     fake_gh.on("pr", "ready")
     fake_gh.on("pr", "merge")
+    fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
 
 
 def test_merge_merges_closes_and_cleans_up(
@@ -466,7 +487,8 @@ def test_pr_renames_the_open_one_and_leaves_its_body(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
-    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u"}])
+    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u", "body": "Closes #7"}])
+    fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
     fake_gh.on("pr", "edit")
 
     assert main(["pr", "7", "--title", "Trips for riders", "--repo", "o/r"]) == 0
@@ -482,7 +504,8 @@ def test_pr_open_with_nothing_to_change_only_pushes(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
-    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u"}])
+    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u", "body": "Closes #7"}])
+    fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
 
     assert main(["pr", "7", "--repo", "o/r"]) == 0
 

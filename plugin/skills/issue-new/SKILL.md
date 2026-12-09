@@ -35,8 +35,10 @@ internal hostname or customer name in it.
    comment. `LANG` is the repository's language code (`en` by default); the
    repository's own template, when it has one, wins whatever `LANG`.
 5. **Write** each section you have content for into its own scratchpad file: what is
-   known, nothing invented. Acceptance criteria are numbered `AC-1`, `AC-2`… as
-   "When … then …"; what is open goes to the `questions` section. Leave out the
+   known, nothing invented. The `acceptance` file holds one criterion a line, a single
+   checkable statement "When …, then …" (in the repository's language), nothing
+   else: the CLI numbers them `AC-1`, `AC-2`… and writes them in its format. What is
+   open goes to the `questions` section. Leave out the
    sections nothing is known about yet, and `readiness`: refining fills them.
 6. **Open it**:
 

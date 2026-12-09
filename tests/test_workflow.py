@@ -11,11 +11,15 @@ import pytest
 from pacenotes import git
 from pacenotes.cli import main
 from pacenotes.schema import LABELS
-from pacenotes.sections import checks, parse, tick
+from pacenotes.sections import checks, fill, parse, tick
 from pacenotes.templates import TEMPLATE_DIR, render, split_frontmatter
 from tests.conftest import FakeGh, issue
 
 FEATURE = split_frontmatter(render("feature"))[1]
+ACCEPTED = fill(
+    FEATURE,
+    {"acceptance": "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When x, then y."},
+)
 
 
 @pytest.fixture
@@ -139,10 +143,24 @@ def test_set_ready_waits_for_every_readiness_box(
 
 
 def test_set_ready_once_all_ticked(fake_gh: FakeGh) -> None:
-    _view(fake_gh, "status:refine", body=tick(FEATURE, None))
+    _view(fake_gh, "status:refine", body=tick(ACCEPTED, None))
     fake_gh.on("issue", "edit")
 
     assert main(["set", "7", "--status", "ready"]) == 0
+
+
+def test_set_ready_waits_for_acceptance_criteria_in_format(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh, body=tick(FEATURE, None))
+    assert main(["set", "7", "--status", "ready"]) == 1
+    assert "no acceptance criteria" in capsys.readouterr().err
+
+    _view(
+        fake_gh, body=tick(fill(FEATURE, {"acceptance": "AC-1 When x, then y."}), None)
+    )
+    assert main(["set", "7", "--status", "ready"]) == 1
+    assert "1 acceptance line(s) out of format" in capsys.readouterr().err
 
 
 def test_set_without_anything_to_set_says_so(

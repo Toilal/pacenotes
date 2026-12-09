@@ -18,14 +18,14 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   labels, writes and commits issue templates into `.github/ISSUE_TEMPLATE/` (`setup`,
   `labels`, `templates`), opens issues (`new`), changes an issue's labels (`set`),
   body sections and readiness boxes (`section --fill`, `check`), posts or updates its
-  refinement comment (`refinement`), rewrites issues on their template (`adopt`),
+  refinement comment (`refinement`), marks its acceptance criteria (`ac`), rewrites issues on their template (`adopt`),
   pushes the current branch and opens or updates its pull request (`pr`), merges it,
   deletes its branch on origin and pulls the main checkout (`merge`).
 - The skills also have Claude run `gh` and `git` directly: commits, the CI's checks,
   as each skill says.
 - **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `show …`,
   `search …`, `template …` and `section …` to read; `set …`, `check …`,
-  `section … --fill …` and `refinement …`, which change one issue's labels,
-  readiness boxes, sections or refinement comment. `pr` and `merge` always ask.
+  `section … --fill …`, `refinement …` and `ac …`, which change one issue's labels,
+  readiness boxes, sections, refinement comment or acceptance criteria. `pr` and `merge` always ask.
 - **Stores** nothing on the machine: the state is the issues on GitHub.
 - No hook, no network request of its own beyond `gh`.

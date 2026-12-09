@@ -50,6 +50,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
       the repository's own template, found by its `pacenotes:template` marker.
     - `sections.py` — an issue body cut at its anchors: a section read or replaced
       alone.
+    - `acceptance.py` — the acceptance criteria's one format, read, written,
+      marked, and what keeps an issue from being merged.
     - `issues.py` — an issue read through its labels, and the order to take them in.
     - `gh.py` — the one way to GitHub: the `gh` CLI, with the user's login.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
@@ -102,7 +104,8 @@ module is imported only when it runs.
   test starts without `@pytest.mark.spawns`; the `fake_gh` and `fake_git` fixtures
   answer `gh` and `git` calls and record them.
 - **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,
-  `<!-- pacenotes:check ID -->`, `<!-- pacenotes:template KIND -->` and
+  `<!-- pacenotes:check ID -->`, `<!-- pacenotes:ac AC-n -->` (and the criteria
+  format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->` and
   `<!-- pacenotes:refinement -->` are what the skills and the repositories'
   customized templates rely on. Rename a section id or a kind only with a migration
   path for existing issues and templates.

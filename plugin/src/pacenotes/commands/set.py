@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 
 from pacenotes import gh
+from pacenotes.acceptance import of_issue
 from pacenotes.schema import (
     KIND_LABELS,
     PRIORITIES,
@@ -60,6 +61,16 @@ def relabel(
             raise gh.GhError(
                 f"#{number} is not ready: unticked {', '.join(unticked)} "
                 f"(pacenotes check {number} …, or --force)"
+            )
+        present, criteria, malformed = of_issue(body)
+        if present and (malformed or not criteria):
+            why = (
+                f"{len(malformed)} acceptance line(s) out of format"
+                if malformed
+                else "no acceptance criteria"
+            )
+            raise gh.GhError(
+                f"#{number} is not ready: {why} (pacenotes ac {number}, or --force)"
             )
     add = [str(wanted[g]) for g in given if wanted[g] and wanted[g] not in labels]
     remove = [x for x in labels if _group(x) in given and x != wanted[_group(x) or ""]]
