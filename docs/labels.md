@@ -7,7 +7,7 @@ other labels (`area:*` and the like) are kept, and the skills use them.
 
 | Group | Labels | Meaning |
 |---|---|---|
-| Kind | `bug`, `enhancement`, `tech` | what kind of work it is, one per issue: its [template](templates.md) (`bug`, `feature`, `tech`). `bug` and `enhancement` are GitHub's default labels, kept as GitHub makes them |
+| Kind | `type:feature`, `type:bug`, `type:tech` | what kind of work it is, one per issue: its [template](templates.md). GitHub's default `bug`, `enhancement` and `documentation` are left alone, read only to pick the template of an issue without a `type:*` |
 | Priority | `P1`, `P2`, `P3` | now, next, later |
 | Size | `size:XS`, `size:S`, `size:M`, `size:L`, `size:XL` | how much the change is, not how long it takes: [sizing](#sizing) |
 | Status | `status:refine`, `status:ready`, `status:doing`, `status:blocked` | where the issue stands |

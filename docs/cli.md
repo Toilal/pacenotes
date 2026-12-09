@@ -38,9 +38,9 @@ the templates written, and only them.
 pacenotes adopt (NUMBER… | --all) [--lang LANG] [--kind {feature,bug,tech}] [--apply]
 ```
 
-Rewrites issues on the template of their kind (their `bug`, `enhancement` → feature
-or `tech` label, else GitHub's `documentation` → tech; or `--kind`), adding the kind's
-label when missing, their text
+Rewrites issues on the template of their kind (their `type:*` label, else GitHub's
+`bug`, `enhancement` → feature or `documentation` → tech; or `--kind`), adding the
+`type:*` label when missing, their text
 kept, quoted, in the context section; adds `status:refine` to those without a status.
 Issues already on a template are left alone, those without a kind label listed.
 
@@ -74,8 +74,8 @@ content, with the template's labels and those given. Prints its number and link.
 pacenotes set NUMBER [--kind KIND] [--priority P] [--size S] [--status STATUS] [--force]
 ```
 
-Sets labels, each replacing the issue's other label of its group. `--kind` takes the
-template's name and sets its label (`feature` → `enhancement`). `--status none`
+Sets labels, each replacing the issue's other label of its group (`--kind feature`
+sets `type:feature`). `--status none`
 removes the status. `--status ready` refuses while a readiness box is unticked, unless
 `--force`.
 

@@ -59,13 +59,19 @@ def test_sizes_rank_from_the_smallest_to_the_largest_then_unsized() -> None:
     assert _numbers(ranked(issues)) == [4, 6, 3, 5, 1, 2]
 
 
+def test_an_issue_without_a_type_reads_its_kind_from_github_defaults() -> None:
+    assert Issue.from_gh(issue(1, "enhancement")).kind == "feature"
+    assert Issue.from_gh(issue(2, "type:tech", "bug")).kind == "tech"
+    assert Issue.from_gh(issue(3, "question")).kind is None
+
+
 def test_then_priority_then_bugs_then_size_then_age() -> None:
     issues = _issues(
-        issue(1, "P2", "enhancement", "size:S"),
-        issue(2, "P1", "enhancement", "size:L"),
-        issue(3, "P2", "bug", "size:L"),
-        issue(4, "P2", "enhancement", "size:M"),
-        issue(5, "P2", "enhancement", "size:S"),
+        issue(1, "P2", "type:feature", "size:S"),
+        issue(2, "P1", "type:feature", "size:L"),
+        issue(3, "P2", "type:bug", "size:L"),
+        issue(4, "P2", "type:feature", "size:M"),
+        issue(5, "P2", "type:feature", "size:S"),
         issue(6),
     )
 

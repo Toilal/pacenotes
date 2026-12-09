@@ -57,7 +57,7 @@ KINDS = {
             "questions",
             "readiness",
         ),
-        labels=("enhancement", "status:refine"),
+        labels=("type:feature", "status:refine"),
         readiness=("context", "specs", "acceptance", "out_of_scope", "questions"),
     ),
     "bug": Kind(
@@ -71,7 +71,7 @@ KINDS = {
             "acceptance",
             "technical",
         ),
-        labels=("bug", "status:refine"),
+        labels=("type:bug", "status:refine"),
     ),
     "tech": Kind(
         sections=(
@@ -84,7 +84,7 @@ KINDS = {
             "questions",
             "readiness",
         ),
-        labels=("tech", "status:refine"),
+        labels=("type:tech", "status:refine"),
         readiness=("context", "description", "acceptance", "out_of_scope", "questions"),
     ),
 }

@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from pacenotes.schema import (
-    KIND_LABELS,
     PRIORITIES,
     SIZE_PREFIX,
     SIZES,
     STATUS_PREFIX,
+    kind_of,
 )
 
 FIELDS = "number,title,labels,createdAt,url"
@@ -55,9 +55,7 @@ class Issue:
 
     @property
     def kind(self) -> str | None:
-        return next(
-            (kind for kind, label in KIND_LABELS.items() if label in self.labels), None
-        )
+        return kind_of(list(self.labels))
 
     def as_json(self) -> dict[str, Any]:
         return {

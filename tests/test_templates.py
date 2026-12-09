@@ -172,7 +172,7 @@ def test_template_gives_pacenotes_one_in_english_by_default(
     captured = capsys.readouterr()
     assert captured.out == split_frontmatter(render("feature"))[1]
     assert (
-        captured.err == "template: pacenotes (en)\nlabels: enhancement,status:refine\n"
+        captured.err == "template: pacenotes (en)\nlabels: type:feature,status:refine\n"
     )
 
 
@@ -189,7 +189,8 @@ def test_template_prefers_the_repository_own_whatever_its_file_name(
 
     assert "### 🧩 Où ça casse" in output.read_text(encoding="utf-8")
     assert capsys.readouterr().err == (
-        "template: .github/ISSUE_TEMPLATE/1-anomalie.md\nlabels: bug,status:refine\n"
+        "template: .github/ISSUE_TEMPLATE/1-anomalie.md\n"
+        "labels: type:bug,status:refine\n"
     )
 
 
@@ -202,7 +203,7 @@ def test_template_outside_a_repository_gives_pacenotes_one(
     assert main(["template", "tech", "--lang", "fr"]) == 0
     assert (
         capsys.readouterr().err
-        == "template: pacenotes (fr)\nlabels: tech,status:refine\n"
+        == "template: pacenotes (fr)\nlabels: type:tech,status:refine\n"
     )
 
 
