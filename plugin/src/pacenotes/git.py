@@ -42,3 +42,28 @@ def commit(root: Path, paths: Sequence[Path], message: str) -> bool:
         return False
     run(["commit", "--only", "-m", message, "--", *names], root)
     return True
+
+
+def head(cwd: Path) -> str:
+    return run(["rev-parse", "HEAD"], cwd).strip()
+
+
+def resolve(ref: str, cwd: Path) -> str:
+    """The full sha of the commit `ref` names."""
+    try:
+        return run(
+            ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd
+        ).strip()
+    except GitError:
+        raise GitError(f"{ref} is no commit of this checkout") from None
+
+
+def dirty(cwd: Path) -> bool:
+    """Tracked files changed and not committed."""
+    return bool(run(["status", "--porcelain", "--untracked-files=no"], cwd).strip())
+
+
+def merge_base(base: str, cwd: Path) -> str:
+    """Where HEAD left `origin/<base>`, freshly fetched."""
+    run(["fetch", "--quiet", "origin", base], cwd)
+    return run(["merge-base", "HEAD", f"origin/{base}"], cwd).strip()

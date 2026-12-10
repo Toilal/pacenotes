@@ -5,7 +5,7 @@ Guidance for Claude Code (and humans) working in this repository.
 ## What this is
 
 `pacenotes` makes a repository's GitHub issues the database of its development. It
-ships as a Claude Code plugin named `pacenotes` (five skills, also slash commands
+ships as a Claude Code plugin named `pacenotes` (eight skills, also slash commands
 `/pacenotes:…`) and as a Python CLI (PyPI `pacenotes`) the skills run:
 
 - `issue-setup`: set a repository up (labels, issue templates, open issues brought to
@@ -14,12 +14,20 @@ ships as a Claude Code plugin named `pacenotes` (five skills, also slash command
 - `issue-refine`: settle what an issue leaves open, post it on the issue, have the user
   validate it;
 - `issue-next`: rank the open issues and pick the next one;
-- `issue-ship`: take an issue from spec to merge in a Claude worktree (tests,
-  `code-review`, merge gate, PR, merge, cleanup).
+- `issue-ship`: take an issue from spec to merge in a Claude worktree: implement it
+  with tests, hand the rest to the three skills below;
+- `issue-review`: the review loop: Claude Code's native `code-review`, then a fresh
+  reviewer per round of fixes, every pass in one issue comment;
+- `issue-verify`: prove each acceptance criterion and record it on the issue;
+- `issue-merge`: the merge gate, the PR description, the merge, the cleanup.
+
+A skill does one thing and hands the rest to another (`Skill` tool) instead of
+restating its rules.
 
 The state lives in the issues: labels (`docs/labels.md`: kind, priority, size,
 `status:*`), the body, written from a template whose sections carry invisible anchors
-(`docs/templates.md`), and comments (the refinement). Nothing is stored on the machine.
+(`docs/templates.md`), and comments (the refinement, the review). Nothing is stored
+on the machine.
 
 `README.md` is the user-facing pitch (also the PyPI page: absolute links only); details
 live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the security policy in
@@ -33,10 +41,10 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
   inside.
   - `.claude-plugin/plugin.json` — the manifest.
   - `README.md` — what the plugin runs, reads and stores.
-  - `skills/` — the five skills. Each tells how to run
+  - `skills/` — the eight skills. Each tells how to run
     `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
     `allowed-tools` rules match. Only read-only commands and `set`, `check`,
-    `section --fill`, `refinement` (one issue each) are
+    `section --fill`, `refinement`, `ac`, `review` (one issue each) are
     pre-approved, each named in `tests/test_skills.py`. Descriptions stay under 250
     characters, without `<` or `>`: Claude Code lists every plugin's skills within one
     budget.
@@ -52,6 +60,10 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
       alone.
     - `acceptance.py` — the acceptance criteria's one format, read, written,
       marked, and what keeps an issue from being merged.
+    - `review.py` — a branch's review: its passes, its findings and how each was
+      settled, what the loop does next, rendered into one comment with its state.
+    - `comments.py` — the comments pacenotes keeps on an issue, one per kind and
+      author, found by their anchor and updated in place.
     - `issues.py` — an issue read through its labels, and the order to take them in.
     - `gh.py` — the one way to GitHub: the `gh` CLI, with the user's login.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
@@ -105,13 +117,15 @@ module is imported only when it runs.
   answer `gh` and `git` calls and record them.
 - **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,
   `<!-- pacenotes:check ID -->`, `<!-- pacenotes:ac AC-n -->` (and the criteria
-  format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->` and
-  `<!-- pacenotes:refinement -->` are what the skills and the repositories'
+  format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->`,
+  `<!-- pacenotes:refinement -->` and `<!-- pacenotes:review -->` (with its
+  `pacenotes:review-state` JSON) are what the skills and the repositories'
   customized templates rely on. Rename a section id or a kind only with a migration
   path for existing issues and templates.
 - **The CLI does the work, the skills decide**: anything mechanical (labels, templates,
   setting an issue up, reading it, filling sections, ticking boxes, status changes,
-  the refinement comment, the pull request and its merge) is a command;
+  the refinement comment, the review's loop and comment, the pull request and its
+  merge) is a command;
   a skill decides (kind, priority, wording) and writes content. `issue-setup` only
   runs `pacenotes setup`. A new step a skill would do by hand becomes a command first.
 - **The skills are generic**: they work in any repository, reading its `CLAUDE.md`,

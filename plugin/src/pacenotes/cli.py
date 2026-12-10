@@ -251,6 +251,61 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ac.add_argument("--json", action="store_true", help="print JSON")
 
+    review = _add_command(
+        sub,
+        "review",
+        "A branch's review, kept in one comment of its issue: the passes, their "
+        "findings and how each was settled; without an action, where it stands and "
+        "what comes next.",
+        repo,
+    )
+    review.add_argument("number", type=int, help="the issue")
+    review.add_argument("--json", action="store_true", help="print JSON")
+    actions = review.add_subparsers(dest="action", metavar="ACTION")
+    # An action's own --repo, suppressed when absent so the review's stays.
+    late_repo = argparse.ArgumentParser(add_help=False)
+    late_repo.add_argument(
+        "--repo", metavar="OWNER/NAME", default=argparse.SUPPRESS, help="as above"
+    )
+    passed = actions.add_parser(
+        "pass",
+        parents=[late_repo],
+        help="record a pass: the reviewer's findings, as JSON, from FILE",
+    )
+    passed.add_argument("file", metavar="FILE")
+    actions.add_parser(
+        "brief",
+        parents=[late_repo],
+        help="the task of the reviewer of the next pass, fresh context",
+    )
+    fix = actions.add_parser(
+        "fix", parents=[late_repo], help="findings fixed, by a commit"
+    )
+    fix.add_argument("ids", nargs="+", metavar="ID", help="F1…")
+    fix.add_argument("--commit", default="HEAD", help="the fix (default: HEAD)")
+    fix.add_argument(
+        "--test", help="the test that pins it, required for an important finding"
+    )
+    dismiss = actions.add_parser(
+        "dismiss", parents=[late_repo], help="findings that do not hold"
+    )
+    dismiss.add_argument("ids", nargs="+", metavar="ID")
+    dismiss.add_argument(
+        "--reason",
+        required=True,
+        help="the proof: a test run, the code that rules it out",
+    )
+    filed = actions.add_parser(
+        "file",
+        parents=[late_repo],
+        help="findings left to another issue (not an important one)",
+    )
+    filed.add_argument("ids", nargs="+", metavar="ID")
+    filed.add_argument("--issue", type=int, required=True, help="that issue")
+    skip = actions.add_parser("skip", parents=[late_repo], help="nits not taken")
+    skip.add_argument("ids", nargs="+", metavar="ID")
+    skip.add_argument("--reason", help="why, if not obvious")
+
     merge = _add_command(
         sub,
         "merge",
@@ -265,7 +320,8 @@ def build_parser() -> argparse.ArgumentParser:
     merge.add_argument(
         "--force",
         action="store_true",
-        help="merge even with acceptance criteria pending or out of format",
+        help="merge even with acceptance criteria pending or out of format, or "
+        "the review not clean",
     )
     merge.add_argument(
         "--method",
@@ -284,12 +340,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     from pacenotes.acceptance import AcceptanceError
     from pacenotes.gh import GhError
     from pacenotes.git import GitError
+    from pacenotes.review import ReviewError
     from pacenotes.sections import SectionError
     from pacenotes.templates import TemplateError
 
     module = importlib.import_module(f"pacenotes.commands.{args.command}")
     try:
         return int(module.run(args))
-    except (AcceptanceError, GhError, GitError, SectionError, TemplateError) as error:
+    except (
+        AcceptanceError,
+        GhError,
+        GitError,
+        ReviewError,
+        SectionError,
+        TemplateError,
+    ) as error:
         sys.stderr.write(f"pacenotes: {error}\n")
         return 1

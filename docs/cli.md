@@ -130,7 +130,7 @@ with `--fill`, replaces the sections named, the rest of the body as it is, in on
 
 ## Shipping
 
-Both run in the checkout of the work's branch (a worktree).
+They run in the checkout of the work's branch (a worktree).
 
 ```
 pacenotes pr NUMBER [--title TITLE] [--body FILE]
@@ -142,12 +142,51 @@ against the default branch, titled as the issue, its description ending with
 description when given.
 
 ```
+pacenotes review NUMBER [--json]
+pacenotes review NUMBER pass FILE
+pacenotes review NUMBER brief
+pacenotes review NUMBER fix ID… [--commit SHA] [--test TEST]
+pacenotes review NUMBER dismiss ID… --reason PROOF
+pacenotes review NUMBER file ID… --issue OTHER
+pacenotes review NUMBER skip ID… [--reason WHY]
+```
+
+The branch's review, kept in one comment on the issue, marked by an invisible
+`<!-- pacenotes:review -->` and updated in place. The comment holds a table of the
+passes (head, base, reviewer, findings by severity), the findings with how each was
+settled, and the loop's state in a hidden JSON block.
+
+Without an action, `review` says where the review stands and what comes next:
+
+1. Claude Code's native review of `<merge base>...<HEAD>`, at `medium` for an `XS` or
+   `S` issue and `high` otherwise.
+2. The findings to settle.
+3. Another pass, when an `important` finding was fixed since the last one.
+4. Clean.
+
+Other details of the actions:
+
+- **`pass`** records a reviewer's report: a JSON list of findings (`severity`
+  `important`, `pre_existing` or `nit`; `file`, `line`, `title` or `short_summary`,
+  `detail` or `summary` and `failure_scenario`), or
+  `{"findings": […], "reopened": {"F1": "why"}}` for the fixes that do not hold. The
+  JSON may sit in a fence or in prose. It refuses a checkout with uncommitted changes,
+  a finding still open, and a sixth pass.
+- **`brief`** prints the task of the next reviewer, who starts with a fresh context:
+  the range, the fixes to check and the answer expected.
+- **Settling** follows the severity: an `important` finding is fixed with a test, or
+  dismissed with a proof, never filed; only a `nit` is skipped.
+
+`--json` adds `next` and `blocking`, the reason a merge waits.
+
+```
 pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 ```
 
 Merges the current branch's pull request (or `--pr`), which must close the issue,
-once every acceptance criterion of the issue is verified or deferred (`--force` to
-merge anyway; it says so): marks it ready, merges it with the method the repository allows that the base
+once every acceptance criterion of the issue is verified or deferred and the review,
+if any, has no `important` finding open nor a fix waiting to be reviewed again
+(`--force` to merge anyway; it says so): marks it ready, merges it with the method the repository allows that the base
 branch's last 30 commits use most (merge commits, squashed `(#N)` subjects, or a
 linear history: rebase), and stops when a rule holds it. Then checks the issue closed
 and removes its status, deletes the branch on origin (unless GitHub does) and pulls
@@ -158,8 +197,11 @@ it does the rest.
 
 | Skill | Runs |
 |---|---|
+| `issue-merge` | `pr`, `ac`, `review`, `merge` |
 | `issue-new` | `labels`, `search`, `template`, `new` |
 | `issue-next` | `next`, `labels` |
 | `issue-refine` | `show`, `section`, `ac`, `refinement`, `check`, `set`, `adopt` |
 | `issue-setup` | `setup` |
-| `issue-ship` | `show`, `set`, `section`, `ac`, `pr`, `merge`, `next` |
+| `issue-review` | `review`, `show` |
+| `issue-ship` | `show`, `set`, `pr`, `next`; hands off to `issue-refine`, `issue-review`, `issue-verify`, `issue-merge` |
+| `issue-verify` | `ac`, `show` |

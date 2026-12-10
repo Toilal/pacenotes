@@ -10,7 +10,9 @@ from typing import Any
 from pacenotes import gh, git
 from pacenotes.acceptance import AcceptanceError, blocking, of_issue, summary
 from pacenotes.commands.pr import closes, pull_request, repository
+from pacenotes.commands.review import load
 from pacenotes.commands.set import relabel
+from pacenotes.review import ReviewError, verdict
 
 METHODS = {
     "squash": "allow_squash_merge",
@@ -65,8 +67,17 @@ def run(args: argparse.Namespace) -> int:
             f"`pacenotes pr {args.number} --body FILE` adds `Closes #{args.number}`"
         )
     issue = gh.run_json(
-        ["issue", "view", str(args.number), "--json", "body"], args.repo
+        ["issue", "view", str(args.number), "--json", "body,comments"], args.repo
     )
+    reviewed = load(issue)
+    unclean = reviewed.blocking()
+    if unclean and state != "MERGED" and not args.force:
+        raise ReviewError(
+            f"#{args.number} is not reviewed clean: {unclean} "
+            f"(pacenotes review {args.number}; --force to merge anyway)"
+        )
+    if reviewed.passes:
+        print(f"#{args.number} review: {verdict(reviewed).replace('**', '')}")
     present, criteria, malformed = of_issue(str(issue.get("body") or ""))
     held = blocking(present, criteria, malformed)
     if held and state != "MERGED" and not args.force:

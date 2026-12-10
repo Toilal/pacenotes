@@ -7,6 +7,7 @@ from typing import Any
 from pacenotes import acceptance, gh
 from pacenotes.commands.set import _group
 from pacenotes.issues import Issue
+from pacenotes.review import MARKER, STATE
 from pacenotes.sections import (
     READINESS,
     REFINEMENT,
@@ -45,9 +46,13 @@ def _comments(item: dict[str, Any]) -> list[dict[str, Any]]:
             "created_at": str(comment.get("createdAt", ""))[:10],
             "refinement": REFINEMENT in str(comment.get("body", "")),
             "body": without_hints(
-                str(comment.get("body", ""))
-                .replace("\r\n", "\n")
-                .replace(REFINEMENT, "")
+                STATE.sub(
+                    "",
+                    str(comment.get("body", ""))
+                    .replace("\r\n", "\n")
+                    .replace(REFINEMENT, "")
+                    .replace(MARKER, ""),
+                )
             ),
             "url": str(comment.get("url", "")),
         }

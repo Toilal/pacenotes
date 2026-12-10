@@ -36,8 +36,11 @@ PRE_APPROVED = {
         "refinement:*",
         "ac:*",
     ],
+    "issue-merge": ["show:*", "ac:*", "review:*"],
+    "issue-review": ["review:*", "show:*"],
     "issue-setup": [],
-    "issue-ship": ["show:*", "set:*", "next:*", "section:*", "ac:*"],
+    "issue-ship": ["show:*", "set:*", "next:*"],
+    "issue-verify": ["ac:*", "show:*"],
 }
 
 
@@ -105,7 +108,7 @@ def _shown(path: Path) -> list[str]:
     return [" ".join(line.split()) for line in lines]
 
 
-def test_five_skills() -> None:
+def test_the_skills_are_those_named_here() -> None:
     assert [p.parent.name for p in SKILLS] == sorted(PRE_APPROVED)
 
 
