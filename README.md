@@ -5,7 +5,7 @@
 In a rally, the co-driver reads the pace notes and the driver takes each bend as they
 say. pacenotes gives Claude Code the same notes: the repository's GitHub issues. An
 issue is the spec of a piece of work, its labels say what it is and where it stands,
-its comments keep what was decided and how the work was reviewed. Eight skills read
+its comments keep what was decided and how the work was reviewed. Ten skills read
 and write them:
 
 | Skill | What it does |
@@ -14,7 +14,9 @@ and write them:
 | `/pacenotes:issue-new` | opens an issue from a bug, an idea or the conversation, labelled, with a spec body |
 | `/pacenotes:issue-refine` | reads the code, settles what the issue leaves open, posts it on the issue and has you validate it |
 | `/pacenotes:issue-next` | picks the next issue to work on: refined first, then by priority, bugs first, smaller first |
-| `/pacenotes:issue-ship` | takes an issue from spec to merge in a worktree, handing off to the skills below |
+| `/pacenotes:issue-autopilot` | runs issues all the way without stopping, from refining to merging, one after the other |
+| `/pacenotes:issue-ship` | takes a ready issue to its merge, through the four skills below |
+| `/pacenotes:issue-implement` | builds an issue in a worktree, with its tests, and opens its draft pull request |
 | `/pacenotes:issue-review` | reviews the branch and fixes what is found, in a loop: Claude Code's native review, then a fresh reviewer per round of fixes, every pass in one issue comment |
 | `/pacenotes:issue-verify` | proves each acceptance criterion from the branch and records the proof on the issue |
 | `/pacenotes:issue-merge` | lands the pull request: branch up to date, checks green, the acceptance and review gates, merge, cleanup |
@@ -25,7 +27,7 @@ them into your repository to customize them
 ([docs/templates.md](https://github.com/Toilal/pacenotes/blob/main/docs/templates.md)).
 
 Claude picks them from plain requests too: *"what should I work on next?"*, *"open an
-issue for this bug"*, *"ship #12 in autonomy"*.
+issue for this bug"*, *"autopilot #12 and #13"*.
 
 ## Install
 

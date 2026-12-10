@@ -36,10 +36,12 @@ PRE_APPROVED = {
         "refinement:*",
         "ac:*",
     ],
+    "issue-autopilot": ["next:*", "show:*"],
+    "issue-implement": ["show:*", "set:*"],
     "issue-merge": ["show:*", "ac:*", "review:*"],
     "issue-review": ["review:*", "show:*"],
     "issue-setup": [],
-    "issue-ship": ["show:*", "set:*", "next:*"],
+    "issue-ship": ["show:*", "review:*", "ac:*"],
     "issue-verify": ["ac:*", "show:*"],
 }
 

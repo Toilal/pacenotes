@@ -197,11 +197,13 @@ it does the rest.
 
 | Skill | Runs |
 |---|---|
+| `issue-autopilot` | `next`, `show`; hands off to `issue-new`, `issue-refine`, `issue-ship` |
+| `issue-implement` | `show`, `set`, `pr` |
 | `issue-merge` | `pr`, `ac`, `review`, `merge` |
 | `issue-new` | `labels`, `search`, `template`, `new` |
 | `issue-next` | `next`, `labels` |
 | `issue-refine` | `show`, `section`, `ac`, `refinement`, `check`, `set`, `adopt` |
 | `issue-setup` | `setup` |
 | `issue-review` | `review`, `show` |
-| `issue-ship` | `show`, `set`, `pr`, `next`; hands off to `issue-refine`, `issue-review`, `issue-verify`, `issue-merge` |
+| `issue-ship` | `show`, `review`, `ac`, `pr`; hands off to `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
 | `issue-verify` | `ac`, `show` |

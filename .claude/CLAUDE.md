@@ -5,7 +5,7 @@ Guidance for Claude Code (and humans) working in this repository.
 ## What this is
 
 `pacenotes` makes a repository's GitHub issues the database of its development. It
-ships as a Claude Code plugin named `pacenotes` (eight skills, also slash commands
+ships as a Claude Code plugin named `pacenotes` (ten skills, also slash commands
 `/pacenotes:…`) and as a Python CLI (PyPI `pacenotes`) the skills run:
 
 - `issue-setup`: set a repository up (labels, issue templates, open issues brought to
@@ -14,8 +14,10 @@ ships as a Claude Code plugin named `pacenotes` (eight skills, also slash comman
 - `issue-refine`: settle what an issue leaves open, post it on the issue, have the user
   validate it;
 - `issue-next`: rank the open issues and pick the next one;
-- `issue-ship`: take an issue from spec to merge in a Claude worktree: implement it
-  with tests, hand the rest to the three skills below;
+- `issue-autopilot`: run issues all the way without stopping: `issue-refine`, then
+  `issue-ship`, one issue after the other;
+- `issue-ship`: take a ready issue to its merge, through the four skills below;
+- `issue-implement`: build it in a Claude worktree, with tests and a draft PR;
 - `issue-review`: the review loop: Claude Code's native `code-review`, then a fresh
   reviewer per round of fixes, every pass in one issue comment;
 - `issue-verify`: prove each acceptance criterion and record it on the issue;
@@ -41,7 +43,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
   inside.
   - `.claude-plugin/plugin.json` — the manifest.
   - `README.md` — what the plugin runs, reads and stores.
-  - `skills/` — the eight skills. Each tells how to run
+  - `skills/` — the ten skills. Each tells how to run
     `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
     `allowed-tools` rules match. Only read-only commands and `set`, `check`,
     `section --fill`, `refinement`, `ac`, `review` (one issue each) are

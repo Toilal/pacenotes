@@ -37,7 +37,8 @@ Ask through `AskUserQuestion` which to take, the first ranked one recommended, e
 option naming its issue and why. Then:
 
 - `ready`: ship it with the `issue-ship` skill;
-- `refine` or no status: refine it with `issue-refine` first, then ship it;
+- `refine` or no status: refine it with `issue-refine` first, then ship it; or run
+  `issue-autopilot`, which does both without stopping;
 - a `doing` one to resume: `issue-ship`, which picks up the work in hand.
 
 A question about the backlog alone ("what is left?") is answered from the list,
