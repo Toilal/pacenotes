@@ -177,10 +177,17 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
     if step == SETTLE:
         return "; ".join(map(_settle_hint, review.open()))
     if step == REVIEWING:
-        return (
+        told = (
             f"pass {len(review.passes) + 1} is under way: `{cli} brief` is the task "
             f"of its reviewer, with a fresh context; their JSON answer to "
             f"`{cli} pass FILE`"
+        )
+        head = git.head(Path.cwd())
+        if review.opened and review.opened.head == head:
+            return told
+        return (
+            f"{told}. To start it over on `{head[:7]}`, where the branch is now:"
+            f"{_steps(number, review, item, repo)}"
         )
     if step == CAP:
         ids = " ".join(f.id for f in review.to_verify())

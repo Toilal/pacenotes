@@ -190,7 +190,7 @@ Other details of the actions:
   the comment first: the native findings, numbered `N1`…, the commit and the fixes to
   check. Until its answer is recorded, `review` gives it as the next step, the merge waits,
   `brief` without `FILE` prints the task again, and `brief FILE` starts it over on the
-  current commit. It refuses a checkout with uncommitted changes, a finding still open,
+  current commit, with what the native review found in it. It refuses a checkout with uncommitted changes, a finding still open,
   and a sixth pass: `--extra` allows one more, each time.
 - **`pass`** records the reviewer's answer, for the commit its brief named. The JSON may
   sit in a fence or in prose:
