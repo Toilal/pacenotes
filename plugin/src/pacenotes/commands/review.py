@@ -166,7 +166,14 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
     step = review.next_step()
     cli = f"pacenotes review {number}"
     if step == CLEAN:
-        return "none, the review is clean"
+        last, extra = review.passes[-1].head, len(review.passes) >= MAX_PASSES
+        if last == git.head(Path.cwd()):
+            return "none, the review is clean"
+        return (
+            f"none, the review is clean. Code committed since `{last[:7]}` that is not "
+            f"the fix of a finding needs one more pass:"
+            f"{_steps(number, review, item, repo, ' --extra' if extra else '')}"
+        )
     if step == SETTLE:
         return "; ".join(map(_settle_hint, review.open()))
     if step == REVIEWING:

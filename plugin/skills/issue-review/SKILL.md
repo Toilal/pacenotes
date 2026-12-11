@@ -54,8 +54,8 @@ what to do now. Follow it until the review is clean; commit before each pass.
   one more pass (`pacenotes review <N> brief FILE --extra`), dismiss them with their
   reason, or merge with `--force`. `autonomy` takes none of the three: stop there.
 
-`next:` does not see commits added after a clean review: run a pass on those, the native
-review at `medium` on `<last commit reviewed>...<HEAD>` with the options of the first.
+Once the review is clean, `next:` still gives one more pass when commits were added since
+the last one: run it only if they hold more than the fixes of its findings.
 
 Report the passes, the comment's link, and the findings fixed, dismissed (why) and filed
 (where).
