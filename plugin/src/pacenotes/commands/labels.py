@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 from pacenotes import gh
 from pacenotes.schema import LABELS, PRIORITY_LABELS, Label, current_name
@@ -60,16 +62,20 @@ def plan(existing: Iterable[Mapping[str, Any]]) -> Plan:
 
 
 def _merge(old: str, label: Label, repo: str | None) -> None:
-    """Gives the label to the issues that have the old one and no priority, then deletes
-    the old one."""
-    every = ["--state", "all", "--limit", "100000"]
-    issues = gh.run_json(
-        ["issue", "list", "--label", old, *every, "--json", "number,labels"], repo
+    """Gives the label to the issues and pull requests that have the old one and no
+    priority, then deletes the old one."""
+    # `gh issue list --label` is a search, which stops at 1000 results.
+    every = gh.api(
+        f"issues?labels={quote(old)}&state=all&per_page=100",
+        repo,
+        "--paginate",
+        "--jq",
+        ".[] | {number, labels: [.labels[].name]}",
     )
-    for issue in issues:
-        if not any(found["name"] in PRIORITY_LABELS for found in issue["labels"]):
-            edit = ["issue", "edit", str(issue["number"]), "--add-label", label.name]
-            gh.run(edit, repo)
+    for issue in map(json.loads, every.splitlines()):
+        if not any(name in PRIORITY_LABELS for name in issue["labels"]):
+            added = ["-f", f"labels[]={label.name}", "--silent"]
+            gh.api(f"issues/{issue['number']}/labels", repo, *added)
     gh.run(["label", "delete", old, "--yes"], repo)
 
 

@@ -284,21 +284,20 @@ def test_setup_gives_the_new_label_to_the_issues_before_the_old_one_goes(
 ) -> None:
     fake_gh.on(*LABEL_LIST, returns=[*_ours(), OLD[0]])
     fake_gh.on("label", "delete")
-    fake_gh.on("issue", "edit")
-    fake_gh.on(
-        *LIST,
-        "--label",
-        "P1",
-        returns=[issue(1, "P1"), issue(2, "P1", "priority:low"), issue(3, "P1", "bug")],
-    )
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
+    carrying = [(1, ["P1"]), (2, ["P1", "priority:low"]), (3, ["bug", "P1"])]
+    lines = [json.dumps({"number": n, "labels": names}) for n, names in carrying]
+    fake_gh.on("api", returns="\n".join(lines) + "\n")
 
     assert main(["setup", "--apply", "--no-commit"]) == 0
 
-    listed, *changes = fake_gh.calls[1:]
-    assert listed[listed.index("--state") + 1] == "all"
+    listed, *changes = [c for c in fake_gh.calls[1:] if c[0] != "repo"]
+    assert listed[1] == "repos/o/r/issues?labels=P1&state=all&per_page=100"
+    assert "--paginate" in listed
+    given = ["-f", "labels[]=priority:high", "--silent"]
     assert changes == [
-        ["issue", "edit", "1", "--add-label", "priority:high"],
-        ["issue", "edit", "3", "--add-label", "priority:high"],
+        ["api", "repos/o/r/issues/1/labels", *given],
+        ["api", "repos/o/r/issues/3/labels", *given],
         ["label", "delete", "P1", "--yes"],
     ]
     assert "~ P1 → priority:high, which its issues get" in capsys.readouterr().out
