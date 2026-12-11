@@ -359,14 +359,6 @@ class Review:
         finding.commit, finding.test, finding.same_as = commit, test, ""
         finding.test_links = ""
 
-    def follows(self, other: Review) -> bool:
-        """Whether it is `other`, or what came of it."""
-        theirs = [(p.head, p.at) for p in other.passes]
-        mine = [(p.head, p.at) for p in self.passes]
-        if mine[: len(theirs)] != theirs:
-            return False
-        return other.opened in (None, self.opened) or len(mine) > len(theirs)
-
     def to_json(self) -> dict[str, Any]:
         return {
             "passes": [asdict(p) for p in self.passes],
