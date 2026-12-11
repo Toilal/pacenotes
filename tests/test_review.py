@@ -1330,6 +1330,17 @@ def test_past_the_limit_a_clean_review_leaves_one_more_pass_to_the_user(
     assert "--extra`" in out
 
 
+def test_a_finding_fixed_during_a_pass_is_still_known_as_the_brief_gave_it() -> None:
+    review = _reviewed([OLD])
+    review.settle(["F1"], "filed", note="#9")
+    _opened(review, FOUND[:1])
+    review.fix("F1", FIX, test="t::a")
+    done = review.record(HEAD, BASE, "now", _told(review, {"known": {"N1": "F1"}}))
+
+    assert (done.native, done.merged) == (1, 1)
+    assert review.findings[0].status == "fixed"
+
+
 # what it holds
 
 
