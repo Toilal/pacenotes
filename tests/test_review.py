@@ -1450,6 +1450,15 @@ def test_a_review_made_elsewhere_needs_no_branch(
     assert (done.head, done.branch) == (HEAD, "")
 
 
+def test_a_fixed_finding_dismissed_during_a_pass_is_known_as_such() -> None:
+    review = _opened(_fixed_once(), FOUND[:1])
+    review.settle(["F1"], "dismissed", note="Ruled out by tests/t.py")
+    done = review.record(HEAD, BASE, "now", _told(review, {"known": {"N1": "F1"}}))
+
+    assert (done.native, done.merged) == (1, 1)
+    assert review.findings[0].status == "dismissed"
+
+
 # what it holds
 
 
