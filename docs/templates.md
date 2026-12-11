@@ -71,7 +71,8 @@ it reads as a checklist; the anchor keeps its id whatever the words.
   | anything else | 👁️ the text |
   | `--defer` | 🚀 how to check it |
 
-  A proof written `proof: …` (or `after deployment: …`) is read too; `--format` puts it
+  A test that is not found once in the file links to the file; a name with a comma in it
+  goes between backticks with its file. A proof written `proof: …` (or `after deployment: …`) is read too; `--format` puts it
   in this form.
 - Gates: `set --status ready` waits for criteria in format; `merge` waits for every
   criterion verified or deferred.
