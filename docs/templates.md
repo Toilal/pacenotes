@@ -86,9 +86,10 @@ only the fixed words of the review's comment are in English.
 pacenotes' templates exist in English (the default), French, German, Spanish, Italian,
 Portuguese, Dutch, Polish, Russian, Ukrainian, Turkish, Japanese, Chinese and Korean:
 one file per language in `plugin/src/pacenotes/locales/`. `--lang` takes their codes, with a
-region or not (`pt-BR` has the words of `pt`). It takes any other language's too, but in
-`setup`: the issue is in that language, pacenotes' own words in it in English. A new
-language is one more file with the same keys as `en.json` (the tests check it).
+region or not (`pt-BR` has the words of `pt`). Except in
+`setup`, it takes any other language's code too: the issue is written in that language,
+under pacenotes' titles in English. A new language is one more file with the same keys as
+`en.json` (the tests check it).
 
 ## Customizing them
 
