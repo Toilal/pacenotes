@@ -58,8 +58,8 @@ WRITES = (
 )
 WRITES_ISSUE = (
     "An issue is written wholly in its own language (`language:` in what pacenotes "
-    "prints): title, sections, criteria, findings and notes; only code, commands and "
-    "names stay as they are."
+    "prints; `not said`: the one its text is in): title, sections, criteria, findings "
+    "and notes; only code, commands and names stay as they are."
 )
 AUTONOMY = (
     "then `autonomy` to take the recommended answers and ask only about a decision "

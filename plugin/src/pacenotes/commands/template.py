@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from pacenotes.templates import body_for, language_name, language_of
+from pacenotes.templates import body_for, said
 
 
 def run(args: argparse.Namespace) -> int:
@@ -14,7 +14,6 @@ def run(args: argparse.Namespace) -> int:
     else:
         sys.stdout.write(body)
     sys.stderr.write(
-        f"template: {source}\nlanguage: {language_name(language_of(body))}\n"
-        f"labels: {','.join(labels)}\n"
+        f"template: {source}\nlanguage: {said(body)}\nlabels: {','.join(labels)}\n"
     )
     return 0
