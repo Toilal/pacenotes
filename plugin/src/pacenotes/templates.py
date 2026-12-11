@@ -10,6 +10,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from pacenotes import git
 from pacenotes.sections import parse
 
 LOCALES = Path(__file__).parent / "locales"
@@ -256,11 +257,16 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     return meta, text[found.end() :]
 
 
-def body_for(kind: str, lang: str | None, start: Path) -> tuple[str, list[str], str]:
+def body_for(
+    kind: str, lang: str | None, start: Path, repo: str | None = None
+) -> tuple[str, list[str], str]:
     """The body of a new issue of that kind, the labels its template sets, and where
     it came from: the repository's own template, else pacenotes' in `lang`, by default
-    the language of the repository's other templates. The body says its language."""
+    the language of the repository's other templates. The body says its language.
+    A checkout of another repository than `repo` has no say."""
     root = repo_root(start)
+    if root and repo and not git.is_checkout_of(repo, root):
+        root = None
     if lang:
         locale(lang)
     own = repo_template(root, kind) if root else None

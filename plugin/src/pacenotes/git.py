@@ -43,6 +43,10 @@ def remotes(cwd: Path) -> set[str]:
     return {name.lower() for name in REMOTE.findall(run(["remote", "-v"], cwd))}
 
 
+def is_checkout_of(repo: str, root: Path) -> bool:
+    return "/".join(repo.lower().split("/")[-2:]) in remotes(root)
+
+
 def commit(root: Path, paths: Sequence[Path], message: str) -> bool:
     """Commits these paths alone; False when they hold nothing new."""
     names = [str(path.relative_to(root)) for path in paths]
