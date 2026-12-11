@@ -1268,6 +1268,19 @@ def test_extra_needs_the_findings_of_the_native_review(
     assert "--extra opens a pass" in capsys.readouterr().err
 
 
+def test_the_brief_gives_the_proofs_of_the_earlier_dismissals(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review = _opened(Review(), FOUND[:1])
+    proof = {"N1": {"title": "A race", "reason": "One thread runs."}}
+    review.record(HEAD, BASE, "now", {"dismissed": proof})
+    _world(fake_gh, fake_git, _comment(_opened(review, [])))
+
+    assert main(["review", "7", "brief"]) == 0
+    told = "- dismissed in pass 1 `src/a.py:1`: A race → One thread runs.\n"
+    assert told in capsys.readouterr().out
+
+
 # what it holds
 
 
