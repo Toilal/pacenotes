@@ -388,7 +388,10 @@ def test_set_a_missing_label_points_to_setup(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _view(fake_gh)
-    fake_gh.on("issue", "edit", fails="could not add label: 'priority:high' not found")
+    failed = (
+        "failed to update https://github.com/o/r/issues/7: 'priority:high' not found"
+    )
+    fake_gh.on("issue", "edit", fails=f"{failed}\nfailed to update 1 issue")
 
     assert main(["set", "7", "--priority", "high"]) == 1
 

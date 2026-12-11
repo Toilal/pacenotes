@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 from collections.abc import Iterator, Sequence
@@ -79,7 +80,7 @@ def has_commit(sha: str, repo: str | None) -> bool:
 
 
 def missing_label_hint(error: GhError) -> GhError:
-    if "not found" in str(error).lower() and "label" in str(error).lower():
+    if re.search(r"'[^']+' not found", str(error)):
         return GhError(
             f"{error}\nThe repository lacks pacenotes' labels: "
             "`pacenotes setup --apply` creates them."
