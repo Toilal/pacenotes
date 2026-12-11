@@ -22,8 +22,14 @@ UNLINKED = re.compile(r"`([^\s:`]+\.\w+::[^`]+)`")
 RUN = re.compile(r"https://\S+/actions/runs/\d+")
 CODE = re.compile(r"`[^`]+`")
 PARAMETERS = re.compile(r"(?<=\w)\[.*\]$")
-DEFINED = r"\b(?:def|class|func|function|fn|fun|void)\s+{}\b"
-WRITTEN = r"(?<!\w){}(?!\w)"
+DEFINED = (
+    r"^\s*(?:[\w@.]+\s+)*(?:(?:def|class|function|fn|fun|void|Task)\s+"
+    r"|func\s+(?:\([^)]*\)\s*)?)`?{}`?\s*(?:[(:<{{\[]|extends\b|implements\b|$)"
+)
+CALLED = (
+    r"^\s*(?:(?:it|test|describe|context|specify|scenario|suite)\b[^\"'`]*"
+    r"|[\])}}]+\()[\"'`]{}[\"'`]"
+)
 
 Locate = Callable[[str, str], str]
 """The link to a test, from its file and its name, '' when it has none."""
@@ -72,27 +78,39 @@ def given(line: str) -> tuple[str, str] | None:
     return kind, text
 
 
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _defined(lines: list[str], name: str, start: int, end: int) -> int:
+    """Where a name is defined, the outermost one, -1 for none or more than one."""
+    word = re.escape(name)
+    known = re.compile(f"{DEFINED.format(word)}|{CALLED.format(word)}")
+    hits = [i for i in range(start, end) if known.search(lines[i])]
+    least = min((_indent(lines[i]) for i in hits), default=0)
+    outermost = [i for i in hits if _indent(lines[i]) == least]
+    return outermost[0] if len(outermost) == 1 else -1
+
+
+def _block_end(lines: list[str], at: int, end: int) -> int:
+    """The first line after a definition that is no deeper, its brackets aside."""
+    for i in range(at + 1, end):
+        text = lines[i].strip()
+        if text and text[0] not in "()[]{}" and _indent(lines[i]) <= _indent(lines[at]):
+            return i
+    return end
+
+
 def line_of(source: str, name: str) -> int:
-    """The line of a test in its file, each part of `Class::test` looked for after the
-    one before, 0 when it is not there."""
+    """The line of a test in its file, each part of `Class::test` looked for in the one
+    before, 0 when it is not there or more than one could be it."""
     lines = source.splitlines()
-    at = 0
+    at, end = -1, len(lines)
     for part in PARAMETERS.sub("", name).split("::"):
-        word = re.escape(part.strip())
-        if not word:
+        at = _defined(lines, part.strip(), at + 1, end) if part.strip() else -1
+        if at < 0:
             return 0
-        for pattern in (DEFINED, WRITTEN):
-            hits = (
-                index
-                for index in range(at, len(lines))
-                if re.search(pattern.format(word), lines[index])
-            )
-            hit = next(hits, None)
-            if hit is not None:
-                break
-        else:
-            return 0
-        at = hit
+        end = _block_end(lines, at, end)
     return at + 1
 
 
