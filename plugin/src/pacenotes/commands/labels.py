@@ -151,6 +151,7 @@ def run(args: argparse.Namespace) -> int:
         repo = f" --repo {args.repo}" if args.repo else ""
         print(
             f"`pacenotes setup --apply{repo}` creates or renames (+) and updates (~) "
-            f"these labels, and writes the issue templates."
+            f"these labels, and writes the templates of the issues and of the "
+            f"pull requests."
         )
     return 0

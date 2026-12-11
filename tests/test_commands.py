@@ -185,7 +185,7 @@ def test_labels_points_to_setup_on_the_repository_asked(
 
     out = capsys.readouterr().out
     assert "`pacenotes setup --apply --repo o/b` creates" in out
-    assert "writes the issue templates" in out
+    assert "writes the templates of the issues and of the pull requests" in out
 
 
 def test_labels_up_to_date_points_to_nothing(
