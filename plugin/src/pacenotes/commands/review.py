@@ -138,6 +138,7 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
 
 def _print(number: int, review: Review, item: dict[str, Any], repo: str | None) -> None:
     print(f"#{number} review: {verdict(review).replace('**', '')}")
+    print(f"language: {said(str(item.get('body') or ''))}")
     for f in review.findings:
         where = f" {f.where}" if f.where else ""
         print(f"{f.id} {f.grade}{where} · {f.title} → {f.outcome}")
