@@ -158,10 +158,9 @@ def locale_for(lang: str) -> str:
 
 
 def language_name(lang: str) -> str:
-    """`Français (fr)`, or the code alone of a language without a locale."""
-    if _base(lang) not in languages():
-        return lang
-    return f"{locale(_base(lang))['language']} ({lang})"
+    """`Français (fr)`, or the code alone of a language without a locale and of a
+    region, which the locale's name may not cover: `简体中文` is not `zh-TW`."""
+    return f"{locale(lang)['language']} ({lang})" if lang in languages() else lang
 
 
 def _base(lang: str) -> str:
