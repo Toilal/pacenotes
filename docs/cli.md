@@ -31,9 +31,10 @@ all:
 pacenotes labels
 ```
 
-pacenotes' [labels](labels.md) and what each means: `+` to create, `~` whose color,
-description or name differs, `=` up to date. The repository's other labels are listed after
-them. It changes nothing: `setup --apply` does.
+pacenotes' [labels](labels.md) and what each means: `+` to create, or to rename
+from an old name, `~` whose color or description differs, `=` up to date. The
+repository's other labels are listed after them. It changes nothing: `setup --apply`
+does.
 
 ```
 pacenotes adopt (NUMBER… | --all) [--lang LANG] [--kind {feature,bug,tech}] [--apply]

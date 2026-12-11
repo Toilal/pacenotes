@@ -141,8 +141,8 @@ def test_labels_says_which_would_be_renamed_and_changes_nothing(
     assert main(["labels"]) == 0
 
     out = capsys.readouterr().out
-    assert "~ P1 → priority:high: Priority: now\n" in out
-    assert "renames (~)" in out
+    assert "+ priority:high, renamed from P1: Priority: now\n" in out
+    assert "creates or renames (+)" in out
     assert len(fake_gh.calls) == 1
 
 

@@ -89,7 +89,7 @@ def step(repo: str | None, apply: bool) -> int:
     )
     found = plan(existing)
     for old, label in found.rename:
-        print(f"~ {old} → {label.name}: {label.description}")
+        print(f"+ {label.name}, renamed from {old}: {label.description}")
     for old, label in found.merge:
         print(f"~ {old} → {label.name}, which its issues get before {old} is deleted")
     for label in found.create:
@@ -135,7 +135,7 @@ def run(args: argparse.Namespace) -> int:
     if step(args.repo, apply=False):
         repo = f" --repo {args.repo}" if args.repo else ""
         print(
-            f"`pacenotes setup --apply{repo}` creates (+), updates or renames (~) "
+            f"`pacenotes setup --apply{repo}` creates or renames (+) and updates (~) "
             f"these labels, and writes the issue templates."
         )
     return 0
