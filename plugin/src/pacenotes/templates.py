@@ -130,7 +130,7 @@ def _told(body: str) -> str:
     one whose titles most of its sections have, else ''."""
     header, sections = parse(body.replace("\r\n", "\n"))
     told = LANG.search(header)
-    if told:
+    if told and (sections or MARKER.search(header)):
         return lang_code(told[1])
 
     def known(lang: str) -> int:
