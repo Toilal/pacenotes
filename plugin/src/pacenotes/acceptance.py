@@ -107,20 +107,21 @@ def _unchanged(
     written: list[Criterion], previous: list[Criterion]
 ) -> dict[int, Criterion]:
     """By index, the previous criterion each one written has the words of, taken once:
-    first by those that give its id, then in order."""
-    left = list(previous)
+    the one whose id it gives, else in order. When more criteria than lines have the
+    same words, those kept are the ones whose id is free, then those settled."""
+    given = {c.id for c in written if c.id}
     kept: dict[int, Criterion] = {}
-    for same_id in (True, False):
-        for index, criterion in enumerate(written):
-            if index in kept:
-                continue
+    for text in {c.text for c in written}:
+        left = [c for c in previous if c.text == text]
+        lines = [i for i, c in enumerate(written) if c.text == text]
+        for index in lines:
             for was in left:
-                if was.text == criterion.text and (
-                    not same_id or was.id == criterion.id
-                ):
+                if was.id == written[index].id:
                     kept[index] = was
-                    left.remove(was)
-                    break
+        left = [c for c in left if c not in kept.values()]
+        lines = [i for i in lines if i not in kept]
+        best = sorted(left, key=lambda c: (c.id in given, c.status == PENDING))
+        kept.update(zip(lines, [c for c in left if c in best[: len(lines)]]))
     return kept
 
 
