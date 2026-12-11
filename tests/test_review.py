@@ -422,6 +422,10 @@ def test_the_comment_is_in_the_language_of_the_issue(lang: str) -> None:
     assert f"→ {words['skipped']}</summary>" in body
 
 
+def test_the_language_is_known_after_an_edit_in_the_browser() -> None:
+    assert language_of(template("feature", "fr").replace("\n", "\r\n")) == "fr"
+
+
 def test_an_issue_on_no_template_gets_a_comment_in_english() -> None:
     assert language_of("It crashes.") == "en"
 
