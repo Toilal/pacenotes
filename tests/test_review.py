@@ -1186,10 +1186,11 @@ def test_the_repository_given_before_the_action_is_kept(
     [
         {"findings": [{**BUG, "native": ["N1"]}]},
         {"findings": [], "dismissed": {}, "known": {}, "reopened": {}},
+        {"findings": [BUG], "reopened": {}},
     ],
 )
 def test_an_answer_is_recorded_once(answer: Any) -> None:
-    review = _opened(Review(), FOUND[:1] if answer["findings"] else [])
+    review = _opened(Review(), FOUND[:1] if "native" in str(answer) else [])
     answer = _told(review, answer)
     review.record(HEAD, BASE, "now", answer)
     before = review.to_json()
