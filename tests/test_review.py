@@ -1362,6 +1362,23 @@ def test_a_pass_is_known_by_its_branch(
     assert done.branch == "trips"
 
 
+def test_where_a_review_stands_is_told_without_git(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, _comment(_reviewed([])))
+    fake_git.on("rev-parse", "HEAD", returns=f"{NEXT}\n")
+    fake_git.on("fetch", fails="Permission denied (publickey).")
+    assert main(["review", "7"]) == 0
+    told = (
+        "needs one more pass: `pacenotes review 7` gives it once this is solved: Perm"
+    )
+    assert told in capsys.readouterr().out
+
+    fake_git.on("branch", "--show-current", fails="not a git repository")
+    assert main(["review", "7"]) == 0
+    assert "next: none, the review is clean\n" in capsys.readouterr().out
+
+
 # what it holds
 
 
