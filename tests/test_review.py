@@ -1313,6 +1313,7 @@ def test_a_clean_review_is_told_without_git(
 ) -> None:
     _world(fake_gh, fake_git, _comment(_reviewed([])))
     fake_git.answers.clear()
+    fake_git.on("branch", fails="not a git repository")
 
     assert main(["review", "7"]) == 0
     assert "next: none, the review is clean\n" in capsys.readouterr().out

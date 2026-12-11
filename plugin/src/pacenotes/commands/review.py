@@ -281,6 +281,8 @@ def _print(
 ) -> None:
     print(f"#{number} review: {verdict(review).replace('**', '')}")
     print(f"language: {said(str(item.get('body') or ''))}")
+    if pr:
+        print(f"pull request: {pr['url']}")
     for f in review.findings:
         where = f" {f.where}" if f.where else ""
         print(f"{f.id} {f.grade}{where} · {f.title} → {f.outcome}")
@@ -386,7 +388,7 @@ def _brief(
 def run(args: argparse.Namespace) -> int:
     number, repo, action = args.number, args.repo, args.action
     item = _issue(number, repo)
-    found = review_place.pull_request(item, repo)
+    found = review_place.pull_request(number, item, repo)
     review = review_place.load(item, found)
     if action == "brief":
         if args.file:

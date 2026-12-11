@@ -57,8 +57,9 @@ def _comment(body: str, mine: bool = True, number: int = 123) -> dict[str, Any]:
 
 
 def test_show_reads_an_issue_without_its_hints(
-    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    fake_git.on("branch", fails="not a git repository")
     body = tick(
         fill(
             FEATURE,
@@ -103,8 +104,9 @@ def test_show_reads_an_issue_without_its_hints(
 
 
 def test_show_leaves_the_comments_out_when_asked(
-    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    fake_git.on("branch", fails="not a git repository")
     fake_gh.on("issue", "view", returns=_issue(comments=[_comment("Chat.")]))
 
     assert main(["show", "7", "--comments", "none", "--json"]) == 0
@@ -118,8 +120,9 @@ def test_show_leaves_the_comments_out_when_asked(
 
 
 def test_show_points_an_issue_on_no_template_to_adopt(
-    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    fake_git.on("branch", fails="not a git repository")
     fake_gh.on("issue", "view", returns=_issue("bug", body="It crashes."))
 
     assert main(["show", "7", "--comments", "none"]) == 0

@@ -37,6 +37,15 @@ def branch(cwd: Path) -> str:
     return name
 
 
+def tracked(branch: str, cwd: Path) -> str:
+    """The name on the remote of the branch `branch` tracks, '' for none."""
+    try:
+        ref = run(["config", "--get", f"branch.{branch}.merge"], cwd).strip()
+    except GitError:
+        return ""
+    return ref.removeprefix("refs/heads/")
+
+
 def main_checkout(cwd: Path) -> Path:
     """The repository's main working tree, whichever worktree `cwd` is in."""
     first = run(["worktree", "list", "--porcelain"], cwd).splitlines()[0]

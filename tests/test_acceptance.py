@@ -469,8 +469,9 @@ def test_ac_links_no_test_of_another_repository(
 
 
 def test_ac_and_show_print_a_proof_as_it_was_given(
-    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    fake_git.on("branch", fails="not a git repository")
     shown = {**issue(7, "feature"), "body": _body(), "state": "OPEN", "comments": []}
     fake_gh.on("issue", "view", returns=shown)
 
