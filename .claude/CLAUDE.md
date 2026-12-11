@@ -22,8 +22,8 @@ ships as a Claude Code plugin named `pacenotes` (twelve skills, also slash comma
   `issue-ship`, one issue after the other;
 - `issue-ship`: take a ready issue to its merge, through the four skills below;
 - `issue-implement`: build it in a Claude worktree, with tests and a draft PR;
-- `issue-review`: the review loop: Claude Code's native `code-review`, then a fresh
-  reviewer per round of fixes, every pass in one issue comment;
+- `issue-review`: the review loop: at each pass, Claude Code's native `code-review`,
+  then a fresh reviewer who sorts its findings, all in one issue comment;
 - `issue-verify`: prove each acceptance criterion and record it on the issue;
 - `issue-merge`: the merge gate, the PR description, the merge, the cleanup.
 

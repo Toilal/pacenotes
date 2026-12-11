@@ -93,6 +93,15 @@ def dirty(cwd: Path) -> bool:
     return bool(run(["status", "--porcelain", "--untracked-files=no"], cwd).strip())
 
 
+def is_ancestor(commit: str, cwd: Path) -> bool:
+    """Whether HEAD's history has that commit."""
+    try:
+        run(["merge-base", "--is-ancestor", commit, "HEAD"], cwd)
+    except GitError:
+        return False
+    return True
+
+
 def merge_base(base: str, cwd: Path) -> str:
     """Where HEAD left `origin/<base>`, freshly fetched."""
     run(["fetch", "--quiet", "origin", base], cwd)

@@ -19,7 +19,7 @@ skills read and write them:
 | `/pacenotes:issue-autopilot` | runs issues all the way without stopping, from refining to merging, one after the other |
 | `/pacenotes:issue-ship` | takes a ready issue to its merge, through the four skills below |
 | `/pacenotes:issue-implement` | builds an issue in a worktree, with its tests, and opens its draft pull request |
-| `/pacenotes:issue-review` | reviews the branch and fixes what is found, in a loop: Claude Code's native review, then a fresh reviewer per round of fixes, every pass in one issue comment |
+| `/pacenotes:issue-review` | reviews the branch and fixes what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who checks and sorts its findings, all in one issue comment |
 | `/pacenotes:issue-verify` | proves each acceptance criterion from the branch and records the proof on the issue |
 | `/pacenotes:issue-merge` | lands the pull request: branch up to date, checks green, the acceptance and review gates, merge, cleanup |
 

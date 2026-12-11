@@ -77,6 +77,10 @@
     "stopped": "Durduruldu, karar kullanıcının",
     "checked": "Denetlenen",
     "held": "düzeltme geçerli",
-    "nothing": "Yeni bir şey yok."
+    "nothing": "Yeni bir şey yok.",
+    "kept": "tutulan",
+    "merged": "başkasıyla birleştirilen",
+    "ruled_out": "İnceleyicinin reddettikleri",
+    "reviewing": "Süren geçiş"
   }
 }

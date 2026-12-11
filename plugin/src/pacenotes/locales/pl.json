@@ -77,6 +77,10 @@
     "stopped": "Zatrzymano, decyduje użytkownik",
     "checked": "Sprawdzono",
     "held": "poprawka działa",
-    "nothing": "Nic nowego."
+    "nothing": "Nic nowego.",
+    "kept": "zachowane",
+    "merged": "połączone z innym",
+    "ruled_out": "Odrzucone przez recenzenta",
+    "reviewing": "Przebieg w toku"
   }
 }

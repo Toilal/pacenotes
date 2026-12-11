@@ -17,6 +17,7 @@ from pacenotes.review import (
     DISMISSED,
     FIXED,
     OPEN,
+    REVIEWING,
     SETTLE,
     SKIPPED,
     Finding,
@@ -135,6 +136,12 @@ class _Comment:
         new = self.review.get(done.reported)
         reopened = [key for key, why in done.checked.items() if why]
         first = done.number == 1
+        before = done.base if first else self.review.passes[done.number - 2].head
+        start = done.start or before
+        native, fresh = self.words["native"], self.words["fresh"]
+        reviewer = native if first else fresh
+        if done.native is not None:
+            reviewer = f"{native} + {fresh}"
         checked = [
             self.fill("reopened", id=key, why=_markdown(why))
             if why
@@ -148,12 +155,28 @@ class _Comment:
             "pass",
             details=self.fill("unfolded" if left else "folded"),
             number=done.number,
-            reviewer=self.words["native" if first else "fresh"],
-            scope=self.words["whole" if first else "fixes"],
+            reviewer=reviewer,
+            scope=self.words["whole" if start == done.base else "fixes"],
             at=done.at,
-            start=(done.base if first else self.review.passes[done.number - 2].head)[
-                :7
-            ],
+            start=start[:7],
+            native="" if done.native is None else done.native,
+            kept=(done.native or 0) - done.merged - len(done.ruled_out),
+            merged=done.merged,
+            ruled_out=len(done.ruled_out),
+            if_ruled_out=self.words["ruled_out"] if done.ruled_out else "",
+            ruled_out_list="\n".join(
+                self.fill(
+                    "ruled_out",
+                    what=" · ".join(
+                        [
+                            *([f"`{found['where']}`"] if found["where"] else []),
+                            _markdown(found["title"]),
+                        ]
+                    ),
+                    reason=_markdown(found["reason"]),
+                )
+                for found in done.ruled_out
+            ),
             end=done.head[:7],
             held=len(done.checked) - len(reopened) if done.checked else "",
             reopened=len(reopened) if done.checked else "",
@@ -168,6 +191,8 @@ class _Comment:
 
     def _verdict(self) -> str:
         step, words = self.review.next_step(), self.words
+        if step == REVIEWING:
+            return f"{words['reviewing']}: {len(self.review.passes) + 1}"
         if step == CLEAN:
             return words["clean"]
         if step == SETTLE:
@@ -190,7 +215,7 @@ class _Comment:
             "comment",
             box=self.marks[box],
             verdict=self._verdict(),
-            head=review.passes[-1].head[:7],
+            head=(review.opened or review.passes[-1]).head[:7],
             passes=len(review.passes),
             fixed=fixed,
             others=len(closed) - fixed,
