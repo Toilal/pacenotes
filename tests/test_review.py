@@ -714,6 +714,19 @@ def test_a_fix_links_to_its_test_in_its_commit(
     assert of_comment(body).findings[0].test == proof
 
 
+def test_what_goes_with_the_test_of_a_fix_never_closes_the_panel(
+    fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    _world(fake_gh, fake_git, _comment(_reviewed([BUG])))
+    fake_git.on("show", f"{FIX}:tests/t.py", returns="def test_a():\n")
+    proof = "tests/t.py::test_a, then </details> by hand"
+
+    assert main(["review", "7", "fix", "F1", "--test", proof]) == 0
+
+    test = f"[`test_a`]({REPO}/blob/{FIX}/tests/t.py#L1)"
+    assert f"- 🧪 {test}, then &lt;/details&gt; by hand\n" in fake_gh.body_files[0]
+
+
 def test_a_fix_github_has_not_is_refused(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
