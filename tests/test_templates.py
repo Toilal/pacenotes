@@ -137,7 +137,7 @@ def test_setup_writes_no_template_without_apply(
 
     assert not (repo / ".github").exists()
     out = capsys.readouterr().out
-    assert "Issue templates, in English (en)\n" in out
+    assert "Templates, in English (en)\n" in out
     assert "+ .github/ISSUE_TEMPLATE/feature.md" in out
     assert "--apply" in out
 
@@ -180,7 +180,7 @@ def test_setup_keeps_a_customized_template_unless_forced(
     )
     assert main(["setup", "--apply", "--force"]) == 0
     assert (folder / "bug.md").read_text(encoding="utf-8") == render("bug")
-    assert committed == ["chore: update pacenotes' issue templates"]
+    assert committed == ["chore: update pacenotes' templates"]
 
 
 def test_template_gives_pacenotes_one_in_english_by_default(
@@ -288,7 +288,7 @@ def test_setup_writes_and_commits_the_templates_when_github_refuses(
     assert main(["setup", "--apply"]) == 1
 
     assert (repo / ".github" / "ISSUE_TEMPLATE" / "bug.md").exists()
-    assert committed == ["chore: add pacenotes' issue templates"]
+    assert committed == ["chore: add pacenotes' templates"]
 
 
 # the language

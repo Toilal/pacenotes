@@ -9,14 +9,19 @@ from typing import Any
 
 from pacenotes import gh, git, review_place
 from pacenotes.acceptance import AcceptanceError, blocking, of_issue, summary
-from pacenotes.commands.pr import closes, pull_request, repository
+from pacenotes.commands.pr import pull_request, repository
 from pacenotes.commands.set import relabel
+from pacenotes.description import closes, commit_message
 from pacenotes.review import ReviewError, verdict
 
 METHODS = {
     "squash": "allow_squash_merge",
     "rebase": "allow_rebase_merge",
     "merge": "allow_merge_commit",
+}
+MESSAGES = {
+    "squash": "squash_merge_commit_message",
+    "merge": "merge_commit_message",
 }
 SQUASHED = re.compile(r"\(#\d+\)$")
 CLOSE_WAIT = (1, 2, 3, 4)
@@ -51,6 +56,19 @@ def _issue_closed(number: int, repo: str | None) -> bool:
         if str(state["state"]).upper() == "CLOSED":
             return True
     return False
+
+
+def _merge(
+    number: int, chosen: str, settings: dict[str, Any], body: str, repo: str | None
+) -> None:
+    """Merges it. When the repository has GitHub write the description in the commit,
+    gives it without what only pacenotes reads."""
+    merge = ["pr", "merge", str(number), f"--{chosen}"]
+    if settings.get(MESSAGES.get(chosen, "")) != "PR_BODY":
+        gh.run(merge, repo)
+        return
+    with gh.body_file(commit_message(body.replace("\r\n", "\n"))) as path:
+        gh.run([*merge, "--body-file", path], repo)
 
 
 def run(args: argparse.Namespace) -> int:
@@ -96,7 +114,7 @@ def run(args: argparse.Namespace) -> int:
         if pr.get("isDraft"):
             gh.run(["pr", "ready", str(number)], args.repo)
         try:
-            gh.run(["pr", "merge", str(number), f"--{chosen}"], args.repo)
+            _merge(number, chosen, settings, str(pr.get("body") or ""), args.repo)
         except gh.GhError as error:
             raise gh.GhError(f"PR #{number} not merged: {error}") from None
         done = gh.run_json(["pr", "view", str(number), "--json", "state"], args.repo)

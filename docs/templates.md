@@ -1,4 +1,4 @@
-# Issue templates
+# Templates
 
 pacenotes writes issues from templates of three kinds, after those of the team behind
 it: `feature` (a new behaviour), `bug` (a defect) and `tech` (migration, dependencies,
@@ -35,6 +35,37 @@ The readiness boxes carry anchors too (`<!-- pacenotes:check ID -->`):
 `pacenotes check NUMBER ID…` ticks them, and `pacenotes set NUMBER --status ready`
 waits for all of them. Issues written before: `pacenotes adopt` rewrites them on their
 template, their text kept in the context.
+
+## The pull request
+
+Every pull request has one template, whatever its issue: In short, Root cause (a bug
+only), Changes, Decisions, To know. Its sections have the anchors of an issue's, and its
+end one of its own, above the lines that close the issues:
+
+```markdown
+<!-- pacenotes:template pr -->
+<!-- pacenotes:lang en -->
+
+<!-- pacenotes:section changes -->
+### 🔧 Changes
+
+<!-- What behaves differently, by subject, not file by file. -->
+
+---
+
+<!-- pacenotes:closes -->
+Closes #
+```
+
+`pacenotes pr NUMBER --fill ID=FILE` writes its sections (`brief`, `cause`, `changes`,
+`decisions`, `to_know`) and completes `Closes #`. A description it wrote starts with
+`<!-- pacenotes:written COMMIT -->`, the commit it was written at: `pacenotes pr NUMBER`
+gives those made since. `pacenotes template pr` prints the template in use.
+
+GitHub also offers the one `setup` writes, `.github/pull_request_template.md`, for a pull
+request opened by hand. A repository with a pull request template of its own, where
+GitHub reads one (`.github/`, the root or `docs/`), keeps it: the skills fill it whole,
+with `pr --body FILE`.
 
 ## Acceptance criteria
 
@@ -107,7 +138,7 @@ under pacenotes' titles in English. A new language is one more file with the sam
 ## Customizing them
 
 ```sh
-pacenotes setup --lang fr           # what is missing: labels, .github/ISSUE_TEMPLATE/
+pacenotes setup --lang fr           # what is missing: labels, templates in .github/
 pacenotes setup --lang fr --apply   # create the labels, write and commit the templates
 ```
 

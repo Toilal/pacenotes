@@ -26,6 +26,13 @@ review your own fixes, nor grade, translate, reword, filter or drop a finding.
 with `next:`, what to do now. Follow it until the review is clean; commit before each
 pass. The first pass finds the defects of the branch; the later ones only check its fixes.
 
+**Before the first pass**, check the description. `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
+the sections they make wrong or incomplete, and only those:
+`pacenotes pr <N> --fill ID=FILE` (`--body FILE` when it has no section). A behaviour, a
+decision or something to do when updating counts; a typo, a test or a fix that changes
+nothing it says does not. It says the state of the branch, never its history, and copies
+neither the proofs, the findings nor the test results.
+
 - **A pass**, the same each time:
   1. Run the `code-review` skill with exactly the args `next:` gives. Write all its
      findings verbatim to a scratchpad file, as a JSON list in their own fields

@@ -8,19 +8,23 @@ from pacenotes.commands import adopt, labels
 from pacenotes.templates import (
     KINDS,
     MARKER,
+    PR,
+    PR_TEMPLATE,
     TEMPLATE_DIR,
     TemplateError,
     asked,
+    foreign_pr_template,
     lang_comment,
     language_name,
     locale,
     render,
     repo_language,
     repo_root,
+    repo_template,
 )
 
-ADDED = "chore: add pacenotes' issue templates"
-UPDATED = "chore: update pacenotes' issue templates"
+ADDED = "chore: add pacenotes' templates"
+UPDATED = "chore: update pacenotes' templates"
 
 
 def _checkout(repo: str | None) -> Path:
@@ -37,39 +41,45 @@ def _checkout(repo: str | None) -> Path:
 
 
 def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) -> int:
-    """Shows the templates to write into `.github/ISSUE_TEMPLATE/` and, with `apply`,
-    writes them (and commits them, with `commit`). Returns how many are to write."""
+    """Shows the templates to write into `.github/` and, with `apply`, writes them (and
+    commits them, with `commit`). Returns how many are to write."""
     folder = root / TEMPLATE_DIR
+    foreign = foreign_pr_template(root)
     unsaid = lang_comment(lang) + "\n"
-    wanted = {f"{kind}.md": render(kind, lang) for kind in KINDS}
+    wanted = {folder / f"{kind}.md": render(kind, lang) for kind in KINDS}
+    if not foreign:
+        wanted[repo_template(root, PR) or root / PR_TEMPLATE] = render(PR, lang)
     to_write = []
-    for name, text in wanted.items():
-        path = folder / name
+    for path, text in wanted.items():
+        name = path.relative_to(root)
         if not path.exists():
-            print(f"+ {TEMPLATE_DIR / name}")
+            print(f"+ {name}")
             to_write.append(path)
         elif path.read_text(encoding="utf-8") == text:
-            print(f"= {TEMPLATE_DIR / name}")
+            print(f"= {name}")
         elif path.read_text(encoding="utf-8") == text.replace(unsaid, "", 1):
-            print(f"+ {TEMPLATE_DIR / name} (its language comment)")
+            print(f"+ {name} (its language comment)")
             to_write.append(path)
         else:
-            print(f"~ {TEMPLATE_DIR / name} (differs: customized, or another language)")
+            print(f"~ {name} (differs: customized, or another language)")
             if force:
                 to_write.append(path)
     others = sorted(
         path.name
         for path in folder.glob("*.md")
-        if path.name not in wanted
-        and not MARKER.search(path.read_text(encoding="utf-8"))
+        if path not in wanted and not MARKER.search(path.read_text(encoding="utf-8"))
     )
     if others:
         print(f"Other templates kept: {', '.join(others)}")
+    if foreign:
+        print(
+            f"Pull request template kept: {foreign.relative_to(root)} (not pacenotes')"
+        )
     if apply and to_write:
         message = UPDATED if any(path.exists() for path in to_write) else ADDED
-        folder.mkdir(parents=True, exist_ok=True)
         for path in to_write:
-            path.write_text(wanted[path.name], encoding="utf-8")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(wanted[path], encoding="utf-8")
         print(f"Wrote {len(to_write)} template(s) in {lang}.")
         if commit and git.commit(root, to_write, message):
             print(f"Committed: {message}")
@@ -82,7 +92,7 @@ def run(args: argparse.Namespace) -> int:
     if lang:
         locale(lang.split("-")[0])
     lang = lang or repo_language(root)
-    print(f"Issue templates, in {language_name(lang)}")
+    print(f"Templates, in {language_name(lang)}")
     pending = _templates(root, lang, args.apply, args.force, args.commit)
     print("\nLabels")
     pending += labels.step(args.repo, args.apply)

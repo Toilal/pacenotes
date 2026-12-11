@@ -17,14 +17,14 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   CLI `gh` with your login and `git` in your checkout: it reads the repository's
   settings, labels, issues and comments; when asked, creates or updates pacenotes'
   labels, renames those under an old name (or, when the new one is there already, gives it
-  to their issues and pull requests, then deletes the old one), writes and commits issue
-  templates into `.github/ISSUE_TEMPLATE/` (`setup`),
-  opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
+  to their issues and pull requests, then deletes the old one), writes and commits the
+  templates of the issues and of the pull requests into `.github/` (`setup`), opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
   boxes of its description (`section --fill`, `check`) and the marks on its acceptance
   criteria (`ac`), keeps the review in a comment of its pull request, taking there one
   still on the issue (`review`), rewrites issues on their
   template (`adopt`),
-  pushes the current branch and opens or updates its pull request (`pr`), merges it,
+  pushes the current branch and opens or updates its pull request, whose description
+  says in a hidden comment the commit it was written at (`pr`), merges it,
   deletes its branch on origin and pulls the main checkout (`merge`).
 - The skills also have Claude run `gh` and `git` directly: commits, the CI's checks,
   as each skill says. `issue-ideate` has it search the web for comparable projects.

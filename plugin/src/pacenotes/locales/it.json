@@ -26,6 +26,11 @@
     "files": {"title": "File e punti di ingresso", "hint": "I file, le funzioni, le route, i moduli o i componenti da modificare, con i loro percorsi esatti: un punto di partenza, non una soluzione imposta."},
     "out_of_scope": {"title": "Fuori ambito", "hint": "Ciò che questo ticket esplicitamente NON fa, per evitare che l'ambito si allarghi. Rimandare ad altri ticket se pertinente."},
     "questions": {"title": "Domande aperte", "hint": "Incertezze funzionali o tecniche da chiarire prima o durante lo sviluppo. Vuoto significa nessuna."},
+    "brief.pr": {"hint": "In 1 o 2 frasi, senza gergo: cosa cambia questa pull request, e per chi."},
+    "cause": {"title": "Causa", "hint": "Solo per un bug: perché accadeva, non ciò che si vedeva."},
+    "changes": {"title": "Modifiche", "hint": "Ciò che si comporta diversamente, per argomento, non file per file."},
+    "decisions": {"title": "Decisioni", "hint": "Le scelte che un lettore metterebbe in discussione, ognuna con il perché."},
+    "to_know": {"title": "Da sapere", "hint": "I rischi, cosa fare all'aggiornamento, ciò che resta fuori."},
     "technical": {
       "title": "Informazioni tecniche",
       "hint": "Compilare ciò che si applica.",

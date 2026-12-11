@@ -106,3 +106,12 @@ def merge_base(base: str, cwd: Path) -> str:
     """Where HEAD left `origin/<base>`, freshly fetched."""
     run(["fetch", "--quiet", "origin", base], cwd)
     return run(["merge-base", "HEAD", f"origin/{base}"], cwd).strip()
+
+
+def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
+    """The subjects of the commits made here since `start`, all of them for '', the
+    oldest first: neither the merges nor what `origin/<base>`, freshly fetched, has."""
+    run(["fetch", "--quiet", "origin", base], cwd)
+    log = ["log", "--no-show-signature", "--no-merges", "--reverse", "--format=%s"]
+    since = [f"^{start}"] if start else []
+    return run([*log, "HEAD", f"^origin/{base}", *since], cwd).splitlines()

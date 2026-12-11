@@ -26,6 +26,11 @@
     "files": {"title": "Pliki i punkty wejścia", "hint": "Pliki, funkcje, endpointy, moduły lub komponenty do zmiany, z dokładnymi ścieżkami: punkt wyjścia, a nie narzucone rozwiązanie."},
     "out_of_scope": {"title": "Poza zakresem", "hint": "Czego to zgłoszenie wprost NIE obejmuje, aby zakres się nie rozrastał. W razie potrzeby wskaż inne zgłoszenia."},
     "questions": {"title": "Otwarte pytania", "hint": "Niejasności funkcjonalne lub techniczne do wyjaśnienia przed developmentem lub w jego trakcie. Puste oznacza brak."},
+    "brief.pr": {"hint": "W 1–2 zdaniach, bez żargonu: co zmienia ten pull request i dla kogo."},
+    "cause": {"title": "Przyczyna", "hint": "Tylko dla błędu: dlaczego występował, a nie co było widać."},
+    "changes": {"title": "Zmiany", "hint": "Co działa inaczej, według tematów, a nie plik po pliku."},
+    "decisions": {"title": "Decyzje", "hint": "Wybory, które czytelnik mógłby zakwestionować, każdy z uzasadnieniem."},
+    "to_know": {"title": "Warto wiedzieć", "hint": "Ryzyka, co zrobić przy aktualizacji, co zostało pominięte."},
     "technical": {
       "title": "Informacje techniczne",
       "hint": "Uzupełnij to, co dotyczy.",

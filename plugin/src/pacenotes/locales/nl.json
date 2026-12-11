@@ -26,6 +26,11 @@
     "files": {"title": "Bestanden en entry points", "hint": "De bestanden, functies, routes, modules of componenten om aan te passen, met hun exacte paden: een startpunt, geen opgelegde oplossing."},
     "out_of_scope": {"title": "Buiten scope", "hint": "Wat dit issue expliciet NIET doet, zodat de scope niet uitdijt. Verwijs waar nodig naar andere issues."},
     "questions": {"title": "Open vragen", "hint": "Functionele of technische onzekerheden om vóór of tijdens de ontwikkeling op te helderen. Leeg betekent geen."},
+    "brief.pr": {"hint": "In 1 of 2 zinnen, zonder jargon: wat deze pull request verandert, en voor wie."},
+    "cause": {"title": "Oorzaak", "hint": "Alleen bij een bug: waarom het gebeurde, niet wat er te zien was."},
+    "changes": {"title": "Wijzigingen", "hint": "Wat zich anders gedraagt, per onderwerp, niet bestand voor bestand."},
+    "decisions": {"title": "Beslissingen", "hint": "De keuzes die een lezer zou bevragen, elk met het waarom."},
+    "to_know": {"title": "Goed om te weten", "hint": "Risico's, wat te doen bij het updaten, wat is weggelaten."},
     "technical": {
       "title": "Technische informatie",
       "hint": "Vul in wat van toepassing is.",

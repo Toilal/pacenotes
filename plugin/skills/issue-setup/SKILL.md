@@ -1,6 +1,6 @@
 ---
 name: issue-setup
-description: "Set pacenotes up in this repository: its labels on GitHub, its issue templates in the language chosen, and the open issues rewritten on them. 'set up pacenotes', 'install the issue templates', 'migrate our issues'."
+description: "Set pacenotes up in this repository: its labels on GitHub, its issue and pull request templates in the language chosen, and the open issues rewritten on them. 'set up pacenotes', 'install the issue templates', 'migrate our issues'."
 argument-hint: "[language code, e.g. en or fr]"
 ---
 
@@ -10,9 +10,9 @@ The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first.
 
-One script does it all, from the repository's checkout: the labels on GitHub, the issue
-templates, committed, and with `--adopt` the open issues rewritten on them, their text
-kept.
+One script does it all, from the repository's checkout: the labels on GitHub, the
+templates of the issues and of the pull requests, committed, and with `--adopt` the open
+issues rewritten on theirs, their text kept.
 
 ```
 pacenotes setup --lang LANG                          # shows the plan, changes nothing
