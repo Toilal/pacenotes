@@ -630,6 +630,7 @@ def test_a_pass_posts_the_review_comment(
     out = capsys.readouterr().out
     assert "review comment https://github.com/o/r/issues/7#c-1" in out
     assert "next: F1 (major): fix F1 --test TEST" in out
+    assert "\nlanguage: Français (fr)\n" in out
 
 
 def test_a_pass_refuses_a_checkout_with_changes(
