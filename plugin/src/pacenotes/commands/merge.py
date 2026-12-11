@@ -69,11 +69,14 @@ def run(args: argparse.Namespace) -> int:
     issue = gh.run_json(
         ["issue", "view", str(args.number), "--json", ISSUE_FIELDS], args.repo
     )
-    kept = review_place.pull_request(issue, args.repo) or pr
-    reviewed = review_place.load(issue, kept)
+    reviewed = review_place.load(issue, pr)
     unclean = reviewed.blocking()
-    if reviewed.passes and int(kept["number"]) != number and not unclean:
-        unclean = f"its review is the one of PR #{kept['number']}, not of PR #{number}"
+    kept = review_place.pull_request(issue, args.repo)
+    if kept and kept["state"] == "OPEN" and int(kept["number"]) != number:
+        unclean = (
+            f"its review is kept on PR #{kept['number']}, open too: merge that one "
+            f"with --pr {kept['number']}, or close it"
+        )
     if unclean and state != "MERGED" and not args.force:
         raise ReviewError(
             f"#{args.number} is not reviewed clean: {unclean} "

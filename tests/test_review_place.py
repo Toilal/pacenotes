@@ -40,6 +40,7 @@ class Host:
         }
         self.pulls = {9: {"state": "OPEN", "mergedAt": None}}
         self.sizes = {7: "M", 8: "M"}
+        self.unlinked: set[int] = set()
         self.posted = 100
         self.lost = False
 
@@ -75,7 +76,8 @@ class Host:
         return self.answer(args, repo)
 
     def _issue(self, number: str) -> dict[str, Any]:
-        refs = [{"number": n, "url": f"{REPO}/pull/{n}"} for n in self.pulls]
+        linked = sorted(self.pulls.keys() - self.unlinked)
+        refs = [{"number": n, "url": f"{REPO}/pull/{n}"} for n in linked]
         return {
             "number": int(number),
             "title": "Trips",
@@ -442,21 +444,29 @@ def test_show_gives_the_issue_when_its_review_cannot_be_read(
     assert "review: cannot be read, HTTP 502" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    ("review", "said"),
-    [
-        (_review([BUG]), "F1 open"),
-        (_review([]), "its review is the one of PR #12, not of PR #9"),
-    ],
-)
-def test_the_merge_waits_for_the_review_kept_on_another_pull_request(
-    host: Host, capsys: pytest.CaptureFixture[str], review: Review, said: str
+@pytest.mark.parametrize("place", ["pull/9", "pull/12", "issues/7"])
+@pytest.mark.parametrize("report", [[BUG], []])
+def test_the_merge_refuses_a_pull_request_when_a_newer_one_keeps_the_review(
+    host: Host, capsys: pytest.CaptureFixture[str], place: str, report: Any
 ) -> None:
     host.pulls[12] = {"state": "OPEN", "mergedAt": None}
-    host.put("pull/12", review)
+    host.put(place, _review(report))
 
-    assert main(["merge", "7"]) == 1
-    assert f"#7 is not reviewed clean: {said}" in capsys.readouterr().err
+    assert main(["merge", "7", "--pr", "9"]) == 1
+    assert "its review is kept on PR #12, open too" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("state", ["MERGED", "CLOSED"])
+def test_the_merge_reads_the_review_of_a_pull_request_github_does_not_link(
+    host: Host, capsys: pytest.CaptureFixture[str], state: str
+) -> None:
+    host.pulls[12] = {"state": state, "mergedAt": "2026-12-09T00:00:00Z"}
+    host.unlinked = {9}
+    host.put("pull/9", _review([BUG]))
+    host.put("pull/12", _review([]))
+
+    assert main(["merge", "7", "--pr", "9"]) == 1
+    assert "#7 is not reviewed clean: F1 open" in capsys.readouterr().err
 
 
 def test_a_shared_review_is_made_against_every_issue(
