@@ -570,7 +570,6 @@ def _world(
     fake_git.on("rev-parse", "--verify", returns=f"{FIX}\n")
     fake_git.on("status", returns="")
     fake_git.on("branch", "--show-current", returns="trips\n")
-    fake_git.on("branch", "--remotes", returns="  origin/trips\n")
     fake_git.on("log", returns="fix: count the last\n")
 
 
@@ -641,18 +640,22 @@ def test_a_fix_updates_the_comment_you_posted(
     assert "brief` is the task of a reviewer" in capsys.readouterr().out
 
 
-def test_a_fix_no_remote_has_is_refused(
+def test_a_fix_github_has_not_is_refused(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _world(fake_gh, fake_git, _comment(_reviewed([BUG])))
-    fake_git.on("branch", "--remotes", returns="")
+    commit = ("api", f"repos/o/r/commits/{FIX}")
+    fake_gh.on(*commit, fails=f"gh: No commit found for SHA: {FIX} (HTTP 422)")
 
     assert main(["review", "7", "fix", "F1", "--test", "t::a"]) == 1
     assert fake_gh.body_files == []
     error = capsys.readouterr().err
     assert "ccccccc is not on GitHub yet" in error
     assert "`pacenotes pr 7` pushes it" in error
-    assert ["branch", "--remotes", "--contains", FIX] in fake_git.calls
+
+    fake_gh.on(*commit, fails="error connecting to api.github.com")
+    assert main(["review", "7", "fix", "F1", "--test", "t::a"]) == 1
+    assert "error connecting" in capsys.readouterr().err
 
 
 def test_a_fix_shared_by_two_findings_is_named(

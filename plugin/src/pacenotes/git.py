@@ -67,11 +67,6 @@ def resolve(ref: str, cwd: Path) -> str:
         raise GitError(f"{ref} is no commit of this checkout") from None
 
 
-def pushed(sha: str, cwd: Path) -> bool:
-    """Whether a remote's branch holds this commit, as last fetched or pushed."""
-    return bool(run(["branch", "--remotes", "--contains", sha], cwd).strip())
-
-
 def subject(sha: str, cwd: Path) -> str:
     return run(["log", "-1", "--format=%s", sha], cwd).strip()
 

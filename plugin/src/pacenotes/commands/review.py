@@ -210,7 +210,7 @@ def run(args: argparse.Namespace) -> int:
             review.fix_same(args.id, args.same_as, args.test or "")
         else:
             commit = git.resolve(args.commit, root)
-            if not git.pushed(commit, root):
+            if not gh.has_commit(commit, repo):
                 raise ReviewError(
                     f"{commit[:7]} is not on GitHub yet, its link would be dead: "
                     f"`pacenotes pr {number}` pushes it"
