@@ -162,7 +162,7 @@ class Review:
                 OPEN,
                 f"reopened by pass {done.number}: {why}",
             )
-            finding.commit = finding.test = finding.same_as = ""
+            self._set_fix(finding)
             done.checked[finding.id] = why
         count = max((int(f.id[1:]) for f in self.findings), default=0)
         for item in new:
@@ -192,7 +192,7 @@ class Review:
                 )
         for finding in findings:
             finding.status, finding.note = status, note
-            finding.commit = finding.test = finding.same_as = ""
+            self._set_fix(finding)
             finding.settled_after = len(self.passes)
         return findings
 
@@ -228,9 +228,17 @@ class Review:
                 f"{finding.id} is {finding.grade}: name the test that pins its fix"
             )
         finding.status, finding.note = FIXED, note
-        finding.commit, finding.test, finding.same_as = commit, test, ""
+        self._set_fix(finding, commit, test)
         finding.settled_after = len(self.passes)
         return finding
+
+    def _set_fix(self, finding: Finding, commit: str = "", test: str = "") -> None:
+        """Another commit, or none: those fixed with this one keep theirs alone."""
+        if commit != finding.commit:
+            for other in self.findings:
+                if other.same_as == finding.id:
+                    other.same_as = ""
+        finding.commit, finding.test, finding.same_as = commit, test, ""
 
     def to_json(self) -> dict[str, Any]:
         return {

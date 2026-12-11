@@ -269,6 +269,22 @@ def test_the_test_of_a_shared_fix_can_be_corrected() -> None:
         review.fix_same("F1", "F2")
 
 
+@pytest.mark.parametrize("change", ["reopened", "dismissed", "fixed"])
+def test_a_shared_fix_that_changes_is_shared_no_more(change: str) -> None:
+    review = _reviewed([BUG, WORSE])
+    review.fix("F1", FIX, test="t::a")
+    review.fix_same("F2", "F1")
+
+    if change == "reopened":
+        review.record(HEAD, BASE, "now", {"reopened": {"F1": "Still."}})
+    elif change == "dismissed":
+        review.settle(["F1"], "dismissed", note="Ruled out")
+    else:
+        review.fix("F1", NEXT, test="t::b")
+
+    assert review.findings[1].outcome == "fixed in ccccccc, test t::a"
+
+
 # the comment
 
 
