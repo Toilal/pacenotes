@@ -133,9 +133,12 @@ def _level(review: Review, item: dict[str, Any]) -> str:
 
 
 def _start(review: Review, base: str, head: str, root: Path) -> str:
-    """The commit the next pass reads from: the last one reviewed, else the base."""
-    last = review.passes[-1].head if review.passes else ""
-    return last if last not in ("", head) and git.is_ancestor(last, root) else base
+    """The commit the next pass reads from: the last one reviewed, or the base when the
+    commits since are not all the branch's own."""
+    if not review.passes or review.passes[-1].base != base:
+        return base
+    last = review.passes[-1].head
+    return last if last != head and git.is_ancestor(last, root) else base
 
 
 def _steps(
