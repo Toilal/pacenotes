@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -329,6 +330,10 @@ def run(args: argparse.Namespace) -> int:
                 )
             if not args.commit:
                 raise ReviewError("give --commit, the one the native review read")
+            if not re.fullmatch(r"[0-9a-fA-F]{7,40}", args.commit):
+                raise ReviewError(
+                    f"{args.commit!r} is no sha: give the one the native review read"
+                )
             data = loads(Path(args.file).read_text(encoding="utf-8"))
             base, head = _to_review(repo, root)
             read = git.resolve(args.commit, root)
