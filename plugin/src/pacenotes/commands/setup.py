@@ -18,12 +18,22 @@ ADDED = "chore: add pacenotes' issue templates"
 UPDATED = "chore: update pacenotes' issue templates"
 
 
-def _templates(lang: str, apply: bool, force: bool, commit: bool) -> int:
-    """Shows the templates to write into `.github/ISSUE_TEMPLATE/` and, with `apply`,
-    writes them (and commits them, with `commit`). Returns how many are to write."""
+def _checkout(repo: str | None) -> Path:
+    """The root of the checkout, which must be one of `repo` when it is given."""
     root = repo_root(Path.cwd())
     if root is None:
         raise TemplateError("not in a git repository")
+    if repo and "/".join(repo.lower().split("/")[-2:]) not in git.remotes(root):
+        raise TemplateError(
+            f"{root} has no remote {repo}: run setup from a checkout of it, "
+            f"where the templates go"
+        )
+    return root
+
+
+def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) -> int:
+    """Shows the templates to write into `.github/ISSUE_TEMPLATE/` and, with `apply`,
+    writes them (and commits them, with `commit`). Returns how many are to write."""
     folder = root / TEMPLATE_DIR
     wanted = {f"{kind}.md": render(kind, lang) for kind in KINDS}
     to_write = []
@@ -58,10 +68,11 @@ def _templates(lang: str, apply: bool, force: bool, commit: bool) -> int:
 
 
 def run(args: argparse.Namespace) -> int:
-    print("Labels")
-    pending = labels.step(args.repo, args.apply)
-    print("\nIssue templates")
-    pending += _templates(args.lang, args.apply, args.force, args.commit)
+    root = _checkout(args.repo)
+    print("Issue templates")
+    pending = _templates(root, args.lang, args.apply, args.force, args.commit)
+    print("\nLabels")
+    pending += labels.step(args.repo, args.apply)
     if not args.apply or args.adopt:
         print("\nOpen issues")
         pending += adopt.step(args.repo, args.lang, None, [], args.apply)

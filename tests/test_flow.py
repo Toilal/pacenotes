@@ -600,6 +600,22 @@ def test_merge_leaves_the_branch_to_github_and_reports_a_failed_pull(
     assert "/repo: not pulled (Not possible to fast-forward)" in out
 
 
+def test_merge_of_a_fork_leaves_the_branch_of_that_name_on_origin(
+    fake_gh: FakeGh, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    fork = {**_PR, "state": "MERGED", "isCrossRepository": True}
+    fake_gh.on("pr", "view", returns=fork)
+    fake_gh.on("issue", "view", returns={"state": "CLOSED", "labels": [], "body": ""})
+
+    assert main(["merge", "7", "--pr", "9", "--repo", "o/r"]) == 0
+
+    asked = next(call for call in fake_gh.calls if call[:2] == ["pr", "view"])
+    assert "isCrossRepository" in asked[asked.index("--json") + 1]
+    assert not any("--delete" in call for call in fake_git.calls)
+
+
 def test_merge_pulls_only_a_main_checkout_on_the_base_branch(
     fake_gh: FakeGh,
     fake_git: FakeGit,

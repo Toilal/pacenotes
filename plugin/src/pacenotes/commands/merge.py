@@ -117,7 +117,7 @@ def run(args: argparse.Namespace) -> int:
             f"#{args.number} is still open: `Closes #{args.number}` closes it only "
             f"once merged into the default branch; its status is kept"
         )
-    if not settings.get("delete_branch_on_merge"):
+    if not (settings.get("delete_branch_on_merge") or pr.get("isCrossRepository")):
         try:
             git.run(["push", "--quiet", "origin", "--delete", head], root)
             print(f"{head} deleted on origin")
