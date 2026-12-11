@@ -254,7 +254,7 @@ def test_a_fix_made_during_a_pass_is_left_to_the_next(reopened: Any) -> None:
     review.fix("F1", "f" * 40, test="t::a")
     done = review.record(HEAD, BASE, "now", {"reopened": reopened})
 
-    assert done.checked == {"F1": reopened.get("F1"), "F2": None}
+    assert done.checked == {**reopened, "F2": None}
     assert review.findings[0].commit == "f" * 40
     assert [f.id for f in review.to_verify()] == ["F1"]
     assert review.next_step() == AGAIN
