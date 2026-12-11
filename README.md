@@ -39,8 +39,8 @@ From Claude Code:
 /plugin install pacenotes --marketplace Toilal/pacenotes
 ```
 
-It needs the [GitHub CLI](https://cli.github.com), logged in (`gh auth login`), and
-Python 3.9 or newer as `python3`. Then, in a repository, run `/pacenotes:issue-setup`
+It needs the [GitHub CLI](https://cli.github.com) 2.73 or newer, logged in
+(`gh auth login`), and Python 3.9 or newer as `python3`. Then, in a repository, run `/pacenotes:issue-setup`
 (or ask Claude *"set up pacenotes"*): it creates the labels, installs the issue
 templates in the language you pick and labels the open issues, asking before each
 change. The labels and what each means are in
