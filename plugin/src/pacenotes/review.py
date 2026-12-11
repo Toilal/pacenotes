@@ -587,20 +587,15 @@ def loads(text: str) -> Any:
     fenced = re.search(r"```(?:json)?\s*\n(.*?)\n```", text, re.S)
     if fenced:
         text = fenced[1]
-    found, longest, position = None, 0, 0
-    while opening := re.compile(r"[\[{]").search(text, position):
-        position = opening.start()
+    starts = [i for i in (text.find("{"), text.find("[")) if i >= 0]
+    if starts:
+        start = min(starts)
+        end = max(text.rfind("}"), text.rfind("]"))
         try:
-            value, end = json.JSONDecoder().raw_decode(text, position)
+            return json.loads(text[start : end + 1])
         except json.JSONDecodeError:
-            position += 1
-            continue
-        if end - position > longest:
-            found, longest = value, end - position
-        position = end
-    if found is None:
-        raise ReviewError("the report holds no JSON a reviewer's report is written in")
-    return found
+            pass
+    raise ReviewError("the report holds no JSON a reviewer's report is written in")
 
 
 def verdict(review: Review) -> str:

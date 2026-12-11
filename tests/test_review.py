@@ -156,12 +156,12 @@ def test_a_report_out_of_shape_is_refused_for_its_line(line: Any) -> None:
         parse_report([BUG, {**BUG, "line": line}])
 
 
-@pytest.mark.parametrize(
-    "prose", ["I ran tests [12 passed].", "With [] and {}, see [1] and {x}:", "a }"]
-)
-def test_the_json_of_a_report_is_found_after_brackets(prose: str) -> None:
-    report = {"findings": [NIT], "reopened": {}}
-    assert loads(f"{prose}\n{json.dumps(report)}\nDone [ok].") == report
+def test_a_malformed_report_is_refused() -> None:
+    quoted = json.dumps(BUG).replace("The last is", 'The "last" is')
+
+    for report in (f"[{json.dumps(BUG)}, {quoted}]", f'{{"findings": [{quoted}]}}'):
+        with pytest.raises(ReviewError, match="no JSON"):
+            loads(report)
 
 
 @pytest.mark.parametrize("line", [12, 12.0, "12"])
