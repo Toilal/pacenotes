@@ -24,7 +24,9 @@ ships as a Claude Code plugin named `pacenotes` (ten skills, also slash commands
 - `issue-merge`: the merge gate, the PR description, the merge, the cleanup.
 
 A skill does one thing and hands the rest to another (`Skill` tool) instead of
-restating its rules.
+restating its rules. It says what to decide, not what the CLI prints or does by itself.
+What several skills must say (how to ask, `autonomy`, what goes to GitHub) is worded the
+same in each: `SHARED` in `tests/test_skills.py`.
 
 The state lives in the issues: labels (`docs/labels.md`: kind, priority, size,
 `status:*`), the body, written from a template whose sections carry invisible anchors

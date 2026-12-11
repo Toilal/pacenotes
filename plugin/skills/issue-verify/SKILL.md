@@ -2,32 +2,35 @@
 name: issue-verify
 description: "Prove each acceptance criterion of an issue from its branch (a test, a command, a check) and record it on the issue, or defer one only a deployment can check. 'verify the criteria of #12', 'is #12 accepted'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)"]
 ---
 
 # Verify the acceptance criteria
 
 The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
+option first. What goes to git and GitHub is in the repository's language, without
+personal data, credentials or internal names.
 
-The criteria live in the issue, one line each, with where each stands. The CLI reads
-and marks them; the merge refuses an issue with a criterion pending. You find what
-proves each one.
+Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
+answers and ask only about a decision that blocks.
+Run in the worktree of the issue's branch.
 
-Arguments: `$ARGUMENTS`: the issue number, and `autonomy` when the user said to carry
-on without stopping. Run in the checkout of the issue's branch.
+`pacenotes ac <N>` lists the criteria and where each stands; lines it reports out of
+format: `pacenotes ac <N> --format`. For each one pending:
 
-1. `pacenotes ac <N>`: the criteria and where each stands. Lines reported out of
-   format: `pacenotes ac <N> --format`.
-2. For each pending criterion, find in the branch what proves it: a test that fails
-   without the change, a command and its output, a check run. Record it:
-   `pacenotes ac <N> AC-1 --proof "tests/test_inbox.py::test_empty"`.
-3. A criterion only a deployment can check:
-   `pacenotes ac <N> AC-3 --defer "where, when, what is measured"`.
-4. A criterion nothing proves is work left. A missing test: write it and commit it. A
-   change to the code: make it, then have it reviewed with the `issue-review` skill.
-   A criterion that should change: ask the user (`AskUserQuestion`); the `issue-refine`
-   skill rewrites it. Never mark a criterion just to get past the merge. One marked
-   wrongly: `pacenotes ac <N> AC-1 --reset`.
+- **The branch proves it**, by a test that fails without the change, a command and its
+  output, or a check run:
+  `pacenotes ac <N> AC-1 --proof "tests/test_inbox.py::test_empty"`.
+- **Only a deployment can check it**:
+  `pacenotes ac <N> AC-3 --defer "where, when, what is measured"`.
+- **Nothing proves it**: work is left. Write the missing test, or the missing code and
+  have it reviewed with the `issue-review` skill; commit, then `pacenotes pr <N>` pushes.
+- **It is wrong**: ask, then rewrite the whole list, one criterion a line:
+  `pacenotes section <N> --fill acceptance=FILE`. Those kept word for word keep their
+  status.
 
-It is done when `pacenotes ac <N>` shows nothing pending. Report each criterion with
-its proof, or with how it will be checked after deployment.
+Never mark one to get past the merge; `pacenotes ac <N> AC-1 --reset` undoes a mark.
+
+Done when nothing is pending. Report each criterion with its proof, or how to check it
+after deployment.

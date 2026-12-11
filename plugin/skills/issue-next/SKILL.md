@@ -8,38 +8,17 @@ allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", 
 # The next issue
 
 The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
+option first.
 
-```
-pacenotes next [--limit N] [--json] [--repo OWNER/NAME]
-```
+Arguments: `$ARGUMENTS`: how many to list (5 by default).
 
-Lists the open issues to take, best first: `status:ready` before `status:refine` (or no
-status), then by priority (`P1`, `P2`, `P3`, none), bugs first, the smaller first
-(`size:XS`, `S`, `M`, `L`, `XL`, none), the oldest first. Issues `status:doing` and
-`status:blocked` are listed apart, after them. `--json` gives the same as
-`{"next": [...], "doing": [...], "blocked": [...]}`.
-
-Arguments: `$ARGUMENTS` — how many to list (default 5).
-
-## Present them
-
-Talk to the user in their language. For the first few, one line each: number, title,
-and why it ranks there (its status, priority, kind, size). Then say what is being built
-(`doing`: work to finish before starting more?) and what is blocked.
-
-When nothing has pacenotes' labels (`pacenotes labels` says which are missing), the
-repository is not set up: offer the `issue-setup` skill, which creates the labels,
-installs the templates and labels the open issues.
-
-## Pick one
-
-Ask through `AskUserQuestion` which to take, the first ranked one recommended, each
-option naming its issue and why. Then:
-
-- `ready`: ship it with the `issue-ship` skill;
-- `refine` or no status: refine it with `issue-refine` first, then ship it; or run
-  `issue-autopilot`, which does both without stopping;
-- a `doing` one to resume: `issue-ship`, which picks up the work in hand.
-
-A question about the backlog alone ("what is left?") is answered from the list,
-without asking to pick one.
+1. `pacenotes next --limit 5`: the issues to take, best first, then those being built
+   and those blocked. When none has a label, `pacenotes labels` says whether the
+   repository is set up: any to create (`+`), offer the `issue-setup` skill.
+2. Show them, one line each with why it ranks there, then the work to finish before
+   starting more, and what is blocked. A question about the backlog alone stops here.
+3. Ask which to take, then run its skill:
+   - `ready`, or `doing` to resume it: `issue-ship`;
+   - `refine` or no status: `issue-refine`, or `issue-autopilot` to go all the way
+     without stopping.

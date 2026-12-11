@@ -30,6 +30,7 @@ PRE_APPROVED = {
     "issue-next": ["next:*", "labels"],
     "issue-refine": [
         "show:*",
+        "labels",
         "section:*",
         "check:*",
         "set:*",
@@ -38,11 +39,49 @@ PRE_APPROVED = {
     ],
     "issue-autopilot": ["next:*", "show:*"],
     "issue-implement": ["show:*", "set:*"],
-    "issue-merge": ["show:*", "ac:*", "review:*"],
+    "issue-merge": [],
     "issue-review": ["review:*", "show:*"],
     "issue-setup": [],
     "issue-ship": ["show:*", "review:*", "ac:*"],
-    "issue-verify": ["ac:*", "show:*"],
+    "issue-verify": ["ac:*", "section:*"],
+}
+
+# What several skills need to say, in the same words in each.
+ASKS = (
+    "Talk to the user in their language; ask them through `AskUserQuestion`, the "
+    "recommended option first."
+)
+WRITES = (
+    "What goes to git and GitHub is in the repository's language, without personal "
+    "data, credentials or internal names."
+)
+AUTONOMY = (
+    "then `autonomy` to take the recommended answers and ask only about a decision "
+    "that blocks."
+)
+DELEGATES = "Its rules are in it, not here."
+CHECKOUT = "Run in the worktree of the issue's branch."
+SHARED = {
+    ASKS: set(PRE_APPROVED),
+    WRITES: {
+        "issue-new",
+        "issue-refine",
+        "issue-implement",
+        "issue-review",
+        "issue-verify",
+        "issue-merge",
+    },
+    AUTONOMY: {
+        "issue-new",
+        "issue-refine",
+        "issue-ship",
+        "issue-implement",
+        "issue-review",
+        "issue-verify",
+        "issue-merge",
+    },
+    DELEGATES: {"issue-autopilot", "issue-ship"},
+    CHECKOUT: {"issue-review", "issue-verify", "issue-merge"},
 }
 
 
@@ -165,9 +204,40 @@ def test_every_command_line_a_skill_shows_is_one_the_cli_takes(path: Path) -> No
         assert _parses(words), line
 
 
-def test_each_skill_is_in_the_cli_reference() -> None:
+@by_name
+def test_a_skill_shows_each_command_it_pre_approves(path: Path) -> None:
+    shown = {line.split()[1] for line in _shown(path)}
+
+    assert {rule.split(":")[0] for rule in _pre_approved(path)} <= shown
+
+
+@pytest.mark.parametrize("sentence", SHARED)
+def test_a_rule_several_skills_share_is_worded_the_same(sentence: str) -> None:
+    saying = {p.parent.name for p in SKILLS if sentence in " ".join(_body(p).split())}
+
+    assert saying == SHARED[sentence]
+
+
+@by_name
+def test_a_skill_taking_autonomy_hints_at_it(path: Path) -> None:
+    hinted = "[autonomy]" in _frontmatter(path)["argument-hint"]
+
+    assert hinted == (path.parent.name in SHARED[AUTONOMY])
+
+
+def test_the_cli_reference_says_what_each_skill_runs_and_hands_off_to() -> None:
     cli = (ROOT / "docs" / "cli.md").read_text()
     table = cli.split("## In Claude Code", 1)[1]
-    listed = re.findall(r"^\| `([a-z-]+)` \|", table, flags=re.M)
+    rows = re.findall(r"^\| `([a-z-]+)` \|(.*)\|(.*)\|$", table, flags=re.M)
+    listed = {
+        skill: tuple(set(re.findall(r"`([a-z-]+)`", cell)) for cell in cells)
+        for skill, *cells in rows
+    }
 
-    assert sorted(listed) == [p.parent.name for p in SKILLS]
+    assert listed == {
+        p.parent.name: (
+            {line.split()[1] for line in _shown(p)},
+            set(re.findall(r"`(issue-[a-z]+)`", _body(p))),
+        )
+        for p in SKILLS
+    }

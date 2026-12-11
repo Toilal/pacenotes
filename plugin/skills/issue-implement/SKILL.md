@@ -8,49 +8,31 @@ allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", 
 # Implement an issue
 
 The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
+option first. What goes to git and GitHub is in the repository's language, without
+personal data, credentials or internal names.
 
-Arguments: `$ARGUMENTS`: the issue number, and `autonomy` when the user said to carry
-on without stopping. The rules the work follows are the repository's: its `CLAUDE.md`
-files and `CONTRIBUTING.md`. Talk to the user in their language. What goes to git and
-GitHub follows the repository's history.
+Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
+answers and ask only about a decision that blocks.
 
-## 1. Start
+1. **Start**: `pacenotes show <N> --comments refinement` is the spec. Neither
+   `status:ready` nor `status:doing`: stop, the `issue-refine` skill comes first. Then
+   `pacenotes set <N> --status doing`.
+2. **Worktree**: `EnterWorktree`, on a branch named as the repository names its own, set
+   up as its docs say. Work already started continues in its worktree; its branch checked
+   out anywhere else: say so instead of reusing it. Never run the application against
+   real data or services from there.
+3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and
+   `CONTRIBUTING.md`:
+   - Each change comes with its tests and its docs. For a bug, the failing test first; a
+     race is made deterministic.
+   - Mutation-check what pins the change: break the code, see the test fail, restore it
+     from a saved copy (`git checkout` would drop the rest of the work).
+   - A migration is a new file, never an edit of an applied one.
+   - Before each commit, run the formatters, linters and tests. Messages follow the
+     history's style, attribution lines included only if it has them.
+   - At the first commit, `pacenotes pr <N>` opens the draft PR; after later ones, it
+     pushes them.
+   - A decision the issue leaves open, or a scope it contradicts: ask.
 
-- `pacenotes show <N> --comments refinement`: the spec and what the refinement
-  settled. Not `status:ready` nor `status:doing`: stop, the `issue-refine` skill comes
-  first.
-- `pacenotes set <N> --status doing`.
-
-## 2. Worktree
-
-- `EnterWorktree` with `name: "<slug>"` (under `.claude/worktrees/`). Name the branch
-  as the repository names its branches (`git branch -r`). Work already started on the
-  issue continues in its own worktree. If `git worktree list` shows the branch checked
-  out anywhere else, say so instead of reusing it.
-- Set the worktree up as the repository's docs say: dependencies, and ignored files
-  such as `node_modules` linked from the main checkout.
-- Never run the application against real data or real services from the worktree; the
-  tests are isolated, the rest waits for the merge.
-- Write edit scripts and PR bodies to the scratchpad. Run git commands on their own.
-
-## 3. Build
-
-- Tests for every change, written as the repository writes them. Docs and skills the
-  change touches are updated in the same change.
-- **Mutation-check** the assertions that pin the fix or the feature: break the code
-  they guard, see them fail, then restore it from a saved copy (never `git checkout`,
-  which would drop the rest of the work).
-- For a race or a bug, write the failing test first. Make an interleaving
-  deterministic rather than hoping the scheduler reproduces it.
-- A migration (data, schema, state) is a new file, never an edit of an applied one.
-- Run the repository's formatters, linters and tests before each commit.
-- Commit messages follow the history's style; the last commit closes the issue
-  (`Closes #N`). No attribution lines unless the repository uses them.
-- **Open the PR at the first commit**: `pacenotes pr <N>` pushes the branch and opens
-  its draft pull request, titled as the issue, closing it. Run it again after later
-  commits: it pushes and keeps the same PR.
-- A scope the issue contradicts, or a decision it leaves open: ask the user
-  (`AskUserQuestion`), recommended option first.
-
-Done when every point of the spec is built, committed and pushed. Report the PR, what
-was built, and what the tests cover.
+Report the PR, what was built and what the tests cover.

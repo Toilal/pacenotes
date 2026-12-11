@@ -8,31 +8,31 @@ allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", 
 # Ship a ready issue
 
 The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
+option first.
 
-This skill is the **order of the steps**. Each one is a skill of its own: run it with
-the `Skill` tool (`pacenotes:<name>`), with args `<N>`, plus `autonomy` when the run
-has it. Its rules are in it, not here. Talk to the user in their language.
+Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
+answers and ask only about a decision that blocks.
 
-Arguments: `$ARGUMENTS`: the issue number, and `autonomy` when the user said to carry
-on without stopping.
+`pacenotes show <N> --comments none` says where to start:
 
-`pacenotes show <N> --comments none` first. An issue that is neither `status:ready`
-nor `status:doing` is not specified yet: stop and offer the `issue-refine` skill, or
-`issue-autopilot` for the whole way.
+- `status:ready`: at step 1;
+- `status:doing`: in its worktree, at the first step not done. Its PR shows what is
+  built, `pacenotes review <N>` and `pacenotes ac <N>` where the rest stands;
+- `status:blocked`: stop, and say what it waits on;
+- otherwise it is not specified: stop, and offer the `issue-refine` skill, or
+  `issue-autopilot` to go all the way.
+
+Run each step with the `Skill` tool (`pacenotes:<name>`), with args `<N>`, plus
+`autonomy` when given. Its rules are in it, not here.
 
 1. `issue-implement`: the worktree, the change and its tests, the draft PR.
-2. `issue-review`: the review loop and its fixes, then `pacenotes pr <N>` to push them.
-3. `issue-verify`: each acceptance criterion proved on the issue, then
-   `pacenotes pr <N>` if it committed a test. If it changed the code, go back to 2.
-4. `issue-merge`: the gate, the description, the merge, the cleanup.
+2. `issue-review`: the review and its fixes, until it is clean.
+3. `issue-verify`: the proof of each acceptance criterion.
+4. `issue-merge`: the checks, the merge, the cleanup.
 
-**Resuming** a `status:doing` issue: start at the first step not done. Its draft PR
-shows what is built, `pacenotes review <N>` where the review stands, and
-`pacenotes ac <N>` which criteria are proved.
+A step that fails or waits on the user stops the run: never skip it. The issue stays
+`status:doing`, to resume later.
 
-A step that stops on a decision of the user's, or that fails, stops the run there.
-Never skip it to reach the next one. The issue stays `status:doing`, its draft PR
-showing where the work stands.
-
-Report: what shipped (the PR), the root cause for a bug, the fixes the review drove,
-the criteria left to check after deployment, and what was filed elsewhere.
+Report what shipped (the PR; for a bug, the root cause), what the review fixed, the
+criteria to check after deployment, the issues filed.

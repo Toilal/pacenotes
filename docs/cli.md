@@ -197,15 +197,15 @@ it does the rest.
 
 ## In Claude Code
 
-| Skill | Runs |
-|---|---|
-| `issue-autopilot` | `next`, `show`; hands off to `issue-new`, `issue-refine`, `issue-ship` |
-| `issue-implement` | `show`, `set`, `pr` |
-| `issue-merge` | `pr`, `ac`, `review`, `merge` |
-| `issue-new` | `labels`, `search`, `template`, `new` |
-| `issue-next` | `next`, `labels` |
-| `issue-refine` | `show`, `section`, `ac`, `refinement`, `check`, `set`, `adopt` |
-| `issue-setup` | `setup` |
-| `issue-review` | `review`, `show` |
-| `issue-ship` | `show`, `review`, `ac`, `pr`; hands off to `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
-| `issue-verify` | `ac`, `show` |
+| Skill | Runs | Hands off to |
+|---|---|---|
+| `issue-setup` | `setup`, `set`, `adopt` | |
+| `issue-new` | `labels`, `search`, `template`, `new` | `issue-setup`, `issue-refine` |
+| `issue-next` | `next`, `labels` | `issue-setup`, `issue-ship`, `issue-refine`, `issue-autopilot` |
+| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `refinement`, `check` | `issue-ship` |
+| `issue-autopilot` | `next`, `show` | `issue-new`, `issue-refine`, `issue-ship` |
+| `issue-ship` | `show`, `review`, `ac` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
+| `issue-implement` | `show`, `set`, `pr` | `issue-refine` |
+| `issue-review` | `review`, `show`, `pr` | `issue-new` |
+| `issue-verify` | `ac`, `section`, `pr` | `issue-review` |
+| `issue-merge` | `pr`, `merge` | `issue-verify`, `issue-review` |

@@ -8,42 +8,29 @@ allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", 
 # Issues on autopilot
 
 The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
+option first.
 
-From an issue to its merge, without stopping for the user. Each step is a skill of its
-own: run it with the `Skill` tool (`pacenotes:<name>`), always with `autonomy` after
-the issue number. Its rules are in it, not here. Talk to the user in their language.
+Run each step with the `Skill` tool (`pacenotes:<name>`), always with `autonomy` at the
+end of its args. Its rules are in it, not here. Autonomy never lowers a gate: no
+`--force`, no criterion marked nor finding dismissed without its proof.
 
-**Autonomy** means taking the recommended answers and recording them where each skill
-says. The user is asked (`AskUserQuestion`) only about a decision that genuinely
-blocks: a scope the issue contradicts, a finding that cannot be fixed inside the diff
-without their say, a login, a payment, anything the repository's rules leave to them.
-It never lowers a gate: no `--force`, no criterion marked without its proof, no finding
-dismissed without one.
+Arguments: `$ARGUMENTS`, the issues to take:
 
-Arguments: `$ARGUMENTS`.
+- numbers: those, in that order;
+- a description: the one `issue-new` opens from it;
+- a count: `pacenotes next --limit 3`, in its order; nothing given, the first one.
 
-## 1. Which issues
+Say which ones, then take them one after the other. `pacenotes show <N> --comments none`
+says where each stands:
 
-- Issue numbers: those, in the order given.
-- A description: open its issue with the `issue-new` skill, then take it.
-- "The next ones", or a count: `pacenotes next --limit 3`, in its order. Nothing given:
-  the first one alone.
-
-Say which issues are taken, in which order, then start.
-
-## 2. Each issue, one after the other
-
-1. `pacenotes show <N> --comments refinement`. Unless it is `status:ready` or
-   `status:doing`, run `issue-refine`. An issue still not ready after it has a decision
-   left open: leave it, and go on to the next one.
-2. `issue-ship`: implement, review, verify, merge.
+- `status:ready` or `status:doing`: `issue-ship`;
+- `status:blocked` or closed: leave it, go on to the next one;
+- otherwise `issue-refine`, then `issue-ship` if it is now ready. If it is not, a
+  decision is the user's: leave it, go on to the next one.
 
 A run that stops before its merge stops the series: the next issues may build on it.
-A question about progress is answered in a few lines, without stopping.
 
-## 3. Report
-
-One table, a row per issue: its PR, the review (passes, findings fixed), the criteria
-(proved, deferred), and the outcome (merged, left unrefined, or stopped and why). Then
-what is left to the user: the criteria to check after deployment, the decisions left
-open, the issues filed along the way.
+Report one table, a row per issue: its PR, the review (passes, findings fixed), the
+criteria (proved, deferred), the outcome (merged, left, or stopped and why). Then what is
+left to the user: decisions, criteria to check after deployment, issues filed.
