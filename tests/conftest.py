@@ -48,6 +48,8 @@ class FakeGh:
     def run(self, args: Sequence[str], repo: str | None = None) -> str:
         call = [*args, *(["--repo", repo] if repo else [])]
         self.calls.append(call)
+        if args[0] == "api" and args[1].endswith("/"):
+            raise gh.GhError("gh: Not Found (HTTP 404)")
         if "--body-file" in args:
             path = Path(args[list(args).index("--body-file") + 1])
             self.body_files.append(path.read_text(encoding="utf-8"))
