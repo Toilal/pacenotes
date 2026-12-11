@@ -156,6 +156,27 @@ def test_the_same_words_twice_take_the_criterion_over_once() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        (["X", "AC-1 Z"], [("AC-2", "p"), ("AC-1", "")]),
+        (["AC-9 X"], [("AC-9", "p")]),
+        (["X"], [("AC-2", "p")]),
+        (["X", "X"], [("AC-1", ""), ("AC-2", "p")]),
+        (["X", "AC-2 X"], [("AC-1", ""), ("AC-2", "p")]),
+        (["X", "X", "AC-1 Z"], [("AC-3", ""), ("AC-2", "p"), ("AC-1", "")]),
+    ],
+)
+def test_of_two_criteria_with_the_same_words_the_free_then_settled_one_is_kept(
+    lines: list[str], expected: list[tuple[str, str]]
+) -> None:
+    previous = [Criterion("AC-1", "X"), Criterion("AC-2", "X", VERIFIED, "p")]
+
+    criteria, _ = read(normalize("\n".join(lines), previous))
+
+    assert [(c.id, c.note) for c in criteria] == expected
+
+
 def test_criteria_numbered_twice_are_refused() -> None:
     with pytest.raises(AcceptanceError, match="numbered twice: AC-2"):
         normalize("AC-2 When a.\nAC-2: When b.", [])
