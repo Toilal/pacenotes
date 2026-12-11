@@ -570,7 +570,8 @@ def _world(
     fake_git.on("rev-parse", "--verify", returns=f"{FIX}\n")
     fake_git.on("status", returns="")
     fake_git.on("branch", "--show-current", returns="trips\n")
-    fake_git.on("log", returns="fix: count the last\n")
+    fake_git.on("log", returns="Good signature for me@example.org\nfix: x\n")
+    fake_git.on("log", "--no-show-signature", returns="fix: count the last\n")
 
 
 @pytest.mark.parametrize(("size", "level"), [("size:S", "medium"), ("size:L", "high")])

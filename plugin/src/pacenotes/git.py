@@ -68,7 +68,7 @@ def resolve(ref: str, cwd: Path) -> str:
 
 
 def subject(sha: str, cwd: Path) -> str:
-    return run(["log", "-1", "--format=%s", sha], cwd).strip()
+    return run(["log", "--no-show-signature", "-1", "--format=%s", sha], cwd).strip()
 
 
 def dirty(cwd: Path) -> bool:
