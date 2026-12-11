@@ -51,6 +51,7 @@ class Finding:
     note: str = ""
     commit: str = ""
     test: str = ""
+    test_links: str = ""
     same_as: str = ""
     settled_after: int = 0
 
@@ -239,6 +240,7 @@ class Review:
                 if other.same_as == finding.id:
                     other.same_as = ""
         finding.commit, finding.test, finding.same_as = commit, test, ""
+        finding.test_links = ""
 
     def to_json(self) -> dict[str, Any]:
         return {

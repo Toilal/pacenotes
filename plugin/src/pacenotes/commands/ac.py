@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
+from pathlib import Path
+from typing import Any
 
-from pacenotes import gh
+from pacenotes import gh, git, proof
 from pacenotes.acceptance import (
     ACCEPTANCE,
     DEFERRED,
@@ -16,10 +19,35 @@ from pacenotes.acceptance import (
     of_issue,
     read,
     render,
+    shown,
     summary,
 )
 from pacenotes.sections import find, parse, replace, without_hints
-from pacenotes.templates import said
+from pacenotes.templates import repo_root, said
+
+
+def _locate(number: int, item: dict[str, Any], repo: str | None) -> proof.Locate:
+    """Links to the tests of this checkout's commit, which must be on GitHub."""
+    root = repo_root(Path.cwd())
+    if root is None or (repo and not git.is_checkout_of(repo, root)):
+        return proof.nowhere
+    commit = git.head(root)
+    at = proof.at_commit(str(item["url"]).rsplit("/issues/", 1)[0], commit, root)
+
+    @functools.cache
+    def pushed() -> bool:
+        return gh.has_commit(commit, repo)
+
+    def locate(path: str, name: str) -> str:
+        url = at(path, name)
+        if url and not pushed():
+            raise AcceptanceError(
+                f"{commit[:7]} is not on GitHub yet, the link to {name} would be dead: "
+                f"`pacenotes pr {number}` pushes it"
+            )
+        return url
+
+    return locate
 
 
 def run(args: argparse.Namespace) -> int:
@@ -39,27 +67,30 @@ def run(args: argparse.Namespace) -> int:
         raise AcceptanceError(
             "--format rewrites the section alone: mark criteria after"
         )
-    body = str(
-        gh.run_json(["issue", "view", str(args.number), "--json", "body"], args.repo)[
-            "body"
-        ]
-        or ""
-    ).replace("\r\n", "\n")
+    item = gh.run_json(
+        ["issue", "view", str(args.number), "--json", "body,url"], args.repo
+    )
+    body = str(item["body"] or "").replace("\r\n", "\n")
     present, criteria, malformed = of_issue(body)
     if not present:
         raise AcceptanceError(
             f"#{args.number} has no acceptance section: "
             f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"
         )
-    if args.format and malformed:
+    if args.format and (malformed or any(c.note and not c.shown for c in criteria)):
         _, sections = parse(body)
         content = without_hints(find(sections, ACCEPTANCE).content)
-        formatted = normalize(content, criteria)
-        gh.edit_body(args.number, replace(body, ACCEPTANCE, formatted), args.repo)
-        criteria, malformed = read(formatted)
+        criteria, malformed = read(normalize(content, criteria))
+        criteria = shown(criteria, _locate(args.number, item, args.repo))
+        gh.edit_body(
+            args.number, replace(body, ACCEPTANCE, render(criteria)), args.repo
+        )
     if args.ids:
         [(status, note)] = given.items()
-        criteria = mark(criteria, args.ids, status, note)
+        locate: proof.Locate = proof.nowhere
+        if status == VERIFIED:
+            locate = _locate(args.number, item, args.repo)
+        criteria = mark(criteria, args.ids, status, note, locate)
         gh.edit_body(
             args.number, replace(body, ACCEPTANCE, render(criteria)), args.repo
         )

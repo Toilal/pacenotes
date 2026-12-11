@@ -62,7 +62,7 @@ $nothing
 - **$t_consequence**: $consequence
 - **$t_fix**: $fix
 - 🔗 $t_same $same_as
-- 🧪 `$test`
+- 🧪 $test
 - ⚪ $closed
 - **$t_reason**: $reason
 

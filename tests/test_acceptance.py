@@ -28,10 +28,18 @@ from pacenotes.sections import fill
 from pacenotes.templates import render as render_template
 from pacenotes.templates import split_frontmatter
 
-from .conftest import FakeGh, FakeGit
+from .conftest import FakeGh, FakeGit, issue
 
 FEATURE = split_frontmatter(render_template("feature"))[1]
-CRITERIA = """\
+HEAD = "c" * 40
+INBOX = f"https://github.com/o/r/blob/{'a' * 40}/tests/test_inbox.py#L12"
+CRITERIA = f"""\
+- [x] <!-- pacenotes:ac AC-1 --> **AC-1** When the inbox is empty, then it says so.
+  🧪 [`test_empty`]({INBOX})
+- [ ] <!-- pacenotes:ac AC-2 deferred --> **AC-2** When it runs a day, then no error.
+  🚀 prod, a day after, the error rate under 1%
+- [ ] <!-- pacenotes:ac AC-3 --> **AC-3** When offline, then it retries."""
+LABELLED = """\
 - [x] <!-- pacenotes:ac AC-1 --> **AC-1** When the inbox is empty, then it says so.
   proof: tests/test_inbox.py::test_empty
 - [ ] <!-- pacenotes:ac AC-2 deferred --> **AC-2** When it runs a day, then no error.
@@ -46,8 +54,9 @@ def _body(criteria: str = CRITERIA) -> str:
 # the format
 
 
-def test_criteria_read_with_their_status_and_note() -> None:
-    criteria, malformed = read(CRITERIA)
+@pytest.mark.parametrize("content", [CRITERIA, LABELLED])
+def test_criteria_read_with_their_status_and_note(content: str) -> None:
+    criteria, malformed = read(content)
 
     assert malformed == []
     assert [(c.id, c.status, c.note) for c in criteria] == [
@@ -71,6 +80,7 @@ def test_the_format_writes_back_what_it_reads() -> None:
         "- [ ] <!-- pacenotes:ac AC-4 --> **AC-5** ids that disagree",
         "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** an id twice",
         "  proof: a note under a criterion that is not verified",
+        "  🧪 `tests/test_a.py::a_proof_under_a_criterion_not_verified`",
     ],
 )
 def test_a_line_out_of_format_is_reported_not_read(line: str) -> None:
@@ -214,7 +224,8 @@ def test_an_issue_without_its_acceptance_section_has_none() -> None:
 
 
 def _view(fake_gh: FakeGh, body: str) -> None:
-    fake_gh.on("issue", "view", returns={"body": body})
+    url = "https://github.com/o/r/issues/7"
+    fake_gh.on("issue", "view", returns={"body": body, "url": url})
     fake_gh.on("issue", "edit")
 
 
@@ -260,8 +271,105 @@ def test_ac_marks_criteria_verified_with_their_proof(
         "When offline, then it retries.",
         VERIFIED,
         "tests/test_net.py::test_retry",
+        "🧪 `tests/test_net.py::test_retry`",
     )
     assert "acceptance 2/3 verified, 1 after deployment\n" in capsys.readouterr().out
+
+
+@pytest.fixture
+def checkout(tmp_path: Path, fake_gh: FakeGh, fake_git: FakeGit) -> FakeGit:
+    """A checkout of o/r, its HEAD on GitHub, with a test file."""
+    (tmp_path / ".git").mkdir()
+    source = "import net\n\n\ndef test_retry():\n    pass\n\n\ndef test_give_up():\n"
+    fake_git.on("rev-parse", "HEAD", returns=f"{HEAD}\n")
+    fake_git.on("show", fails="fatal: path does not exist")
+    fake_git.on("show", f"{HEAD}:tests/test_net.py", returns=source)
+    fake_git.on("remote", returns="origin\tgit@github.com:o/r.git (fetch)\n")
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
+    fake_gh.on("api", returns="")
+    _view(fake_gh, _body())
+    return fake_git
+
+
+NET = f"https://github.com/o/r/blob/{HEAD}/tests/test_net.py"
+
+
+@pytest.mark.parametrize(
+    ("proof", "line"),
+    [
+        ("tests/test_net.py::test_retry", f"🧪 [`test_retry`]({NET}#L4)"),
+        (
+            "tests/test_net.py::test_retry, tests/test_net.py::test_give_up",
+            f"🧪 [`test_retry`]({NET}#L4), [`test_give_up`]({NET}#L8)",
+        ),
+        ("tests/test_net.py::test_gone", f"🧪 [`test_gone`]({NET})"),
+        ("tests/test_new.py::test_retry", "🧪 `tests/test_new.py::test_retry`"),
+    ],
+)
+def test_ac_links_a_test_to_its_line_in_the_commit(
+    checkout: FakeGit, fake_gh: FakeGh, proof: str, line: str
+) -> None:
+    assert main(["ac", "7", "AC-3", "--proof", proof]) == 0
+
+    body = fake_gh.body_files[0]
+    assert f"**AC-3** When offline, then it retries.\n  {line}\n" in body
+    assert of_issue(body)[1][2].note == proof
+
+
+def test_ac_keeps_the_links_of_the_proofs_already_there(
+    checkout: FakeGit, fake_gh: FakeGh
+) -> None:
+    assert main(["ac", "7", "AC-3", "--proof", "seen on a phone"]) == 0
+
+    assert f"  🧪 [`test_empty`]({INBOX})\n" in fake_gh.body_files[0]
+
+
+def test_ac_marks_nothing_while_the_commit_is_not_on_github(
+    checkout: FakeGit, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("api", fails="gh: No commit found for SHA (HTTP 422)")
+
+    assert main(["ac", "7", "AC-3", "--proof", "tests/test_net.py::test_retry"]) == 1
+
+    assert "`pacenotes pr 7` pushes it" in capsys.readouterr().err
+    assert not fake_gh.body_files
+
+
+def test_ac_needs_no_commit_on_github_without_a_link(
+    checkout: FakeGit, fake_gh: FakeGh
+) -> None:
+    fake_gh.on("api", fails="gh: No commit found for SHA (HTTP 422)")
+
+    assert main(["ac", "7", "AC-3", "--proof", "seen on a phone"]) == 0
+
+
+def test_ac_links_no_test_of_another_repository(
+    checkout: FakeGit, fake_gh: FakeGh
+) -> None:
+    proof = "tests/test_net.py::test_retry"
+
+    assert main(["ac", "7", "AC-3", "--proof", proof, "--repo", "o/other"]) == 0
+    assert f"  🧪 `{proof}`\n" in fake_gh.body_files[-1]
+
+    assert main(["ac", "7", "AC-3", "--proof", proof, "--repo", "o/r"]) == 0
+    assert f"  🧪 [`test_retry`]({NET}#L4)\n" in fake_gh.body_files[-1]
+
+
+def test_ac_and_show_print_a_proof_as_it_was_given(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shown = {**issue(7, "feature"), "body": _body(), "state": "OPEN", "comments": []}
+    fake_gh.on("issue", "view", returns=shown)
+
+    assert main(["ac", "7"]) == 0
+    assert main(["show", "7"]) == 0
+
+    out = capsys.readouterr().out
+    assert "\n    tests/test_inbox.py::test_empty\n" in out
+    assert "\n  proof: tests/test_inbox.py::test_empty\n" in out
+    assert "\n  after deployment: prod, a day after" in out
+    assert "🧪" not in out
+    assert "blob" not in out
 
 
 def test_ac_defers_and_resets(fake_gh: FakeGh) -> None:
@@ -269,6 +377,7 @@ def test_ac_defers_and_resets(fake_gh: FakeGh) -> None:
 
     assert main(["ac", "7", "AC-3", "--defer", "staging, after the deploy"]) == 0
     assert of_issue(fake_gh.body_files[-1])[1][2].status == DEFERRED
+    assert "  🚀 staging, after the deploy\n" in fake_gh.body_files[-1]
 
     assert main(["ac", "7", "AC-1", "--reset"]) == 0
     assert of_issue(fake_gh.body_files[-1])[1][0].status == PENDING
@@ -313,6 +422,22 @@ def test_ac_format_puts_criteria_written_by_hand_in_format(
     assert malformed == []
     assert [c.id for c in criteria] == ["AC-1", "AC-2"]
     assert capsys.readouterr().out.startswith("#7 acceptance 0/2 verified")
+
+
+def test_ac_format_puts_the_labelled_proofs_in_format(
+    checkout: FakeGit, fake_gh: FakeGh
+) -> None:
+    _view(fake_gh, _body(LABELLED))
+    inbox = "def test_empty():\n"
+    checkout.on("show", f"{HEAD}:tests/test_inbox.py", returns=inbox)
+
+    assert main(["ac", "7", "--format"]) == 0
+
+    body = fake_gh.body_files[0]
+    url = f"https://github.com/o/r/blob/{HEAD}/tests/test_inbox.py#L1"
+    assert f"  🧪 [`test_empty`]({url})\n" in body
+    assert "  🚀 prod, a day after, the error rate under 1%\n" in body
+    assert of_issue(body)[1][0].note == "tests/test_inbox.py::test_empty"
 
 
 def test_ac_format_leaves_a_section_already_in_format(fake_gh: FakeGh) -> None:

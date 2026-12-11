@@ -1,0 +1,85 @@
+"""A proof as GitHub shows it, and back to what was given."""
+
+from __future__ import annotations
+
+from urllib.parse import quote
+
+import pytest
+
+from pacenotes.proof import CI, COMMAND, LATER, SEEN, TEST, given, line_of, shown
+
+RUN = "https://github.com/o/r/actions/runs/123"
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("tests/test_a.py::test_b", TEST),
+        ("`tests/test_a.py::test_b`", TEST),
+        ("src/inbox.test.ts::shows nothing when empty", TEST),
+        (f"green on 3.9 to 3.14: {RUN}", CI),
+        (f"`uv run pytest` in {RUN}", CI),
+        ("`uv build` makes the wheel", COMMAND),
+        ("`uv run pytest tests/test_a.py::test_b` passes", COMMAND),
+        ("seen on a phone", SEEN),
+        ("https://github.com/o/r/pull/3", SEEN),
+    ],
+)
+def test_the_kind_of_a_proof_is_told_from_its_text(text: str, kind: str) -> None:
+    line = shown(text)
+
+    assert line.startswith(f"{kind} ")
+    assert given(line) == (kind, text if kind != TEST else text.strip("`"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "tests/test_a.py::TestB::test_c",
+        "tests/test_a.py::test_b[x-1], src/a b.py",
+        "src/(app)/inbox.test.ts::returns []",
+        "tests/test_a.py::test_b, then by hand",
+    ],
+)
+def test_a_linked_test_reads_back_as_it_was_given(text: str) -> None:
+    blob = f"https://github.com/o/r/blob/{'a' * 40}"
+    line = shown(text, lambda path, name: f"{blob}/{quote(path)}#L3")
+
+    assert "](https://" in line
+    assert given(line) == (TEST, text)
+
+
+def test_a_line_without_an_emoji_is_no_proof() -> None:
+    assert given("seen on a phone") is None
+    assert given(f"{LATER} prod, a day after") == (LATER, "prod, a day after")
+
+
+SOURCE = """\
+# test_empty is below
+class TestOther:
+    def test_empty_box(self): ...
+    def test_empty(self): ...
+
+class TestInbox:
+    def test_empty(self): ...
+
+it("returns", () => {})
+it("returns []", () => {})
+func (s *Suite) TestGo() {}
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
+    [
+        ("test_empty", 4),
+        ("test_empty[fr-1]", 4),
+        ("TestInbox::test_empty", 7),
+        ("returns []", 10),
+        ("TestGo", 11),
+        ("test_gone", 0),
+        ("TestInbox::test_empty_box", 0),
+    ],
+)
+def test_the_line_of_a_test_is_where_it_is_defined(name: str, line: int) -> None:
+    assert line_of(SOURCE, name) == line

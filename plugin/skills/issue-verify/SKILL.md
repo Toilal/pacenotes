@@ -24,7 +24,8 @@ format: `pacenotes ac <N> --format`. For each one pending:
 
 - **The branch proves it**, by a test that fails without the change, a command and its
   output, or a check run:
-  `pacenotes ac <N> AC-1 --proof "tests/test_inbox.py::test_empty"`.
+  `pacenotes ac <N> AC-1 --proof "tests/test_inbox.py::test_empty"`. A command goes
+  between backticks, in single quotes; a check run is given by its link.
 - **Only a deployment can check it**:
   `pacenotes ac <N> AC-3 --defer "where, when, what is measured"`.
 - **Nothing proves it**: work is left. Write the missing test, or the missing code and

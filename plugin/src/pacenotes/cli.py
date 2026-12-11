@@ -216,7 +216,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ac.add_argument("number", type=int, help="the issue")
     ac.add_argument("ids", nargs="*", metavar="AC", help="the criteria: AC-1…")
-    ac.add_argument("--proof", help="what proves them: a test, a check, a run")
+    ac.add_argument(
+        "--proof",
+        help="what proves them: tests (`path::name`, separated by commas), the link to "
+        "a CI run, a `command`, what was seen",
+    )
     ac.add_argument(
         "--defer",
         metavar="HOW",
