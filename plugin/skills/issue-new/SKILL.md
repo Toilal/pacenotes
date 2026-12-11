@@ -35,4 +35,10 @@ that blocks.
 pacenotes new KIND --title TITLE --lang LANG --priority P2 --size M --label LABEL --fill ID=FILE --fill ID=FILE
 ```
 
-Give its number, its link and a two-line summary, then offer the `issue-refine` skill.
+7. **Show the issue card**, one screen at most, enough to understand the issue without
+   opening GitHub: `#N — title`, its labels and its link, then **Why**, **What
+   changes**, **What stays**, **Acceptance** and **To decide** (each decision, the
+   finding behind it, the recommended answer). Explain a domain word the first time; no
+   bare reference to the code.
+
+Then offer the `issue-refine` skill.
