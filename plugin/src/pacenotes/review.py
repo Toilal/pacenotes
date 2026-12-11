@@ -560,13 +560,18 @@ def parse_report(data: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:
         data = {"findings": data}
     if not isinstance(data, dict):
         raise ReviewError("a report is a JSON list of findings, or an object")
+    if not isinstance(data.get("findings"), list):
+        raise ReviewError(
+            'this report has no "findings" list, which is [] when there is none: '
+            "nothing is recorded, its reviewer gives it again"
+        )
     reopened = data.get("reopened") or {}
     if not isinstance(reopened, dict):
         raise ReviewError(
             '"reopened" maps a finding\'s id to why its fix does not hold'
         )
     findings = []
-    for index, item in enumerate(data.get("findings") or [], 1):
+    for index, item in enumerate(data["findings"], 1):
         if not isinstance(item, dict):
             raise ReviewError(f"finding {index} is not an object")
         findings.append(_finding(index, item))

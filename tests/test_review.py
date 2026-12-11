@@ -71,7 +71,7 @@ def _opened(review: Review, native: Any, **more: Any) -> Review:
 def _told(review: Review, answer: Any = None) -> dict[str, Any]:
     """An answer to the brief of the pass under way."""
     assert review.opened
-    return {**(answer or {}), "brief": review.opened.id}
+    return {"findings": [], **(answer or {}), "brief": review.opened.id}
 
 
 def _reviewed(*reports: Any) -> Review:
@@ -82,6 +82,39 @@ def _reviewed(*reports: Any) -> Review:
 
 
 # the report
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        WORSE,
+        {},
+        {"finding": [WORSE]},
+        {"findings": None},
+        {"findings": WORSE},
+        {"reopened": {"F1": "Still there."}},
+    ],
+)
+def test_a_report_without_its_findings_records_nothing(report: Any) -> None:
+    review = _reviewed([BUG])
+    review.fix("F1", FIX, test="t::a")
+    before = review.to_json()
+    with pytest.raises(ReviewError, match='no "findings" list'):
+        review.record(HEAD, BASE, "now", report)
+    assert review.to_json() == before
+
+    _opened(review, [])
+    assert review.opened
+    before = review.to_json()
+    with pytest.raises(ReviewError, match='no "findings" list'):
+        review.record("", "", "now", {**report, "brief": review.opened.id})
+    assert review.to_json() == before
+
+
+@pytest.mark.parametrize("report", [[], {"findings": []}])
+def test_an_empty_list_of_findings_is_a_review_that_found_nothing(report: Any) -> None:
+    review = _reviewed(report)
+    assert (review.findings, review.next_step()) == ([], CLEAN)
 
 
 def test_a_report_takes_the_native_reviews_own_fields() -> None:
@@ -142,7 +175,7 @@ def test_a_report_names_the_fixes_that_do_not_hold() -> None:
             r"finding 1 \(major\) has no scenario, no consequence",
         ),
         (["x"], "not an object"),
-        ({"reopened": ["F1"]}, "maps a finding"),
+        ({"findings": [], "reopened": ["F1"]}, "maps a finding"),
     ],
 )
 def test_a_report_out_of_shape_is_refused(report: Any, error: str) -> None:
@@ -221,7 +254,9 @@ def test_no_important_fix_ends_the_loop(nit: str) -> None:
 def test_a_fix_that_does_not_hold_opens_its_finding_again() -> None:
     review = _reviewed([BUG])
     review.fix("F1", FIX, test="t::a")
-    review.record(HEAD, BASE, "now", {"reopened": {"F1": "Empty list."}})
+    review.record(
+        HEAD, BASE, "now", {"findings": [], "reopened": {"F1": "Empty list."}}
+    )
 
     finding = review.findings[0]
     assert (finding.status, finding.commit) == ("open", "")
@@ -236,7 +271,7 @@ def test_only_a_fix_since_the_last_pass_can_be_reopened() -> None:
     review.settle(["F1"], "dismissed", note="x")
 
     with pytest.raises(ReviewError, match="F1 reopened but not fixed"):
-        review.record(HEAD, BASE, "now", {"reopened": {"F1": "No."}})
+        review.record(HEAD, BASE, "now", {"findings": [], "reopened": {"F1": "No."}})
 
 
 def test_a_pass_opens_once_every_finding_is_settled() -> None:
@@ -440,7 +475,7 @@ def test_a_shared_fix_that_changes_is_shared_no_more(change: str) -> None:
     review.fix_same("F2", "F1")
 
     if change == "reopened":
-        review.record(HEAD, BASE, "now", {"reopened": {"F1": "Still."}})
+        review.record(HEAD, BASE, "now", {"findings": [], "reopened": {"F1": "Still."}})
     elif change == "dismissed":
         review.settle(["F1"], "dismissed", note="Ruled out")
     else:
@@ -1318,7 +1353,7 @@ def test_an_answer_is_to_the_brief_of_the_pass_under_way() -> None:
     for answer, error in (
         (first, "started over since: .* a fresh reviewer"),
         (moved, "started over since: .* a fresh reviewer"),
-        ({"dismissed": {"N1": "Ruled out."}}, 'has no "brief"'),
+        ({"findings": [], "dismissed": {"N1": "Ruled out."}}, 'has no "brief"'),
         ([], 'has no "brief"'),
     ):
         with pytest.raises(ReviewError, match=error) as refused:
