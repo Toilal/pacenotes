@@ -1,5 +1,5 @@
-"""The commands of an issue's way from refined to merged: show, refinement,
-check --ready, search, pr, merge."""
+"""The commands of an issue's way from refined to merged: show, check --ready,
+search, pr, merge."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 from pacenotes.cli import main
 from pacenotes.commands.merge import method
 from pacenotes.commands.pr import closes, with_closes
-from pacenotes.sections import REFINEMENT, fill, tick
+from pacenotes.sections import fill, tick
 from pacenotes.templates import render, split_frontmatter
 
 from .conftest import FakeGh, FakeGit, issue
@@ -80,7 +80,7 @@ def test_show_reads_an_issue_without_its_hints(
             "status:refine",
             "area:ui",
             body=body,
-            comments=[_comment("A question?"), _comment(f"{REFINEMENT}\nSettled.")],
+            comments=[_comment("A question?"), _comment("Settled.")],
         ),
     )
 
@@ -96,24 +96,20 @@ def test_show_reads_an_issue_without_its_hints(
     assert "<!--" not in out
     assert "acceptance 1/1 verified" in out
     assert "AC-1 [verified] When a, then b.\n  proof: tests/test_a.py" in out
-    assert "@someone 2026-12-01 · refinement\nSettled." in out
+    assert "@someone 2026-12-01\nSettled." in out
     assert "A question?" in out
     assert len(out) < len(body) / 2
 
 
-def test_show_prints_the_refinement_comment_alone_when_asked(
+def test_show_leaves_the_comments_out_when_asked(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_gh.on(
-        "issue",
-        "view",
-        returns=_issue(comments=[_comment("Chat."), _comment(f"{REFINEMENT}\nDone.")]),
-    )
+    fake_gh.on("issue", "view", returns=_issue(comments=[_comment("Chat.")]))
 
-    assert main(["show", "7", "--comments", "refinement", "--json"]) == 0
+    assert main(["show", "7", "--comments", "none", "--json"]) == 0
 
     found = json.loads(capsys.readouterr().out)
-    assert [c["body"] for c in found["comments"]] == ["Done."]
+    assert found["comments"] == []
     assert found["template"] is True
     assert {s["id"]: s["state"] for s in found["sections"]}[
         "readiness"
@@ -131,48 +127,6 @@ def test_show_points_an_issue_on_no_template_to_adopt(
     assert "bug · no status" in out
     assert "pacenotes adopt 7 --apply" in out
     assert out.rstrip().endswith("It crashes.")
-
-
-# refinement
-
-
-def test_refinement_posts_a_comment_carrying_its_anchor(
-    fake_gh: FakeGh, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    fake_gh.on("issue", "view", returns={"comments": [_comment("x", mine=False)]})
-    fake_gh.on("issue", "comment", returns="https://github.com/o/r/issues/7#c-1\n")
-    text = tmp_path / "refinement.md"
-    text.write_text("## Refinement\n\n1. Settled.\n")
-
-    assert main(["refinement", "7", str(text)]) == 0
-
-    assert fake_gh.body_files == [f"{REFINEMENT}\n## Refinement\n\n1. Settled.\n"]
-    assert "refinement posted" in capsys.readouterr().out
-
-
-def test_refinement_updates_the_one_you_posted(
-    fake_gh: FakeGh, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    fake_gh.on(
-        "issue",
-        "view",
-        returns={
-            "comments": [
-                _comment(f"{REFINEMENT}\nTheirs.", mine=False, number=1),
-                _comment(f"{REFINEMENT}\nOld.", number=42),
-            ]
-        },
-    )
-    fake_gh.on("api")
-    text = tmp_path / "refinement.md"
-    text.write_text("New.\n")
-
-    assert main(["refinement", "7", str(text), "--repo", "o/r"]) == 0
-
-    api = next(call for call in fake_gh.calls if call[0] == "api")
-    assert api[1:4] == ["repos/o/r/issues/comments/42", "-X", "PATCH"]
-    assert fake_gh.body_files == [f"{REFINEMENT}\nNew.\n"]
-    assert "refinement updated" in capsys.readouterr().out
 
 
 # check --ready

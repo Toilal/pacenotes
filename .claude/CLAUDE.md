@@ -13,8 +13,8 @@ ships as a Claude Code plugin named `pacenotes` (eleven skills, also slash comma
 - `issue-ideate`: find ideas with the user, sort them and dig into the ones kept, then
   open them through `issue-new`;
 - `issue-new`: open an issue from its template, labelled;
-- `issue-refine`: settle what an issue leaves open, post it on the issue, have the user
-  validate it;
+- `issue-refine`: settle what an issue leaves open, write it into its description (never
+  a comment), have the user validate it;
 - `issue-next`: rank the open issues and pick the next one;
 - `issue-autopilot`: run issues all the way without stopping: `issue-refine`, then
   `issue-ship`, one issue after the other;
@@ -32,8 +32,8 @@ same in each: `SHARED` in `tests/test_skills.py`.
 
 The state lives in the issues: labels (`docs/labels.md`: kind, priority, size,
 `status:*`), the body, written from a template whose sections carry invisible anchors
-(`docs/templates.md`), and comments (the refinement, the review). Nothing is stored
-on the machine.
+(`docs/templates.md`), and one comment, the review. Nothing is stored on the
+machine.
 
 `README.md` is the user-facing pitch (also the PyPI page: absolute links only); details
 live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the security policy in
@@ -50,8 +50,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
   - `skills/` — the eleven skills. Each tells how to run
     `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
     `allowed-tools` rules match. Only read-only commands and `set`, `check`,
-    `section --fill`, `refinement`, `ac`, `review` (one issue each) are
-    pre-approved, each named in `tests/test_skills.py`. Descriptions stay under 250
+    `section --fill`, `ac`, `review` (one issue each) are pre-approved,
+    each named in `tests/test_skills.py`. Descriptions stay under 250
     characters, without `<` or `>`: Claude Code lists every plugin's skills within one
     budget.
   - `scripts/pacenotes` — the entry point the skills run; puts `src/` on `sys.path`, so
@@ -124,14 +124,13 @@ module is imported only when it runs.
 - **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,
   `<!-- pacenotes:check ID -->`, `<!-- pacenotes:ac AC-n -->` (and the criteria
   format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->`,
-  `<!-- pacenotes:refinement -->` and `<!-- pacenotes:review -->` (with its
+  and `<!-- pacenotes:review -->` (with its
   `pacenotes:review-state` JSON) are what the skills and the repositories'
   customized templates rely on. Rename a section id or a kind only with a migration
   path for existing issues and templates.
 - **The CLI does the work, the skills decide**: anything mechanical (labels, templates,
   setting an issue up, reading it, filling sections, ticking boxes, status changes,
-  the refinement comment, the review's loop and comment, the pull request and its
-  merge) is a command;
+  the review's loop and comment, the pull request and its merge) is a command;
   a skill decides (kind, priority, wording) and writes content. `issue-setup` only
   runs `pacenotes setup`. A new step a skill would do by hand becomes a command first.
 - **The skills are generic**: they work in any repository, reading its `CLAUDE.md`,

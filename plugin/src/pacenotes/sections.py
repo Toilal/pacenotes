@@ -15,7 +15,6 @@ SEPARATOR = re.compile(r"\n*^---[ \t]*\s*\Z", re.M)
 CHECKBOX = re.compile(r"^\s*[-*] \[([ xX])\]", re.M)
 CHECK = re.compile(r"^(\s*[-*] \[)([ xX])(\] <!-- pacenotes:check ([a-z_]+) -->)", re.M)
 READINESS = "readiness"
-REFINEMENT = "<!-- pacenotes:refinement -->"
 
 
 @dataclass

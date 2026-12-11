@@ -4,16 +4,16 @@
 
 In a rally, the co-driver reads the pace notes and the driver takes each bend as they
 say. pacenotes gives Claude Code the same notes: the repository's GitHub issues. An
-issue is the spec of a piece of work, its labels say what it is and where it stands,
-its comments keep what was decided and how the work was reviewed. Eleven skills read
-and write them:
+issue's description is the spec of a piece of work, with what was decided, its labels say
+what it is and where it stands, and one comment keeps how the work was reviewed. Eleven
+skills read and write them:
 
 | Skill | What it does |
 |---|---|
 | `/pacenotes:issue-setup` | sets a repository up: the labels, the issue templates in your language, the open issues brought to them |
 | `/pacenotes:issue-ideate` | looks for ideas with you, from a theme, a problem or nothing, digs into the ones you keep and opens their issues |
 | `/pacenotes:issue-new` | opens an issue from a bug, an idea or the conversation, labelled, with a spec body |
-| `/pacenotes:issue-refine` | reads the code, settles what the issue leaves open, posts it on the issue and has you validate it |
+| `/pacenotes:issue-refine` | reads the code, settles what the issue leaves open, writes it into its description and has you validate it |
 | `/pacenotes:issue-next` | picks the next issue to work on: refined first, then by priority, bugs first, smaller first |
 | `/pacenotes:issue-autopilot` | runs issues all the way without stopping, from refining to merging, one after the other |
 | `/pacenotes:issue-ship` | takes a ready issue to its merge, through the four skills below |

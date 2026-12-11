@@ -7,7 +7,7 @@ pacenotes [--version] COMMAND …
 The commands that reach GitHub take `--repo OWNER/NAME` (default: the repository `gh`
 finds from the current directory) and go through `gh`, with your login. Those that
 change something show what they would do and wait for `--apply`, unless they change a
-single issue as asked (`new`, `set`, `check`, `section --fill`, `refinement`), or
+single issue as asked (`new`, `set`, `check`, `section --fill`), or
 work on the current branch's pull request (`pr`, `merge`).
 
 ## Setting a repository up
@@ -55,12 +55,12 @@ blocked. `--json` prints `{"next": [...], "doing": [...], "blocked": [...]}`, ea
 issue with its `number`, `title`, `status`, `priority`, `kind`, `size` and `url`.
 
 ```
-pacenotes show NUMBER [--comments {all,refinement,none}] [--json]
+pacenotes show NUMBER [--comments {all,none}] [--json]
 ```
 
 An issue in one read: its kind, priority, size, status and other labels, its readiness
-boxes, its sections without their hints (the empty ones only named), and its comments,
-the refinement comment marked. An issue on no template is printed as it is.
+boxes, its sections without their hints (the empty ones only named), and its comments
+unless `--comments none`. An issue on no template is printed as it is.
 
 ```
 pacenotes search WORDS… [--limit N] [--json]
@@ -112,13 +112,6 @@ stands: pending, verified (with its proof) or deferred to after deployment (with
 to check it then); lines out of format are reported. With criteria named, marks them.
 `--format` puts lines written by hand (`AC-1 When…`, a list item, a sentence) in
 pacenotes' format. `--json` adds what keeps the issue from being merged (`blocking`).
-
-```
-pacenotes refinement NUMBER FILE
-```
-
-Posts the refinement comment, marked by an invisible `<!-- pacenotes:refinement -->`,
-or updates the one you posted before: one refinement comment per issue.
 
 ```
 pacenotes section NUMBER [ID] [--fill ID=FILE]…
@@ -201,7 +194,7 @@ it does the rest.
 | `issue-ideate` | `next`, `search` | `issue-new`, `issue-refine` |
 | `issue-new` | `labels`, `search`, `template`, `new` | `issue-setup`, `issue-refine` |
 | `issue-next` | `next`, `labels` | `issue-setup`, `issue-ship`, `issue-refine`, `issue-autopilot` |
-| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `refinement`, `check` | `issue-ship` |
+| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check` | `issue-ship` |
 | `issue-autopilot` | `next`, `show` | `issue-new`, `issue-refine`, `issue-ship` |
 | `issue-ship` | `show`, `review`, `ac` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
 | `issue-implement` | `show`, `set`, `pr` | `issue-refine` |

@@ -35,7 +35,6 @@ PRE_APPROVED = {
         "section:*",
         "check:*",
         "set:*",
-        "refinement:*",
         "ac:*",
     ],
     "issue-autopilot": ["next:*", "show:*"],

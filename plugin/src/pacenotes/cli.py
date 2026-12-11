@@ -176,20 +176,11 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("number", type=int, help="the issue's number")
     show.add_argument(
         "--comments",
-        choices=("all", "refinement", "none"),
+        choices=("all", "none"),
         default="all",
         help="which comments to print (default: all)",
     )
     show.add_argument("--json", action="store_true", help="print JSON")
-
-    refinement = _add_command(
-        sub,
-        "refinement",
-        "Post an issue's refinement comment, or update the one you posted.",
-        repo,
-    )
-    refinement.add_argument("number", type=int, help="the issue's number")
-    refinement.add_argument("file", metavar="FILE", help="the comment, in markdown")
 
     search = _add_command(
         sub, "search", "Issues open or closed matching words: one line each.", repo

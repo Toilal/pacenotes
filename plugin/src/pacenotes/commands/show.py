@@ -10,7 +10,6 @@ from pacenotes.issues import Issue
 from pacenotes.review import MARKER, STATE
 from pacenotes.sections import (
     READINESS,
-    REFINEMENT,
     Section,
     checks,
     parse,
@@ -44,13 +43,11 @@ def _comments(item: dict[str, Any]) -> list[dict[str, Any]]:
         {
             "author": str((comment.get("author") or {}).get("login", "")),
             "created_at": str(comment.get("createdAt", ""))[:10],
-            "refinement": REFINEMENT in str(comment.get("body", "")),
             "body": without_hints(
                 STATE.sub(
                     "",
                     str(comment.get("body", ""))
                     .replace("\r\n", "\n")
-                    .replace(REFINEMENT, "")
                     .replace(MARKER, ""),
                 )
             ),
@@ -135,17 +132,14 @@ def _text(found: dict[str, Any]) -> str:
     if comments:
         lines += ["", f"Comments: {len(comments)}"]
     for comment in comments:
-        mark = " · refinement" if comment["refinement"] else ""
-        lines += ["", f"@{comment['author']} {comment['created_at']}{mark}"]
+        lines += ["", f"@{comment['author']} {comment['created_at']}"]
         lines.append(comment["body"])
     return "\n".join(lines)
 
 
 def run(args: argparse.Namespace) -> int:
     found = read(args.number, args.repo)
-    if args.comments != "all":
-        found["comments"] = [
-            c for c in found["comments"] if c["refinement"] and args.comments != "none"
-        ]
+    if args.comments == "none":
+        found["comments"] = []
     print(json.dumps(found, ensure_ascii=False) if args.json else _text(found))
     return 0

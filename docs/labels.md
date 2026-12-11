@@ -40,7 +40,7 @@ issue-new ──► status:refine ──issue-refine──► status:ready ─�
 ```
 
 - An open issue without a status counts as `refine`.
-- `status:ready`: refined, the refinement posted as a comment and validated.
+- `status:ready`: refined in its description, and validated.
 - `status:doing`: a worktree and a draft pull request are on it.
 - A merged pull request closes the issue (`Closes #N`), and its status is removed.
 

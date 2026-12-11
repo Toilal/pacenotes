@@ -17,18 +17,18 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   CLI `gh` with your login and `git` in your checkout: it reads the repository's
   settings, labels, issues and comments; when asked, creates or updates pacenotes'
   labels, writes and commits issue templates into `.github/ISSUE_TEMPLATE/` (`setup`),
-  opens issues (`new`), changes an issue's labels (`set`),
-  body sections and readiness boxes (`section --fill`, `check`), posts or updates its
-  refinement comment (`refinement`), marks its acceptance criteria (`ac`), keeps its
-  review comment (`review`), rewrites issues on their template (`adopt`),
+  opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
+  boxes of its description (`section --fill`, `check`) and the marks on its acceptance
+  criteria (`ac`), keeps its review comment (`review`), rewrites issues on their
+  template (`adopt`),
   pushes the current branch and opens or updates its pull request (`pr`), merges it,
   deletes its branch on origin and pulls the main checkout (`merge`).
 - The skills also have Claude run `gh` and `git` directly: commits, the CI's checks,
   as each skill says. `issue-ideate` has it search the web for comparable projects.
 - **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `show …`,
   `search …`, `template …` and `section …` to read; `set …`, `check …`,
-  `section … --fill …`, `refinement …`, `ac …` and `review …`, which change one
-  issue's labels, readiness boxes, sections, refinement comment, acceptance criteria
-  or review comment. `pr` and `merge` always ask.
+  `section … --fill …`, `ac …` and `review …`, which change one issue's labels,
+  readiness boxes, sections, acceptance criteria or review comment. `pr` and
+  `merge` always ask.
 - **Stores** nothing on the machine: the state is the issues on GitHub.
 - No hook, no network request of its own beyond `gh`.

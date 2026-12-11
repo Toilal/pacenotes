@@ -15,7 +15,7 @@ personal data, credentials or internal names.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 
-1. **Start**: `pacenotes show <N> --comments refinement` is the spec. Neither
+1. **Start**: `pacenotes show <N> --comments none` is the spec. Neither
    `status:ready` nor `status:doing`: stop, the `issue-refine` skill comes first. Then
    `pacenotes set <N> --status doing`.
 2. **Worktree**: `EnterWorktree`, on a branch named as the repository names its own, set
