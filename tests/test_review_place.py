@@ -39,6 +39,7 @@ class Host:
             "issues/8": [],
         }
         self.pulls = {9: {"state": "OPEN", "mergedAt": None}}
+        self.sizes = {7: "M", 8: "M"}
         self.posted = 100
         self.lost = False
 
@@ -79,7 +80,7 @@ class Host:
             "number": int(number),
             "title": "Trips",
             "state": "OPEN",
-            "labels": [{"name": "size:M"}],
+            "labels": [{"name": f"size:{self.sizes[int(number)]}"}],
             "url": f"{REPO}/issues/{number}",
             "body": template("bug", "en"),
             "comments": self.comments[f"issues/{number}"],
@@ -94,6 +95,9 @@ class Host:
             "headRefName": "trips",
             "body": "Closes #7",
             "comments": self.comments.get(f"pull/{number}", []),
+            "closingIssuesReferences": [
+                {"number": n, "url": f"{REPO}/issues/{n}"} for n in self.sizes
+            ],
             **self.pulls[number],
         }
 
@@ -453,3 +457,35 @@ def test_the_merge_waits_for_the_review_kept_on_another_pull_request(
 
     assert main(["merge", "7"]) == 1
     assert f"#7 is not reviewed clean: {said}" in capsys.readouterr().err
+
+
+def test_a_shared_review_is_made_against_every_issue(
+    host: Host, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empty = _file(tmp_path, [])
+
+    assert main(["review", "8", "brief", empty, "--commit", HEAD[:12]]) == 0
+
+    out = capsys.readouterr().out
+    assert "`trips` of issue #8 and issue #7, in the checkout" in out
+    assert "- The spec: `gh issue view 8` and `gh issue view 7` (the body" in out
+
+
+@pytest.mark.parametrize(
+    ("sizes", "level"),
+    [
+        ({7: "XS", 8: "L"}, "high"),
+        ({7: "L", 8: "XS"}, "high"),
+        ({7: "XS", 8: "S"}, "medium"),
+    ],
+)
+def test_a_shared_review_takes_the_level_of_the_largest_issue(
+    host: Host,
+    capsys: pytest.CaptureFixture[str],
+    sizes: dict[int, str],
+    level: str,
+) -> None:
+    host.sizes = sizes
+
+    assert main(["review", "7"]) == 0
+    assert f'args "{level} --include-nits' in capsys.readouterr().out

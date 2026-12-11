@@ -57,11 +57,11 @@ Look yourself, in what is to review now, for a critical or major defect it adds,
    branch whole, this one checks its fixes."""
 BRIEF = Template(
     """\
-You review, read-only, the branch `$branch` of issue #$number, in the checkout
+You review, read-only, the branch `$branch` of $issues, in the checkout
 `$root`. Never edit, commit or push anything. You did not write this change and know
 nothing of how it was made: judge it from the code.
 
-- The spec: `gh issue view $number` (its body; not its comments).
+- The spec: $specs (the body; not the comments).
 - The whole change: `git diff $base...$head`.
 - To review now: `git diff $start...$head`.
 - The rules: the repository's `CLAUDE.md` files, those of the folders the change
@@ -149,12 +149,25 @@ def _settle_hint(finding: Finding) -> str:
     return f"{finding.id} ({finding.grade}): {hint}"
 
 
-def _level(review: Review, item: dict[str, Any]) -> str:
-    """The native review's effort: medium for an XS or S issue, else high; medium once
-    the branch was read whole."""
+def _light(item: dict[str, Any]) -> bool:
     names = {str(label.get("name", "")) for label in item.get("labels", [])}
-    light = {f"{SIZE_PREFIX}{s}" for s in LIGHT} & names
-    return "medium" if light or review.passes else "high"
+    return bool({f"{SIZE_PREFIX}{s}" for s in LIGHT} & names)
+
+
+def _level(
+    number: int,
+    review: Review,
+    item: dict[str, Any],
+    pr: dict[str, Any] | None,
+    repo: str | None,
+) -> str:
+    """The native review's effort: medium when every issue it is for is XS or S, else
+    high; medium once the branch was read whole."""
+    if review.passes:
+        return "medium"
+    others = review_place.issues(number, pr)[1:]
+    light = _light(item) and all(_light(_issue(other, repo)) for other in others)
+    return "medium" if light else "high"
 
 
 def _start(review: Review, base: str, head: str, root: Path) -> str:
@@ -170,6 +183,7 @@ def _steps(
     number: int,
     review: Review,
     item: dict[str, Any],
+    pr: dict[str, Any] | None,
     repo: str | None,
     extra: str = "",
 ) -> str:
@@ -183,9 +197,10 @@ def _steps(
         )
     start = _start(review, base, head, root)
     cli = f"pacenotes review {number}"
+    level = _level(number, review, item, pr, repo)
     options = "" if review.passes else f"{NATIVE_OPTIONS} "
     return f"""
-  1. the native review: the `code-review` skill, args "{_level(review, item)} \
+  1. the native review: the `code-review` skill, args "{level} \
 {options}{start}...{head}"
   2. its findings, all and as they are, as a JSON list to FILE, then \
 `{cli} brief FILE --commit {head[:12]}{extra}`: the task of a reviewer with a fresh \
@@ -206,17 +221,24 @@ def _steps_if_told(
     number: int,
     review: Review,
     item: dict[str, Any],
+    pr: dict[str, Any] | None,
     repo: str | None,
     extra: str = "",
 ) -> str:
     """The steps of a pass that may not be needed, or why they cannot be told."""
     try:
-        return _steps(number, review, item, repo, extra)
+        return _steps(number, review, item, pr, repo, extra)
     except (gh.GhError, git.GitError) as error:
         return f" `pacenotes review {number}` gives it once this is solved: {error}"
 
 
-def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -> str:
+def _next(
+    number: int,
+    review: Review,
+    item: dict[str, Any],
+    pr: dict[str, Any] | None,
+    repo: str | None,
+) -> str:
     step = review.next_step()
     cli = f"pacenotes review {number}"
     if step == CLEAN:
@@ -234,18 +256,19 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
         return (
             f"{told}. To start it over on `{git.head(Path.cwd())[:7]}`, where the "
             f"branch is now:"
-            f"{_steps_if_told(number, review, item, repo)}"
+            f"{_steps_if_told(number, review, item, pr, repo)}"
         )
     if step == CAP:
         ids = " ".join(f.id for f in review.to_verify())
+        steps = _steps_if_told(number, review, item, pr, repo, " --extra")
         return (
             f"the user decides on the fixes not reviewed again, {ids}: "
             f"`{cli} dismiss ID --reason WHY`, `pacenotes merge {number} --force`, or "
-            f"one more pass:{_steps_if_told(number, review, item, repo, ' --extra')}"
+            f"one more pass:{steps}"
         )
     return (
         f"pass {len(review.passes) + 1} of {MAX_PASSES} at most:"
-        f"{_steps(number, review, item, repo)}"
+        f"{_steps(number, review, item, pr, repo)}"
     )
 
 
@@ -267,7 +290,7 @@ def _print(
             f"on, or has the branch's own close the issue"
         )
         return
-    print(f"next: {_next(number, review, item, repo)}")
+    print(f"next: {_next(number, review, item, pr, repo)}")
 
 
 def _write(
@@ -315,7 +338,9 @@ def _told(*texts: str) -> str:
     return " ".join(filter(None, texts))
 
 
-def _brief(number: int, review: Review, item: dict[str, Any], opened: Opened) -> str:
+def _brief(
+    numbers: list[int], review: Review, item: dict[str, Any], opened: Opened
+) -> str:
     root = Path.cwd()
     fixed = [
         f"{f.id} {f.grade}{f' `{f.where}`' if f.where else ''}: {f.title}. "
@@ -345,7 +370,8 @@ def _brief(number: int, review: Review, item: dict[str, Any], opened: Opened) ->
         keeps=LATER_KEEPS if review.passes else KEEPS,
         looks=LATER_LOOKS if review.passes else LOOKS,
         branch=git.branch(root),
-        number=number,
+        issues=" and ".join(f"issue #{n}" for n in numbers),
+        specs=" and ".join(f"`gh issue view {n}`" for n in numbers),
         root=root,
         base=opened.base,
         head=opened.head,
@@ -405,7 +431,8 @@ def run(args: argparse.Namespace) -> int:
                 f"the pass under way is on `{review.opened.branch}`, and this checkout "
                 f"on `{here}`: run it in the worktree of that branch"
             )
-        print(_brief(number, review, item, review.opened))
+        numbers = review_place.issues(number, found)
+        print(_brief(numbers, review, item, review.opened))
         return 0
     if action is None:
         if args.json:
