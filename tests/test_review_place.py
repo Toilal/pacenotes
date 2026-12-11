@@ -273,7 +273,8 @@ def test_a_branch_with_no_pull_request_never_merges_another_ones(
     ("states", "expected"),
     [
         ({9: CLOSED, 14: OPEN, 15: CLOSED}, 14),
-        ({9: MERGED, 14: MERGED, 15: CLOSED}, 14),
+        ({9: MERGED, 14: MERGED}, 14),
+        ({9: CLOSED, 14: MERGED}, 14),
         ({9: OPEN, 14: OPEN}, 14),
         ({9: CLOSED, 14: CLOSED}, 12),
     ],
@@ -291,6 +292,31 @@ def test_of_several_for_one_branch_the_open_one_comes_first(
 
     assert found
     assert found["number"] == expected
+
+
+def test_a_closed_pull_request_is_not_hidden_by_an_older_merged_one(
+    host: Host, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.pulls = {
+        9: {"state": "MERGED", "mergedAt": "2026-12-01T00:00:00Z"},
+        14: {"state": "CLOSED", "mergedAt": None},
+    }
+    host.heads[14] = "trips"
+
+    assert main(["merge", "7"]) == 1
+    assert "PR #14 is closed without being merged" in capsys.readouterr().err
+    assert not any("--delete" in call for call in fake_git.calls)
+
+
+def test_the_open_pull_request_is_not_hidden_by_a_newer_closed_one(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.pulls[14] = {"state": "CLOSED", "mergedAt": None}
+    host.heads[14] = "trips"
+    host.put("pull/9", _review([BUG]))
+
+    assert main(["merge", "7"]) == 1
+    assert "F1 open, on PR #9" in capsys.readouterr().err
 
 
 def test_a_release_merged_from_the_default_branch_is_not_its_pull_request(
