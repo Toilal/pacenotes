@@ -10,6 +10,7 @@ from pacenotes.templates import (
     MARKER,
     TEMPLATE_DIR,
     TemplateError,
+    asked,
     lang_comment,
     render,
     repo_language,
@@ -75,7 +76,7 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
 
 def run(args: argparse.Namespace) -> int:
     root = _checkout(args.repo)
-    lang = args.lang or repo_language(root)
+    lang = asked(args.lang) or repo_language(root)
     print("Issue templates")
     pending = _templates(root, lang, args.apply, args.force, args.commit)
     print("\nLabels")

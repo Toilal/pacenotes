@@ -86,7 +86,8 @@ are in English.
 
 pacenotes' templates exist in English (the default), French, German, Spanish, Italian,
 Portuguese, Dutch, Polish, Russian, Ukrainian, Turkish, Japanese, Chinese and Korean:
-one file per language in `plugin/src/pacenotes/locales/`. A new language is one more
+one file per language in `plugin/src/pacenotes/locales/`. `--lang` takes these, with a
+region or not (`pt-BR` has the words of `pt`). A new language is one more
 file with the same keys as `en.json` (the tests check it).
 
 ## Customizing them

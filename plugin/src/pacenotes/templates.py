@@ -109,7 +109,8 @@ def locale(lang: str) -> dict[str, Any]:
     path = LOCALES / f"{lang}.json"
     if not path.is_file():
         raise TemplateError(
-            f"no templates in {lang!r}: pick one of {', '.join(languages())}"
+            f"no templates in {lang!r}: pick one of {', '.join(languages())}, or "
+            f"say it with {lang_comment('LANG')} in a template of your own"
         )
     loaded: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return loaded
@@ -163,6 +164,15 @@ def locale_for(lang: str) -> str:
     return _base(lang) if _base(lang) in languages() else DEFAULT_LANG
 
 
+def asked(lang: str | None) -> str | None:
+    """The code of the language given, which must have words."""
+    if not lang:
+        return None
+    code = lang_code(lang)
+    locale(_base(code))
+    return code
+
+
 def language_name(lang: str) -> str:
     """`Français (fr)`, or the code alone of a language without a locale and of a
     region, which the locale's name may not cover: `简体中文` is not `zh-TW`."""
@@ -174,7 +184,7 @@ def _base(lang: str) -> str:
 
 
 def repo_language(root: Path | None) -> str:
-    """The locale of the repository's own templates, else English."""
+    """The language of the repository's own templates, else English."""
     return _repo_told(root) or DEFAULT_LANG
 
 
@@ -184,7 +194,7 @@ def _repo_told(root: Path | None) -> str:
     for own in filter(None, found):
         told = _told(split_frontmatter(own.read_text(encoding="utf-8"))[1])
         if told:
-            return locale_for(told)
+            return told
     return ""
 
 
@@ -215,9 +225,11 @@ def _content(section: str, kind: str, words: dict[str, Any]) -> list[str]:
 
 
 def render(kind: str, lang: str = DEFAULT_LANG) -> str:
-    """The template file, front matter included, as GitHub reads it."""
+    """The template file, front matter included, as GitHub reads it. It says `lang`,
+    in the words of its locale."""
     spec = KINDS[kind]
-    about = locale(lang)["kinds"][kind]
+    words_in = locale_for(lang)
+    about = locale(words_in)["kinds"][kind]
     lines = [
         "---",
         f"name: {json.dumps(about['name'], ensure_ascii=False)}",
@@ -230,7 +242,7 @@ def render(kind: str, lang: str = DEFAULT_LANG) -> str:
         "",
     ]
     for section in spec.sections:
-        words = _words(lang, section, kind)
+        words = _words(words_in, section, kind)
         lines += [
             f"<!-- pacenotes:section {section} -->",
             f"### {EMOJIS[section]} {words['title']}",
@@ -272,8 +284,7 @@ def body_for(
     root = repo_root(start)
     if root and repo and not git.is_checkout_of(repo, root):
         root = None
-    if lang:
-        locale(lang)
+    lang = asked(lang)
     own = repo_template(root, kind) if root else None
     if own is not None and root is not None:
         meta, body = split_frontmatter(own.read_text(encoding="utf-8"))
