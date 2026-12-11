@@ -650,6 +650,8 @@ def test_new_writes_its_criteria_in_format(fake_gh: FakeGh, tmp_path: Path) -> N
 
 def _merge(fake_gh: FakeGh, fake_git: FakeGit, issue_body: str) -> None:
     fake_git.on("branch", "--show-current", returns="trips\n")
+    listed = {"number": 9, "state": "OPEN", "isCrossRepository": False}
+    fake_gh.on("pr", "list", returns=[listed])
     fake_gh.on(
         "pr",
         "view",

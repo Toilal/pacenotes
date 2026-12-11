@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pacenotes import comments, gh, git
+from pacenotes import comments, git
 from pacenotes.commands import pr
 from pacenotes.review import Review, ReviewError
 from pacenotes.review_comment import MARKER, of_comment
@@ -39,13 +39,9 @@ def pull_request(
 
 def _of_branch(repo: str | None) -> dict[str, Any] | None:
     try:
-        return pr.pull_request(None, repo)
+        return pr.of_branch(repo)
     except git.GitError:
         return None
-    except gh.GhError as error:
-        if pr.NO_PR in str(error):
-            return None
-        raise
 
 
 def issues(number: int, pull: dict[str, Any] | None) -> list[int]:

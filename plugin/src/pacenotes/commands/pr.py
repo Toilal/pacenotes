@@ -8,7 +8,7 @@ from typing import Any
 
 from pacenotes import gh, git
 
-NO_PR = "no pull requests found"
+STATES = ("CLOSED", "MERGED", "OPEN")
 OPEN_FIELDS = "number,url,body"
 FIELDS = (
     "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
@@ -33,10 +33,32 @@ def repository(repo: str | None) -> dict[str, Any]:
     return dict(json.loads(gh.api("", repo)))
 
 
+def of_branch(repo: str | None) -> dict[str, Any] | None:
+    """The pull request of the repository's branch that has the current one's name: an
+    open one, else a merged one, the newest of several. A fork's is another branch,
+    and the default branch outlives those merged from it."""
+    branch = git.branch(Path.cwd())
+    fields = "number,state,isCrossRepository"
+    listed = ["pr", "list", "--head", branch, "--state", "all", "--json", fields]
+    own = [pr for pr in gh.run_json(listed, repo) if not pr["isCrossRepository"]]
+    if not own:
+        return None
+    found = max(own, key=lambda pr: (STATES.index(pr["state"]), int(pr["number"])))
+    if found["state"] != "OPEN" and branch == repository(repo)["default_branch"]:
+        return None
+    return pull_request(int(found["number"]), repo)
+
+
 def pull_request(number: int | None, repo: str | None) -> dict[str, Any]:
-    """The pull request given, else the one whose branch has the current one's name."""
-    target = str(number) if number else git.branch(Path.cwd())
-    return dict(gh.run_json(["pr", "view", target, "--json", FIELDS], repo))
+    """The pull request given, else the current branch's."""
+    if number:
+        view = ["pr", "view", str(number), "--json", FIELDS]
+        return dict(gh.run_json(view, repo))
+    found = of_branch(repo)
+    if found is None:
+        branch = git.branch(Path.cwd())
+        raise gh.GhError(f'no pull requests found for branch "{branch}"')
+    return found
 
 
 def run(args: argparse.Namespace) -> int:
