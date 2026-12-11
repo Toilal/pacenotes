@@ -31,8 +31,9 @@ answers and ask only about a decision that blocks.
    - A migration is a new file, never an edit of an applied one.
    - Before each commit, run the formatters, linters and tests. Messages follow the
      history's style, attribution lines included only if it has them.
-   - At the first commit, `pacenotes pr <N>` opens the draft PR; after later ones, it
-     pushes them.
+   - At the first commit, `pacenotes pr <N>` opens the draft PR, titled as the issue:
+     `--title` in the repository's language when the issue is in another. After later
+     ones, it pushes them.
    - A decision the issue leaves open, or a scope it contradicts: ask.
 
 Report the PR, what was built and what the tests cover.
