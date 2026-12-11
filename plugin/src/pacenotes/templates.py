@@ -18,7 +18,7 @@ DEFAULT_LANG = "en"
 TEMPLATE_DIR = Path(".github") / "ISSUE_TEMPLATE"
 MARKER = re.compile(r"^<!-- pacenotes:template ([a-z]+) -->[ \t]*$", re.M)
 LANG = re.compile(
-    r"^<!-- pacenotes:lang ([A-Za-z]+(?:-[A-Za-z0-9]+)*) -->[ \t]*$", re.M
+    r"^<!-- pacenotes:lang ([A-Za-z]+(?:[-_][A-Za-z0-9]+)*) -->[ \t]*$", re.M
 )
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n+", re.S)
 
@@ -115,6 +115,12 @@ def locale(lang: str) -> dict[str, Any]:
     return loaded
 
 
+def lang_code(lang: str) -> str:
+    """`fr` for `FR`, `pt-BR` for `pt_BR`."""
+    base, *rest = lang.replace("_", "-").split("-")
+    return "-".join([base.lower(), *rest])
+
+
 def lang_comment(lang: str) -> str:
     return f"<!-- pacenotes:lang {lang} -->"
 
@@ -125,7 +131,7 @@ def _told(body: str) -> str:
     header, sections = parse(body.replace("\r\n", "\n"))
     told = LANG.search(header)
     if told:
-        return told[1]
+        return lang_code(told[1])
 
     def known(lang: str) -> int:
         titles = locale(lang)["sections"]
@@ -164,7 +170,7 @@ def language_name(lang: str) -> str:
 
 
 def _base(lang: str) -> str:
-    return lang.split("-")[0].lower()
+    return lang.split("-")[0]
 
 
 def repo_language(root: Path | None) -> str:
