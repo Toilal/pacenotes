@@ -3,12 +3,13 @@ acceptance section, one line each:
 
     - [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When …, then ….
     - [x] <!-- pacenotes:ac AC-2 --> **AC-2** When …, then ….
-      proof: tests/test_inbox.py::test_empty
+      🧪 [`test_empty`](https://github.com/…/tests/test_inbox.py#L12)
     - [ ] <!-- pacenotes:ac AC-3 deferred --> **AC-3** When …, then ….
-      after deployment: prod, a day after, the error rate under 1%
+      🚀 prod, a day after, the error rate under 1%
 
-Each one pending, verified (ticked, with its proof) or deferred to after deployment
-(with how to check it then)."""
+Each one pending, verified (ticked, with its proof, as `proof.py` shows it) or deferred
+to after deployment (with how to check it then). `proof: …` and `after deployment: …`
+are read too."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
+from pacenotes import proof
 from pacenotes.sections import find, parse, without_hints
 
 ACCEPTANCE = "acceptance"
@@ -26,6 +28,7 @@ ITEM = re.compile(
     r"\*\*(AC-\d+)\*\*[ \t]*(.*)$"
 )
 NOTE = re.compile(r"^[ \t]+(proof|after deployment): (.*)$")
+LABELS = {label: status for status, label in NOTES.items()}
 LOOSE = re.compile(
     r"^(?:[-*][ \t]+|\d+[.)][ \t]+)?(?:\[[ xX]\][ \t]+)?"
     r"(?:\**(AC-\d+)\**[ \t]*[:.)\-\u2013\u2014]?[ \t]*)?(.*)$"
@@ -42,6 +45,7 @@ class Criterion:
     text: str
     status: str = PENDING
     note: str = ""
+    shown: str = ""
 
     def line(self) -> str:
         box = "x" if self.status == VERIFIED else " "
@@ -49,7 +53,7 @@ class Criterion:
         text = f"**{self.id}** {self.text}".rstrip()
         out = f"- [{box}] <!-- pacenotes:ac {self.id}{flag} --> {text}"
         if self.note and self.status in NOTES:
-            out += f"\n  {NOTES[self.status]}: {self.note}"
+            out += f"\n  {self.shown or f'{NOTES[self.status]}: {self.note}'}"
         return out
 
     def as_json(self) -> dict[str, str]:
@@ -59,6 +63,29 @@ class Criterion:
             "status": self.status,
             "note": self.note,
         }
+
+
+@dataclass(frozen=True)
+class _Note:
+    """The line under a criterion, and the status it goes with."""
+
+    status: str
+    text: str
+    shown: str = ""
+
+    @classmethod
+    def of(cls, line: str) -> _Note | None:
+        labelled = NOTE.match(line)
+        if labelled:
+            return cls(LABELS[labelled[1]], labelled[2].strip())
+        given = proof.given(line.strip()) if line[:1] in (" ", "\t") else None
+        if not given:
+            return None
+        status = DEFERRED if given[0] == proof.LATER else VERIFIED
+        return cls(status, given[1], line.strip())
+
+    def under(self, criterion: Criterion) -> Criterion:
+        return replace(criterion, note=self.text, shown=self.shown)
 
 
 def _number(criterion_id: str) -> int:
@@ -74,7 +101,7 @@ def read(content: str) -> tuple[list[Criterion], list[str]]:
         if not line.strip():
             continue
         item = ITEM.match(line)
-        note = NOTE.match(line)
+        note = _Note.of(line)
         if item and item.group(2) == item.group(4):
             status = VERIFIED if item.group(1) != " " else PENDING
             if item.group(3):
@@ -83,8 +110,8 @@ def read(content: str) -> tuple[list[Criterion], list[str]]:
                 malformed.append(line)
                 continue
             criteria.append(Criterion(item.group(2), item.group(5).strip(), status))
-        elif note and criteria and NOTES.get(criteria[-1].status) == note.group(1):
-            criteria[-1] = replace(criteria[-1], note=note.group(2).strip())
+        elif note and criteria and criteria[-1].status == note.status:
+            criteria[-1] = note.under(criteria[-1])
         else:
             malformed.append(line)
     return criteria, malformed
@@ -135,14 +162,14 @@ def normalize(text: str, previous: list[Criterion]) -> str:
         if not line.strip():
             continue
         item = ITEM.match(line)
-        note = NOTE.match(line)
+        note = _Note.of(line)
         if item and item.group(2) == item.group(4):
             status = DEFERRED if item.group(3) else PENDING
             if item.group(1) != " ":
                 status = VERIFIED
             written.append(Criterion(item.group(2), item.group(5).strip(), status))
         elif note and written:
-            written[-1] = replace(written[-1], note=note.group(2).strip())
+            written[-1] = note.under(written[-1])
         else:
             match = LOOSE.match(line.strip())
             text_part = match.group(2).strip() if match else line.strip()
@@ -163,7 +190,7 @@ def normalize(text: str, previous: list[Criterion]) -> str:
             highest += 1
             criterion = replace(criterion, id=f"AC-{highest}")
         if was and criterion.status == PENDING:
-            criterion = replace(criterion, status=was.status, note=was.note)
+            criterion = replace(was, id=criterion.id)
         out.append(criterion)
     return render(out)
 
@@ -178,7 +205,11 @@ def prepared(body: str, contents: Mapping[str, str]) -> dict[str, str]:
 
 
 def mark(
-    criteria: list[Criterion], ids: list[str], status: str, note: str = ""
+    criteria: list[Criterion],
+    ids: list[str],
+    status: str,
+    note: str = "",
+    locate: proof.Locate = proof.nowhere,
 ) -> list[Criterion]:
     present = [c.id for c in criteria]
     unknown = [i for i in ids if i not in present]
@@ -191,12 +222,28 @@ def mark(
         raise AcceptanceError(
             f"a {status} criterion says how: give its {NOTES[status]}"
         )
+    if status == PENDING:
+        note = ""
+    marked = [replace(c, status=status, note=note, shown="") for c in criteria]
     return [
-        replace(c, status=status, note=note if status != PENDING else "")
-        if c.id in ids
-        else c
-        for c in criteria
+        new if new.id in ids else c
+        for c, new in zip(criteria, shown(marked, locate) if note else marked)
     ]
+
+
+def shown(
+    criteria: list[Criterion], locate: proof.Locate = proof.nowhere
+) -> list[Criterion]:
+    """The criteria with their notes as GitHub shows them; those that are stay so."""
+
+    def line(criterion: Criterion) -> str:
+        if criterion.shown or not criterion.note:
+            return criterion.shown
+        if criterion.status == DEFERRED:
+            return proof.shown_later(criterion.note)
+        return proof.shown(criterion.note, locate)
+
+    return [replace(c, shown=line(c)) for c in criteria]
 
 
 def blocking(present: bool, criteria: list[Criterion], malformed: list[str]) -> str:

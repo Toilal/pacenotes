@@ -116,8 +116,11 @@ pacenotes ac NUMBER [AC… (--proof TEXT | --defer HOW | --reset)] [--format] [-
 The issue's [acceptance criteria](templates.md#acceptance-criteria) and where each
 stands: pending, verified (with its proof) or deferred to after deployment (with how
 to check it then); lines out of format are reported. With criteria named, marks them.
-`--format` puts lines written by hand (`AC-1 When…`, a list item, a sentence) in
-pacenotes' format. `--json` adds what keeps the issue from being merged (`blocking`).
+On the issue, an emoji says the [kind of proof](templates.md#acceptance-criteria), and
+a test (`path/to/file.ext::name`) links to its line in the checkout's commit, which
+must be on GitHub. `--format` puts lines written by hand (`AC-1 When…`, a list item, a
+sentence) and proofs written `proof: …` in pacenotes' format. `--json` adds what keeps
+the issue from being merged (`blocking`).
 
 ```
 pacenotes section NUMBER [ID] [--fill ID=FILE]…

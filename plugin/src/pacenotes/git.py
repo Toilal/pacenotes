@@ -71,6 +71,14 @@ def resolve(ref: str, cwd: Path) -> str:
         raise GitError(f"{ref} is no commit of this checkout") from None
 
 
+def file_at(commit: str, path: str, cwd: Path) -> str | None:
+    """A file as it is in a commit, None when it is not there."""
+    try:
+        return run(["show", f"{commit}:{path}"], cwd)
+    except GitError:
+        return None
+
+
 def subject(sha: str, cwd: Path) -> str:
     return run(["log", "--no-show-signature", "-1", "--format=%s", sha], cwd).strip()
 

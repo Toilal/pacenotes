@@ -700,6 +700,20 @@ def test_a_fix_updates_the_comment_you_posted(
     assert "brief` is the task of a reviewer" in capsys.readouterr().out
 
 
+def test_a_fix_links_to_its_test_in_its_commit(
+    fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    _world(fake_gh, fake_git, _comment(_reviewed([BUG])))
+    fake_git.on("show", f"{FIX}:tests/t.py", returns="\ndef test_a():\n")
+    proof = "tests/t.py::test_a"
+
+    assert main(["review", "7", "fix", "F1", "--test", proof]) == 0
+
+    body = fake_gh.body_files[0]
+    assert f"\n- 🧪 [`test_a`]({REPO}/blob/{FIX}/tests/t.py#L2)\n" in body
+    assert of_comment(body).findings[0].test == proof
+
+
 def test_a_fix_github_has_not_is_refused(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:

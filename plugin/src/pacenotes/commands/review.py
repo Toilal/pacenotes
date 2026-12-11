@@ -7,7 +7,7 @@ from pathlib import Path
 from string import Template
 from typing import Any
 
-from pacenotes import comments, gh, git
+from pacenotes import comments, gh, git, proof
 from pacenotes.commands.pr import repository
 from pacenotes.review import (
     AGAIN,
@@ -214,7 +214,7 @@ def run(args: argparse.Namespace) -> int:
         review.record(head, base, at, data)
     elif action == "fix":
         if args.same_as:
-            review.fix_same(args.id, args.same_as, args.test or "")
+            fixed = review.fix_same(args.id, args.same_as, args.test or "")
         else:
             commit = git.resolve(args.commit, root)
             if not gh.has_commit(commit, repo):
@@ -222,7 +222,11 @@ def run(args: argparse.Namespace) -> int:
                     f"{commit[:7]} is not on GitHub yet, its link would be dead: "
                     f"`pacenotes pr {number}` pushes it"
                 )
-            review.fix(args.id, commit, git.subject(commit, root), args.test or "")
+            subject = git.subject(commit, root)
+            fixed = review.fix(args.id, commit, subject, args.test or "")
+        repo_url = str(item["url"]).rsplit("/issues/", 1)[0]
+        locate = proof.at_commit(repo_url, fixed.commit, root)
+        fixed.test_links = proof.linked_tests(fixed.test, locate)
     elif action == "dismiss":
         review.settle(args.ids, DISMISSED, note=args.reason)
     elif action == "file":

@@ -44,9 +44,9 @@ writes and the merge reads:
 ```markdown
 - [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When the inbox is empty, then it says “No message”.
 - [x] <!-- pacenotes:ac AC-2 --> **AC-2** When a message arrives, then it shows within a second.
-  proof: tests/test_inbox.py::test_new_message
+  🧪 [`test_new_message`](https://github.com/OWNER/NAME/blob/COMMIT/tests/test_inbox.py#L42)
 - [ ] <!-- pacenotes:ac AC-3 deferred --> **AC-3** When it runs a day, then no error is logged.
-  after deployment: production, a day after, the error rate under 1%
+  🚀 production, a day after, the error rate under 1%
 ```
 
 Each criterion is **pending** (an empty box), **verified** (ticked, with its proof) or
@@ -60,7 +60,19 @@ it reads as a checklist; the anchor keeps its id whatever the words.
 - Read: `pacenotes ac NUMBER` lists them and where each stands, and reports the lines
   out of format (written by hand on GitHub): `pacenotes ac NUMBER --format` puts them
   in format.
-- Marked: `pacenotes ac NUMBER AC-1 --proof TEXT`, `--defer HOW`, `--reset`.
+- Marked: `pacenotes ac NUMBER AC-1 --proof TEXT`, `--defer HOW`, `--reset`. An emoji
+  says the kind of proof, recognised from its text:
+
+  | Proof | Shown |
+  |---|---|
+  | tests, `path/to/file.ext::name`, separated by commas | 🧪 a link to each, at its line, in the commit it was given on |
+  | a text with a link to a GitHub Actions run | 🤖 the text |
+  | a text with a command, in a code span | 💻 the text |
+  | anything else | 👁️ the text |
+  | `--defer` | 🚀 how to check it |
+
+  A proof written `proof: …` (or `after deployment: …`) is read too; `--format` puts it
+  in this form.
 - Gates: `set --status ready` waits for criteria in format; `merge` waits for every
   criterion verified or deferred.
 
