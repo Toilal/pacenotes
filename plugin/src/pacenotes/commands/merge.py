@@ -20,6 +20,7 @@ METHODS = {
 }
 SQUASHED = re.compile(r"\(#\d+\)$")
 CLOSE_WAIT = (1, 2, 3, 4)
+ISSUE_FIELDS = f"url,body,comments,{review_place.CLOSED_BY}"
 
 
 def method(settings: dict[str, Any], base: str, root: Path) -> str:
@@ -66,10 +67,13 @@ def run(args: argparse.Namespace) -> int:
             f"`pacenotes pr {args.number} --body FILE` adds `Closes #{args.number}`"
         )
     issue = gh.run_json(
-        ["issue", "view", str(args.number), "--json", "body,comments"], args.repo
+        ["issue", "view", str(args.number), "--json", ISSUE_FIELDS], args.repo
     )
-    reviewed = review_place.load(issue, pr)
+    kept = review_place.pull_request(issue, args.repo) or pr
+    reviewed = review_place.load(issue, kept)
     unclean = reviewed.blocking()
+    if reviewed.passes and int(kept["number"]) != number and not unclean:
+        unclean = f"its review is the one of PR #{kept['number']}, not of PR #{number}"
     if unclean and state != "MERGED" and not args.force:
         raise ReviewError(
             f"#{args.number} is not reviewed clean: {unclean} "
