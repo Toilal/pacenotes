@@ -63,8 +63,9 @@ def repo_name(repo: str | None) -> str:
 
 
 def api(path: str, repo: str | None, *args: str) -> str:
-    """A REST call on the repository, `path` relative to `repos/OWNER/NAME/`."""
-    return run(["api", f"repos/{repo_name(repo)}/{path}", *args])
+    """A REST call on the repository, `path` relative to `repos/OWNER/NAME`, '' for
+    the repository itself: GitHub answers 404 to a trailing slash."""
+    return run(["api", f"repos/{repo_name(repo)}/{path}".rstrip("/"), *args])
 
 
 def missing_label_hint(error: GhError) -> GhError:
