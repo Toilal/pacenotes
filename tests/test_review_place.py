@@ -402,3 +402,17 @@ def test_a_comment_that_quotes_the_marker_is_not_the_review(
 
     assert main(["review", "7"]) == 0
     assert "F1 major · Off by one → open" in capsys.readouterr().out
+
+
+def test_show_prints_someone_elses_review_without_its_state(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.put("issues/7", _review([BUG]), mine=False)
+
+    assert main(["show", "7"]) == 0
+
+    out = capsys.readouterr().out
+    assert "review: Not reviewed yet." in out
+    assert "Comments: 1" in out
+    assert "Off by one" in out
+    assert "review-state" not in out
