@@ -21,8 +21,8 @@ Run in the worktree of the issue's branch.
    does not run, run here. A failing test that passes when run again is flaky: name it in
    the PR. Any other failure is fixed.
 3. **Description**: `pacenotes pr <N> --body FILE`: what changed and why (for a bug, the
-   root cause), and what its reader must know. The proofs and the review are on the
-   issue: do not copy them.
+   root cause), and what its reader must know. The proofs are on the issue,
+   the review in its own comment: do not copy them.
 4. **Merge**: `pacenotes merge <N>` merges as the repository does, closes the issue and
    deletes the branch on origin.
    - It refuses while a criterion is pending (the `issue-verify` skill) or the review is

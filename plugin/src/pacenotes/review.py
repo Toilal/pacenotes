@@ -1,5 +1,5 @@
-"""A branch's review, kept in one comment of its issue: the passes run, the findings
-each one reported and how each was settled, and what the loop does next.
+"""A branch's review, kept in one comment of its pull request: the passes run, the
+findings each one reported and how each was settled, and what the loop does next.
 
 A pass is Claude Code's native review, then a reviewer with a fresh context who says
 what each native finding is worth, checks the fixes and looks for more. It is opened
@@ -358,6 +358,14 @@ class Review:
                     other.same_as = ""
         finding.commit, finding.test, finding.same_as = commit, test, ""
         finding.test_links = ""
+
+    def follows(self, other: Review) -> bool:
+        """Whether it is `other`, or what came of it."""
+        theirs = [(p.head, p.at) for p in other.passes]
+        mine = [(p.head, p.at) for p in self.passes]
+        if mine[: len(theirs)] != theirs:
+            return False
+        return other.opened in (None, self.opened) or len(mine) > len(theirs)
 
     def to_json(self) -> dict[str, Any]:
         return {

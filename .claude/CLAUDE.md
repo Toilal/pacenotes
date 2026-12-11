@@ -23,7 +23,7 @@ ships as a Claude Code plugin named `pacenotes` (twelve skills, also slash comma
 - `issue-ship`: take a ready issue to its merge, through the four skills below;
 - `issue-implement`: build it in a Claude worktree, with tests and a draft PR;
 - `issue-review`: the review loop: at each pass, Claude Code's native `code-review`,
-  then a fresh reviewer who sorts its findings, all in one issue comment;
+  then a fresh reviewer who sorts its findings, all in one comment of the pull request;
 - `issue-verify`: prove each acceptance criterion and record it on the issue;
 - `issue-merge`: the merge gate, the PR description, the merge, the cleanup.
 
@@ -34,8 +34,8 @@ same in each: `SHARED` in `tests/test_skills.py`.
 
 The state lives in the issues: labels (`docs/labels.md`: kind, priority, size,
 `status:*`), the body, written from a template whose sections carry invisible anchors
-(`docs/templates.md`), and one comment, the review. Nothing is stored on the
-machine.
+(`docs/templates.md`), and one comment of the pull request, the review. Nothing is
+stored on the machine.
 
 `README.md` is the user-facing pitch (also the PyPI page: absolute links only); details
 live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the security policy in
@@ -74,7 +74,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
       settled, what the loop does next.
     - `review_comment.py` — that review as one comment, with its state:
       `review_comment.md` is its layout, the locales' `review` its words.
-    - `comments.py` — the comments pacenotes keeps on an issue, one per kind and
+    - `review_place.py` — where that comment is: the pull request that closes the
+      issue, and the issue for one not moved yet.
+    - `comments.py` — the comments pacenotes keeps on a pull request, one per kind and
       author, found by their anchor and updated in place.
     - `issues.py` — an issue read through its labels, and the order to take them in.
     - `gh.py` — the one way to GitHub: the `gh` CLI, with the user's login.

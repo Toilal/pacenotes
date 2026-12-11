@@ -25,7 +25,7 @@ from pacenotes.review import (
     loads,
     parse_report,
 )
-from pacenotes.review_comment import MARKER, of_comment, render, without_state
+from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.templates import KINDS, language_of, languages, locale
 from pacenotes.templates import render as template
 
@@ -522,8 +522,6 @@ def test_the_comment_carries_its_state_and_reads_back() -> None:
     assert body.startswith(f"{MARKER}\n## 🔍 Review\n")
     assert of_comment(body).to_json() == review.to_json()
     assert of_comment(body.replace("\n", "\r\n")).to_json() == review.to_json()
-    assert '"passes":' in body
-    assert '"passes":' not in without_state(body)
 
 
 @pytest.mark.parametrize(
@@ -852,7 +850,7 @@ def test_a_comment_without_its_state_is_refused() -> None:
 def _comment(review: Review, mine: bool = True) -> dict[str, Any]:
     return {
         "body": render(review, REPO),
-        "url": "https://github.com/o/r/issues/7#issuecomment-42",
+        "url": "https://github.com/o/r/pull/9#issuecomment-42",
         "viewerDidAuthor": mine,
     }
 
@@ -869,12 +867,24 @@ def _world(
         "view",
         returns={
             "labels": [{"name": size}],
-            "comments": list(comments),
+            "comments": [],
             "url": f"{REPO}/issues/7",
             "body": body or template("bug", "fr"),
+            "closedByPullRequestsReferences": [{"number": 9, "url": f"{REPO}/pull/9"}],
         },
     )
-    fake_gh.on("issue", "comment", returns="https://github.com/o/r/issues/7#c-1\n")
+    fake_gh.on(
+        "pr",
+        "view",
+        returns={
+            "number": 9,
+            "url": f"{REPO}/pull/9",
+            "state": "OPEN",
+            "mergedAt": None,
+            "comments": list(comments),
+        },
+    )
+    fake_gh.on("pr", "comment", returns=f"{REPO}/pull/9#issuecomment-1\n")
     fake_gh.on("api", returns={"default_branch": "develop"})
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     fake_git.on("fetch")
@@ -1014,7 +1024,7 @@ def test_a_pass_posts_the_review_comment(
     assert posted.passes[0].head == HEAD
     assert posted.passes[0].base == BASE
     out = capsys.readouterr().out
-    assert "review comment https://github.com/o/r/issues/7#c-1" in out
+    assert "review comment https://github.com/o/r/pull/9#issuecomment-1" in out
     assert "next: F1 (major): fix F1 --test TEST" in out
     assert "\nlanguage: Français (fr)\n" in out
 
@@ -1581,22 +1591,3 @@ def test_merge_says_how_the_review_ended(
 
     assert main(["merge", "7", "--repo", "o/r"]) == 1
     assert "#7 review: Clean at `aaaaaaa` after 1 pass" in capsys.readouterr().out
-
-
-def test_show_prints_the_review_comment_without_its_state(
-    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from .test_flow import _issue
-
-    fake_gh.on(
-        "issue",
-        "view",
-        returns=_issue(comments=[{**_comment(_reviewed([BUG])), "author": {}}]),
-    )
-
-    assert main(["show", "7"]) == 0
-
-    out = capsys.readouterr().out
-    assert "## 🔍 Review" in out
-    assert "review-state" not in out
-    assert MARKER not in out

@@ -43,10 +43,6 @@ def of_comment(body: str) -> Review:
     return Review.from_json(json.loads(found[1]))
 
 
-def without_state(body: str) -> str:
-    return STATE.sub("", body.replace(MARKER, ""))
-
-
 def _markdown(text: str) -> str:
     """`text` with nothing left that HTML reads, but in its code spans."""
     parts, end = [], 0

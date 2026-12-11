@@ -29,7 +29,10 @@ def repository(repo: str | None) -> dict[str, Any]:
 def pull_request(number: int | None, repo: str | None) -> dict[str, Any]:
     """The pull request given, else the current branch's."""
     target = str(number) if number else git.branch(Path.cwd())
-    fields = "number,url,state,isDraft,baseRefName,headRefName,isCrossRepository,body"
+    fields = (
+        "number,url,state,isDraft,baseRefName,headRefName,isCrossRepository,body,"
+        "comments"
+    )
     return dict(gh.run_json(["pr", "view", target, "--json", fields], repo))
 
 
