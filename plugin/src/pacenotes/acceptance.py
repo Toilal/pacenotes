@@ -159,6 +159,7 @@ def normalize(text: str, previous: list[Criterion]) -> str:
     another line gives it, its status and its note; the others are numbered after the
     highest id known."""
     written: list[Criterion] = []
+    in_format = False
     for line in text.replace("\r\n", "\n").splitlines():
         if not line.strip():
             continue
@@ -169,13 +170,15 @@ def normalize(text: str, previous: list[Criterion]) -> str:
             if item.group(1) != " ":
                 status = VERIFIED
             written.append(Criterion(item.group(2), item.group(5).strip(), status))
-        elif note and written:
+            in_format = True
+        elif note and written and (in_format or not note.shown):
             written[-1] = note.under(written[-1])
         else:
             match = LOOSE.match(line.strip())
             text_part = match.group(2).strip() if match else line.strip()
             given = match.group(1) if match else None
             written.append(Criterion(given or "", text_part))
+            in_format = False
     ids = [c.id for c in written if c.id]
     duplicates = sorted({i for i in ids if ids.count(i) > 1}, key=_number)
     if duplicates:
