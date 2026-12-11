@@ -379,6 +379,14 @@ def pr_templates(root: Path) -> list[Path]:
     return [p for p in found if p.suffix.lower() in (".md", ".txt") and p.is_file()]
 
 
+def blank_description(start: Path) -> str:
+    """What a pull request's description holds before anyone writes it: the
+    repository's template, pacenotes' or not, else pacenotes' own."""
+    root = repo_root(start)
+    own = root and (repo_template(root, PR) or foreign_pr_template(root))
+    return glance(own) if own else render(PR)
+
+
 def foreign_pr_template(root: Path | None) -> Path | None:
     """The pull request template of a repository that has one, and not pacenotes'."""
     if root is None or repo_template(root, PR):

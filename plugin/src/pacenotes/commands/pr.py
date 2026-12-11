@@ -9,7 +9,13 @@ from pacenotes import description, gh, git
 from pacenotes.description import with_closes
 from pacenotes.schema import current_names, kind_of
 from pacenotes.sections import SectionError, read_fills
-from pacenotes.templates import PR, body_for, foreign_pr_template, repo_root
+from pacenotes.templates import (
+    PR,
+    blank_description,
+    body_for,
+    foreign_pr_template,
+    repo_root,
+)
 
 OPEN_FIELDS = "number,url,body,baseRefName"
 FIELDS = (
@@ -66,7 +72,7 @@ def _filled(
                 f"{foreign.name}, the repository's pull request template, is not "
                 f"pacenotes': `--body FILE` gives the whole description"
             )
-        if contents and description.says(current):
+        if contents and description.says(current, template):
             raise SectionError(
                 "the pull request's description has no section: `--body FILE` gives "
                 "it whole"
@@ -79,9 +85,9 @@ def _filled(
     return description.fill(current, contents, template, bug)
 
 
-def _since(body: str, base: str, root: Path) -> tuple[str, list[str]]:
+def _since(body: str, blank: str, base: str, root: Path) -> tuple[str, list[str]]:
     """Where the description stands, and the commits its reader may have to look at."""
-    if not description.says(body):
+    if not description.says(body, blank):
         return "none yet", []
     commit = description.written_at(body)
     if commit and commit == git.head(root):
@@ -105,8 +111,9 @@ def _since(body: str, base: str, root: Path) -> tuple[str, list[str]]:
 
 def _standing(body: str, base: str, root: Path) -> str:
     """Where the description stands: what was done since, what it leaves empty."""
-    told, since = _since(body, base, root)
-    empty = ", ".join(description.empty(body))
+    blank = blank_description(root)
+    told, since = _since(body, blank, base, root)
+    empty = ", ".join(description.empty(body, blank))
     lines = [f"description: {told}", *(f"  {subject}" for subject in since)]
     return "\n".join([*lines, *([f"empty: {empty}"] if empty else [])])
 
