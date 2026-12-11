@@ -62,7 +62,7 @@ def _reviewed(item: dict[str, Any], repo: str | None) -> tuple[str, str]:
     cannot be read: the issue is shown all the same."""
     url = ""
     try:
-        pr = review_place.pull_request(item, repo)
+        pr = review_place.pull_request(int(item["number"]), item, repo)
         url = str(pr["url"]) if pr else ""
         review = review_place.load(item, pr)
     except (gh.GhError, ReviewError) as error:

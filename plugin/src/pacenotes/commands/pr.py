@@ -8,7 +8,12 @@ from typing import Any
 
 from pacenotes import gh, git
 
+NO_PR = "no pull requests found"
 OPEN_FIELDS = "number,url,body"
+FIELDS = (
+    "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
+    "comments,closingIssuesReferences"
+)
 
 
 def closes(body: str, number: int) -> bool:
@@ -28,14 +33,23 @@ def repository(repo: str | None) -> dict[str, Any]:
     return dict(json.loads(gh.api("", repo)))
 
 
+def _view(target: list[str], repo: str | None) -> dict[str, Any]:
+    return dict(gh.run_json(["pr", "view", *target, "--json", FIELDS], repo))
+
+
 def pull_request(number: int | None, repo: str | None) -> dict[str, Any]:
-    """The pull request given, else the current branch's."""
-    target = str(number) if number else git.branch(Path.cwd())
-    fields = (
-        "number,url,state,isDraft,baseRefName,headRefName,isCrossRepository,body,"
-        "comments"
-    )
-    return dict(gh.run_json(["pr", "view", target, "--json", fields], repo))
+    """The pull request given, else the current branch's: the one of its name, or of
+    the branch it tracks when it was renamed here."""
+    if number:
+        return _view([str(number)], repo)
+    branch = git.branch(Path.cwd())
+    try:
+        return _view([branch] if repo else [], repo)
+    except gh.GhError as error:
+        there = git.tracked(branch, Path.cwd())
+        if NO_PR not in str(error) or there in ("", branch):
+            raise
+        return _view([there], repo)
 
 
 def run(args: argparse.Namespace) -> int:

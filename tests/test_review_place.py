@@ -32,7 +32,8 @@ BUG = {
 class Host:
     """Issues 7 and 8 and their pull requests, whose comments are kept."""
 
-    def __init__(self, fake_gh: FakeGh) -> None:
+    def __init__(self, fake_gh: FakeGh, fake_git: FakeGit) -> None:
+        self.git = fake_git
         self.fake, self.answer = fake_gh, fake_gh.run
         self.comments: dict[str, list[dict[str, Any]]] = {
             "issues/7": [],
@@ -41,6 +42,7 @@ class Host:
         self.pulls = {9: {"state": "OPEN", "mergedAt": None}}
         self.sizes = {7: "M", 8: "M"}
         self.unlinked: set[int] = set()
+        self.bodies: dict[int, str] = {}
         self.posted = 100
         self.lost = False
 
@@ -63,8 +65,9 @@ class Host:
         if (kind, action) == ("issue", "view"):
             return json.dumps(self._issue(args[2]))
         if (kind, action) == ("pr", "view"):
-            number = int(args[2]) if args[2].isdigit() else 9
-            return json.dumps(self._pull(number))
+            fields = args[args.index("--json") + 1].split(",")
+            pull = self._pull(self._asked(args[2], repo))
+            return json.dumps({name: pull[name] for name in fields})
         if (kind, action) == ("pr", "comment"):
             self.fake.calls.append(list(args))
             body = Path(args[args.index("--body-file") + 1]).read_text("utf-8")
@@ -74,6 +77,23 @@ class Host:
             self.fake.calls.append(list(args))
             return self._edit(action.rsplit("/", 1)[-1], args)
         return self.answer(args, repo)
+
+    @staticmethod
+    def _head(number: int) -> str:
+        return "trips" if number == 9 else f"trips-{number}"
+
+    def _asked(self, target: str, repo: str | None) -> int:
+        """The pull request gh finds: by its number, by the name of its branch, or by
+        the current branch's own name, which takes no `--repo`."""
+        if target.isdigit():
+            return int(target)
+        if target == "--json":
+            assert repo is None
+            target = self.git.run(["branch", "--show-current"], Path.cwd()).strip()
+        for number in self.pulls:
+            if self._head(number) == target:
+                return number
+        raise gh.GhError(f'no pull requests found for branch "{target}"')
 
     def _issue(self, number: str) -> dict[str, Any]:
         linked = sorted(self.pulls.keys() - self.unlinked)
@@ -94,8 +114,10 @@ class Host:
             "number": number,
             "url": f"{REPO}/pull/{number}",
             "baseRefName": "develop",
-            "headRefName": "trips",
-            "body": "Closes #7",
+            "isDraft": False,
+            "isCrossRepository": False,
+            "headRefName": self._head(number),
+            "body": self.bodies.get(number, "Closes #7 and fixes #8"),
             "comments": self.comments.get(f"pull/{number}", []),
             "closingIssuesReferences": [
                 {"number": n, "url": f"{REPO}/issues/{n}"} for n in self.sizes
@@ -119,7 +141,7 @@ class Host:
 
 @pytest.fixture
 def host(fake_gh: FakeGh, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch) -> Host:
-    made = Host(fake_gh)
+    made = Host(fake_gh, fake_git)
     monkeypatch.setattr(gh, "run", made.run)
     fake_gh.on("api", returns={"default_branch": "develop"})
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
@@ -128,6 +150,14 @@ def host(fake_gh: FakeGh, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch) ->
     fake_git.on("rev-parse", returns=f"{HEAD}\n")
     fake_git.on("status", returns="")
     fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("config", fails="exit 1")
+    for branch, ref in (
+        ("review-9", "refs/heads/trips"),
+        ("trips", "refs/heads/develop"),
+        ("fork", "refs/pull/9/head"),
+    ):
+        key = ("config", "--get", f"branch.{branch}.merge")
+        fake_git.on(*key, returns=f"{ref}\n")
     return made
 
 
@@ -166,26 +196,102 @@ def test_issues_closed_by_one_pull_request_share_its_review(
         assert "F1 major · Off by one → open" in capsys.readouterr().out
 
 
+OPEN, MERGED, CLOSED = "OPEN", "MERGED", "CLOSED"
+
+
 @pytest.mark.parametrize(
-    ("states", "expected"),
+    ("branch", "states", "unlinked", "expected"),
     [
-        ({9: "OPEN", 12: "OPEN", 15: "MERGED"}, 12),
-        ({9: "CLOSED", 12: "MERGED", 15: "MERGED"}, 12),
-        ({9: "CLOSED"}, None),
-        ({}, None),
+        ("trips", {9: OPEN}, {}, 9),
+        ("trips", {9: OPEN, 12: OPEN}, {}, 9),
+        ("trips", {9: MERGED, 12: OPEN}, {}, 9),
+        ("trips", {9: CLOSED, 12: OPEN}, {}, 12),
+        ("trips", {9: CLOSED}, {}, None),
+        ("trips", {9: OPEN, 12: MERGED}, {9}, 9),
+        ("trips-12", {9: OPEN, 12: OPEN}, {}, 12),
+        ("review-9", {9: OPEN, 12: OPEN}, {}, 9),
+        ("review-9", {12: OPEN}, {}, 12),
+        ("fork", {9: OPEN, 12: OPEN}, {}, 12),
+        ("develop", {9: OPEN}, {}, 9),
+        ("develop", {9: OPEN, 12: OPEN, 15: MERGED}, {}, 12),
+        ("develop", {9: CLOSED, 12: MERGED, 15: MERGED}, {}, 12),
+        ("develop", {}, {}, None),
+        (None, {9: OPEN, 12: OPEN}, {}, 12),
     ],
 )
-def test_the_review_is_on_the_open_pull_request_else_the_last_merged(
-    host: Host, states: dict[int, str], expected: int | None
+def test_the_review_is_on_the_branchs_pull_request_else_the_newest(
+    host: Host,
+    fake_git: FakeGit,
+    branch: str | None,
+    states: dict[int, str],
+    unlinked: set[int],
+    expected: int | None,
 ) -> None:
     merged = {12: "2026-12-09T00:00:00Z", 15: "2026-12-01T00:00:00Z"}
     host.pulls = {
         n: {"state": state, "mergedAt": merged.get(n)} for n, state in states.items()
     }
+    host.unlinked = set(unlinked)
+    if branch is None:
+        fake_git.on("branch", fails="not a git repository")
+        fake_git.on("branch", "--show-current", fails="not a git repository")
+    else:
+        fake_git.on("branch", "--show-current", returns=f"{branch}\n")
 
-    found = pull_request(host._issue("7"), None)
+    found = pull_request(7, host._issue("7"), None)
 
     assert (found and found["number"]) == expected
+
+
+def test_a_branchs_pull_request_for_something_else_is_not_the_issues(
+    host: Host,
+) -> None:
+    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
+    host.unlinked = {9}
+    host.bodies = {9: "Closes #70"}
+
+    found = pull_request(7, host._issue("7"), None)
+
+    assert found
+    assert found["number"] == 12
+
+
+def test_a_pull_request_linked_by_hand_is_the_branchs(host: Host) -> None:
+    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
+    host.bodies = {9: "What and why."}
+
+    found = pull_request(7, host._issue("7"), None)
+
+    assert found
+    assert found["number"] == 9
+
+
+@pytest.mark.parametrize("branch", ["trips", "review-9"])
+def test_the_branchs_pull_request_is_found_by_name_in_the_repository_given(
+    host: Host, fake_git: FakeGit, branch: str
+) -> None:
+    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
+    fake_git.on("branch", "--show-current", returns=f"{branch}\n")
+
+    found = pull_request(7, host._issue("7"), "o/r")
+
+    assert found
+    assert found["number"] == 9
+
+
+def test_a_failed_call_never_sends_the_review_elsewhere(
+    host: Host, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
+
+    def refused(args: Sequence[str], repo: str | None = None) -> str:
+        if list(args[:3]) == ["pr", "view", "--json"]:
+            raise gh.GhError("HTTP 502")
+        return host.run(args, repo)
+
+    monkeypatch.setattr(gh, "run", refused)
+    assert main(["review", "7", "pass", _file(tmp_path, [])]) == 1
+    assert host.comments == {"issues/7": [], "issues/8": []}
 
 
 def test_a_pull_request_of_another_repository_is_not_the_issues(host: Host) -> None:
@@ -194,7 +300,9 @@ def test_a_pull_request_of_another_repository_is_not_the_issues(host: Host) -> N
         {"number": 9, "url": "https://github.com/o/other/pull/9"}
     ]
 
-    assert pull_request(item, None) is None
+    host.pulls = {}
+
+    assert pull_request(7, item, None) is None
 
 
 def test_without_a_pull_request_nothing_is_written(
@@ -375,7 +483,7 @@ def test_only_the_users_own_review_is_read(host: Host) -> None:
     host.put("pull/9", _review([BUG]), mine=False)
 
     item = host._issue("7")
-    assert load(item, pull_request(item, None)) == Review()
+    assert load(item, pull_request(7, item, None)) == Review()
 
 
 @pytest.mark.parametrize("place", ["pull/9", "issues/7"])
@@ -444,29 +552,49 @@ def test_show_gives_the_issue_when_its_review_cannot_be_read(
     assert "review: cannot be read, HTTP 502" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("place", ["pull/9", "pull/12", "issues/7"])
-@pytest.mark.parametrize("report", [[BUG], []])
-def test_the_merge_refuses_a_pull_request_when_a_newer_one_keeps_the_review(
-    host: Host, capsys: pytest.CaptureFixture[str], place: str, report: Any
+@pytest.mark.parametrize(
+    ("merged", "places", "said"),
+    [
+        (9, {"pull/9": [BUG]}, "not reviewed clean: F1 open"),
+        (9, {"issues/7": [BUG]}, "not reviewed clean: F1 open"),
+        (9, {"pull/9": [BUG], "pull/12": []}, "not reviewed clean: F1 open"),
+        (9, {"pull/9": [], "pull/12": [BUG]}, "not accepted"),
+        (9, {"pull/12": [BUG]}, "not accepted"),
+        (9, {}, "not accepted"),
+        (12, {"pull/9": [], "pull/12": [BUG]}, "not reviewed clean: F1 open"),
+        (12, {"pull/9": [BUG], "pull/12": []}, "not accepted"),
+    ],
+)
+def test_the_merge_waits_for_the_review_of_the_pull_request_it_merges(
+    host: Host,
+    capsys: pytest.CaptureFixture[str],
+    merged: int,
+    places: dict[str, Any],
+    said: str,
 ) -> None:
     host.pulls[12] = {"state": "OPEN", "mergedAt": None}
-    host.put(place, _review(report))
+    for place, report in places.items():
+        host.put(place, _review(report))
 
-    assert main(["merge", "7", "--pr", "9"]) == 1
-    assert "its review is kept on PR #12, open too" in capsys.readouterr().err
+    assert main(["merge", "7", "--pr", str(merged)]) == 1
+
+    out, err = capsys.readouterr()
+    assert f"#7 is {said}" in err
+    if said == "not accepted" and f"pull/{merged}" not in places:
+        assert "#7 review: Not reviewed yet." in out
 
 
-@pytest.mark.parametrize("state", ["MERGED", "CLOSED"])
-def test_the_merge_reads_the_review_of_a_pull_request_github_does_not_link(
-    host: Host, capsys: pytest.CaptureFixture[str], state: str
+def test_a_pass_run_in_a_branch_holds_the_merge_of_that_branch(
+    host: Host, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    host.pulls[12] = {"state": state, "mergedAt": "2026-12-09T00:00:00Z"}
-    host.unlinked = {9}
-    host.put("pull/9", _review([BUG]))
-    host.put("pull/12", _review([]))
+    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
 
-    assert main(["merge", "7", "--pr", "9"]) == 1
-    assert "#7 is not reviewed clean: F1 open" in capsys.readouterr().err
+    assert main(["review", "7", "pass", _file(tmp_path, [BUG])]) == 0
+    assert host.comments.get("pull/12") is None
+    assert f"pull request: {REPO}/pull/9\n" in capsys.readouterr().out
+    assert main(["merge", "7"]) == 1
+    said = "#7 is not reviewed clean: F1 open, on PR #9 (pacenotes review 7, run on its"
+    assert f"{said} branch trips;" in capsys.readouterr().err
 
 
 def test_a_shared_review_is_made_against_every_issue(

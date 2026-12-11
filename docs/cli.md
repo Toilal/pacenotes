@@ -155,10 +155,10 @@ pacenotes review NUMBER skip ID… [--reason WHY]
 pacenotes review NUMBER move
 ```
 
-The branch's review, kept in one comment on the pull request that closes the issue,
-marked by an invisible `<!-- pacenotes:review -->` and updated in place. That pull request
-is the one GitHub links to the issue: the newest open one, else the last merged one;
-without one, nothing is written: `pacenotes pr NUMBER` opens it, or adds the missing
+The branch's review, kept in one comment on its pull request, marked by an invisible
+`<!-- pacenotes:review -->` and updated in place. That pull request is the one of the
+branch checked out, when it closes the issue; elsewhere, the one GitHub links to the
+issue, the newest open one, else the last merged one. Without one, nothing is written: `pacenotes pr NUMBER` opens it, or adds the missing
 `Closes #NUMBER` to the branch's own. Issues closed by one pull request share its review,
 made against the spec of each and at the level of the largest. The comment shows where
 the review stands and what is left to settle, the most serious first, then one folding panel per pass: who
@@ -250,10 +250,11 @@ pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 ```
 
 Merges the current branch's pull request (or `--pr`), which must close the issue,
-once every acceptance criterion of the issue is verified or deferred and the review,
-if any, has no critical or major finding of the change open, nor the fix of one waiting
-to be reviewed again, nor a pass under way
-(`--force` to merge anyway; it says so): marks it ready, merges it with the method the repository allows that the base
+once every acceptance criterion of the issue is verified or deferred and its review has
+no critical or major finding of the change open, nor the fix of one waiting to be
+reviewed again, nor a pass under way (`--force` to merge anyway; it says so). That review
+is the one of the pull request it merges, else the one still on the issue; a pull request
+never reviewed is merged, and `merge` says so. It marks it ready, merges it with the method the repository allows that the base
 branch's last 30 commits use most (merge commits, squashed `(#N)` subjects, or a
 linear history: rebase), and stops when a rule holds it. Then checks the issue closed
 and removes its status, deletes the branch on origin (unless GitHub does, or it is a fork's) and pulls

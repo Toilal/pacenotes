@@ -20,7 +20,6 @@ METHODS = {
 }
 SQUASHED = re.compile(r"\(#\d+\)$")
 CLOSE_WAIT = (1, 2, 3, 4)
-ISSUE_FIELDS = f"url,body,comments,{review_place.CLOSED_BY}"
 
 
 def method(settings: dict[str, Any], base: str, root: Path) -> str:
@@ -67,23 +66,17 @@ def run(args: argparse.Namespace) -> int:
             f"`pacenotes pr {args.number} --body FILE` adds `Closes #{args.number}`"
         )
     issue = gh.run_json(
-        ["issue", "view", str(args.number), "--json", ISSUE_FIELDS], args.repo
+        ["issue", "view", str(args.number), "--json", "body,comments"], args.repo
     )
     reviewed = review_place.load(issue, pr)
     unclean = reviewed.blocking()
-    kept = review_place.pull_request(issue, args.repo)
-    if kept and kept["state"] == "OPEN" and int(kept["number"]) != number:
-        unclean = (
-            f"its review is kept on PR #{kept['number']}, open too: merge that one "
-            f"with --pr {kept['number']}, or close it"
-        )
     if unclean and state != "MERGED" and not args.force:
         raise ReviewError(
-            f"#{args.number} is not reviewed clean: {unclean} "
-            f"(pacenotes review {args.number}; --force to merge anyway)"
+            f"#{args.number} is not reviewed clean: {unclean}, on PR #{number} "
+            f"(pacenotes review {args.number}, run on its branch {head}; --force to "
+            f"merge anyway)"
         )
-    if reviewed.passes:
-        print(f"#{args.number} review: {verdict(reviewed).replace('**', '')}")
+    print(f"#{args.number} review: {verdict(reviewed).replace('**', '')}")
     present, criteria, malformed = of_issue(str(issue.get("body") or ""))
     held = blocking(present, criteria, malformed)
     if held and state != "MERGED" and not args.force:
