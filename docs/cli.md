@@ -214,7 +214,8 @@ Other details of the actions:
   recorded, and it says which ones are wrong. A fix made since the brief is left to the
   next pass. Without a pass under way, it records a review made elsewhere on the current
   commit, a JSON list of findings or `{"findings": […], "reopened": {…}}`, and refuses
-  the answer to a brief: it is recorded already. A finding has:
+  the answer to a brief: it is recorded already. An object without its `findings` list,
+  `[]` for none, is always refused. A finding has:
   - `criticality`: `critical` (data lost or damaged, a security hole, the main use
     broken), `major` (a wrong result or a failure when the documented use is followed) or
     `minor` (no wrong result for the user, or one that takes a misuse and loses no data);
