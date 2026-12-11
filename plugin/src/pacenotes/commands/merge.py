@@ -105,7 +105,7 @@ def run(args: argparse.Namespace) -> int:
     if not closes(str(pr.get("body") or ""), args.number):
         raise gh.GhError(
             f"PR #{number} does not close #{args.number}: "
-            f"`pacenotes pr {args.number} --body FILE` adds `Closes #{args.number}`"
+            f"`pacenotes pr {args.number}` adds `Closes #{args.number}`"
         )
     issue = gh.run_json(
         ["issue", "view", str(args.number), "--json", "body,comments"], args.repo

@@ -405,7 +405,7 @@ def test_merge_refuses_a_pr_that_does_not_close_the_issue(
 
     assert main(["merge", "7", "--repo", "o/r"]) == 1
 
-    assert "does not close #7" in capsys.readouterr().err
+    assert "does not close #7: `pacenotes pr 7` adds" in capsys.readouterr().err
     assert not any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
 
 
