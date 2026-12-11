@@ -111,13 +111,6 @@ def test_the_french_feature_template_reads_as_pysae_writes_it() -> None:
     )
 
 
-def test_an_unknown_language_names_the_ones_there_are(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert main(["template", "bug", "--lang", "xx"]) == 1
-    assert "pick one of" in capsys.readouterr().err
-
-
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / ".git").mkdir()
@@ -296,17 +289,6 @@ def test_setup_writes_and_commits_the_templates_when_github_refuses(
 
     assert (repo / ".github" / "ISSUE_TEMPLATE" / "bug.md").exists()
     assert committed == ["chore: add pacenotes' issue templates"]
-
-
-def test_an_unknown_language_is_refused_even_with_the_repository_own_template(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    folder = repo / ".github" / "ISSUE_TEMPLATE"
-    folder.mkdir(parents=True)
-    (folder / "bug.md").write_text(render("bug"), encoding="utf-8")
-
-    assert main(["template", "bug", "--lang", "xx"]) == 1
-    assert "pick one of" in capsys.readouterr().err
 
 
 # the language
@@ -529,13 +511,34 @@ def test_lang_takes_a_language_code_only(
     assert "not a language's code" in capsys.readouterr().err
 
 
-def test_a_language_without_words_is_for_the_repository_to_say(
+def test_an_issue_can_be_in_a_language_without_words(
+    repo: Path, fake_gh: FakeGh
+) -> None:
+    own = (
+        "<!-- pacenotes:template feature -->\n\n"
+        "<!-- pacenotes:section context -->\n### Varför\n"
+    )
+    _own(repo, "feature.md", own)
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/9\n")
+    fake_gh.on("issue", "view", returns=issue(7, "bug") | {"body": "Den kraschar."})
+    fake_gh.on("issue", "edit")
+
+    assert main(["new", "feature", "--title", "Resor", "--lang", "sv"]) == 0
+    assert main(["adopt", "7", "--lang", "sv", "--apply"]) == 0
+
+    created, adopted = fake_gh.body_files
+    assert (said(created), said(adopted)) == ("sv", "sv")
+    assert "### Varför" in created
+    assert "### 🧩 Context\n" in adopted
+
+
+def test_setup_needs_a_language_with_words(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["template", "bug", "--lang", "sv"]) == 1
-    assert "<!-- pacenotes:lang LANG --> in a template of your own" in (
-        capsys.readouterr().err
-    )
+    assert main(["setup", "--lang", "sv"]) == 1
+    err = capsys.readouterr().err
+    assert "pick one of de, en," in err
+    assert "<!-- pacenotes:lang LANG --> in a template of your own" in err
 
 
 def test_adopt_says_the_language_and_how_to_give_it(
