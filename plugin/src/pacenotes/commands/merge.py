@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import time
 from collections import Counter
@@ -23,6 +24,7 @@ MESSAGES = {
     "squash": "squash_merge_commit_message",
     "merge": "merge_commit_message",
 }
+TRAILERS = re.compile(r"(?:[A-Za-z][\w-]*: \S.*(?:\n|\Z))+")
 SQUASHED = re.compile(r"\(#\d+\)$")
 CLOSE_WAIT = (1, 2, 3, 4)
 
@@ -58,16 +60,40 @@ def _issue_closed(number: int, repo: str | None) -> bool:
     return False
 
 
+def _credits(number: int, chosen: str, repo: str | None) -> str:
+    """The co-authors GitHub names at the end of the message it would write itself."""
+    query = (
+        "query($id:ID!,$method:PullRequestMergeMethod!){node(id:$id){"
+        "... on PullRequest{viewerMergeBodyText(mergeType:$method)}}}"
+    )
+    node = gh.run_json(["pr", "view", str(number), "--json", "id"], repo)["id"]
+    asked = {"query": query, "id": node, "method": chosen.upper()}
+    fields = [arg for name, value in asked.items() for arg in ("-f", f"{name}={value}")]
+    answer = json.loads(gh.run(["api", "graphql", *fields]))
+    text = str(answer["data"]["node"]["viewerMergeBodyText"]).replace("\r\n", "\n")
+    last = text.strip().split("\n\n")[-1]
+    named = TRAILERS.fullmatch(last) and "co-authored-by:" in last.lower()
+    return last if named else ""
+
+
 def _merge(
-    number: int, chosen: str, settings: dict[str, Any], body: str, repo: str | None
+    number: int,
+    chosen: str,
+    settings: dict[str, Any],
+    body: str,
+    repo: str | None,
 ) -> None:
     """Merges it. When the repository has GitHub write the description in the commit,
-    gives it without what only pacenotes reads."""
+    gives it without what only pacenotes reads, and with the co-authors GitHub adds."""
     merge = ["pr", "merge", str(number), f"--{chosen}"]
     if settings.get(MESSAGES.get(chosen, "")) != "PR_BODY":
         gh.run(merge, repo)
         return
-    with gh.body_file(commit_message(body.replace("\r\n", "\n"))) as path:
+    message = commit_message(body.replace("\r\n", "\n"))
+    credits = _credits(number, chosen, repo)
+    if credits and not message.rstrip().endswith(credits):
+        message = f"{message.rstrip()}\n\n{credits}\n"
+    with gh.body_file(message) as path:
         gh.run([*merge, "--body-file", path], repo)
 
 
@@ -114,7 +140,8 @@ def run(args: argparse.Namespace) -> int:
         if pr.get("isDraft"):
             gh.run(["pr", "ready", str(number)], args.repo)
         try:
-            _merge(number, chosen, settings, str(pr.get("body") or ""), args.repo)
+            body = str(pr.get("body") or "")
+            _merge(number, chosen, settings, body, args.repo)
         except gh.GhError as error:
             raise gh.GhError(f"PR #{number} not merged: {error}") from None
         done = gh.run_json(["pr", "view", str(number), "--json", "state"], args.repo)

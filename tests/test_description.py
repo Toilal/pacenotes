@@ -943,18 +943,14 @@ def test_the_message_of_a_commit_holds_what_github_shows() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("method", "setting", "given"),
-    [
-        ("squash", "squash_merge_commit_message", True),
-        ("merge", "merge_commit_message", True),
-        ("squash", "merge_commit_message", False),
-        ("rebase", "squash_merge_commit_message", False),
-    ],
-)
-def test_merge_gives_the_message_when_github_would_take_the_description(
-    fake_gh: FakeGh, fake_git: FakeGit, method: str, setting: str, given: bool
-) -> None:
+def _merged(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    method: str = "squash",
+    setting: str = "squash_merge_commit_message",
+    githubs: str = "Trips.\r\n\r\nCloses #7",
+) -> list[str]:
+    """Merges the pull request 9, whose own message GitHub would write as `githubs`."""
     pull = {
         "number": 9,
         "url": "u",
@@ -970,18 +966,60 @@ def test_merge_gives_the_message_when_github_would_take_the_description(
     }
     fake_gh.on("pr", "view", returns=pull)
     fake_gh.on("pr", "view", "9", "--json", "state", returns={"state": "MERGED"})
+    fake_gh.on("pr", "view", "9", "--json", "id", returns={"id": "PR_9"})
     fake_gh.on("pr", "merge")
     fake_gh.on("api", returns={"default_branch": "develop", setting: "PR_BODY"})
+    node = {"data": {"node": {"viewerMergeBodyText": githubs}}}
+    fake_gh.on("api", "graphql", returns=node)
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     view = {"state": "CLOSED", "body": "", "labels": [], "comments": []}
     fake_gh.on("issue", "view", returns=view)
     fake_git.on("worktree", "list", returns="worktree /repo\n")
     fake_git.on("branch", "--show-current", returns="trips\n")
 
-    argv = ["merge", "7", "--pr", "9", "--method", method, "--force"]
-    assert main(argv) == 0
+    assert main(["merge", "7", "--pr", "9", "--method", method, "--force"]) == 0
 
     [merged] = [call for call in fake_gh.calls if call[:2] == ["pr", "merge"]]
     assert merged[3] == f"--{method}"
-    assert ("--body-file" in merged) == given
-    assert fake_gh.body_files == (["Trips.\n\nCloses #7\n"] if given else [])
+    assert ("--body-file" in merged) == bool(fake_gh.body_files)
+    return fake_gh.body_files
+
+
+@pytest.mark.parametrize(
+    ("method", "setting", "given"),
+    [
+        ("squash", "squash_merge_commit_message", True),
+        ("merge", "merge_commit_message", True),
+        ("squash", "merge_commit_message", False),
+        ("rebase", "squash_merge_commit_message", False),
+    ],
+)
+def test_merge_gives_the_message_when_github_would_take_the_description(
+    fake_gh: FakeGh, fake_git: FakeGit, method: str, setting: str, given: bool
+) -> None:
+    written = _merged(fake_gh, fake_git, method, setting)
+
+    assert written == (["Trips.\n\nCloses #7\n"] if given else [])
+    asked = [call for call in fake_gh.calls if call[:2] == ["api", "graphql"]]
+    sent = ["id=PR_9", f"method={method.upper()}"]
+    assert [[call[-3], call[-1]] for call in asked] == [sent] * given
+
+
+CREDITS = "Signed-off-by: A <a@example.com>\nCo-authored-by: B <b@example.com>"
+
+
+@pytest.mark.parametrize(
+    ("ending", "added"),
+    [
+        (f"\n\n---------\n\n{CREDITS}", f"\n\n{CREDITS}"),
+        (f"\r\n\r\n{CREDITS}\r\n", f"\n\n{CREDITS}"),
+        ("\n\nSee-also: the map", ""),
+        ("\n\nWith B.\nCo-authored-by: B <b@example.com>", ""),
+    ],
+)
+def test_the_message_keeps_the_co_authors_github_names(
+    fake_gh: FakeGh, fake_git: FakeGit, ending: str, added: str
+) -> None:
+    [message] = _merged(fake_gh, fake_git, githubs=f"Trips.\n\nCloses #7{ending}")
+
+    assert message == f"Trips.\n\nCloses #7{added}\n"
