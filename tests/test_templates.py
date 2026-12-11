@@ -359,7 +359,21 @@ def test_a_repository_template_gives_its_language_to_the_issue(repo: Path) -> No
     _own(repo, "bug.md", _unsaid(fr, "fr"))
 
     assert body_for("bug", None, repo)[0] == split_frontmatter(fr)[1]
+    assert language_of(body_for("bug", "en", repo)[0]) == "en"
+    _own(repo, "bug.md", fr)
     assert body_for("bug", "en", repo)[0] == split_frontmatter(fr)[1]
+
+
+def test_a_title_several_languages_share_tells_none(repo: Path) -> None:
+    for title in ("Contexto", "Context"):
+        own = (
+            "<!-- pacenotes:template bug -->\n\n"
+            f"<!-- pacenotes:section context -->\n### 🧩 {title}\n"
+        )
+        _own(repo, "bug.md", own)
+
+        assert said(own) == "not said"
+        assert said(body_for("bug", "pt", repo)[0]) == "Português (pt)"
 
 
 def test_a_repository_template_in_no_known_language_takes_the_one_given(

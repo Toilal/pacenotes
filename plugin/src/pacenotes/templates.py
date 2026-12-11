@@ -119,8 +119,8 @@ def lang_comment(lang: str) -> str:
 
 
 def _told(body: str) -> str:
-    """The language an issue says it is in, above its first section, else the one
-    whose titles most of its sections have, else ''."""
+    """The language an issue says it is in, above its first section, else the only
+    one whose titles most of its sections have, else ''."""
     header, sections = parse(body.replace("\r\n", "\n"))
     told = LANG.search(header)
     if told:
@@ -134,8 +134,9 @@ def _told(body: str) -> str:
             if s.id in titles
         )
 
-    best = max([DEFAULT_LANG, *languages()], key=known)
-    return best if known(best) else ""
+    counts = {lang: known(lang) for lang in languages()}
+    best = [lang for lang, count in counts.items() if count == max(counts.values())]
+    return best[0] if len(best) == 1 else ""
 
 
 def language_of(body: str) -> str:
@@ -261,7 +262,7 @@ def body_for(kind: str, lang: str | None, start: Path) -> tuple[str, list[str], 
     if own is not None and root is not None:
         meta, body = split_frontmatter(own.read_text(encoding="utf-8"))
         source = str(own.relative_to(root))
-        told = _told(body) or lang
+        told = lang or _told(body)
         if told and not LANG.search(parse(body)[0]):
             body = MARKER.sub(rf"\g<0>\n{lang_comment(told)}", body, count=1)
     else:
