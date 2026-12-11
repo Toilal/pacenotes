@@ -1379,6 +1379,24 @@ def test_where_a_review_stands_is_told_without_git(
     assert "next: none, the review is clean\n" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"findings": [], "dismissed": {"N1": "No."}},
+        {"findings": [], "known": {}},
+        {"findings": [{**BUG, "native": ["N1"]}]},
+        [{**BUG, "native": ["N1"]}],
+    ],
+)
+def test_an_answer_without_its_brief_is_no_review_made_elsewhere(answer: Any) -> None:
+    review = _fixed_once()
+    before = review.to_json()
+
+    with pytest.raises(ReviewError, match="the answer to a brief, and no pass is"):
+        review.record(HEAD, BASE, "now", answer)
+    assert review.to_json() == before
+
+
 # what it holds
 
 

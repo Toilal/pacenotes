@@ -245,7 +245,7 @@ class Review:
                 {f.id for f in self.findings},
                 set(opened.fixed) - {key.upper() for key in reopened},
             )
-        elif isinstance(data, dict) and "brief" in data:
+        elif _answers_a_brief(data):
             raise ReviewError(
                 "this is the answer to a brief, and no pass is under way: it is "
                 "recorded already. A review made elsewhere is a JSON list of findings"
@@ -493,6 +493,14 @@ def _by_id(data: dict[str, Any], key: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ReviewError(f"{key!r} maps the number of a native finding, N1…")
     return {str(k).upper(): v for k, v in value.items()}
+
+
+def _answers_a_brief(data: Any) -> bool:
+    """Whether it holds a part that only such an answer has."""
+    answer = data if isinstance(data, dict) else {"findings": data}
+    return any(part in answer for part in ("brief", "known", "dismissed")) or any(
+        "native" in found for found in answer.get("findings") or []
+    )
 
 
 def _sorted_out(
