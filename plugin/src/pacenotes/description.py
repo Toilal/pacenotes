@@ -151,17 +151,28 @@ def sections(body: str) -> list[Section]:
     return [part.section() for part in _of_sections(_parts(body))]
 
 
-def empty(body: str) -> list[str]:
-    return [section.id for section in sections(body) if section.empty]
+def _written(part: Part) -> str:
+    """What a part shows, but for the issues it closes."""
+    if part.id in ("", CLOSES):
+        return _visible(CLOSING_LINE.sub("", part.text))
+    return _visible(part.section().content)
 
 
-def says(body: str) -> bool:
-    """Whether it holds more than a template to fill and the issues it closes."""
-    parts = _parts(body)
-    around = [part.text for part in parts if part.id in ("", CLOSES)]
-    return any(_visible(CLOSING_LINE.sub("", text)) for text in around) or any(
-        not section.empty for section in sections(body)
-    )
+def _own(body: str, template: str) -> list[Part]:
+    """The parts that show something, other than what the template has there."""
+    blank = {part.id: _written(part) for part in _parts(template)}
+    return [p for p in _parts(body) if _written(p) not in ("", blank.get(p.id))]
+
+
+def empty(body: str, template: str) -> list[str]:
+    """The sections left as the template has them, or with nothing in them."""
+    own = [part.id for part in _own(body, template)]
+    return [section.id for section in sections(body) if section.id not in own]
+
+
+def says(body: str, template: str) -> bool:
+    """Whether it holds more than the template to fill and the issues it closes."""
+    return bool(_own(body, template))
 
 
 def laid_on(template: str, body: str) -> str:
@@ -192,7 +203,9 @@ def fill(
         _end_with_a_blank_line(parts[-2])
         closing.text = f"{CLOSES}\n{closing.text.lstrip()}"
     if not with_cause:
-        parts = [p for p in parts if p.id != CAUSE or not p.section().empty]
+        cause = [part for part in _own(body, template) if part.id == CAUSE]
+        if not cause and CAUSE not in contents:
+            parts = [part for part in parts if part.id != CAUSE]
     return "".join(part.text for part in parts).rstrip() + "\n"
 
 
@@ -219,14 +232,15 @@ def _end_with_a_blank_line(part: Part) -> None:
         part.text = part.text.rstrip() + "\n\n"
 
 
-def commit_message(body: str) -> str:
-    """The description as a commit's message: without its comments, the sections left
-    empty nor the lines between sections."""
+def commit_message(body: str, template: str) -> str:
+    """The description as a commit's message: without its comments, what is left as the
+    template has it nor the lines between sections."""
+    own = [part.id for part in _own(body, template)]
     texts = []
     for part in _parts(body):
         section = part.section()
-        if part.id in ("", CLOSES):
+        if part.id == CLOSES or (not part.id and "" in own):
             texts.append(_visible(part.text))
-        elif not section.empty:
+        elif part.id in own:
             texts.append(_visible(f"{section.heading}\n\n{section.content}"))
     return "\n\n".join(text for text in texts if text) + "\n"

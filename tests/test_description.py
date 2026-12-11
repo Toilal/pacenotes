@@ -108,8 +108,8 @@ def test_the_template_has_its_sections_to_fill_and_closes_an_issue(lang: str) ->
     )
     assert text.endswith("\n<!-- pacenotes:closes -->\nCloses #\n")
     assert [s.id for s in description.sections(text)] == IDS
-    assert description.empty(text) == IDS
-    assert not description.says(text)
+    assert description.empty(text, render(PR)) == IDS
+    assert not description.says(text, render(PR))
 
 
 def test_template_pr_prints_the_repositorys_else_pacenotes_own(
@@ -529,7 +529,9 @@ def test_what_code_shows_is_text(fence: str) -> None:
     assert _section(body, "brief") == shown
     assert _section(body, "changes") == "- A list."
     assert body.endswith("<!-- pacenotes:closes -->\nCloses #7\n")
-    assert f"### 🗣️ In short\n\n{shown}\n\n### 🔧" in description.commit_message(body)
+    assert f"### 🗣️ In short\n\n{shown}\n\n### 🔧" in description.commit_message(
+        body, render(PR)
+    )
 
     after = description.fill(body, {"brief": "Short."}, render(PR), with_cause=True)
     assert after == _described(brief="Short.", changes="- A list.")
@@ -596,7 +598,9 @@ def test_an_anchor_with_nothing_after_it_still_starts_the_closing_lines() -> Non
 def test_lone_backticks_of_two_blocks_hold_no_code(between: str) -> None:
     body = f"Use the ` key.<!-- a note -->{between}And ` again.\n\nCloses #7\n"
 
-    assert description.commit_message(body) == body.replace("<!-- a note -->", "")
+    assert description.commit_message(body, render(PR)) == body.replace(
+        "<!-- a note -->", ""
+    )
 
 
 def _last(content: str) -> str:
@@ -710,7 +714,9 @@ def test_a_code_block_closed_is_taken(host: Host) -> None:
 def test_an_escaped_backtick_opens_no_code() -> None:
     body = "The \\` key.<!-- a note --> Its ` too.\n\nCloses #7\n"
 
-    assert description.commit_message(body) == body.replace("<!-- a note -->", "")
+    assert description.commit_message(body, render(PR)) == body.replace(
+        "<!-- a note -->", ""
+    )
 
 
 def test_text_beside_an_anchor_makes_it_no_anchor() -> None:
@@ -750,8 +756,8 @@ def test_a_section_the_template_ends_with_is_added_apart_from_the_next() -> None
 def test_text_written_after_the_closing_lines_is_a_description() -> None:
     body = render(PR).replace("Closes #", "Closes #7")
 
-    assert not description.says(body)
-    assert description.says(f"{body}\nThanks to all.\n")
+    assert not description.says(body, render(PR))
+    assert description.says(f"{body}\nThanks to all.\n", render(PR))
 
 
 def test_the_closing_lines_are_no_section_to_fill() -> None:
@@ -866,6 +872,55 @@ def test_commits_that_cannot_be_told_do_not_stop_the_push(
     assert "description: up to date\n" in capsys.readouterr().out
 
 
+def test_what_the_template_shows_is_not_a_description(
+    host: Host,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    box = "- [ ] changelog updated"
+    text = render(PR).replace("\n### ⚠️ To know\n", f"\n### ⚠️ To know\n\n{box}\n")
+    text = text.replace("\n### 🔍 Root cause\n", "\n### 🔍 Root cause\n\nTo tell.\n")
+    (host.root / "pull_request_template.md").write_text(f"Be kind.\n\n{text}", "utf-8")
+
+    assert host.pr() == 0
+    assert host.pr() == 0
+    assert host.body
+    assert box in host.body
+    assert "To tell." not in host.body
+    left = "empty: brief, changes, decisions, to_know\n"
+    assert capsys.readouterr().out.count(f"description: none yet\n{left}") == 2
+
+    assert host.pr(brief="Trips.") == 0
+    blank = (host.root / "pull_request_template.md").read_text("utf-8")
+    message = description.commit_message(host.body, blank)
+    assert message == "### 🗣️ In short\n\nTrips.\n\nCloses #7\n"
+
+    with_box = host.body
+    host.body = host.body.replace(box, "")
+    capsys.readouterr()
+    assert host.pr() == 0
+    assert f"\n{left.replace('brief, ', '')}" in capsys.readouterr().out
+
+    host.body = with_box.replace("- [ ]", "- [x]")
+    assert host.pr() == 0
+    assert "empty: changes, decisions\n" in capsys.readouterr().out
+
+
+def test_a_repositorys_own_template_left_as_it_is_is_no_description(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _foreign(host.root)
+    host.body = f"{FOREIGN}\nCloses #7\n".replace("\n", "\r\n")
+
+    assert host.pr() == 0
+    assert "description: none yet\n" in capsys.readouterr().out
+
+    host.body = host.body.replace("## Why", "## Why\r\n\r\nTrips.")
+    assert host.pr() == 0
+    assert "description: up to date\n" not in capsys.readouterr().out
+
+
 def test_pr_alone_changes_nothing_of_an_open_one(
     host: Host, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -938,7 +993,7 @@ def test_the_message_of_a_commit_holds_what_github_shows() -> None:
         with_cause=False,
     )
 
-    assert description.commit_message(description.signed(body, HEAD)) == (
+    assert description.commit_message(description.signed(body, HEAD), render(PR)) == (
         f"### 🗣️ In short\n\nTrips.\n\n### 🔧 Changes\n\n{kept}\n\nCloses #7\n"
     )
 
@@ -949,6 +1004,7 @@ def _merged(
     method: str = "squash",
     setting: str = "squash_merge_commit_message",
     githubs: str = "Trips.\r\n\r\nCloses #7",
+    body: str = "Trips.\r\n\r\nCloses #7",
 ) -> list[str]:
     """Merges the pull request 9, whose own message GitHub would write as `githubs`."""
     pull = {
@@ -960,7 +1016,7 @@ def _merged(
         "isCrossRepository": True,
         "baseRefName": "develop",
         "headRefName": "trips",
-        "body": f"<!-- pacenotes:written {HEAD} -->\r\nTrips.\r\n\r\nCloses #7",
+        "body": f"<!-- pacenotes:written {HEAD} -->\r\n{body}",
         "comments": [],
         "closingIssuesReferences": [],
     }
@@ -1023,3 +1079,25 @@ def test_the_message_keeps_the_co_authors_github_names(
     [message] = _merged(fake_gh, fake_git, githubs=f"Trips.\n\nCloses #7{ending}")
 
     assert message == f"Trips.\n\nCloses #7{added}\n"
+
+
+def test_the_co_authors_a_description_names_are_not_named_twice(
+    fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    body = f"Closes #7\n\n{CREDITS}"
+
+    assert _merged(fake_gh, fake_git, githubs=body, body=body) == [f"{body}\n"]
+
+
+def test_the_commit_holds_nothing_of_a_template_left_as_it_is(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / ".git").mkdir()
+    _foreign(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    body = f"{FOREIGN}\nCloses #7\n"
+    assert _merged(fake_gh, fake_git, githubs=body, body=body) == ["Closes #7\n"]

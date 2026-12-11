@@ -14,6 +14,7 @@ from pacenotes.commands.pr import pull_request, repository
 from pacenotes.commands.set import relabel
 from pacenotes.description import closes, commit_message
 from pacenotes.review import ReviewError, verdict
+from pacenotes.templates import blank_description
 
 METHODS = {
     "squash": "allow_squash_merge",
@@ -77,11 +78,7 @@ def _credits(number: int, chosen: str, repo: str | None) -> str:
 
 
 def _merge(
-    number: int,
-    chosen: str,
-    settings: dict[str, Any],
-    body: str,
-    repo: str | None,
+    number: int, chosen: str, settings: dict[str, Any], body: str, repo: str | None
 ) -> None:
     """Merges it. When the repository has GitHub write the description in the commit,
     gives it without what only pacenotes reads, and with the co-authors GitHub adds."""
@@ -89,7 +86,8 @@ def _merge(
     if settings.get(MESSAGES.get(chosen, "")) != "PR_BODY":
         gh.run(merge, repo)
         return
-    message = commit_message(body.replace("\r\n", "\n"))
+    blank = blank_description(Path.cwd())
+    message = commit_message(body.replace("\r\n", "\n"), blank)
     credits = _credits(number, chosen, repo)
     if credits and not message.rstrip().endswith(credits):
         message = f"{message.rstrip()}\n\n{credits}\n"

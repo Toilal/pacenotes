@@ -273,7 +273,8 @@ critical or major finding of the change open, nor the fix of one waiting to be r
 again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
 reviewed is merged, and `merge` says so. Where GitHub is set to write the description in
-the commit, `merge` gives it without its comments nor the sections left empty. It marks it ready, merges it with the method
+the commit, `merge` gives it without its comments nor the sections left empty, and with
+the co-authors GitHub names. It marks it ready, merges it with the method
 the repository allows that the base branch's last 30 commits use most (merge commits,
 squashed `(#N)` subjects, or a linear history: rebase), and stops when a rule holds it.
 Then checks the issue closed and removes its status, deletes the branch on origin
