@@ -504,3 +504,24 @@ def test_the_language_goes_above_the_sections_wherever_the_kind_is(repo: Path) -
     _own(repo, "bug.md", own)
 
     assert body_for("bug", "fr", repo)[0] == f"<!-- pacenotes:lang fr -->\n{own}"
+
+
+def test_the_language_is_kept_as_given_whatever_words_it_borrows(repo: Path) -> None:
+    body, _, source = body_for("bug", "pt_BR", repo)
+    assert (language_of(body), source) == ("pt-BR", "pacenotes (pt-BR)")
+    assert "### 🧩 Contexto" in body
+
+    feature = render("feature")
+    for lang, title in (("pt-BR", "Contexto"), ("sv", "Context")):
+        _own(repo, "feature.md", feature.replace("lang en", f"lang {lang}"))
+        body = body_for("bug", None, repo)[0]
+        assert (language_of(body), f"### 🧩 {title}\n" in body) == (lang, True)
+
+
+def test_a_language_without_words_is_for_the_repository_to_say(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["template", "bug", "--lang", "sv"]) == 1
+    assert "<!-- pacenotes:lang LANG --> in a template of your own" in (
+        capsys.readouterr().err
+    )
