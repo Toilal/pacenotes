@@ -83,6 +83,38 @@ def test_new_into_a_repository_without_the_labels_points_to_setup(
     assert "pacenotes setup --apply" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("there", "argv", "priority"),
+    [
+        (["P2"], [], ["P2"]),
+        (["priority:medium"], [], ["priority:medium"]),
+        (["priority:medium"], ["--priority", "high"], ["priority:high"]),
+        (["P2"], ["--priority", "high"], ["priority:high"]),
+    ],
+)
+def test_new_reads_an_old_priority_in_the_repositorys_template(
+    fake_gh: FakeGh,
+    tmp_path: Path,
+    there: list[str],
+    argv: list[str],
+    priority: list[str],
+) -> None:
+    folder = tmp_path / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (tmp_path / ".git").mkdir()
+    text = render("bug").replace('"status:refine"', '"status:refine", "P2"', 1)
+    (folder / "bug.md").write_text(text, encoding="utf-8")
+    labels = [{"name": name, "description": "Priority: next"} for name in there]
+    fake_gh.on("label", "list", returns=labels)
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/12\n")
+
+    assert main(["new", "bug", "--title", "T", *argv]) == 0
+
+    create = fake_gh.calls[-1]
+    given = create[create.index("--label") + 1].split(",")
+    assert given == ["type:bug", "status:refine", *priority]
+
+
 def test_set_kind_takes_the_template_and_sets_its_label(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
