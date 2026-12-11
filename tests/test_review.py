@@ -1169,6 +1169,19 @@ def test_an_answer_is_recorded_once(answer: Any) -> None:
     assert review.to_json() == before
 
 
+def test_what_comes_next_never_fails_an_action_already_saved(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, _comment(_reviewed([BUG])))
+    fake_git.on("fetch", fails="Permission denied (publickey).")
+
+    assert main(["review", "7", "fix", "F1", "--test", "t::a"]) == 0
+
+    out = capsys.readouterr().out
+    assert of_comment(fake_gh.body_files[0]).findings[0].status == "fixed"
+    assert "next: `pacenotes review 7`, once this is solved: Permission denied" in out
+
+
 # what it holds
 
 
