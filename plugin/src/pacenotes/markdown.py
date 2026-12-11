@@ -14,9 +14,10 @@ UNDERLINE = re.compile(r"(?:=+|-+)[ \t]*$")
 NEW_BLOCK = r"\n[ \t]*(?:\n|<!--|#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|>|```|~~~|---)"
 INLINE = re.compile(
     rf"(?<![\\`])(?P<tick>`+)(?!`)(?:(?!{NEW_BLOCK}).)+?(?<!`)(?P=tick)(?!`)|"
-    rf"<!--(?:(?!{NEW_BLOCK}).)*?-->",
+    rf"<!--(?:-?>|-->|(?:(?!{NEW_BLOCK}).)*?[^-]-->)",
     re.S,
 )
+PARAGRAPH_END = re.compile(NEW_BLOCK)
 QUOTE = 0
 
 
@@ -206,8 +207,8 @@ class _Reader:
         block = _Block(starts[at] + line.start, fenced["fence"] if fenced else "")
         if self._known_never_closed(block):
             return at + 1
-        if not fenced and "-->" in line.rest[4:]:
-            end = block.start + line.rest.index("-->", 4) + 3
+        if not fenced and "-->" in line.rest[2:]:
+            end = block.start + line.rest.index("-->", 2) + 3
             self.spans.append(Span(block.start, end, False))
             return at + 1
         for after in range(at + 1, len(lines)):
@@ -247,11 +248,39 @@ def spans(text: str) -> list[Span]:
     found = []
     at = 0
     for block in [*reader.spans, Span(len(text), len(text), False)]:
-        for inline in INLINE.finditer(text, at, block.start):
-            found.append(Span(inline.start(), inline.end(), bool(inline["tick"])))
+        found += _inline(text, at, block.start)
         found.append(block)
         at = block.end
     return found[:-1]
+
+
+def _inline(text: str, start: int, end: int) -> list[Span]:
+    """The code and comments of the paragraphs between these two places. A comment
+    hides up to its first `-->`; after one GitHub finds no end to, it takes no other
+    in its paragraph."""
+    found = []
+    at = no_comment_before = start
+    for inline in INLINE.finditer(text, start, end):
+        failed = text.rfind("<!--", at, inline.start())
+        if failed >= 0:
+            paragraph_end = PARAGRAPH_END.search(text, failed, end)
+            no_comment_before = paragraph_end.start() if paragraph_end else end
+        at = inline.end()
+        if inline["tick"]:
+            found.append(Span(inline.start(), at, True))
+        elif inline.start() >= no_comment_before:
+            found += _comments(text, inline.start(), at)
+    return found
+
+
+def _comments(text: str, start: int, end: int) -> list[Span]:
+    """The comments a browser reads in that HTML: each hides up to its first `-->`."""
+    found = []
+    while start >= 0:
+        hidden = text.index("-->", start + 2) + 3
+        found.append(Span(start, hidden, False))
+        start = text.find("<!--", hidden, end)
+    return found
 
 
 def left_open(text: str) -> bool:

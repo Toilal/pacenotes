@@ -537,6 +537,19 @@ def test_what_code_shows_is_text(fence: str) -> None:
     assert after == _described(brief="Short.", changes="- A list.")
 
 
+@pytest.mark.parametrize("comment", ["<!-->", "<!--->", "Empty <!--> here."])
+def test_a_comment_that_ends_where_it_opens_hides_no_section(
+    host: Host, comment: str
+) -> None:
+    assert host.pr(brief=comment, changes="- A list.") == 0
+    present = [s.id for s in description.sections(host.body or "")]
+    assert present == ["brief", "changes", "decisions", "to_know"]
+
+    assert host.pr(brief="Short.") == 0
+
+    assert host.section("changes") == "- A list."
+
+
 @pytest.mark.parametrize(
     "shown", ["- ```sh\n  ls\n  ```", "* ```\n  ls\n  ```", "1. ~~~\n   ls\n   ~~~"]
 )
