@@ -96,7 +96,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
 def _text(found: dict[str, Any]) -> str:
     facts = [
         found["kind"],
-        found["priority"],
+        found["priority"] and f"priority:{found['priority']}",
         found["size"] and f"size:{found['size']}",
         found["status"] or "no status",
         *found["labels"],

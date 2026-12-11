@@ -3,7 +3,9 @@ is (one per issue template), how urgent and how big, and where it stands."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -14,13 +16,15 @@ class Label:
 
 
 STATUS_PREFIX = "status:"
+PRIORITY_PREFIX = "priority:"
 SIZE_PREFIX = "size:"
 KIND_PREFIX = "type:"
 
 KIND_LABELS = {kind: f"{KIND_PREFIX}{kind}" for kind in ("feature", "bug", "tech")}
 # GitHub's default labels an issue may carry instead, read to pick its template.
 KIND_ALIASES = {"bug": "bug", "enhancement": "feature", "documentation": "tech"}
-PRIORITIES = ("P1", "P2", "P3")
+PRIORITIES = ("high", "medium", "low")
+PRIORITY_LABELS = tuple(f"{PRIORITY_PREFIX}{priority}" for priority in PRIORITIES)
 SIZES = ("XS", "S", "M", "L", "XL")
 STATUSES = ("refine", "ready", "doing", "blocked")
 
@@ -30,9 +34,9 @@ LABELS = (
     Label(
         "type:tech", "c5def5", "Migration, dependencies, infrastructure, refactoring"
     ),
-    Label("P1", "b60205", "Priority: now"),
-    Label("P2", "d93f0b", "Priority: next"),
-    Label("P3", "fef2c0", "Priority: later"),
+    Label("priority:high", "b60205", "Priority: now"),
+    Label("priority:medium", "d93f0b", "Priority: next"),
+    Label("priority:low", "fef2c0", "Priority: later"),
     Label("size:XS", "e6f4ea", "One spot, nothing to decide, no risk"),
     Label("size:S", "c2e0c6", "One module, a clear behaviour, a local risk"),
     Label("size:M", "7fd18b", "Several modules or two layers, a few points settled"),
@@ -43,6 +47,26 @@ LABELS = (
     Label("status:doing", "1d76db", "Being built"),
     Label("status:blocked", "000000", "Waiting on something outside the issue"),
 )
+
+# Other names these labels may have until `setup` renames them.
+OLD_NAMES = {"P1": "priority:high", "P2": "priority:medium", "P3": "priority:low"}
+
+
+def current_name(label: Mapping[str, Any]) -> str:
+    """The name of a label as GitHub gives it, or the one that replaces it. Only its
+    description tells pacenotes' `P1` from one of the repository's own."""
+    name = str(label["name"])
+    described = {ours.name: ours.description for ours in LABELS}
+    new = OLD_NAMES.get(name, name)
+    return new if label.get("description") == described.get(new) else name
+
+
+def current_names(labels: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The labels of an issue by their current names, an old one left out when the
+    issue has a priority under its current name."""
+    found = [(str(label["name"]), current_name(label)) for label in labels]
+    prioritized = any(name in PRIORITY_LABELS for name, _ in found)
+    return [new for name, new in found if name == new or not prioritized]
 
 
 def kind_of(labels: list[str]) -> str | None:

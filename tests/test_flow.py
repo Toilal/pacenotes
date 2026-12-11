@@ -75,7 +75,7 @@ def test_show_reads_an_issue_without_its_hints(
         "view",
         returns=_issue(
             "type:feature",
-            "P2",
+            "priority:medium",
             "size:M",
             "status:refine",
             "area:ui",
@@ -89,7 +89,7 @@ def test_show_reads_an_issue_without_its_hints(
     out = capsys.readouterr().out
     lines = out.splitlines()
     assert lines[0] == "#7 Trips (open)"
-    assert lines[2] == "feature · P2 · size:M · refine · area:ui"
+    assert lines[2] == "feature · priority:medium · size:M · refine · area:ui"
     assert lines[3] == "language: English (en)"
     assert lines[4].startswith("readiness 1/5, unticked: specs, acceptance")
     assert "empty: context, specs, screens" in out
@@ -447,7 +447,9 @@ def test_search_json_gives_each_issue_decoded(
     fake_gh.on(
         "issue",
         "list",
-        returns=[{**issue(3, "type:bug", "P1", title="Crash"), "state": "OPEN"}],
+        returns=[
+            {**issue(3, "type:bug", "priority:high", title="Crash"), "state": "OPEN"}
+        ],
     )
 
     assert main(["search", "crash", "--json"]) == 0
@@ -456,7 +458,7 @@ def test_search_json_gives_each_issue_decoded(
     assert (found["number"], found["kind"], found["priority"], found["state"]) == (
         3,
         "bug",
-        "P1",
+        "high",
         "open",
     )
 

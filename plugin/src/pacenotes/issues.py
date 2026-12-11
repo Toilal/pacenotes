@@ -8,9 +8,11 @@ from typing import Any
 
 from pacenotes.schema import (
     PRIORITIES,
+    PRIORITY_PREFIX,
     SIZE_PREFIX,
     SIZES,
     STATUS_PREFIX,
+    current_names,
     kind_of,
 )
 
@@ -31,7 +33,7 @@ class Issue:
         return cls(
             number=int(item["number"]),
             title=str(item["title"]),
-            labels=tuple(str(label["name"]) for label in item.get("labels", [])),
+            labels=tuple(current_names(item.get("labels", []))),
             created_at=str(item.get("createdAt", "")),
             url=str(item.get("url", "")),
         )
@@ -47,7 +49,7 @@ class Issue:
 
     @property
     def priority(self) -> str | None:
-        return self._first("", PRIORITIES)
+        return self._first(PRIORITY_PREFIX, PRIORITIES)
 
     @property
     def size(self) -> str | None:

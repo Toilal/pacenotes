@@ -6,10 +6,12 @@ from pacenotes import gh
 from pacenotes.acceptance import of_issue
 from pacenotes.schema import (
     KIND_LABELS,
-    PRIORITIES,
+    PRIORITY_LABELS,
+    PRIORITY_PREFIX,
     SIZE_PREFIX,
     SIZES,
     STATUS_PREFIX,
+    current_name,
 )
 from pacenotes.sections import checks
 
@@ -19,7 +21,7 @@ GROUPS = ("kind", "priority", "size", "status")
 def _group(label: str) -> str | None:
     if label in KIND_LABELS.values():
         return "kind"
-    if label in PRIORITIES:
+    if label in PRIORITY_LABELS:
         return "priority"
     if label.startswith(SIZE_PREFIX) and label[len(SIZE_PREFIX) :] in SIZES:
         return "size"
@@ -46,14 +48,17 @@ def relabel(
         raise gh.GhError("nothing to set: give --kind, --priority, --size or --status")
     wanted = {
         "kind": KIND_LABELS[kind] if kind else None,
-        "priority": priority,
+        "priority": f"{PRIORITY_PREFIX}{priority}" if priority else None,
         "size": f"{SIZE_PREFIX}{size}" if size else None,
         "status": None if status in (None, "none") else f"{STATUS_PREFIX}{status}",
     }
     item = gh.run_json(
         ["issue", "view", str(number), "--json", "number,labels,body"], repo
     )
-    labels = [str(label["name"]) for label in item.get("labels", [])]
+    groups = {
+        str(label["name"]): _group(current_name(label))
+        for label in item.get("labels", [])
+    }
     if status == "ready" and not force:
         body = str(item.get("body") or "")
         unticked = [box for box, ticked in checks(body) if not ticked]
@@ -72,8 +77,8 @@ def relabel(
             raise gh.GhError(
                 f"#{number} is not ready: {why} (pacenotes ac {number}, or --force)"
             )
-    add = [str(wanted[g]) for g in given if wanted[g] and wanted[g] not in labels]
-    remove = [x for x in labels if _group(x) in given and x != wanted[_group(x) or ""]]
+    add = [str(wanted[g]) for g in given if wanted[g] and wanted[g] not in groups]
+    remove = [x for x, g in groups.items() if g in given and x != wanted[g or ""]]
     if not add and not remove:
         return []
     edit = ["issue", "edit", str(number)]
