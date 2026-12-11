@@ -149,6 +149,8 @@ def _steps(
     extra: str = "",
 ) -> str:
     root = Path.cwd()
+    if git.dirty(root):
+        return " commit the changes of the checkout first: a pass reviews a commit"
     base, head = _range(repo, root)
     start = _start(review, base, head, root)
     cli = f"pacenotes review {number}"
@@ -173,8 +175,6 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
             f"of its reviewer, with a fresh context; their JSON answer to "
             f"`{cli} pass FILE`"
         )
-    if git.dirty(Path.cwd()):
-        return "commit the changes of the checkout first: a pass reviews a commit"
     if step == CAP:
         ids = " ".join(f.id for f in review.to_verify())
         return (

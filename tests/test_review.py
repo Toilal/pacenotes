@@ -877,7 +877,8 @@ def test_the_next_pass_waits_for_the_changes_to_be_committed(
     native.write_text("[]")
 
     assert main(["review", "7"]) == 0
-    assert "next: commit the changes of the checkout first" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "next: pass 1 of 5 at most: commit the changes of the checkout first" in out
     assert main(["review", "7", "brief", str(native)]) == 1
     assert fake_gh.body_files == []
 
@@ -900,6 +901,11 @@ def test_at_the_limit_the_user_is_given_the_ways_on(
     assert "`pacenotes review 7 dismiss ID --reason WHY`" in out
     assert "`pacenotes merge 7 --force`" in out
     assert "`pacenotes review 7 brief FILE --extra`" in out
+    fake_git.on("status", returns=" M src/a.py\n")
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "`pacenotes merge 7 --force`, or one more pass: commit the changes" in out
+    fake_git.on("status", returns="")
 
     assert main(["review", "7", "brief", str(native)]) == 1
     assert fake_gh.body_files == []
