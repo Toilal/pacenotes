@@ -180,18 +180,11 @@ context
   3. that reviewer's JSON answer to `{cli} pass FILE`"""
 
 
-def _branch_or_none(root: Path) -> str:
-    try:
-        return git.branch(root)
-    except git.GitError:
-        return ""
-
-
-def _moved(branch: str, last: str) -> bool:
-    """Whether the branch reviewed is the one here, with commits since the last."""
+def _moved(opened: Opened) -> bool:
+    """Whether the branch under review is the one here, with commits since."""
     root = Path.cwd()
     try:
-        return branch == git.branch(root) and last != git.head(root)
+        return opened.branch == git.branch(root) and opened.head != git.head(root)
     except git.GitError:
         return False
 
@@ -214,17 +207,7 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
     step = review.next_step()
     cli = f"pacenotes review {number}"
     if step == CLEAN:
-        last, extra, whose = review.passes[-1].head, "", ""
-        if len(review.passes) >= MAX_PASSES:
-            extra = " --extra"
-            whose = f", which after {MAX_PASSES} is the user's call"
-        if not _moved(review.passes[-1].branch, last):
-            return "none, the review is clean"
-        return (
-            f"none, the review is clean. Code committed since `{last[:7]}` that is not "
-            f"the fix of a finding needs one more pass{whose}:"
-            f"{_steps_if_told(number, review, item, repo, extra)}"
-        )
+        return "none, the review is clean"
     if step == SETTLE:
         return "; ".join(map(_settle_hint, review.open()))
     if step == REVIEWING:
@@ -233,7 +216,7 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
             f"of its reviewer, with a fresh context; their JSON answer to "
             f"`{cli} pass FILE`"
         )
-        if review.opened and not _moved(review.opened.branch, review.opened.head):
+        if review.opened and not _moved(review.opened):
             return told
         return (
             f"{told}. To start it over on `{git.head(Path.cwd())[:7]}`, where the "
@@ -384,9 +367,8 @@ def run(args: argparse.Namespace) -> int:
     if action == "pass":
         data = loads(Path(args.file).read_text(encoding="utf-8"))
         base, head = ("", "") if review.opened else _to_review(repo, root)
-        branch = "" if review.opened else _branch_or_none(root)
         at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
-        review.record(head, base, at, data, branch)
+        review.record(head, base, at, data)
     elif action == "fix":
         if args.same_as:
             fixed = review.fix_same(args.id, args.same_as, args.test or "")
