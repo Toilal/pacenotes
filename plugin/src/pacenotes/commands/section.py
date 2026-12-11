@@ -24,7 +24,7 @@ def run(args: argparse.Namespace) -> int:
     if not sections:
         raise SectionError(
             f"#{args.number} has no pacenotes section anchors: "
-            f"`pacenotes adopt {args.number} --apply` puts it on a template"
+            f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"
         )
     if args.fill:
         contents = prepared(body, read_fills(args.fill))

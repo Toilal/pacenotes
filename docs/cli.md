@@ -42,7 +42,8 @@ pacenotes adopt (NUMBER… | --all) [--lang LANG] [--kind {feature,bug,tech}] [-
 Rewrites issues on the template of their kind (their `type:*` label, else GitHub's
 `bug`, `enhancement` → feature or `documentation` → tech; or `--kind`), adding the
 `type:*` label when missing, their text
-kept, quoted, in the context section; adds `status:refine` to those without a status.
+kept, quoted, in the context section, and shows the language each is then said to be in
+(`--lang` to give it); adds `status:refine` to those without a status.
 Issues already on a template are left alone, those without a kind label listed.
 
 ## Working on issues
