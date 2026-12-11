@@ -159,9 +159,9 @@ The branch's review, kept in one comment on the pull request that closes the iss
 marked by an invisible `<!-- pacenotes:review -->` and updated in place. That pull request
 is the one GitHub links to the issue: the newest open one, else the last merged one;
 without one, nothing is written: `pacenotes pr NUMBER` opens it, or adds the missing
-`Closes #NUMBER` to the branch's own. Issues closed by one pull request share its review. The
-comment shows where the review stands and
-what is left to settle, the most serious first, then one folding panel per pass: who
+`Closes #NUMBER` to the branch's own. Issues closed by one pull request share its review,
+made against the spec of each and at the level of the largest. The comment shows where
+the review stands and what is left to settle, the most serious first, then one folding panel per pass: who
 reviewed which commits, the fixes it checked, what became of the native review's findings,
 and each finding it found, whole, with how it was settled (a fixed one links to its
 commit). A panel stays unfolded while a finding in

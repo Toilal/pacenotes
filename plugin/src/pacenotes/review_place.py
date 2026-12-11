@@ -10,7 +10,7 @@ from pacenotes.review import Review, ReviewError
 from pacenotes.review_comment import MARKER, of_comment
 
 CLOSED_BY = "closedByPullRequestsReferences"
-PR_FIELDS = "number,url,state,mergedAt,comments"
+PR_FIELDS = "number,url,state,mergedAt,comments,closingIssuesReferences"
 
 
 def pull_request(item: dict[str, Any], repo: str | None) -> dict[str, Any] | None:
@@ -28,6 +28,18 @@ def pull_request(item: dict[str, Any], repo: str | None) -> dict[str, Any] | Non
     if opened:
         return max(opened, key=lambda pr: int(pr["number"]))
     return max(merged, key=lambda pr: str(pr["mergedAt"]), default=None)
+
+
+def issues(number: int, pr: dict[str, Any] | None) -> list[int]:
+    """The issues that share the review: the one given first, then the others its pull
+    request closes."""
+    pulls = str((pr or {}).get("url")).rsplit("/pull/", 1)[0] + "/issues/"
+    closed = [
+        int(reference["number"])
+        for reference in (pr or {}).get("closingIssuesReferences") or []
+        if str(reference["url"]).startswith(pulls)
+    ]
+    return [number, *sorted(set(closed) - {number})]
 
 
 def kept_in(place: dict[str, Any] | None) -> Review | None:
