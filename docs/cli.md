@@ -146,7 +146,7 @@ description when given.
 ```
 pacenotes review NUMBER [--json]
 pacenotes review NUMBER pass FILE
-pacenotes review NUMBER brief [FILE] [--extra]
+pacenotes review NUMBER brief [FILE --commit SHA [--extra]]
 pacenotes review NUMBER fix ID [--commit SHA | --same-as ID] [--test TEST]
 pacenotes review NUMBER dismiss ID… --reason PROOF
 pacenotes review NUMBER file ID… --issue OTHER
@@ -177,7 +177,7 @@ Without an action, `review` says where the review stands and what comes next:
    its commit is no longer in it or the default branch was merged into it since.
 4. Clean; with the pass to run if the commits since hold more than fixes.
 
-After 5 passes, the user decides: one more (`brief FILE --extra`), dismiss the fixes not
+After 5 passes, the user decides: one more (`--extra`), dismiss the fixes not
 reviewed again, or `merge --force`.
 
 The native review runs at `medium` on an `XS` or `S` issue and from the second pass on, at
@@ -185,12 +185,13 @@ The native review runs at `medium` on an `XS` or `S` issue and from the second p
 
 Other details of the actions:
 
-- **`brief FILE`** opens a pass and prints the task of its reviewer. `FILE` is what the
-  native review found, as it gave it: a JSON list, `[]` for none. The pass is saved in
+- **`brief FILE --commit SHA`** opens a pass and prints the task of its reviewer. `FILE` is
+  what the native review found, as it gave it: a JSON list, `[]` for none; `SHA` is the
+  commit it read, which must be the one the branch is at. The pass is saved in
   the comment first: the native findings, numbered `N1`…, the commit and the fixes to
   check. Until its answer is recorded, `review` gives it as the next step, the merge waits,
   `brief` without `FILE` prints the task again, and `brief FILE` starts it over on the
-  current commit, with what the native review found in it. It refuses a checkout with uncommitted changes, a finding still open,
+  current commit. It refuses a checkout with uncommitted changes, a finding still open,
   and a sixth pass: `--extra` allows one more, each time.
 - **`pass`** records the reviewer's answer, for the commit its brief named. The JSON may
   sit in a fence or in prose:

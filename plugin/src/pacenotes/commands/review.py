@@ -159,7 +159,8 @@ def _steps(
   1. the native review: the `code-review` skill, args "{_level(review, item)} \
 {NATIVE_OPTIONS} {start}...{head}"
   2. its findings, all and as they are, as a JSON list to FILE, then \
-`{cli} brief FILE{extra}`: the task of a reviewer with a fresh context
+`{cli} brief FILE --commit {head[:12]}{extra}`: the task of a reviewer with a fresh \
+context
   3. that reviewer's JSON answer to `{cli} pass FILE`"""
 
 
@@ -277,14 +278,24 @@ def run(args: argparse.Namespace) -> int:
                 raise ReviewError(
                     "the checkout has changes not committed: a pass reviews a commit"
                 )
+            if not args.commit:
+                raise ReviewError("give --commit, the one the native review read")
             data = loads(Path(args.file).read_text(encoding="utf-8"))
             base, head = _range(repo, root)
+            read = git.resolve(args.commit, root)
+            if read != head:
+                raise ReviewError(
+                    f"the native review read `{read[:7]}`, and the branch is at "
+                    f"`{head[:7]}`: run it again, `pacenotes review {number}` gives "
+                    f"its args"
+                )
             start = _start(review, base, head, root)
             review.open_pass(head, base, start, data, args.extra)
             print(_save(number, review, item, repo), file=sys.stderr)
-        elif args.extra:
+        elif args.extra or args.commit:
             raise ReviewError(
-                "--extra opens a pass: give it FILE, what the native review found"
+                f"--{'extra' if args.extra else 'commit'} opens a pass: give it FILE, "
+                f"what the native review found"
             )
         if review.opened is None:
             raise ReviewError(
