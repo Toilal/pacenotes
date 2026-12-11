@@ -150,9 +150,9 @@ def test_a_report_out_of_shape_is_refused(report: Any, error: str) -> None:
         parse_report(report)
 
 
-@pytest.mark.parametrize("line", ["12-15", [12, 15]])
+@pytest.mark.parametrize("line", ["12-15", [12, 15], 12.7, True, float("inf")])
 def test_a_report_out_of_shape_is_refused_for_its_line(line: Any) -> None:
-    with pytest.raises(ReviewError, match=r"finding 2: line .*12.* is not a whole num"):
+    with pytest.raises(ReviewError, match=r"finding 2: line .+ is not a whole number"):
         parse_report([BUG, {**BUG, "line": line}])
 
 
