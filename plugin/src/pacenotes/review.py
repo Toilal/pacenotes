@@ -421,6 +421,8 @@ def _line(index: int, line: Any) -> int | None:
         return None
     if isinstance(line, int) and not isinstance(line, bool):
         return line
+    if isinstance(line, float) and line.is_integer():
+        return int(line)
     if isinstance(line, str) and line.strip().isdecimal():
         return int(line)
     raise ReviewError(f"finding {index}: line {line!r} is not a whole number")

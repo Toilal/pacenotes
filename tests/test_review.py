@@ -164,6 +164,12 @@ def test_the_json_of_a_report_is_found_after_brackets(prose: str) -> None:
     assert loads(f"{prose}\n{json.dumps(report)}\nDone [ok].") == report
 
 
+@pytest.mark.parametrize("line", [12, 12.0, "12"])
+def test_a_whole_line_is_read_however_it_is_written(line: Any) -> None:
+    [finding], _ = parse_report([{**BUG, "line": line}])
+    assert repr(finding["line"]) == "12"
+
+
 def test_the_json_of_a_report_is_found_in_its_fence_or_its_prose() -> None:
     assert loads('Done.\n```json\n{"findings": []}\n```\n') == {"findings": []}
     assert loads('Here: [{"title": "x"}] that is all') == [{"title": "x"}]
