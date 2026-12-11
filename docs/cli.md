@@ -209,9 +209,10 @@ it does the rest.
 |---|---|---|
 | `issue-setup` | `setup`, `set`, `adopt` | |
 | `issue-ideate` | `next`, `search` | `issue-new`, `issue-refine` |
-| `issue-new` | `labels`, `search`, `template`, `new` | `issue-setup`, `issue-refine` |
+| `issue-new` | `labels`, `search`, `template`, `new` | `issue-setup`, `issue-card`, `issue-refine` |
+| `issue-card` | `show` | |
 | `issue-next` | `next`, `labels` | `issue-setup`, `issue-ship`, `issue-refine`, `issue-autopilot` |
-| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check` | `issue-ship` |
+| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check` | `issue-card`, `issue-ship` |
 | `issue-autopilot` | `next`, `show` | `issue-new`, `issue-refine`, `issue-ship` |
 | `issue-ship` | `show`, `review`, `ac` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
 | `issue-implement` | `show`, `set`, `pr` | `issue-refine` |

@@ -28,17 +28,13 @@ that blocks.
 5. Write what is known, and nothing invented, one scratchpad file a section; leave out
    `readiness` and the sections with nothing to say. `acceptance` holds one criterion a
    line, "When …, then …", checkable, and nothing else. What is open goes to
-   `questions`, or to `context` in a bug.
+   `questions`, or to `context` in a bug, with the recommended answer.
 6. Open it:
 
 ```
 pacenotes new KIND --title TITLE --lang LANG --priority P2 --size M --label LABEL --fill ID=FILE --fill ID=FILE
 ```
 
-7. **Show the issue card**, one screen at most, enough to understand the issue without
-   opening GitHub: `#N — title`, its labels and its link, then **Why**, **What
-   changes**, **What stays**, **Acceptance** and **To decide** (each decision, the
-   finding behind it, the recommended answer). Explain a domain word the first time; no
-   bare reference to the code.
+7. **Show** its card: the `issue-card` skill (`Skill` tool), with args `<N>`.
 
 Then offer the `issue-refine` skill.

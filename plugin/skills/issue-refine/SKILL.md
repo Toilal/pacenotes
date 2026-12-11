@@ -29,7 +29,8 @@ answers and ask only about a decision that blocks.
    - Each point settled goes to the section it is about, with why in a few words: the
      behaviour and the approach to `specs` or `description`, a bug's root cause and its
      fix to `diagnosis`, what is left out to `out_of_scope`. `questions` keeps only the
-     decisions still open (`context`, in a bug).
+     decisions still open (`context`, in a bug), each with the finding behind it and the
+     recommended answer.
    - `acceptance` holds one criterion a line, "When …, then …", checkable by a test, a
      command or an observation, and nothing else; one only a deployment can check says
      where, when and what is measured. Lines `show` reports out of format:
@@ -37,11 +38,7 @@ answers and ask only about a decision that blocks.
    - Labels wrong or missing: `pacenotes set <N> --kind feature --priority P2 --size M`,
      from what `pacenotes labels` says each means. The size is the largest of the
      change's scope, uncertainty and risk; `XL`: offer to split it.
-4. **Show the issue card**, one screen at most, enough to understand the issue without
-   opening GitHub: `#N — title`, its labels and its link, then **Why**, **What
-   changes**, **What stays**, **Acceptance** and **To decide** (each decision, the
-   finding behind it, the recommended answer). Explain a domain word the first time; no
-   bare reference to the code.
+4. **Show** its card: the `issue-card` skill (`Skill` tool), with args `<N>`.
 5. **Validate**: one question per decision, each standing on its own; with none, one
    question on the issue as a whole. The answers (the recommended ones taken under
    `autonomy`) go into the description.

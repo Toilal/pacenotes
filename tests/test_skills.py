@@ -26,6 +26,7 @@ by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 # them: one ending in `:*` matches its command line alone or followed by a space and
 # anything; one without `*` matches that exact command line and no other.
 PRE_APPROVED = {
+    "issue-card": ["show:*"],
     "issue-ideate": ["next:*", "search:*"],
     "issue-new": ["labels", "template:*", "search:*"],
     "issue-next": ["next:*", "labels"],
@@ -60,13 +61,6 @@ AUTONOMY = (
     "that blocks."
 )
 DELEGATES = "Its rules are in it, not here."
-CARD = (
-    "**Show the issue card**, one screen at most, enough to understand the issue "
-    "without opening GitHub: `#N — title`, its labels and its link, then **Why**, "
-    "**What changes**, **What stays**, **Acceptance** and **To decide** (each "
-    "decision, the finding behind it, the recommended answer). Explain a domain word "
-    "the first time; no bare reference to the code."
-)
 CHECKOUT = "Run in the worktree of the issue's branch."
 SHARED = {
     ASKS: set(PRE_APPROVED),
@@ -88,7 +82,6 @@ SHARED = {
         "issue-merge",
     },
     DELEGATES: {"issue-autopilot", "issue-ship"},
-    CARD: {"issue-new", "issue-refine"},
     CHECKOUT: {"issue-review", "issue-verify", "issue-merge"},
 }
 

@@ -1,9 +1,9 @@
 # pacenotes
 
-A repository's GitHub issues as the database of its development: eleven skills set a
-repository up, look for ideas with you, open an issue, refine it with you, pick the next
-one, build it in a worktree, review and fix it in a loop, prove its acceptance criteria
-and merge it; two of them chain the others. Install it from Claude Code:
+A repository's GitHub issues as the database of its development: twelve skills set a
+repository up, look for ideas with you, open an issue, show it on one screen, refine it
+with you, pick the next one, build it in a worktree, review and fix it in a loop, prove
+its acceptance criteria and merge it; two of them chain the others. Install it from Claude Code:
 
 ```
 /plugin install pacenotes --marketplace Toilal/pacenotes
