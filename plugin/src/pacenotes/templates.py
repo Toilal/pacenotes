@@ -166,7 +166,7 @@ def locale_for(lang: str) -> str:
 
 
 def asked(lang: str | None) -> str | None:
-    """The code of the language given, which must have words."""
+    """The code of the language given, which may have no locale."""
     if not lang:
         return None
     code = lang_code(lang)
@@ -174,7 +174,6 @@ def asked(lang: str | None) -> str | None:
         raise TemplateError(
             f"{lang!r} is not a language's code, such as `fr` or `pt-BR`"
         )
-    locale(_base(code))
     return code
 
 
