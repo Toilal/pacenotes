@@ -189,18 +189,11 @@ class Review:
                 f"{len(self.passes)} passes run already: the user decides, "
                 f"and --extra allows one more"
             )
-        native = parse_native(data)
-        under_way = self.opened
-        if under_way and native == under_way.native != [] and head != under_way.head:
-            raise ReviewError(
-                f"these findings are those of the native review of "
-                f"`{under_way.head[:7]}`: run it again on the branch as it is now"
-            )
         self.opened = Opened(
             head=head,
             base=base,
             start=start,
-            native=native,
+            native=parse_native(data),
             verify={f.id: f.commit for f in self.to_verify()},
         )
         return self.opened

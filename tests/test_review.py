@@ -36,6 +36,7 @@ BASE = "b" * 40
 FIX = "c" * 40
 NEXT = "d" * 40
 REPO = "https://github.com/o/r"
+AT = ["--commit", HEAD[:12]]
 TOLD = {"problem": "The last is skipped.", "scenario": "Three.", "consequence": "Two."}
 BUG = {
     "criticality": "major",
@@ -806,6 +807,8 @@ def _world(
     fake_git.on("merge-base", returns=f"{BASE}\n")
     fake_git.on("rev-parse", "HEAD", returns=f"{HEAD}\n")
     fake_git.on("rev-parse", "--verify", returns=f"{FIX}\n")
+    reviewed = ("--verify", "--quiet", f"{AT[-1]}^{{commit}}")
+    fake_git.on("rev-parse", *reviewed, returns=f"{HEAD}\n")
     fake_git.on("status", returns="")
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("log", returns="Good signature for me@example.org\nfix: x\n")
@@ -828,7 +831,8 @@ def test_review_starts_with_the_native_review_of_the_branch(
     assert "#7 review: Not reviewed yet." in out
     options = "--include-nits --include-pre-existing"
     assert f'`code-review` skill, args "{level} {options} {BASE}...{HEAD}"\n' in out
-    assert out.index("code-review") < out.index("`pacenotes review 7 brief FILE`")
+    brief = f"`pacenotes review 7 brief FILE --commit {HEAD[:12]}`"
+    assert out.index("code-review") < out.index(brief)
     assert out.index("brief FILE") < out.index("`pacenotes review 7 pass FILE`")
     assert ["fetch", "--quiet", "origin", "develop"] in fake_git.calls
 
@@ -906,16 +910,17 @@ def test_at_the_limit_the_user_is_given_the_ways_on(
     assert "Stopped after 5 passes: F1 fixed but not reviewed again" in out
     assert "`pacenotes review 7 dismiss ID --reason WHY`" in out
     assert "`pacenotes merge 7 --force`" in out
-    assert "`pacenotes review 7 brief FILE --extra`" in out
+    brief = f"`pacenotes review 7 brief FILE --commit {HEAD[:12]} --extra`"
+    assert brief in out
     fake_git.on("status", returns=" M src/a.py\n")
     assert main(["review", "7"]) == 0
     out = capsys.readouterr().out
     assert "`pacenotes merge 7 --force`, or one more pass: commit the changes" in out
     fake_git.on("status", returns="")
 
-    assert main(["review", "7", "brief", str(native)]) == 1
+    assert main(["review", "7", "brief", str(native), *AT]) == 1
     assert fake_gh.body_files == []
-    assert main(["review", "7", "brief", str(native), "--extra"]) == 0
+    assert main(["review", "7", "brief", str(native), *AT, "--extra"]) == 0
     assert of_comment(fake_gh.body_files[0]).opened
 
 
@@ -1072,7 +1077,7 @@ def test_the_brief_opens_the_pass_and_says_all_its_reviewer_needs(
     native = tmp_path / "native.json"
     native.write_text(json.dumps(FOUND[:2]))
 
-    assert main(["review", "7", "brief", str(native)]) == 0
+    assert main(["review", "7", "brief", str(native), *AT]) == 0
 
     out, err = capsys.readouterr()
     assert "#7: review comment " in err
@@ -1241,7 +1246,7 @@ def test_a_pass_starts_over_with_a_native_review_of_the_new_commit(
 ) -> None:
     _world(fake_gh, fake_git, _comment(_opened(Review(), FOUND[:1])))
     native = tmp_path / "native.json"
-    native.write_text(json.dumps(FOUND[:1]))
+    native.write_text("[]")
 
     assert main(["review", "7"]) == 0
     out = capsys.readouterr().out
@@ -1249,11 +1254,13 @@ def test_a_pass_starts_over_with_a_native_review_of_the_new_commit(
     assert f"--include-pre-existing {BASE}...{HEAD}" in out
 
     assert main(["review", "7", "brief", str(native)]) == 1
-    assert "the native review of `ddddddd`" in capsys.readouterr().err
+    assert "give --commit, the one the native review read" in capsys.readouterr().err
+    assert main(["review", "7", "brief", str(native), "--commit", "old"]) == 1
+    error = "read `ccccccc`, and the branch is at `aaaaaaa`: run it again"
+    assert error in capsys.readouterr().err
     assert fake_gh.body_files == []
 
-    native.write_text(json.dumps(FOUND[1:2]))
-    assert main(["review", "7", "brief", str(native)]) == 0
+    assert main(["review", "7", "brief", str(native), *AT]) == 0
     reopened = of_comment(fake_gh.body_files[0]).opened
     assert reopened
     assert reopened.head == HEAD

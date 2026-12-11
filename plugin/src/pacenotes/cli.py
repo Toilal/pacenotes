@@ -270,6 +270,11 @@ def build_parser() -> argparse.ArgumentParser:
         "pass under way again",
     )
     brief.add_argument(
+        "--commit",
+        metavar="SHA",
+        help="the commit the native review read, with FILE",
+    )
+    brief.add_argument(
         "--extra",
         action="store_true",
         help="one more pass than the loop allows: the user's call",

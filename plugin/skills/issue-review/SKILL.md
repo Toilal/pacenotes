@@ -29,8 +29,8 @@ what to do now. Follow it until the review is clean; commit before each pass.
   1. Run the `code-review` skill with exactly the args `next:` gives. Write all its
      findings verbatim to a scratchpad file, as a JSON list in their own fields
      (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none.
-  2. `pacenotes review <N> brief FILE` opens the pass and prints the reviewer's task:
-     give it, verbatim and alone, to a fresh general-purpose agent (`Agent` tool, never a
+  2. `pacenotes review <N> brief FILE --commit SHA`, as `next:` gives it, opens the pass
+     and prints the reviewer's task: give it, verbatim and alone, to a fresh general-purpose agent (`Agent` tool, never a
      fork). `pacenotes review <N> brief` prints it again.
   3. Write that agent's last message verbatim to a scratchpad file, then
      `pacenotes review <N> pass FILE`. An answer it refuses goes back to the same agent,
@@ -51,7 +51,7 @@ what to do now. Follow it until the review is clean; commit before each pass.
   `pacenotes review <N> fix F1 --commit SHA --test "tests/test_x.py::test_y"`. Only when
   one change cannot be split: `pacenotes review <N> fix F2 --same-as F1`.
 - **The user decides**, after the last pass allowed, on the fixes not reviewed again:
-  one more pass (`pacenotes review <N> brief FILE --extra`), dismiss them with their
+  one more pass (`pacenotes review <N> brief FILE --commit SHA --extra`), dismiss them with their
   reason, or merge with `--force`. `autonomy` takes none of the three: stop there.
 
 Once the review is clean, `next:` still gives one more pass when commits were added since
