@@ -9,7 +9,7 @@ from pacenotes import __version__
 
 STATUS_CHOICES = ("refine", "ready", "doing", "blocked", "none")
 TEMPLATE_KINDS = ("feature", "bug", "tech")
-PRIORITY_CHOICES = ("P1", "P2", "P3")
+PRIORITY_CHOICES = ("high", "medium", "low")
 SIZE_CHOICES = ("XS", "S", "M", "L", "XL")
 
 

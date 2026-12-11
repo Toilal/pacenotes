@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from pacenotes import gh
-from pacenotes.schema import LABELS, Label
+from pacenotes.schema import LABELS, PRIORITY_LABELS, Label, current_name
 
 
 @dataclass(frozen=True)
@@ -15,14 +15,29 @@ class Plan:
     update: list[Label]
     kept: list[Label]
     others: list[Label]
+    rename: list[tuple[str, Label]]
+    merge: list[tuple[str, Label]]
 
 
 def plan(existing: Iterable[Mapping[str, Any]]) -> Plan:
+    """What to do for each label. One under an old name is renamed, or merged into the
+    label that has its current name already."""
     by_name = {str(label["name"]).lower(): label for label in existing}
+    old = {
+        current_name(label): str(label["name"])
+        for label in by_name.values()
+        if current_name(label) != label["name"]
+    }
     ours = {label.name.lower() for label in LABELS}
     create, update, kept = [], [], []
+    rename: list[tuple[str, Label]] = []
+    merge: list[tuple[str, Label]] = []
     for label in LABELS:
         found = by_name.get(label.name.lower())
+        if label.name in old:
+            (merge if found else rename).append((old[label.name], label))
+            if found is None:
+                continue
         if found is None:
             create.append(label)
         elif (
@@ -39,9 +54,23 @@ def plan(existing: Iterable[Mapping[str, Any]]) -> Plan:
             str(label.get("description") or ""),
         )
         for name, label in sorted(by_name.items())
-        if name not in ours
+        if name not in ours and label["name"] not in old.values()
     ]
-    return Plan(create, update, kept, others)
+    return Plan(create, update, kept, others, rename, merge)
+
+
+def _merge(old: str, label: Label, repo: str | None) -> None:
+    """Gives the label to the issues that have the old one and no priority, then deletes
+    the old one."""
+    every = ["--state", "all", "--limit", "100000"]
+    issues = gh.run_json(
+        ["issue", "list", "--label", old, *every, "--json", "number,labels"], repo
+    )
+    for issue in issues:
+        if not any(found["name"] in PRIORITY_LABELS for found in issue["labels"]):
+            edit = ["issue", "edit", str(issue["number"]), "--add-label", label.name]
+            gh.run(edit, repo)
+    gh.run(["label", "delete", old, "--yes"], repo)
 
 
 def step(repo: str | None, apply: bool) -> int:
@@ -51,6 +80,10 @@ def step(repo: str | None, apply: bool) -> int:
         ["label", "list", "--limit", "500", "--json", "name,color,description"], repo
     )
     found = plan(existing)
+    for old, label in found.rename:
+        print(f"~ {old} → {label.name}: {label.description}")
+    for old, label in found.merge:
+        print(f"~ {old} → {label.name}, which its issues get before {old} is deleted")
     for label in found.create:
         print(f"+ {label.name}: {label.description}")
     for label in found.update:
@@ -64,7 +97,11 @@ def step(repo: str | None, apply: bool) -> int:
                 f"  {label.name}{f': {label.description}' if label.description else ''}"
             )
     changes = found.create + found.update
+    count = len(changes) + len(found.rename) + len(found.merge)
     if apply:
+        for old, label in found.rename:
+            look = ["--color", label.color, "--description", label.description]
+            gh.run(["label", "edit", old, "--name", label.name, *look], repo)
         for label in changes:
             gh.run(
                 [
@@ -79,16 +116,18 @@ def step(repo: str | None, apply: bool) -> int:
                 ],
                 repo,
             )
-        if changes:
-            print(f"Applied {len(changes)} label(s).")
-    return len(changes)
+        for old, label in found.merge:
+            _merge(old, label, repo)
+        if count:
+            print(f"Applied {count} label(s).")
+    return count
 
 
 def run(args: argparse.Namespace) -> int:
     if step(args.repo, apply=False):
         repo = f" --repo {args.repo}" if args.repo else ""
         print(
-            f"`pacenotes setup --apply{repo}` creates (+) and updates (~) these "
-            f"labels, and writes the issue templates."
+            f"`pacenotes setup --apply{repo}` creates (+), updates or renames (~) "
+            f"these labels, and writes the issue templates."
         )
     return 0

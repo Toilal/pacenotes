@@ -39,7 +39,7 @@ answers and ask only about a decision that blocks.
      command or an observation, and nothing else; one only a deployment can check says
      where, when and what is measured. Lines `show` reports out of format:
      `pacenotes ac <N> --format`.
-   - Labels wrong or missing: `pacenotes set <N> --kind feature --priority P2 --size M`,
+   - Labels wrong or missing: `pacenotes set <N> --kind feature --priority medium --size M`,
      from what `pacenotes labels` says each means. The size is the largest of the
      change's scope, uncertainty and risk; `XL`: offer to split it.
 4. **Show** its card: the `issue-card` skill (`Skill` tool), with args `<N>`.

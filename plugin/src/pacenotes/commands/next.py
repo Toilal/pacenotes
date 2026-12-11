@@ -11,11 +11,11 @@ def _line(issue: Issue) -> str:
     columns = (
         f"#{issue.number}",
         issue.status or "-",
-        issue.priority or "-",
+        f"priority:{issue.priority}" if issue.priority else "-",
         issue.kind or "-",
         f"size:{issue.size}" if issue.size else "-",
     )
-    widths = (6, 8, 3, 14, 7)
+    widths = (6, 8, 15, 14, 7)
     cells = "  ".join(cell.ljust(width) for cell, width in zip(columns, widths))
     return f"  {cells}  {issue.title}"
 

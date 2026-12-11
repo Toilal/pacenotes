@@ -8,9 +8,14 @@ ones and updates those whose color or description differ. A repository's other l
 | Group | Labels | Meaning |
 |---|---|---|
 | Kind | `type:feature`, `type:bug`, `type:tech` | what kind of work it is, one per issue: its [template](templates.md). GitHub's default `bug`, `enhancement` and `documentation` are left alone, read only to pick the template of an issue without a `type:*` |
-| Priority | `P1`, `P2`, `P3` | now, next, later |
+| Priority | `priority:high`, `priority:medium`, `priority:low` | now, next, later |
 | Size | `size:XS`, `size:S`, `size:M`, `size:L`, `size:XL` | how much the change is, not how long it takes: [sizing](#sizing) |
 | Status | `status:refine`, `status:ready`, `status:doing`, `status:blocked` | where the issue stands |
+
+Pacenotes' own `P1`, `P2` and `P3`, told by their descriptions (`Priority: now`, `next`,
+`later`), are other names of the priorities: read as such, and renamed by
+`setup --apply`, the issues keeping them. When the new label is there already, the issues
+without one get it and the old label is deleted.
 
 ## Sizing
 
@@ -46,5 +51,5 @@ issue-new ──► status:refine ──issue-refine──► status:ready ─�
 
 ## The order of `pacenotes next`
 
-`ready` before `refine`; then `P1`, `P2`, `P3`, none; bugs first; `size:XS`, `S`, `M`, `L`, `XL`,
+`ready` before `refine`; then `priority:high`, `medium`, `low`, none; bugs first; `size:XS`, `S`, `M`, `L`, `XL`,
 none; the oldest first. `doing` and `blocked` issues are listed apart.

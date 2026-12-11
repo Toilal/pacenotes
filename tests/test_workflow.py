@@ -48,7 +48,7 @@ def test_new_opens_the_issue_from_its_template_filled_and_labelled(
                 "--title",
                 "Trips",
                 "--priority",
-                "P2",
+                "medium",
                 "--size",
                 "M",
                 "--label",
@@ -64,7 +64,7 @@ def test_new_opens_the_issue_from_its_template_filled_and_labelled(
     assert call[:4] == ["issue", "create", "--title", "Trips"]
     assert (
         call[call.index("--label") + 1]
-        == "type:feature,status:refine,P2,size:M,area:ui"
+        == "type:feature,status:refine,priority:medium,size:M,area:ui"
     )
     _, found = parse(fake_gh.body_files[-1])
     assert found[0].content == "Riders see their trips."
@@ -86,7 +86,7 @@ def test_new_into_a_repository_without_the_labels_points_to_setup(
 def test_set_kind_takes_the_template_and_sets_its_label(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _view(fake_gh, "type:bug", "P3")
+    _view(fake_gh, "type:bug", "priority:low")
     fake_gh.on("issue", "edit")
 
     assert main(["set", "7", "--kind", "feature"]) == 0
@@ -103,21 +103,52 @@ def test_set_kind_takes_the_template_and_sets_its_label(
 def test_set_replaces_each_group_given_and_leaves_the_others(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _view(fake_gh, "bug", "P3", "size:S", "status:refine", "area:ui")
+    _view(fake_gh, "bug", "priority:low", "size:S", "status:refine", "area:ui")
     fake_gh.on("issue", "edit")
 
-    assert main(["set", "7", "--priority", "P1", "--status", "doing"]) == 0
+    assert main(["set", "7", "--priority", "high", "--status", "doing"]) == 0
 
     assert fake_gh.calls[-1] == [
         "issue",
         "edit",
         "7",
         "--add-label",
-        "P1,status:doing",
+        "priority:high,status:doing",
         "--remove-label",
-        "P3,status:refine",
+        "priority:low,status:refine",
     ]
-    assert capsys.readouterr().out == "#7: +P1 +status:doing -P3 -status:refine\n"
+    assert (
+        capsys.readouterr().out
+        == "#7: +priority:high +status:doing -priority:low -status:refine\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("description", "removed"),
+    [("Priority: next", ["--remove-label", "P2"]), ("Phase 2", [])],
+)
+def test_set_a_priority_takes_off_the_one_under_its_old_name(
+    fake_gh: FakeGh, description: str, removed: list[str]
+) -> None:
+    old = {"name": "P2", "description": description}
+    fake_gh.on("issue", "view", returns={"number": 7, "labels": [old], "body": ""})
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--priority", "medium"]) == 0
+
+    edit = ["issue", "edit", "7", "--add-label", "priority:medium"]
+    assert fake_gh.calls[-1] == [*edit, *removed]
+
+
+@pytest.mark.parametrize("argv", [["set", "7"], ["new", "bug", "--title", "T"]])
+def test_an_unknown_priority_is_refused_with_those_there_are(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        main([*argv, "--priority", "P1"])
+
+    error = capsys.readouterr().err
+    assert all(priority in error for priority in ("high", "medium", "low"))
 
 
 def test_set_status_none_removes_it(fake_gh: FakeGh) -> None:
@@ -345,9 +376,9 @@ def test_json_of_new(
 def test_set_what_the_issue_already_has_changes_nothing(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _view(fake_gh, "P2")
+    _view(fake_gh, "priority:medium")
 
-    assert main(["set", "7", "--priority", "P2"]) == 0
+    assert main(["set", "7", "--priority", "medium"]) == 0
 
     assert capsys.readouterr().out == "#7: nothing to change\n"
     assert not any(call[:2] == ["issue", "edit"] for call in fake_gh.calls)
@@ -357,9 +388,9 @@ def test_set_a_missing_label_points_to_setup(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _view(fake_gh)
-    fake_gh.on("issue", "edit", fails="could not add label: 'P1' not found")
+    fake_gh.on("issue", "edit", fails="could not add label: 'priority:high' not found")
 
-    assert main(["set", "7", "--priority", "P1"]) == 1
+    assert main(["set", "7", "--priority", "high"]) == 1
 
     assert "pacenotes setup --apply" in capsys.readouterr().err
 

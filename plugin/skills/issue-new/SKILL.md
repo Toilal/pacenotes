@@ -37,7 +37,7 @@ that blocks.
 6. Open it:
 
 ```
-pacenotes new KIND --title TITLE --priority P2 --size M --label LABEL --fill ID=FILE --fill ID=FILE
+pacenotes new KIND --title TITLE --priority medium --size M --label LABEL --fill ID=FILE --fill ID=FILE
 ```
 
 7. **Show** its card: the `issue-card` skill (`Skill` tool), with args `<N>`.

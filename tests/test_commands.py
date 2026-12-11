@@ -7,9 +7,15 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes.cli import SIZE_CHOICES, TEMPLATE_KINDS, build_parser, main
+from pacenotes.cli import (
+    PRIORITY_CHOICES,
+    SIZE_CHOICES,
+    TEMPLATE_KINDS,
+    build_parser,
+    main,
+)
 from pacenotes.commands.labels import plan
-from pacenotes.schema import KIND_LABELS, LABELS, SIZES
+from pacenotes.schema import KIND_LABELS, LABELS, PRIORITIES, SIZES
 from pacenotes.templates import KINDS as TEMPLATES
 from tests.conftest import FakeGh, FakeGit, issue
 
@@ -59,18 +65,79 @@ def test_a_repository_with_every_label_has_nothing_to_change() -> None:
 
 
 def test_a_missing_label_is_created_and_a_different_one_updated() -> None:
-    existing = [e for e in _ours(P1={"color": "ffffff"}) if e["name"] != "P2"]
+    existing = [
+        e
+        for e in _ours(**{"priority:high": {"color": "ffffff"}})
+        if e["name"] != "priority:medium"
+    ]
 
     found = plan(existing)
 
-    assert [label.name for label in found.create] == ["P2"]
-    assert [label.name for label in found.update] == ["P1"]
+    assert [label.name for label in found.create] == ["priority:medium"]
+    assert [label.name for label in found.update] == ["priority:high"]
+
+
+def _old(name: str, description: str) -> dict[str, str]:
+    return {"name": name, "color": "b60205", "description": description}
+
+
+OLD = [
+    _old("P1", "Priority: now"),
+    _old("P2", "Priority: next"),
+    _old("P3", "Priority: later"),
+]
+
+
+def _without_priorities() -> list[dict[str, str]]:
+    return [e for e in _ours() if not e["name"].startswith("priority:")]
+
+
+def test_the_cli_offers_the_priorities_the_schema_has() -> None:
+    assert PRIORITY_CHOICES == PRIORITIES
+
+
+def test_a_label_under_an_old_name_is_renamed_not_created() -> None:
+    found = plan([*_without_priorities(), *OLD])
+
+    assert [(old, label.name) for old, label in found.rename] == [
+        ("P1", "priority:high"),
+        ("P2", "priority:medium"),
+        ("P3", "priority:low"),
+    ]
+    assert found.create == found.update == found.merge == found.others == []
+
+
+def test_a_label_of_the_repository_named_as_an_old_one_is_left_alone() -> None:
+    found = plan([*_without_priorities(), _old("P1", "Phase 1")])
+
+    assert [label.name for label in found.create] == [
+        "priority:high",
+        "priority:medium",
+        "priority:low",
+    ]
+    assert found.rename == found.merge == []
+    assert [label.name for label in found.others] == ["P1"]
+
+
+def test_labels_says_which_would_be_renamed_and_changes_nothing(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(*LABEL_LIST, returns=[*_without_priorities(), *OLD])
+
+    assert main(["labels"]) == 0
+
+    out = capsys.readouterr().out
+    assert "~ P1 → priority:high: Priority: now\n" in out
+    assert "renames (~)" in out
+    assert len(fake_gh.calls) == 1
 
 
 def test_labels_changes_nothing_without_apply(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_gh.on(*LABEL_LIST, returns=[e for e in _ours() if e["name"] != "P2"])
+    fake_gh.on(
+        *LABEL_LIST, returns=[e for e in _ours() if e["name"] != "priority:medium"]
+    )
 
     assert main(["labels"]) == 0
 
@@ -78,7 +145,7 @@ def test_labels_changes_nothing_without_apply(
         ["label", "list", "--limit", "500", "--json", "name,color,description"]
     ]
     out = capsys.readouterr().out
-    assert "+ P2: Priority: next" in out
+    assert "+ priority:medium: Priority: next" in out
     assert "`pacenotes setup --apply` creates" in out
 
 
@@ -165,15 +232,76 @@ def test_setup_creates_and_updates_labels_with_force(
     (tmp_path / ".git").mkdir()
     monkeypatch.chdir(tmp_path)
     fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
-    existing = [e for e in _ours(P1={"description": "old"}) if e["name"] != "P2"]
+    existing = [
+        e
+        for e in _ours(**{"priority:high": {"description": "old"}})
+        if e["name"] != "priority:medium"
+    ]
     fake_gh.on(*LABEL_LIST, returns=existing)
     fake_gh.on("label", "create")
 
     assert main(["setup", "--apply", "--no-commit", "--repo", "o/r"]) == 0
 
     created = [call for call in fake_gh.calls if call[:2] == ["label", "create"]]
-    assert [call[2] for call in created] == ["P2", "P1"]
+    assert [call[2] for call in created] == ["priority:medium", "priority:high"]
     assert all("--force" in call and call[-2:] == ["--repo", "o/r"] for call in created)
+
+
+@pytest.fixture
+def checkout(
+    fake_git: FakeGit, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    monkeypatch.chdir(tmp_path)
+
+
+@pytest.mark.usefixtures("checkout")
+def test_setup_renames_the_labels_under_their_old_names(fake_gh: FakeGh) -> None:
+    fake_gh.on(*LABEL_LIST, returns=[*_without_priorities(), OLD[0]])
+    fake_gh.on("label")
+
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+
+    changes = [call[1:3] for call in fake_gh.calls if call[1] != "list"]
+    assert changes == [
+        ["edit", "P1"],
+        ["create", "priority:medium"],
+        ["create", "priority:low"],
+    ]
+    assert fake_gh.calls[1][3:] == [
+        "--name",
+        "priority:high",
+        "--color",
+        "b60205",
+        "--description",
+        "Priority: now",
+    ]
+
+
+@pytest.mark.usefixtures("checkout")
+def test_setup_gives_the_new_label_to_the_issues_before_the_old_one_goes(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(*LABEL_LIST, returns=[*_ours(), OLD[0]])
+    fake_gh.on("label", "delete")
+    fake_gh.on("issue", "edit")
+    fake_gh.on(
+        *LIST,
+        "--label",
+        "P1",
+        returns=[issue(1, "P1"), issue(2, "P1", "priority:low"), issue(3, "P1", "bug")],
+    )
+
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+
+    listed, *changes = fake_gh.calls[1:]
+    assert listed[listed.index("--state") + 1] == "all"
+    assert changes == [
+        ["issue", "edit", "1", "--add-label", "priority:high"],
+        ["issue", "edit", "3", "--add-label", "priority:high"],
+        ["label", "delete", "P1", "--yes"],
+    ]
+    assert "~ P1 → priority:high, which its issues get" in capsys.readouterr().out
 
 
 def test_next_lists_the_best_first_then_those_in_progress(
@@ -182,8 +310,8 @@ def test_next_lists_the_best_first_then_those_in_progress(
     fake_gh.on(
         *LIST,
         returns=[
-            issue(1, "P3", title="Later"),
-            issue(2, "P1", "status:ready", "bug", "size:S", title="Crash"),
+            issue(1, "priority:low", title="Later"),
+            issue(2, "priority:high", "status:ready", "bug", "size:S", title="Crash"),
             issue(3, "status:doing", title="Underway"),
         ],
     )
@@ -191,8 +319,15 @@ def test_next_lists_the_best_first_then_those_in_progress(
     assert main(["next"]) == 0
 
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1].split() == ["#2", "ready", "P1", "bug", "size:S", "Crash"]
-    assert lines[2].split() == ["#1", "-", "P3", "-", "-", "Later"]
+    assert lines[1].split() == [
+        "#2",
+        "ready",
+        "priority:high",
+        "bug",
+        "size:S",
+        "Crash",
+    ]
+    assert lines[2].split() == ["#1", "-", "priority:low", "-", "-", "Later"]
     assert lines[3] == "Being built:"
     assert lines[4].split()[0] == "#3"
 
@@ -200,13 +335,20 @@ def test_next_lists_the_best_first_then_those_in_progress(
 def test_next_json_and_limit(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_gh.on(*LIST, returns=[issue(1, "P1"), issue(2, "P2"), issue(3, "P3")])
+    fake_gh.on(
+        *LIST,
+        returns=[
+            issue(1, "priority:high"),
+            issue(2, "priority:medium"),
+            issue(3, "priority:low"),
+        ],
+    )
 
     assert main(["next", "--json", "--limit", "2"]) == 0
 
     found = json.loads(capsys.readouterr().out)
     assert [i["number"] for i in found["next"]] == [1, 2]
-    assert found["next"][0]["priority"] == "P1"
+    assert found["next"][0]["priority"] == "high"
     assert found["doing"] == found["blocked"] == []
 
 

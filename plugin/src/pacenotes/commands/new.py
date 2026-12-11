@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pacenotes import gh
 from pacenotes.acceptance import prepared
-from pacenotes.schema import SIZE_PREFIX
+from pacenotes.schema import PRIORITY_PREFIX, SIZE_PREFIX
 from pacenotes.sections import fill, read_fills
 from pacenotes.templates import body_for
 
@@ -16,7 +16,7 @@ def run(args: argparse.Namespace) -> int:
     body = fill(body, prepared(body, read_fills(args.fill or [])))
     wanted = [
         *labels,
-        *([args.priority] if args.priority else []),
+        *([f"{PRIORITY_PREFIX}{args.priority}"] if args.priority else []),
         *([f"{SIZE_PREFIX}{args.size}"] if args.size else []),
         *(args.label or []),
     ]

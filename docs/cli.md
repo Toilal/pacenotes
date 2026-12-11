@@ -31,8 +31,8 @@ all:
 pacenotes labels
 ```
 
-pacenotes' [labels](labels.md) and what each means: `+` to create, `~` whose color or
-description differs, `=` up to date. The repository's other labels are listed after
+pacenotes' [labels](labels.md) and what each means: `+` to create, `~` whose color,
+description or name differs, `=` up to date. The repository's other labels are listed after
 them. It changes nothing: `setup --apply` does.
 
 ```
@@ -80,7 +80,7 @@ pacenotes' in `LANG` (by default, the language of the repository's other templat
 `en`). On stderr: where it came from, its language and the labels it sets.
 
 ```
-pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {P1,P2,P3}]
+pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {high,medium,low}]
               [--size {XS,S,M,L,XL}] [--label LABEL]… [--fill ID=FILE]… [--json]
 ```
 
@@ -90,7 +90,7 @@ content, with the template's labels and those given. Prints its number and link.
 repository, as for `adopt`.
 
 ```
-pacenotes set NUMBER [--kind KIND] [--priority P] [--size S] [--status STATUS] [--force]
+pacenotes set NUMBER [--kind KIND] [--priority PRIORITY] [--size S] [--status STATUS] [--force]
 ```
 
 Sets labels, each replacing the issue's other label of its group (`--kind feature`
