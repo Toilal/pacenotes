@@ -1416,6 +1416,27 @@ def test_the_brief_is_given_on_the_branch_of_its_pass(
     assert "the pass under way is on `trips`, and this checkout on `develop`" in err
 
 
+def test_a_checkout_without_the_change_has_nothing_to_review(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _world(fake_gh, fake_git)
+    fake_git.on("merge-base", returns=f"{HEAD}\n")
+    report = tmp_path / "report.json"
+    report.write_text("[]")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "at most: run it in the worktree of the issue's branch" in out
+    assert "code-review" not in out
+    for action in (["brief", str(report), *AT], ["pass", str(report)]):
+        assert main(["review", "7", *action]) == 1
+        assert "this checkout has no commit to review" in capsys.readouterr().err
+    assert fake_gh.body_files == []
+
+
 # what it holds
 
 

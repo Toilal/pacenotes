@@ -114,6 +114,16 @@ def _range(repo: str | None, root: Path) -> tuple[str, str]:
     return git.merge_base(default, root), git.head(root)
 
 
+def _to_review(repo: str | None, root: Path) -> tuple[str, str]:
+    base, head = _range(repo, root)
+    if base == head:
+        raise ReviewError(
+            "this checkout has no commit to review: run it in the worktree of the "
+            "issue's branch"
+        )
+    return base, head
+
+
 def _settle_hint(finding: Finding) -> str:
     """What may settle it, by its grade."""
     test = " --test TEST" if finding.blocks else ""
@@ -154,6 +164,10 @@ def _steps(
     if git.dirty(root):
         return " commit the changes of the checkout first: a pass reviews a commit"
     base, head = _range(repo, root)
+    if base == head:
+        return (
+            " run it in the worktree of the issue's branch, here is nothing to review"
+        )
     start = _start(review, base, head, root)
     cli = f"pacenotes review {number}"
     return f"""
@@ -309,7 +323,7 @@ def run(args: argparse.Namespace) -> int:
             if not args.commit:
                 raise ReviewError("give --commit, the one the native review read")
             data = loads(Path(args.file).read_text(encoding="utf-8"))
-            base, head = _range(repo, root)
+            base, head = _to_review(repo, root)
             read = git.resolve(args.commit, root)
             if read != head:
                 raise ReviewError(
@@ -357,7 +371,7 @@ def run(args: argparse.Namespace) -> int:
     root = Path.cwd()
     if action == "pass":
         data = loads(Path(args.file).read_text(encoding="utf-8"))
-        base, head = ("", "") if review.opened else _range(repo, root)
+        base, head = ("", "") if review.opened else _to_review(repo, root)
         branch = "" if review.opened else git.branch(root)
         at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
         review.record(head, base, at, data, branch)
