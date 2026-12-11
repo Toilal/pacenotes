@@ -410,6 +410,18 @@ def test_ac_wants_criteria_and_one_way_they_stand(
     assert error in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("stand", [["--proof", "seen"], ["--reset"]])
+def test_ac_marks_nothing_while_lines_are_out_of_format(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], stand: list[str]
+) -> None:
+    _view(fake_gh, _body(f"{CRITERIA}\n- When by hand, then kept."))
+
+    assert main(["ac", "7", "AC-1", *stand]) == 1
+
+    assert "`pacenotes ac 7 --format` first" in capsys.readouterr().err
+    assert not fake_gh.body_files
+
+
 def test_ac_points_out_lines_out_of_format(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:

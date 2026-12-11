@@ -94,6 +94,11 @@ def run(args: argparse.Namespace) -> int:
         gh.edit_body(
             args.number, replace(body, ACCEPTANCE, render(criteria)), args.repo
         )
+    if args.ids and malformed:
+        raise AcceptanceError(
+            f"{len(malformed)} line(s) out of format would be lost: "
+            f"`pacenotes ac {args.number} --format` first"
+        )
     if args.ids:
         [(status, note)] = given.items()
         locate: proof.Locate = proof.nowhere
