@@ -103,19 +103,57 @@ def test_criteria_written_one_a_line_are_numbered_in_format() -> None:
     ]
 
 
-def test_a_criterion_rewritten_unchanged_keeps_its_status() -> None:
+def _rewritten(*lines: str) -> list[tuple[str, str, str]]:
+    """The fixture's criteria rewritten as these lines: id, status and note of each."""
+    criteria, malformed = read(normalize("\n".join(lines), read(CRITERIA)[0]))
+    assert malformed == []
+    return [(c.id, c.status, c.note) for c in criteria]
+
+
+def test_a_criterion_rewritten_unchanged_keeps_its_id_status_and_note() -> None:
     previous = read(CRITERIA)[0]
 
-    rewritten = normalize(
-        "When the inbox is empty, then it says so.\nWhen new, then pending.", previous
-    )
-
-    criteria = read(rewritten)[0]
-    assert [(c.id, c.status) for c in criteria] == [
-        ("AC-4", VERIFIED),
-        ("AC-5", PENDING),
+    assert _rewritten(*(c.text for c in previous)) == [
+        (c.id, c.status, c.note) for c in previous
     ]
-    assert criteria[0].note == "tests/test_inbox.py::test_empty"
+
+
+def test_a_criterion_new_or_reworded_takes_the_next_number() -> None:
+    empty, _, pending = (c.text for c in read(CRITERIA)[0])
+
+    assert _rewritten("When new, then pending.", pending, f"{empty} Reworded.") == [
+        ("AC-4", PENDING, ""),
+        ("AC-3", PENDING, ""),
+        ("AC-5", PENDING, ""),
+    ]
+
+
+def test_an_id_given_is_kept_and_the_criterion_that_had_it_renumbered() -> None:
+    empty = read(CRITERIA)[0][0]
+
+    assert _rewritten(empty.text, "AC-1 When new, then first.") == [
+        ("AC-4", VERIFIED, empty.note),
+        ("AC-1", PENDING, ""),
+    ]
+
+
+def test_an_unchanged_criterion_given_another_id_keeps_its_status() -> None:
+    empty = read(CRITERIA)[0][0]
+
+    assert _rewritten(f"AC-9 {empty.text}") == [("AC-9", VERIFIED, empty.note)]
+
+
+def test_the_same_words_twice_take_the_criterion_over_once() -> None:
+    empty = read(CRITERIA)[0][0]
+
+    assert _rewritten(empty.text, empty.text) == [
+        ("AC-1", VERIFIED, empty.note),
+        ("AC-4", PENDING, ""),
+    ]
+    assert _rewritten(empty.text, f"AC-1 {empty.text}") == [
+        ("AC-4", PENDING, ""),
+        ("AC-1", VERIFIED, empty.note),
+    ]
 
 
 def test_criteria_numbered_twice_are_refused() -> None:

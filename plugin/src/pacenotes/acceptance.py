@@ -103,10 +103,32 @@ def render(criteria: list[Criterion]) -> str:
     return "\n".join(criterion.line() for criterion in criteria)
 
 
+def _unchanged(
+    written: list[Criterion], previous: list[Criterion]
+) -> dict[int, Criterion]:
+    """By index, the previous criterion each one written has the words of, taken once:
+    first by those that give its id, then in order."""
+    left = list(previous)
+    kept: dict[int, Criterion] = {}
+    for same_id in (True, False):
+        for index, criterion in enumerate(written):
+            if index in kept:
+                continue
+            for was in left:
+                if was.text == criterion.text and (
+                    not same_id or was.id == criterion.id
+                ):
+                    kept[index] = was
+                    left.remove(was)
+                    break
+    return kept
+
+
 def normalize(text: str, previous: list[Criterion]) -> str:
     """Criteria written one a line, `AC-n` prefixes, list marks and boxes optional,
-    in pacenotes' format: numbered after the highest id known, and a criterion whose
-    words did not change keeps its status."""
+    in pacenotes' format: a criterion whose words did not change keeps its id, unless
+    another line gives it, its status and its note; the others are numbered after the
+    highest id known."""
     written: list[Criterion] = []
     for line in text.replace("\r\n", "\n").splitlines():
         if not line.strip():
@@ -129,15 +151,17 @@ def normalize(text: str, previous: list[Criterion]) -> str:
     duplicates = sorted({i for i in ids if ids.count(i) > 1}, key=_number)
     if duplicates:
         raise AcceptanceError(f"criteria numbered twice: {', '.join(duplicates)}")
-    known = {c.text: c for c in previous}
+    kept = _unchanged(written, previous)
     highest = max((_number(i) for i in [*ids, *(c.id for c in previous)]), default=0)
     out = []
-    for criterion in written:
-        if not criterion.id:
+    for index, criterion in enumerate(written):
+        was = kept.get(index)
+        if not criterion.id and was and was.id not in ids:
+            criterion = replace(criterion, id=was.id)
+        elif not criterion.id:
             highest += 1
             criterion = replace(criterion, id=f"AC-{highest}")
-        if criterion.status == PENDING and criterion.text in known:
-            was = known[criterion.text]
+        if was and criterion.status == PENDING:
             criterion = replace(criterion, status=was.status, note=was.note)
         out.append(criterion)
     return render(out)
