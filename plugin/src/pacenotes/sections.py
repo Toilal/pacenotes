@@ -110,8 +110,11 @@ def checks(body: str) -> list[tuple[str, bool]]:
 
 
 def tick(body: str, items: Iterable[str] | None, ticked: bool = True) -> str:
-    """The body with the readiness boxes named (all of them for None) ticked or not."""
+    """The body with the readiness boxes named (all of them for None) ticked or not.
+    All of none is no change: the bug template has no readiness checklist."""
     prefix, sections = parse(body)
+    if items is None and sections and all(s.id != READINESS for s in sections):
+        return body
     readiness = find(sections, READINESS)
     present = [found.group(4) for found in CHECK.finditer(readiness.content)]
     wanted = set(present) if items is None else set(items)

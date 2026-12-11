@@ -13,8 +13,8 @@ from pacenotes.schema import LABELS, Label
 class Plan:
     create: list[Label]
     update: list[Label]
-    kept: list[str]
-    others: list[str]
+    kept: list[Label]
+    others: list[Label]
 
 
 def plan(existing: Iterable[Mapping[str, Any]]) -> Plan:
@@ -31,16 +31,22 @@ def plan(existing: Iterable[Mapping[str, Any]]) -> Plan:
         ):
             update.append(label)
         else:
-            kept.append(label.name)
-    others = sorted(
-        str(label["name"]) for name, label in by_name.items() if name not in ours
-    )
+            kept.append(label)
+    others = [
+        Label(
+            str(label["name"]),
+            str(label.get("color") or ""),
+            str(label.get("description") or ""),
+        )
+        for name, label in sorted(by_name.items())
+        if name not in ours
+    ]
     return Plan(create, update, kept, others)
 
 
 def step(repo: str | None, apply: bool) -> int:
-    """Shows the labels to create or update and, with `apply`, does it. Returns how
-    many changes there are."""
+    """Shows every label and what it means and, with `apply`, creates or updates those
+    that need it. Returns how many changes there are."""
     existing = gh.run_json(
         ["label", "list", "--limit", "500", "--json", "name,color,description"], repo
     )
@@ -49,10 +55,14 @@ def step(repo: str | None, apply: bool) -> int:
         print(f"+ {label.name}: {label.description}")
     for label in found.update:
         print(f"~ {label.name}: {label.description} (#{label.color})")
-    print(f"{len(found.kept)} up to date", end="")
-    print(f", {len(found.others)} of the repository's own kept" if found.others else "")
+    for label in found.kept:
+        print(f"= {label.name}: {label.description}")
     if found.others:
-        print("  " + ", ".join(found.others))
+        print("The repository's own, kept:")
+        for label in found.others:
+            print(
+                f"  {label.name}{f': {label.description}' if label.description else ''}"
+            )
     changes = found.create + found.update
     if apply:
         for label in changes:

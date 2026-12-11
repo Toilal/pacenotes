@@ -22,7 +22,10 @@ def run(args: argparse.Namespace) -> int:
     unticked = [box for box, ticked in boxes if not ticked]
     done = len(boxes) - len(unticked)
     left = f", unticked: {', '.join(unticked)}" if unticked else ", all ticked"
-    print(f"#{args.number}: readiness {done}/{len(boxes)}{left}")
+    if boxes:
+        print(f"#{args.number}: readiness {done}/{len(boxes)}{left}")
+    else:
+        print(f"#{args.number}: no readiness box in its template")
     if args.ready:
         print(describe(args.number, relabel(args.number, args.repo, status="ready")))
     return 0

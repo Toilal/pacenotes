@@ -46,7 +46,7 @@ def test_a_repository_with_every_label_has_nothing_to_change() -> None:
     found = plan([*_ours(), {"name": "area:ui", "color": "000000"}])
 
     assert (found.create, found.update) == ([], [])
-    assert found.others == ["area:ui"]
+    assert [label.name for label in found.others] == ["area:ui"]
 
 
 def test_a_missing_label_is_created_and_a_different_one_updated() -> None:
@@ -71,6 +71,19 @@ def test_labels_changes_nothing_without_apply(
     out = capsys.readouterr().out
     assert "+ P2: Priority: next" in out
     assert "--apply" in out
+
+
+def test_labels_says_what_each_label_means(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    own = {"name": "area:ui", "color": "000000", "description": "The screens"}
+    fake_gh.on(*LABEL_LIST, returns=[*_ours(), own, {"name": "wip"}])
+
+    assert main(["labels"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[: len(LABELS)] == [f"= {x.name}: {x.description}" for x in LABELS]
+    assert lines[len(LABELS) + 1 :] == ["  area:ui: The screens", "  wip"]
 
 
 def test_labels_apply_creates_and_updates_with_force(fake_gh: FakeGh) -> None:

@@ -23,8 +23,9 @@ issues rewritten by `adopt --all`. Without `--apply`, the plan of all three.
 pacenotes labels [--apply]
 ```
 
-pacenotes' [labels](labels.md): `+` to create, `~` whose color or description differs.
-The repository's other labels are kept.
+pacenotes' [labels](labels.md) and what each means: `+` to create, `~` whose color or
+description differs, `=` up to date. The repository's other labels are listed after
+them, and kept.
 
 ```
 pacenotes templates [--lang LANG] [--apply [--force] [--commit]]
@@ -101,7 +102,8 @@ pacenotes check NUMBER (BOX… | --all) [--uncheck] [--ready]
 
 Ticks (or unticks) readiness boxes by their id (`context`, `specs`, `description`,
 `acceptance`, `out_of_scope`, `questions`), and says which are left. `--ready` then
-sets `status:ready`, refused while a box is unticked.
+sets `status:ready`, refused while a box is unticked. The bug template has no box:
+`--all --ready` sets the status alone.
 
 ```
 pacenotes ac NUMBER [AC… (--proof TEXT | --defer HOW | --reset)] [--format] [--json]
