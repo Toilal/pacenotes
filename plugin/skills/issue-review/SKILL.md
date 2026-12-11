@@ -30,8 +30,9 @@ what to do now. Follow it until the review is clean; commit before each pass.
      findings verbatim to a scratchpad file, as a JSON list in their own fields
      (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none.
   2. `pacenotes review <N> brief FILE --commit SHA`, as `next:` gives it, opens the pass
-     and prints the reviewer's task: give it, verbatim and alone, to a fresh general-purpose agent (`Agent` tool, never a
-     fork). `pacenotes review <N> brief` prints it again.
+     and prints the reviewer's task: give it, verbatim and alone, to a fresh
+     general-purpose agent (`Agent` tool, never a fork). `pacenotes review <N> brief`
+     prints it again.
   3. Write that agent's last message verbatim to a scratchpad file, then
      `pacenotes review <N> pass FILE`. An answer it refuses goes back to the same agent,
      with what it says is wrong: never complete it yourself.
@@ -55,8 +56,8 @@ what to do now. Follow it until the review is clean; commit before each pass.
   reason, or merge with `--force`. `autonomy` takes none of the three: stop there.
 
 Once the review is clean, `next:` still gives one more pass when commits were added since
-the last one: run it only if they hold more than the fixes of its findings. Past it,
-after the last pass allowed, it is the user's call too.
+the last one: run it only if they hold more than the fixes of its findings; after the
+last pass allowed, it is the user's call too.
 
 Report the passes, the comment's link, and the findings fixed, dismissed (why) and filed
 (where).

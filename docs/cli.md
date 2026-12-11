@@ -177,8 +177,8 @@ Without an action, `review` says where the review stands and what comes next:
    its commit is no longer in it or the default branch was merged into it since.
 4. Clean; with the pass to run if the commits since hold more than fixes.
 
-After 5 passes, the user decides: one more (`--extra`), dismiss the fixes not
-reviewed again, or `merge --force`.
+After 5 passes, the user decides: one more (`--extra`), dismiss the fixes not reviewed
+again, or `merge --force`.
 
 The native review runs at `medium` on an `XS` or `S` issue and from the second pass on, at
 `high` otherwise, and always gives its nits and what was there before the change.
@@ -187,9 +187,9 @@ Other details of the actions:
 
 - **`brief FILE --commit SHA`** opens a pass and prints the task of its reviewer. `FILE` is
   what the native review found, as it gave it: a JSON list, `[]` for none; `SHA` is the
-  commit it read, which must be the one the branch is at. The pass is saved in
-  the comment first: the native findings, numbered `N1`…, the commit and the fixes to
-  check. Until its answer is recorded, `review` gives it as the next step, the merge waits,
+  commit it read, which must be the one the branch is at. The pass is saved in the
+  comment first: the native findings, numbered `N1`…, the commit and the fixes to check.
+  Until its answer is recorded, `review` gives it as the next step, the merge waits,
   `brief` without `FILE` prints the task again, and `brief FILE` starts it over on the
   current commit. It refuses a checkout with uncommitted changes, a finding still open,
   and a sixth pass: `--extra` allows one more, each time.
@@ -207,11 +207,11 @@ Other details of the actions:
   `brief` names the brief it answers: the one of a pass started over since is refused.
   Each native finding has one place in it: in the `native` of a finding (several when
   they are the same defect), `known` as a finding of an earlier pass (one that is fixed
-  is then in `reopened` too), or `dismissed` with a reason. Otherwise nothing is recorded, and it says which ones are wrong. A fix made
-  since the brief is left to the next pass. Without a pass under way, it records a review
-  made elsewhere on the current commit, a JSON list of findings or
-  `{"findings": […], "reopened": {…}}`, and refuses the answer to a brief: it is recorded
-  already. A finding has:
+  is then in `reopened` too), or `dismissed` with a reason. Otherwise nothing is
+  recorded, and it says which ones are wrong. A fix made since the brief is left to the
+  next pass. Without a pass under way, it records a review made elsewhere on the current
+  commit, a JSON list of findings or `{"findings": […], "reopened": {…}}`, and refuses
+  the answer to a brief: it is recorded already. A finding has:
   - `criticality`: `critical` (data lost or damaged, a security hole, the main use
     broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
     result for the user);
