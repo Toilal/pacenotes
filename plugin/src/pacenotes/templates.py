@@ -202,6 +202,20 @@ def _base(lang: str) -> str:
     return lang.split("-")[0]
 
 
+def glance(path: Path) -> str:
+    """A file's text to look something up in: in another encoding than UTF-8, it is
+    read all the same, its other characters replaced."""
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def content(path: Path) -> str:
+    """A template's text to write from, which must be UTF-8."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise TemplateError(f"{path} is not UTF-8: convert it first") from None
+
+
 def repo_language(root: Path | None) -> str:
     """The language of the repository's own templates, else English."""
     return _repo_told(root) or DEFAULT_LANG
@@ -211,7 +225,7 @@ def _repo_told(root: Path | None) -> str:
     """What the first of the repository's own templates to tell one tells, else ''."""
     found = [repo_template(root, kind) for kind in (*KINDS, PR)] if root else []
     for own in filter(None, found):
-        told = _told(split_frontmatter(own.read_text(encoding="utf-8"))[1])
+        told = _told(split_frontmatter(glance(own))[1])
         if told:
             return told
     return ""
@@ -315,7 +329,7 @@ def body_for(
     lang = asked(lang)
     own = repo_template(root, kind) if root else None
     if own is not None and root is not None:
-        meta, body = split_frontmatter(own.read_text(encoding="utf-8"))
+        meta, body = split_frontmatter(content(own))
         source = str(own.relative_to(root))
         told = lang or _told(body) or _repo_told(root)
         header = parse(body)[0]
@@ -347,7 +361,7 @@ def repo_template(root: Path, kind: str) -> Path | None:
     of its pull request ones, carrying pacenotes' marker for it."""
     files = pr_templates(root) if kind == PR else (root / TEMPLATE_DIR).glob("*.md")
     for path in sorted(files):
-        found = MARKER.search(path.read_text(encoding="utf-8"))
+        found = MARKER.search(glance(path))
         if found and found.group(1) == kind:
             return path
     return None

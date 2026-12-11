@@ -14,6 +14,7 @@ from pacenotes.templates import (
     TemplateError,
     asked,
     foreign_pr_template,
+    glance,
     lang_comment,
     language_name,
     locale,
@@ -55,9 +56,9 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
         if not path.exists():
             print(f"+ {name}")
             to_write.append(path)
-        elif path.read_text(encoding="utf-8") == text:
+        elif glance(path) == text:
             print(f"= {name}")
-        elif path.read_text(encoding="utf-8") == text.replace(unsaid, "", 1):
+        elif glance(path) == text.replace(unsaid, "", 1):
             print(f"+ {name} (its language comment)")
             to_write.append(path)
         else:
@@ -67,7 +68,7 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
     others = sorted(
         path.name
         for path in folder.glob("*.md")
-        if path not in wanted and not MARKER.search(path.read_text(encoding="utf-8"))
+        if path not in wanted and not MARKER.search(glance(path))
     )
     if others:
         print(f"Other templates kept: {', '.join(others)}")

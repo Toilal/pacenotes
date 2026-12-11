@@ -233,6 +233,40 @@ def test_setup_leaves_a_template_that_is_not_pacenotes(
     assert pr_templates(labelled) == [own]
 
 
+def _latin(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(f"{text}Résumé\n".encode("latin-1"))
+
+
+def test_templates_in_another_encoding_stop_no_other_command(
+    labelled: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _latin(labelled / "docs" / "pull_request_template.txt", "")
+    _latin(labelled / ".github" / "ISSUE_TEMPLATE" / "other.md", "")
+
+    assert main(["template", "bug"]) == 0
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+
+    out = capsys.readouterr().out
+    assert "Pull request template kept: docs/pull_request_template.txt" in out
+    assert "Other templates kept: other.md" in out
+
+
+def test_a_template_to_fill_in_another_encoding_is_named(
+    labelled: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _latin(labelled / "pull_request_template.md", "")
+    feature = labelled / ".github" / "ISSUE_TEMPLATE" / "feature.md"
+    _latin(feature, "<!-- pacenotes:template feature -->\n")
+
+    for kind, path in (("pr", "pull_request_template.md"), ("feature", "feature.md")):
+        assert main(["template", kind]) == 1
+        assert f"{path} is not UTF-8" in capsys.readouterr().err
+    assert main(["template", "tech"]) == 0
+    assert main(["setup"]) == 0
+    assert "~ .github/ISSUE_TEMPLATE/feature.md" in capsys.readouterr().out
+
+
 # the opening
 
 

@@ -4,14 +4,21 @@ import argparse
 import sys
 from pathlib import Path
 
-from pacenotes.templates import PR, body_for, foreign_pr_template, repo_root, said
+from pacenotes.templates import (
+    PR,
+    body_for,
+    content,
+    foreign_pr_template,
+    repo_root,
+    said,
+)
 
 
 def run(args: argparse.Namespace) -> int:
     root = repo_root(Path.cwd())
     foreign = foreign_pr_template(root) if args.kind == PR else None
     if foreign and root:
-        body = foreign.read_text(encoding="utf-8")
+        body = content(foreign)
         labels: list[str] = []
         source = (
             f"{foreign.relative_to(root)}, not pacenotes': "
