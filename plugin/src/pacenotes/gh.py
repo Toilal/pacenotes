@@ -68,6 +68,16 @@ def api(path: str, repo: str | None, *args: str) -> str:
     return run(["api", f"repos/{repo_name(repo)}/{path}".rstrip("/"), *args])
 
 
+def has_commit(sha: str, repo: str | None) -> bool:
+    try:
+        api(f"commits/{sha}", repo, "--silent")
+    except GhError as error:
+        if "HTTP 404" in str(error) or "HTTP 422" in str(error):
+            return False
+        raise
+    return True
+
+
 def missing_label_hint(error: GhError) -> GhError:
     if "not found" in str(error).lower() and "label" in str(error).lower():
         return GhError(

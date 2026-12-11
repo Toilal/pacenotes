@@ -179,8 +179,8 @@ Other details of the actions:
     or `important`, which is never minor.
 - **`fix`** settles one finding by its commit, whose subject tells the fix. It refuses a
   commit that already fixes another finding (`--same-as F1` when one change fixes both),
-  and one that no remote has yet, since the comment links to it: `pacenotes pr` pushes
-  it.
+  and one that GitHub does not have yet, since the comment links to it:
+  `pacenotes pr` pushes it.
 - **`brief`** prints the task of the next reviewer, who starts with a fresh context:
   the range, the fixes to check and the answer expected.
 - **Settling** follows the grade: a critical or major finding the change adds is fixed
