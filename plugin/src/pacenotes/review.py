@@ -10,6 +10,7 @@ past it, each pass is the user's call.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import Counter
@@ -119,8 +120,10 @@ class Native:
 
 @dataclass
 class Opened:
-    """The pass under way. `verify`: the fixes to check, each with its commit."""
+    """The pass under way. `id`: what its brief and the answer to it are known by.
+    `verify`: the fixes to check, each with its commit."""
 
+    id: str
     head: str
     base: str
     start: str
@@ -189,12 +192,17 @@ class Review:
                 f"{len(self.passes)} passes run already: the user decides, "
                 f"and --extra allows one more"
             )
+        native = parse_native(data)
+        verify = {f.id: f.commit for f in self.to_verify()}
+        about = json.dumps([head, start, [asdict(n) for n in native], verify])
+        digest = hashlib.sha256(about.encode()).hexdigest()[:6]
         self.opened = Opened(
+            id=f"{len(self.passes) + 1}-{head[:7]}-{digest}",
             head=head,
             base=base,
             start=start,
-            native=parse_native(data),
-            verify={f.id: f.commit for f in self.to_verify()},
+            native=native,
+            verify=verify,
         )
         return self.opened
 
@@ -206,6 +214,13 @@ class Review:
         verify = {f.id: f.commit for f in self.to_verify()}
         done = Pass(number=len(self.passes) + 1, head=head, base=base, at=at)
         if opened:
+            given = data.get("brief") if isinstance(data, dict) else None
+            if given != opened.id:
+                raise ReviewError(
+                    f"the brief of the pass under way is {opened.id!r}, and this "
+                    f"answer is to {given!r}: nothing is recorded, its reviewer gives "
+                    f'it in "brief"'
+                )
             verify = opened.verify
             done.head, done.base, done.start = opened.head, opened.base, opened.start
             done.native = len(opened.native)

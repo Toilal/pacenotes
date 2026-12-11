@@ -79,14 +79,15 @@ Each finding says, in $language:
 - `native`: the numbers it answers to, left out for a finding of your own.
 
 Your last message is this JSON and nothing else, its texts in $language, `reopened`
-naming the fixes that do not hold:
-{"findings": [{"native": ["N1", "N3"], "criticality": "major", "pre_existing": false,
+naming the fixes that do not hold, `brief` as it is here:
+{"brief": "$brief",
+"findings": [{"native": ["N1", "N3"], "criticality": "major", "pre_existing": false,
 "file": "path/to/file.py", "line": 12, "title": "…", "problem": "…", "scenario": "…",
 "consequence": "…"}], "dismissed": {"N2": {"title": "the defect it claims, in a few
 words", "reason": "the proof that it does not hold"}}, "known": {"N4": "F3"},
 "reopened": {"F1": "why the fix does not hold"}}
-Each part is left empty when it has nothing: {"findings": [], "dismissed": {}, "known":
-{}, "reopened": {}}
+Each part is left empty when it has nothing:
+{"brief": "$brief", "findings": [], "dismissed": {}, "known": {}, "reopened": {}}
 """
 )
 
@@ -254,6 +255,7 @@ def _brief(number: int, review: Review, item: dict[str, Any], opened: Opened) ->
         for where in [found["where"]]
     ]
     return BRIEF.substitute(
+        brief=opened.id,
         branch=git.branch(root),
         number=number,
         root=root,

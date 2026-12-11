@@ -197,12 +197,14 @@ Other details of the actions:
   sit in a fence or in prose:
 
   ```json
-  {"findings": [{"native": ["N1", "N3"], "criticality": "major", "title": "…"}],
+  {"brief": "2-959d507-1f0c3a",
+   "findings": [{"native": ["N1", "N3"], "criticality": "major", "title": "…"}],
    "dismissed": {"N2": {"title": "…", "reason": "the proof"}},
    "known": {"N4": "F3"},
    "reopened": {"F1": "why the fix does not hold"}}
   ```
 
+  `brief` names the brief it answers: the one of a pass started over since is refused.
   Each native finding has one place in it: in the `native` of a finding (several when
   they are the same defect), `known` as a finding of an earlier pass (one that is fixed
   is then in `reopened` too), or `dismissed` with a reason. Otherwise nothing is recorded, and it says which ones are wrong. A fix made
