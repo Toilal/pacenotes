@@ -167,7 +167,8 @@ class _Comment:
         if step == CLEAN:
             return words["clean"]
         if step == SETTLE:
-            return f"{words['to_settle']}: {len(self.review.open())}"
+            ids = " ".join(f.id for f in sorted(self.review.open(), key=_gravity))
+            return f"{words['to_settle']}: {ids}"
         ids = " ".join(f.id for f in self.review.to_verify())
         return f"{words['again' if step == AGAIN else 'stopped']}: {ids}"
 
