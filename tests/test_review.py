@@ -1227,6 +1227,32 @@ def test_a_clean_review_gives_the_pass_for_the_commits_added_since(
     assert f"--include-pre-existing {BASE}...{NEXT}" in capsys.readouterr().out
 
 
+def test_a_pass_starts_over_with_a_native_review_of_the_new_commit(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _world(fake_gh, fake_git, _comment(_opened(Review(), FOUND[:1])))
+    native = tmp_path / "native.json"
+    native.write_text(json.dumps(FOUND[:1]))
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "To start it over on `aaaaaaa`, where the branch is now:" in out
+    assert f"--include-pre-existing {BASE}...{HEAD}" in out
+
+    assert main(["review", "7", "brief", str(native)]) == 1
+    assert "the native review of `ddddddd`" in capsys.readouterr().err
+    assert fake_gh.body_files == []
+
+    native.write_text(json.dumps(FOUND[1:2]))
+    assert main(["review", "7", "brief", str(native)]) == 0
+    reopened = of_comment(fake_gh.body_files[0]).opened
+    assert reopened
+    assert reopened.head == HEAD
+
+
 # what it holds
 
 
