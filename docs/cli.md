@@ -206,8 +206,9 @@ Other details of the actions:
   they are the same defect), `known` as a finding of an earlier pass, or `dismissed` with
   a reason. Otherwise nothing is recorded, and it says which ones are wrong. A fix made
   since the brief is left to the next pass. Without a pass under way, it records a review
-  made elsewhere on the current commit: that answer, or a JSON list of findings. A finding
-  has:
+  made elsewhere on the current commit, a JSON list of findings or
+  `{"findings": […], "reopened": {…}}`, and refuses the answer to a brief: it is recorded
+  already. A finding has:
   - `criticality`: `critical` (data lost or damaged, a security hole, the main use
     broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
     result for the user);
