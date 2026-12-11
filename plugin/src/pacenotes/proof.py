@@ -12,7 +12,11 @@ from pacenotes import git
 
 TEST, CI, COMMAND, SEEN, LATER = "🧪", "🤖", "💻", "👁️", "🚀"
 SHOWN = re.compile("^(🧪|🤖|💻|👁️?|🚀) (.*)$")
-NAMED = re.compile(r"^`?([^\s:`]+\.\w+)::([^`]+?)`?$")
+FILE = r"[^\s:`,]+\.\w+"
+NAMED = re.compile(
+    rf"(?P<before>^|,\s*)(?:`(?P<quoted_file>{FILE})::(?P<quoted>[^`]+)`"
+    rf"|(?P<file>{FILE})::(?P<name>(?:\[[^\]]*\]|(?!,\s|,{FILE}::|\s*`)[^`])+))"
+)
 LINK = re.compile(r"\[`([^`]+)`\]\(\S+?/blob/[0-9a-f]{40}/([^)#\s]+)(?:#L\d+)?\)")
 UNLINKED = re.compile(r"`([^\s:`]+\.\w+::[^`]+)`")
 RUN = re.compile(r"https://\S+/actions/runs/\d+")
@@ -30,17 +34,17 @@ def nowhere(path: str, name: str) -> str:
 
 
 def linked_tests(text: str, locate: Locate) -> str:
-    """The tests a text names, separated by commas, each as a link, '' without any."""
-    parts, named = [], False
-    for part in re.split(r",\s+", text):
-        test = NAMED.match(part)
-        if not test:
-            parts.append(part)
-            continue
-        named = True
-        url = locate(test[1], test[2])
-        parts.append(f"[`{test[2]}`]({url})" if url else f"`{test[1]}::{test[2]}`")
-    return ", ".join(parts) if named else ""
+    """The tests a text names, separated by commas, each as a link, '' without any.
+    A name that holds a comma and a space goes between backticks, but in brackets."""
+
+    def linked(test: re.Match[str]) -> str:
+        path = test["quoted_file"] or test["file"]
+        name = test["quoted"] or test["name"]
+        url = locate(path, name)
+        return test["before"] + (f"[`{name}`]({url})" if url else f"`{path}::{name}`")
+
+    line, count = NAMED.subn(linked, text)
+    return line if count else ""
 
 
 def shown(text: str, locate: Locate = nowhere) -> str:
