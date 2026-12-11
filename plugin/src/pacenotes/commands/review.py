@@ -264,7 +264,7 @@ def _print(
     if pr is None and review.next_step() != CLEAN:
         print(
             f"next: `pacenotes pr {number}` opens the pull request the review is kept "
-            f"on"
+            f"on, or has the branch's own close the issue"
         )
         return
     print(f"next: {_next(number, review, item, repo)}")

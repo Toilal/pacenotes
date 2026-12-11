@@ -589,3 +589,18 @@ def test_merge_pulls_only_a_main_checkout_on_the_base_branch(
 
     assert not any(call[0] == "pull" for call in fake_git.calls)
     assert "deleted on origin" not in capsys.readouterr().out
+
+
+def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("push")
+    fake_gh.on("api", returns=REPO)
+    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u", "body": "What."}])
+    fake_gh.on("pr", "edit")
+
+    assert main(["pr", "7", "--repo", "o/r"]) == 0
+
+    assert fake_gh.body_files == ["What.\n\nCloses #7\n"]
+    assert capsys.readouterr().out == "PR #9 pushed, body updated: u\n"

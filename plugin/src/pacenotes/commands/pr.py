@@ -8,6 +8,8 @@ from typing import Any
 
 from pacenotes import gh, git
 
+OPEN_FIELDS = "number,url,body"
+
 
 def closes(body: str, number: int) -> bool:
     keyword = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
@@ -46,7 +48,7 @@ def run(args: argparse.Namespace) -> int:
         )
     git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
     found = gh.run_json(
-        ["pr", "list", "--head", branch, "--state", "open", "--json", "number,url"],
+        ["pr", "list", "--head", branch, "--state", "open", "--json", OPEN_FIELDS],
         args.repo,
     )
     given = Path(args.body).read_text(encoding="utf-8") if args.body else None
@@ -67,6 +69,9 @@ def run(args: argparse.Namespace) -> int:
         print(f"PR #{opened} opened as a draft, closing #{args.number}: {url}")
         return 0
     number, url = int(found[0]["number"]), str(found[0]["url"])
+    current = str(found[0].get("body") or "")
+    if given is None and not closes(current, args.number):
+        given = current
     edit = ["pr", "edit", str(number)]
     changed = []
     if args.title:
