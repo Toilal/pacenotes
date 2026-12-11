@@ -66,7 +66,7 @@ class Host:
             return json.dumps(self._issue(args[2]))
         if (kind, action) == ("pr", "view"):
             fields = args[args.index("--json") + 1].split(",")
-            pull = self._pull(self._asked(args[2], repo))
+            pull = self._pull(self._asked(args[2]))
             return json.dumps({name: pull[name] for name in fields})
         if (kind, action) == ("pr", "comment"):
             self.fake.calls.append(list(args))
@@ -80,18 +80,12 @@ class Host:
 
     @staticmethod
     def _head(number: int) -> str:
-        return "trips" if number == 9 else f"trips-{number}"
+        return {9: "trips", 20: "develop"}.get(number, f"trips-{number}")
 
-    def _asked(self, target: str, repo: str | None) -> int:
-        """The pull request gh finds: by its number, by the name of its branch, or by
-        the current branch's own name, which takes no `--repo`."""
-        if target.isdigit():
-            return int(target)
-        if target == "--json":
-            assert repo is None
-            target = self.git.run(["branch", "--show-current"], Path.cwd()).strip()
+    def _asked(self, target: str) -> int:
+        """The pull request gh finds: by its number, or by the name of its branch."""
         for number in self.pulls:
-            if self._head(number) == target:
+            if target in (str(number), self._head(number)):
                 return number
         raise gh.GhError(f'no pull requests found for branch "{target}"')
 
@@ -150,14 +144,6 @@ def host(fake_gh: FakeGh, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch) ->
     fake_git.on("rev-parse", returns=f"{HEAD}\n")
     fake_git.on("status", returns="")
     fake_git.on("branch", "--show-current", returns="trips\n")
-    fake_git.on("config", fails="exit 1")
-    for branch, ref in (
-        ("review-9", "refs/heads/trips"),
-        ("trips", "refs/heads/develop"),
-        ("fork", "refs/pull/9/head"),
-    ):
-        key = ("config", "--get", f"branch.{branch}.merge")
-        fake_git.on(*key, returns=f"{ref}\n")
     return made
 
 
@@ -209,9 +195,7 @@ OPEN, MERGED, CLOSED = "OPEN", "MERGED", "CLOSED"
         ("trips", {9: CLOSED}, {}, None),
         ("trips", {9: OPEN, 12: MERGED}, {9}, 9),
         ("trips-12", {9: OPEN, 12: OPEN}, {}, 12),
-        ("review-9", {9: OPEN, 12: OPEN}, {}, 9),
-        ("review-9", {12: OPEN}, {}, 12),
-        ("fork", {9: OPEN, 12: OPEN}, {}, 12),
+        ("not-pushed", {9: OPEN, 12: OPEN}, {}, 12),
         ("develop", {9: OPEN}, {}, 9),
         ("develop", {9: OPEN, 12: OPEN, 15: MERGED}, {}, 12),
         ("develop", {9: CLOSED, 12: MERGED, 15: MERGED}, {}, 12),
@@ -266,17 +250,16 @@ def test_a_pull_request_linked_by_hand_is_the_branchs(host: Host) -> None:
     assert found["number"] == 9
 
 
-@pytest.mark.parametrize("branch", ["trips", "review-9"])
-def test_the_branchs_pull_request_is_found_by_name_in_the_repository_given(
-    host: Host, fake_git: FakeGit, branch: str
+def test_a_branch_with_no_pull_request_never_merges_another_ones(
+    host: Host, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
-    fake_git.on("branch", "--show-current", returns=f"{branch}\n")
+    host.pulls = {20: {"state": "OPEN", "mergedAt": None}}
+    fake_git.on("branch", "--show-current", returns="feat-7\n")
+    fake_git.on("config", returns="refs/heads/develop\n")
 
-    found = pull_request(7, host._issue("7"), "o/r")
-
-    assert found
-    assert found["number"] == 9
+    assert main(["merge", "7", "--force"]) == 1
+    assert 'no pull requests found for branch "feat-7"' in capsys.readouterr().err
+    assert not any(call[:2] == ["pr", "merge"] for call in host.fake.calls)
 
 
 def test_a_failed_call_never_sends_the_review_elsewhere(
@@ -285,7 +268,7 @@ def test_a_failed_call_never_sends_the_review_elsewhere(
     host.pulls[12] = {"state": "OPEN", "mergedAt": None}
 
     def refused(args: Sequence[str], repo: str | None = None) -> str:
-        if list(args[:3]) == ["pr", "view", "--json"]:
+        if list(args[:3]) == ["pr", "view", "trips"]:
             raise gh.GhError("HTTP 502")
         return host.run(args, repo)
 
