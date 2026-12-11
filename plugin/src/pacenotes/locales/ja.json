@@ -52,7 +52,6 @@
   },
   "review": {
     "title": "レビュー",
-    "settled": "対応済み",
     "passes": "パス",
     "pass": "パス",
     "native": "Claude Codeのレビュー",
@@ -77,7 +76,6 @@
     "again": "再レビュー待ちの修正",
     "stopped": "停止、ユーザーが判断",
     "checked": "確認した修正",
-    "found": "指摘",
     "held": "修正は有効",
     "nothing": "新しい指摘はありません。"
   }
