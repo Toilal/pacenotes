@@ -1288,7 +1288,7 @@ def test_a_pass_starts_over_with_a_native_review_of_the_new_commit(
 
     assert main(["review", "7", "brief", str(native)]) == 1
     assert "give --commit, the one the native review read" in capsys.readouterr().err
-    assert main(["review", "7", "brief", str(native), "--commit", "old"]) == 1
+    assert main(["review", "7", "brief", str(native), "--commit", FIX]) == 1
     error = "read `ccccccc`, and the branch is at `aaaaaaa`: run it again"
     assert error in capsys.readouterr().err
     assert fake_gh.body_files == []
@@ -1485,6 +1485,24 @@ def test_at_the_limit_the_ways_on_need_no_git(
     out = capsys.readouterr().out
     assert "`pacenotes merge 7 --force`, or one more pass: `pacenotes review 7`" in out
     assert "once this is solved: Permission denied" in out
+
+
+@pytest.mark.parametrize("name", ["HEAD", "trips", "@", "HEAD~0"])
+def test_the_commit_the_native_review_read_is_given_by_its_sha(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+) -> None:
+    _world(fake_gh, fake_git)
+    fake_git.on("rev-parse", "--verify", returns=f"{HEAD}\n")
+    native = tmp_path / "native.json"
+    native.write_text("[]")
+
+    assert main(["review", "7", "brief", str(native), "--commit", name]) == 1
+    assert f"{name!r} is no sha" in capsys.readouterr().err
+    assert fake_gh.body_files == []
 
 
 # what it holds
