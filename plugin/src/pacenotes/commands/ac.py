@@ -19,7 +19,7 @@ from pacenotes.acceptance import (
     summary,
 )
 from pacenotes.sections import find, parse, replace, without_hints
-from pacenotes.templates import language_name, language_of
+from pacenotes.templates import said
 
 
 def run(args: argparse.Namespace) -> int:
@@ -76,7 +76,7 @@ def run(args: argparse.Namespace) -> int:
         )
         return 0
     print(f"#{args.number} {summary(criteria)}")
-    print(f"language: {language_name(language_of(body))}")
+    print(f"language: {said(body)}")
     width = max((len(c.id) for c in criteria), default=0)
     for c in criteria:
         note = f"\n    {c.note}" if c.note else ""

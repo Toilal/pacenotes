@@ -143,6 +143,12 @@ def language_of(body: str) -> str:
     return _told(body) or DEFAULT_LANG
 
 
+def said(body: str, otherwise: str = "not said") -> str:
+    """The name of the language an issue is in, `otherwise` when nothing tells it."""
+    told = _told(body)
+    return language_name(told) if told else otherwise
+
+
 def locale_for(lang: str) -> str:
     """The locale with the words of a language: its own, that of `pt` for `pt-BR`,
     else English."""

@@ -554,7 +554,11 @@ def _comment(review: Review, mine: bool = True) -> dict[str, Any]:
 
 
 def _world(
-    fake_gh: FakeGh, fake_git: FakeGit, *comments: Any, size: str = "size:M"
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    *comments: Any,
+    size: str = "size:M",
+    body: str = "",
 ) -> None:
     fake_gh.on(
         "issue",
@@ -563,7 +567,7 @@ def _world(
             "labels": [{"name": size}],
             "comments": list(comments),
             "url": f"{REPO}/issues/7",
-            "body": template("bug", "fr"),
+            "body": body or template("bug", "fr"),
         },
     )
     fake_gh.on("issue", "comment", returns="https://github.com/o/r/issues/7#c-1\n")
@@ -596,6 +600,15 @@ def test_review_starts_with_the_native_review_of_the_branch(
     assert f'args "{level} {BASE}...{HEAD}"' in out
     assert "the findings it reports, in Français (fr), as JSON" in out
     assert ["fetch", "--quiet", "origin", "develop"] in fake_git.calls
+
+
+def test_a_review_of_an_issue_that_says_no_language_names_none(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, body="Ça plante.")
+
+    assert main(["review", "7"]) == 0
+    assert "it reports, in the language the issue is in, as" in capsys.readouterr().out
 
 
 def test_a_pass_posts_the_review_comment(

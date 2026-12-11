@@ -27,7 +27,7 @@ from pacenotes.review import (
 )
 from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.schema import SIZE_PREFIX
-from pacenotes.templates import language_name, language_of
+from pacenotes.templates import language_of, said
 
 LIGHT = {"XS", "S"}
 OR_DISMISS = "or dismiss ID --reason PROOF"
@@ -84,7 +84,7 @@ def load(item: dict[str, Any]) -> Review:
 
 
 def _language(item: dict[str, Any]) -> str:
-    return language_of(str(item.get("body") or ""))
+    return said(str(item.get("body") or ""), "the language the issue is in")
 
 
 def _level(item: dict[str, Any]) -> str:
@@ -118,7 +118,7 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
         return (
             f'the native review: the `code-review` skill, args "{_level(item)} '
             f'{base}...{head}"; the findings it reports, in '
-            f"{language_name(_language(item))}, as JSON, to `{cli} pass FILE`"
+            f"{_language(item)}, as JSON, to `{cli} pass FILE`"
         )
     if step == CLEAN:
         return "none, the review is clean"
@@ -146,7 +146,7 @@ def _print(number: int, review: Review, item: dict[str, Any], repo: str | None) 
 
 def _save(number: int, review: Review, item: dict[str, Any], repo: str | None) -> None:
     repo_url = str(item["url"]).rsplit("/issues/", 1)[0]
-    body = render(review, repo_url, _language(item))
+    body = render(review, repo_url, language_of(str(item.get("body") or "")))
     url, _ = comments.upsert(number, repo, MARKER, body, item)
     print(f"#{number}: review comment {url}")
 
@@ -175,7 +175,7 @@ def _brief(number: int, review: Review, item: dict[str, Any], repo: str | None) 
         head=head,
         last=last,
         fixed="\n".join(fixed),
-        language=language_name(_language(item)),
+        language=_language(item),
     )
 
 

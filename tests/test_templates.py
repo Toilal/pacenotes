@@ -19,6 +19,7 @@ from pacenotes.templates import (
     languages,
     locale_for,
     render,
+    said,
     split_frontmatter,
 )
 from tests.conftest import FakeGh, FakeGit, issue
@@ -416,3 +417,17 @@ def test_setup_adds_the_language_alone_to_a_template(
     assert customized.read_text(encoding="utf-8") == changed
     feature = lacking.with_name("feature.md").read_text(encoding="utf-8")
     assert feature == render("feature", "fr")
+
+
+def test_a_language_nothing_tells_is_reported_so(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    own = (
+        "<!-- pacenotes:template feature -->\n\n"
+        "<!-- pacenotes:section context -->\n### Pourquoi\n"
+    )
+    _own(repo, "feature.md", own)
+
+    assert main(["template", "feature"]) == 0
+    assert "\nlanguage: not said\n" in capsys.readouterr().err
+    assert (said(own), language_of(own)) == ("not said", "en")
