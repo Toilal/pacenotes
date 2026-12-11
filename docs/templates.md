@@ -77,7 +77,8 @@ does every issue opened from it:
 The skills write everything they put on an issue in that language, and the review's
 comment and its findings too; commits and pull requests follow the repository. The
 comment counts above the first section only. Without it, an issue's language is known by
-its section titles, else pacenotes says `language: not said`. It may be a language
+its section titles, unless several languages share them: pacenotes then says
+`language: not said`. It may be a language
 pacenotes has no words for. In both cases, only the fixed words of the review's comment
 are in English.
 
