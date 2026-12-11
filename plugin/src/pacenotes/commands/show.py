@@ -15,6 +15,7 @@ from pacenotes.sections import (
     parse,
     without_hints,
 )
+from pacenotes.templates import language_name, language_of
 
 FIELDS = "number,title,state,url,labels,body,comments"
 
@@ -72,6 +73,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
         "status": issue.status,
         "labels": [label for label in issue.labels if _group(label) is None],
         "template": bool(sections),
+        "language": language_name(language_of(body)) if sections else "",
         "acceptance": acceptance.summary(criteria) if criteria else "",
         "readiness": {
             "ticked": [box for box, ticked in boxes if ticked],
@@ -104,6 +106,8 @@ def _text(found: dict[str, Any]) -> str:
         found["url"],
         " · ".join(fact for fact in facts if fact),
     ]
+    if found["language"]:
+        lines.append(f"language: {found['language']}")
     readiness = found["readiness"]
     total = len(readiness["ticked"]) + len(readiness["unticked"])
     if total:

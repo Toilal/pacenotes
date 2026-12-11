@@ -13,11 +13,15 @@ from pacenotes.templates import (
     EMOJIS,
     KINDS,
     LOCALES,
+    body_for,
+    language_name,
+    language_of,
     languages,
+    locale_for,
     render,
     split_frontmatter,
 )
-from tests.conftest import FakeGh, FakeGit
+from tests.conftest import FakeGh, FakeGit, issue
 
 LANGUAGES = languages()
 
@@ -83,7 +87,9 @@ def test_a_template_anchors_its_sections_and_reads_back_empty(
 
     assert meta["labels"] == list(KINDS[kind].labels)
     assert meta["name"] == _load(lang)["kinds"][kind]["name"]
-    assert body.startswith(f"<!-- pacenotes:template {kind} -->\n")
+    assert body.startswith(
+        f"<!-- pacenotes:template {kind} -->\n<!-- pacenotes:lang {lang} -->\n\n"
+    )
     _, found = sections.parse(body)
     assert [section.id for section in found] == list(KINDS[kind].sections)
     for section in found:
@@ -190,7 +196,8 @@ def test_template_gives_pacenotes_one_in_english_by_default(
     captured = capsys.readouterr()
     assert captured.out == split_frontmatter(render("feature"))[1]
     assert (
-        captured.err == "template: pacenotes (en)\nlabels: type:feature,status:refine\n"
+        captured.err == "template: pacenotes (en)\nlanguage: English (en)\n"
+        "labels: type:feature,status:refine\n"
     )
 
 
@@ -208,6 +215,7 @@ def test_template_prefers_the_repository_own_whatever_its_file_name(
     assert "### 🧩 Où ça casse" in output.read_text(encoding="utf-8")
     assert capsys.readouterr().err == (
         "template: .github/ISSUE_TEMPLATE/1-anomalie.md\n"
+        "language: Français (fr)\n"
         "labels: type:bug,status:refine\n"
     )
 
@@ -220,8 +228,8 @@ def test_template_outside_a_repository_gives_pacenotes_one(
 
     assert main(["template", "tech", "--lang", "fr"]) == 0
     assert (
-        capsys.readouterr().err
-        == "template: pacenotes (fr)\nlabels: type:tech,status:refine\n"
+        capsys.readouterr().err == "template: pacenotes (fr)\nlanguage: Français (fr)\n"
+        "labels: type:tech,status:refine\n"
     )
 
 
@@ -297,3 +305,114 @@ def test_an_unknown_language_is_refused_even_with_the_repository_own_template(
 
     assert main(["template", "bug", "--lang", "xx"]) == 1
     assert "pick one of" in capsys.readouterr().err
+
+
+# the language
+
+
+def _own(repo: Path, name: str, text: str) -> Path:
+    folder = repo / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text(text, encoding="utf-8")
+    return folder / name
+
+
+def _unsaid(text: str, lang: str) -> str:
+    return text.replace(f"<!-- pacenotes:lang {lang} -->\n", "")
+
+
+def test_the_language_an_issue_says_wins_over_its_titles() -> None:
+    body = split_frontmatter(render("bug", "en"))[1]
+
+    assert language_of(body.replace("lang en", "lang fr")) == "fr"
+    assert language_of(body.replace("lang en", "lang pt-BR")) == "pt-BR"
+    assert language_of(_unsaid(body, "en").replace("\n", "\r\n")) == "en"
+    assert language_of(body.replace("lang en", "lang fr").replace("\n", "\r\n")) == "fr"
+
+
+def test_a_language_quoted_in_a_section_is_not_the_issues() -> None:
+    body = _unsaid(split_frontmatter(render("bug", "fr"))[1], "fr")
+    quoted = sections.fill(body, {"context": "```\n<!-- pacenotes:lang de -->\n```"})
+
+    assert "\n<!-- pacenotes:lang de -->\n" in quoted
+    assert language_of(quoted) == "fr"
+
+
+@pytest.mark.parametrize(
+    ("lang", "words", "name"),
+    [
+        ("fr", "fr", "Français (fr)"),
+        ("pt-BR", "pt", "Português (pt-BR)"),
+        ("sv", "en", "sv"),
+        ("eng", "en", "eng"),
+    ],
+)
+def test_a_language_without_a_locale_borrows_its_words(
+    lang: str, words: str, name: str
+) -> None:
+    assert (locale_for(lang), language_name(lang)) == (words, name)
+
+
+def test_a_repository_template_gives_its_language_to_the_issue(repo: Path) -> None:
+    fr = render("bug", "fr")
+    _own(repo, "bug.md", _unsaid(fr, "fr"))
+
+    assert body_for("bug", None, repo)[0] == split_frontmatter(fr)[1]
+    assert body_for("bug", "en", repo)[0] == split_frontmatter(fr)[1]
+
+
+def test_a_repository_template_in_no_known_language_takes_the_one_given(
+    repo: Path,
+) -> None:
+    own = (
+        "<!-- pacenotes:template bug -->\n\n"
+        "<!-- pacenotes:section context -->\n### Ici\n"
+    )
+    _own(repo, "bug.md", own)
+
+    assert "pacenotes:lang" not in body_for("bug", None, repo)[0]
+    assert body_for("bug", "fr", repo)[0].splitlines()[:2] == [
+        "<!-- pacenotes:template bug -->",
+        "<!-- pacenotes:lang fr -->",
+    ]
+
+
+def test_without_lang_the_repository_templates_choose(repo: Path) -> None:
+    assert body_for("tech", None, repo)[2] == "pacenotes (en)"
+    _own(repo, "bug.md", render("bug", "fr"))
+    assert body_for("tech", None, repo)[2] == "pacenotes (fr)"
+    assert body_for("tech", "de", repo)[2] == "pacenotes (de)"
+
+
+def test_an_issue_opened_or_adopted_says_its_language(
+    repo: Path, fake_gh: FakeGh
+) -> None:
+    _own(repo, "bug.md", render("bug", "fr"))
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/9\n")
+    fake_gh.on("issue", "view", returns=issue(7, "bug") | {"body": "Ça plante."})
+    fake_gh.on("issue", "edit")
+
+    assert main(["new", "feature", "--title", "Trajets"]) == 0
+    assert main(["adopt", "7", "--apply"]) == 0
+
+    assert [language_of(body) for body in fake_gh.body_files] == ["fr", "fr"]
+    for body in fake_gh.body_files:
+        assert body.splitlines()[1] == "<!-- pacenotes:lang fr -->"
+
+
+def test_setup_adds_the_language_alone_to_a_template(
+    repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lacking = _own(repo, "bug.md", _unsaid(render("bug", "fr"), "fr"))
+    changed = _unsaid(render("tech", "fr"), "fr").replace("Contexte", "Cadre")
+    customized = _own(repo, "tech.md", changed)
+
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+
+    out = capsys.readouterr().out
+    assert "+ .github/ISSUE_TEMPLATE/bug.md (its language comment)" in out
+    assert "~ .github/ISSUE_TEMPLATE/tech.md" in out
+    assert lacking.read_text(encoding="utf-8") == render("bug", "fr")
+    assert customized.read_text(encoding="utf-8") == changed
+    feature = lacking.with_name("feature.md").read_text(encoding="utf-8")
+    assert feature == render("feature", "fr")

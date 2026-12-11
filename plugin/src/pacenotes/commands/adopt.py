@@ -30,7 +30,11 @@ def _issues(repo: str | None, numbers: list[int]) -> list[Mapping[str, Any]]:
 
 
 def step(
-    repo: str | None, lang: str, kind: str | None, numbers: list[int], apply: bool
+    repo: str | None,
+    lang: str | None,
+    kind: str | None,
+    numbers: list[int],
+    apply: bool,
 ) -> int:
     """Shows the issues to rewrite on a template and, with `apply`, rewrites them: the
     template of their kind, their text kept, quoted, in its context. Returns how many

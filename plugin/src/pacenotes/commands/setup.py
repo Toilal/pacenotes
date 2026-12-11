@@ -10,7 +10,9 @@ from pacenotes.templates import (
     MARKER,
     TEMPLATE_DIR,
     TemplateError,
+    lang_comment,
     render,
+    repo_language,
     repo_root,
 )
 
@@ -35,6 +37,7 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
     """Shows the templates to write into `.github/ISSUE_TEMPLATE/` and, with `apply`,
     writes them (and commits them, with `commit`). Returns how many are to write."""
     folder = root / TEMPLATE_DIR
+    unsaid = lang_comment(lang) + "\n"
     wanted = {f"{kind}.md": render(kind, lang) for kind in KINDS}
     to_write = []
     for name, text in wanted.items():
@@ -44,6 +47,9 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
             to_write.append(path)
         elif path.read_text(encoding="utf-8") == text:
             print(f"= {TEMPLATE_DIR / name}")
+        elif path.read_text(encoding="utf-8") == text.replace(unsaid, "", 1):
+            print(f"+ {TEMPLATE_DIR / name} (its language comment)")
+            to_write.append(path)
         else:
             print(f"~ {TEMPLATE_DIR / name} (differs: customized, or another language)")
             if force:
@@ -69,8 +75,9 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
 
 def run(args: argparse.Namespace) -> int:
     root = _checkout(args.repo)
+    lang = args.lang or repo_language(root)
     print("Issue templates")
-    pending = _templates(root, args.lang, args.apply, args.force, args.commit)
+    pending = _templates(root, lang, args.apply, args.force, args.commit)
     print("\nLabels")
     pending += labels.step(args.repo, args.apply)
     if not args.apply or args.adopt:

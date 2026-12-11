@@ -19,10 +19,11 @@ pacenotes setup [--lang LANG] [--apply [--adopt] [--force] [--no-commit]]
 Everything at once, from a checkout of the repository; without `--apply`, the plan of it
 all:
 
-- pacenotes' [templates](templates.md) in `LANG` (`en` by default), against the checkout's
-  `.github/ISSUE_TEMPLATE/`: `+` to write, `=` up to date, `~` differs (customized, or
-  another language; overwritten with `--force` only). The templates written, and only
-  them, are committed, unless `--no-commit`;
+- pacenotes' [templates](templates.md) in `LANG` (by default, the language of the
+  repository's own templates, else `en`), against the checkout's
+  `.github/ISSUE_TEMPLATE/`: `+` to write, or lacking only its language comment, `=` up to
+  date, `~` differs (customized, or another language; overwritten with `--force` only).
+  The templates written, and only them, are committed, unless `--no-commit`;
 - pacenotes' [labels](labels.md), as `labels` lists them;
 - the open issues, rewritten by `adopt --all` with `--adopt` only.
 
@@ -58,9 +59,9 @@ issue with its `number`, `title`, `status`, `priority`, `kind`, `size` and `url`
 pacenotes show NUMBER [--comments {all,none}] [--json]
 ```
 
-An issue in one read: its kind, priority, size, status and other labels, its readiness
-boxes, its sections without their hints (the empty ones only named), and its comments
-unless `--comments none`. An issue on no template is printed as it is.
+An issue in one read: its kind, priority, size, status and other labels, its language,
+its readiness boxes, its sections without their hints (the empty ones only named), and
+its comments unless `--comments none`. An issue on no template is printed as it is.
 
 ```
 pacenotes search WORDS… [--limit N] [--json]
@@ -74,7 +75,8 @@ pacenotes template {feature,bug,tech} [--lang LANG] [--output FILE]
 
 The body of a new issue: the repository's own template (in the checkout's
 `.github/ISSUE_TEMPLATE/`, any file carrying `<!-- pacenotes:template KIND -->`), else
-pacenotes' in `LANG`. On stderr: where it came from and the labels it sets.
+pacenotes' in `LANG` (by default, the language of the repository's other templates, else
+`en`). On stderr: where it came from, its language and the labels it sets.
 
 ```
 pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {P1,P2,P3}]
@@ -148,7 +150,8 @@ The branch's review, kept in one comment on the issue, marked by an invisible
 `<!-- pacenotes:review -->` and updated in place. It shows where the review stands, the
 findings still open, the most serious first, then, folded, those settled (a fixed one
 links to its commit) and each pass: who reviewed which commits, the fixes it checked, what
-it found. Its fixed words are in the language of the issue, known by its section titles.
+it found. It is in the language of the issue, its fixed words and its findings:
+`next:` and `brief` name that [language](templates.md#languages).
 A last line GitHub does not show holds the loop's state.
 
 Its layout is one file, `plugin/src/pacenotes/review_comment.md`, which says how it is

@@ -227,8 +227,9 @@ def test_ac_lists_the_criteria_and_where_each_stands(
 
     out = capsys.readouterr().out.splitlines()
     assert out[0] == "#7 acceptance 1/3 verified, 1 after deployment, pending: AC-3"
-    assert out[1].split()[:2] == ["AC-1", "verified"]
-    assert out[2] == "    tests/test_inbox.py::test_empty"
+    assert out[1] == "language: English (en)"
+    assert out[2].split()[:2] == ["AC-1", "verified"]
+    assert out[3] == "    tests/test_inbox.py::test_empty"
     assert out[-1].split()[:2] == ["AC-3", "pending"]
     assert not fake_gh.body_files
 

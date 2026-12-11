@@ -27,7 +27,7 @@ from pacenotes.review import (
 )
 from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.schema import SIZE_PREFIX
-from pacenotes.templates import language_of
+from pacenotes.templates import language_name, language_of
 
 LIGHT = {"XS", "S"}
 OR_DISMISS = "or dismiss ID --reason PROOF"
@@ -50,7 +50,7 @@ $fixed
    add, rules they break. The rest of the change was reviewed already: read it as
    context. Report only a defect you can show with a concrete scenario.
 
-Each finding says:
+Each finding says, in $language:
 - `criticality`: `critical` (data lost or damaged, a security hole, the main use
   broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
   result for the user);
@@ -60,8 +60,8 @@ Each finding says:
   into it; `consequence`: what it costs whoever does. Each for a reader who does not
   know the code, without repeating the others.
 
-Your last message is this JSON and nothing else, `reopened` naming the fixes that do
-not hold:
+Your last message is this JSON and nothing else, its texts in $language, `reopened`
+naming the fixes that do not hold:
 {"reopened": {"F1": "why the fix does not hold"}, "findings": [{"criticality":
 "major", "pre_existing": false, "file": "path/to/file.py", "line": 12, "title": "…",
 "problem": "…", "scenario": "…", "consequence": "…"}]}
@@ -81,6 +81,10 @@ def _issue(number: int, repo: str | None) -> dict[str, Any]:
 def load(item: dict[str, Any]) -> Review:
     found = comments.own(item, MARKER)
     return of_comment(str(found["body"])) if found else Review()
+
+
+def _language(item: dict[str, Any]) -> str:
+    return language_of(str(item.get("body") or ""))
 
 
 def _level(item: dict[str, Any]) -> str:
@@ -113,7 +117,8 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
         base, head = _range(repo, Path.cwd())
         return (
             f'the native review: the `code-review` skill, args "{_level(item)} '
-            f'{base}...{head}"; the findings it reports, as JSON, to `{cli} pass FILE`'
+            f'{base}...{head}"; the findings it reports, in '
+            f"{language_name(_language(item))}, as JSON, to `{cli} pass FILE`"
         )
     if step == CLEAN:
         return "none, the review is clean"
@@ -141,12 +146,12 @@ def _print(number: int, review: Review, item: dict[str, Any], repo: str | None) 
 
 def _save(number: int, review: Review, item: dict[str, Any], repo: str | None) -> None:
     repo_url = str(item["url"]).rsplit("/issues/", 1)[0]
-    body = render(review, repo_url, language_of(str(item.get("body") or "")))
+    body = render(review, repo_url, _language(item))
     url, _ = comments.upsert(number, repo, MARKER, body, item)
     print(f"#{number}: review comment {url}")
 
 
-def _brief(number: int, review: Review, repo: str | None) -> str:
+def _brief(number: int, review: Review, item: dict[str, Any], repo: str | None) -> str:
     if not review.passes:
         raise ReviewError("no pass yet: the native review comes first")
     if review.open():
@@ -170,6 +175,7 @@ def _brief(number: int, review: Review, repo: str | None) -> str:
         head=head,
         last=last,
         fixed="\n".join(fixed),
+        language=language_name(_language(item)),
     )
 
 
@@ -178,7 +184,7 @@ def run(args: argparse.Namespace) -> int:
     item = _issue(number, repo)
     review = load(item)
     if action == "brief":
-        print(_brief(number, review, repo))
+        print(_brief(number, review, item, repo))
         return 0
     if action is None:
         if args.json:

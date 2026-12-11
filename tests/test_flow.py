@@ -90,7 +90,8 @@ def test_show_reads_an_issue_without_its_hints(
     lines = out.splitlines()
     assert lines[0] == "#7 Trips (open)"
     assert lines[2] == "feature · P2 · size:M · refine · area:ui"
-    assert lines[3].startswith("readiness 1/5, unticked: specs, acceptance")
+    assert lines[3] == "language: English (en)"
+    assert lines[4].startswith("readiness 1/5, unticked: specs, acceptance")
     assert "empty: context, specs, screens" in out
     assert "Riders see their trips." in out
     assert "<!--" not in out

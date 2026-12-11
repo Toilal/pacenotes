@@ -24,7 +24,7 @@ from pacenotes.review import (
     Review,
     ReviewError,
 )
-from pacenotes.templates import DEFAULT_LANG, locale
+from pacenotes.templates import DEFAULT_LANG, locale, locale_for
 
 REASONED = (DISMISSED, SKIPPED)
 MARKER = "<!-- pacenotes:review -->"
@@ -67,7 +67,7 @@ def _html(text: str) -> str:
 class _Comment:
     def __init__(self, review: Review, repo_url: str, lang: str) -> None:
         self.review, self.repo_url = review, repo_url
-        self.words: dict[str, str] = locale(lang)["review"]
+        self.words: dict[str, str] = locale(locale_for(lang))["review"]
         pieces = BLOCK.split(LAYOUT.read_text(encoding="utf-8"))[1:]
         self.blocks = dict(zip(pieces[::2], pieces[1::2]))
         marks = self._block("marks").split()
