@@ -1,5 +1,5 @@
-"""A branch's review kept in one issue comment: its passes, its findings, how each
-is settled, what comes next, and the merge it holds."""
+"""A branch's review kept in one pull request comment: its passes, its findings,
+how each is settled, what comes next, and the merge it holds."""
 
 from __future__ import annotations
 
