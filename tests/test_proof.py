@@ -89,29 +89,92 @@ func (s *Suite) TestGo(t *testing.T) {
 """
 
 
-@pytest.mark.parametrize(
-    ("name", "line"),
-    [("TestA::test_y", 10), ("test_z", 12), ("tests::adds", 15)],
-)
-def test_comments_and_strings_never_end_a_class(name: str, line: int) -> None:
-    source = '''\
-class TestA:
+PYTHON = '''\
+import pytest
+QUOTES = '"""'
+class TestA(Base):
     def test_x(self):
         assert x == """\\
 hello
 def test_z():
+class TestZ:
 """.strip()
 # more
-/* and
-more */
-    def test_y(self): ...
+    @pytest.mark.slow
+    async def test_y(self): ...
+
+    if pytest:
+        class TestInner:
+            def test_x(self): ...
 
 def test_z(): ...
-pub(crate) mod tests {
-    #[test]
+def test_twice(): ...
+def test_twice(): ...
+'''
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
+    [
+        ("TestA::test_x", 4),
+        ("TestA::test_y", 12),
+        ("TestA::TestInner::test_x", 16),
+        ("test_z", 18),
+        ("test_y[1]", 12),
+        ("test_twice", 0),
+        ("TestZ", 0),
+        ("TestA::test_z", 0),
+        ("TestA::", 0),
+    ],
+)
+def test_the_line_of_a_python_test_is_read_from_its_syntax(
+    name: str, line: int
+) -> None:
+    assert line_of(PYTHON, name) == line
+
+
+RUST = """\
+mod tests {
+    fn parses() { let s = r#"
+hello
+"#; }
+// more
     fn adds() {}
 }
-'''
+pub(crate) mod others {
+    fn adds() {}
+    fn other() {}
+}
+"""
+TYPESCRIPT = """\
+describe("Inbox", () => {
+  it("renders", () => { expect(html).toBe(`
+hello
+`) })
+  it("is empty", () => {})
+})
+describe("Outbox", () => {
+  it("is empty", () => {})
+  it("sends", () => {})
+})
+"""
+
+
+@pytest.mark.parametrize(
+    ("source", "name", "line"),
+    [
+        (RUST, "tests::adds", 6),
+        (RUST, "others::adds", 9),
+        (RUST, "tests::other", 0),
+        (TYPESCRIPT, "Inbox::is empty", 5),
+        (TYPESCRIPT, "Outbox::is empty", 8),
+        (TYPESCRIPT, "Inbox::sends", 0),
+        (TYPESCRIPT, "is empty", 0),
+    ],
+)
+def test_the_text_of_a_string_never_ends_a_block(
+    source: str, name: str, line: int
+) -> None:
     assert line_of(source, name) == line
 
 

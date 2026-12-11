@@ -3,9 +3,12 @@ what was given."""
 
 from __future__ import annotations
 
+import ast
 import re
-from collections.abc import Callable
+import warnings
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TypeVar
 from urllib.parse import quote, unquote
 
 from pacenotes import git
@@ -22,18 +25,22 @@ UNLINKED = re.compile(r"`([^\s:`]+\.\w+::[^`]+)`")
 RUN = re.compile(r"https://\S+/actions/runs/\d+")
 CODE = re.compile(r"`[^`]+`")
 PARAMETERS = re.compile(r"(?<=\w)\[.*\]$")
+MODIFIERS = r"^\s*(?:[\w@.()]+\s+)*"
+BLOCKS = r"class|mod|module|namespace|object|interface|trait|struct"
+SUITES = r"describe|context|suite"
 DEFINED = (
-    r"^\s*(?:[\w@.()]+\s+)*(?:(?:def|class|function|fn|fun|void|Task"
-    r"|mod|module|namespace|object|interface|trait|struct)\s+"
+    rf"{MODIFIERS}(?:(?:def|function|fn|fun|void|Task|{BLOCKS})\s+"
     r"|func\s+(?:\([^)]*\)\s*)?)`?{}`?\s*(?:[(:<{{\[]|extends\b|implements\b|$)"
 )
 CALLED = (
-    r"^\s*(?:(?:it|test|describe|context|specify|scenario|suite)\b[^\"'`]*"
+    rf"^\s*(?:(?:it|test|specify|scenario|{SUITES})\b[^\"'`]*"
     r"|[\])}}]+\()[\"'`]{}[\"'`]"
 )
-LONG = re.compile(r"(\"\"\"|''').*?\1|^[ \t]*/\*.*?\*/", re.DOTALL | re.MULTILINE)
-NO_END = ("(", ")", "[", "]", "{", "}", '"', "'", "#", "//")
+BLOCK = re.compile(
+    rf"{MODIFIERS}(?:{BLOCKS})\s+\w|^\s*(?:{SUITES})\b[\w.]*\s*\(?\s*[\"'`]"
+)
 
+Hit = TypeVar("Hit")
 Locate = Callable[[str, str], str]
 """The link to a test, from its file and its name, '' when it has none."""
 
@@ -85,47 +92,70 @@ def names_a_test(line: str) -> bool:
     return bool(LINK.search(line) or UNLINKED.search(line))
 
 
+def _only(hits: list[tuple[int, Hit]]) -> Hit | None:
+    """The outermost of what was found, each with its depth, when there is only one."""
+    least = min((depth for depth, _ in hits), default=0)
+    outermost = [hit for depth, hit in hits if depth == least]
+    return outermost[0] if len(outermost) == 1 else None
+
+
+def _definitions(
+    node: ast.AST, depth: int = 0
+) -> Iterator[tuple[int, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef]]:
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield depth, child
+            yield from _definitions(child, depth + 1)
+        elif not isinstance(child, ast.expr):
+            yield from _definitions(child, depth)
+
+
+def _line_in_python(tree: ast.AST, names: list[str]) -> int:
+    line = 0
+    for name in names:
+        found = _only([hit for hit in _definitions(tree) if hit[1].name == name])
+        if found is None:
+            return 0
+        tree, line = found, found.lineno
+    return line
+
+
 def _indent(line: str) -> int:
     return len(line) - len(line.lstrip())
 
 
-def _defined(lines: list[str], name: str, start: int, end: int) -> int:
-    """Where a name is defined, the outermost one, -1 for none or more than one."""
-    word = re.escape(name)
-    known = re.compile(f"{DEFINED.format(word)}|{CALLED.format(word)}")
-    hits = [i for i in range(start, end) if known.search(lines[i])]
-    least = min((_indent(lines[i]) for i in hits), default=0)
-    outermost = [i for i in hits if _indent(lines[i]) == least]
-    return outermost[0] if len(outermost) == 1 else -1
-
-
-def _block_end(lines: list[str], at: int, end: int) -> int:
-    """The first line of code after a definition that is no deeper."""
-    for i in range(at + 1, end):
-        text = lines[i].strip()
-        deeper = _indent(lines[i]) > _indent(lines[at])
-        if text and not deeper and not text.startswith(NO_END):
-            return i
-    return end
-
-
-def _emptied(text: re.Match[str]) -> str:
-    """A string or a comment of several lines, without what it says."""
-    count = text[0].count("\n")
-    return "\n" * count + '""' if count else text[0]
+def _line_in_text(lines: list[str], names: list[str]) -> int:
+    """Found by the words that define it. A block goes on until the next one that is no
+    deeper: any other line may be the text of a string."""
+    at, end, depth = -1, len(lines), -1
+    for name in names:
+        word = re.escape(name)
+        known = re.compile(f"{DEFINED.format(word)}|{CALLED.format(word)}")
+        hits = [(_indent(lines[i]), i) for i in range(at + 1, end)]
+        found = _only(
+            [hit for hit in hits if hit[0] > depth and known.search(lines[hit[1]])]
+        )
+        if found is None:
+            return 0
+        at, depth = found, _indent(lines[found])
+        blocks = (i for i in range(at + 1, end) if BLOCK.search(lines[i]))
+        end = next((i for i in blocks if _indent(lines[i]) <= depth), end)
+    return at + 1
 
 
 def line_of(source: str, name: str) -> int:
     """The line of a test in its file, each part of `Class::test` looked for in the one
     before, 0 when it is not there or more than one could be it."""
-    lines = LONG.sub(_emptied, source).split("\n")
-    at, end = -1, len(lines)
-    for part in PARAMETERS.sub("", name).split("::"):
-        at = _defined(lines, part.strip(), at + 1, end) if part.strip() else -1
-        if at < 0:
-            return 0
-        end = _block_end(lines, at, end)
-    return at + 1
+    names = [part.strip() for part in PARAMETERS.sub("", name).split("::")]
+    if not all(names):
+        return 0
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return _line_in_text(source.split("\n"), names)
+    return _line_in_python(tree, names)
 
 
 def at_commit(repo_url: str, commit: str, root: Path) -> Locate:
