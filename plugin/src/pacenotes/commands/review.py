@@ -168,7 +168,24 @@ context
 def _moved(branch: str, last: str) -> bool:
     """Whether the branch reviewed is the one here, with commits since the last."""
     root = Path.cwd()
-    return branch == git.branch(root) and last != git.head(root)
+    try:
+        return branch == git.branch(root) and last != git.head(root)
+    except git.GitError:
+        return False
+
+
+def _steps_if_told(
+    number: int,
+    review: Review,
+    item: dict[str, Any],
+    repo: str | None,
+    extra: str = "",
+) -> str:
+    """The steps of a pass that may not be needed, or why they cannot be told."""
+    try:
+        return _steps(number, review, item, repo, extra)
+    except (gh.GhError, git.GitError) as error:
+        return f" `pacenotes review {number}` gives it once this is solved: {error}"
 
 
 def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -> str:
@@ -184,7 +201,7 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
         return (
             f"none, the review is clean. Code committed since `{last[:7]}` that is not "
             f"the fix of a finding needs one more pass{whose}:"
-            f"{_steps(number, review, item, repo, extra)}"
+            f"{_steps_if_told(number, review, item, repo, extra)}"
         )
     if step == SETTLE:
         return "; ".join(map(_settle_hint, review.open()))
@@ -199,7 +216,7 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
         return (
             f"{told}. To start it over on `{git.head(Path.cwd())[:7]}`, where the "
             f"branch is now:"
-            f"{_steps(number, review, item, repo)}"
+            f"{_steps_if_told(number, review, item, repo)}"
         )
     if step == CAP:
         ids = " ".join(f.id for f in review.to_verify())
