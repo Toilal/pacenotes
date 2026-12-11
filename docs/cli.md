@@ -203,8 +203,8 @@ Other details of the actions:
   ```
 
   Each native finding has one place in it: in the `native` of a finding (several when
-  they are the same defect), `known` as a finding of an earlier pass, or `dismissed` with
-  a reason. Otherwise nothing is recorded, and it says which ones are wrong. A fix made
+  they are the same defect), `known` as a finding of an earlier pass (one that is fixed
+  is then in `reopened` too), or `dismissed` with a reason. Otherwise nothing is recorded, and it says which ones are wrong. A fix made
   since the brief is left to the next pass. Without a pass under way, it records a review
   made elsewhere on the current commit, a JSON list of findings or
   `{"findings": […], "reopened": {…}}`, and refuses the answer to a brief: it is recorded
