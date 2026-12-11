@@ -343,7 +343,8 @@ def test_a_language_quoted_in_a_section_is_not_the_issues() -> None:
     ("lang", "words", "name"),
     [
         ("fr", "fr", "Français (fr)"),
-        ("pt-BR", "pt", "Português (pt-BR)"),
+        ("pt-BR", "pt", "pt-BR"),
+        ("zh-TW", "zh", "zh-TW"),
         ("sv", "en", "sv"),
         ("eng", "en", "eng"),
     ],
