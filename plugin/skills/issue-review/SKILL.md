@@ -35,7 +35,8 @@ what to do now. Follow it until the review is clean; commit before each pass.
      prints it again.
   3. Write that agent's last message verbatim to a scratchpad file, then
      `pacenotes review <N> pass FILE`. An answer it refuses goes back to the same agent,
-     with what it says is wrong: never complete it yourself.
+     with what it says is wrong, or to a fresh one when it says so: never complete it
+     yourself.
 - **Settle** each finding:
   - Critical or major: fix it with a test that fails without the fix.
   - There before the change: fix it when it is the issue's own subject; otherwise open
