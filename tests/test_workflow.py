@@ -374,9 +374,10 @@ def test_setup_apply_creates_labels_writes_and_commits_templates(
 
     assert sum(c[:2] == ["label", "create"] for c in fake_gh.calls) == len(LABELS)
     assert (repo / TEMPLATE_DIR / "bug.md").read_text() == render("bug", "fr")
-    assert committed == [["feature.md", "bug.md", "tech.md"]]
+    written = ["feature.md", "bug.md", "tech.md", "pull_request_template.md"]
+    assert committed == [written]
     assert not [c for c in fake_gh.calls if c[:2] == ["issue", "list"]]
-    assert "Committed: chore: add pacenotes' issue templates" in capsys.readouterr().out
+    assert "Committed: chore: add pacenotes' templates" in capsys.readouterr().out
 
 
 def test_setup_apply_adopt_rewrites_the_open_issues(

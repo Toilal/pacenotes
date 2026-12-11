@@ -26,6 +26,11 @@
     "files": {"title": "Dosyalar ve giriş noktaları", "hint": "Değiştirilecek dosyalar, fonksiyonlar, route'lar, modüller ya da bileşenler, tam yollarıyla: dayatılmış bir çözüm değil, bir başlangıç noktası."},
     "out_of_scope": {"title": "Kapsam dışı", "hint": "Kapsamın kaymasını önlemek için bu issue'nun açıkça YAPMADIĞI şeyler. Gerektiğinde başka issue'lara yönlendirin."},
     "questions": {"title": "Açık sorular", "hint": "Geliştirmeden önce ya da geliştirme sırasında netleştirilecek işlevsel veya teknik belirsizlikler. Boşsa yok demektir."},
+    "brief.pr": {"hint": "1–2 cümleyle, jargon kullanmadan: bu pull request neyi, kimin için değiştiriyor."},
+    "cause": {"title": "Kök neden", "hint": "Yalnızca hata için: ne görüldüğü değil, neden oluştuğu."},
+    "changes": {"title": "Değişiklikler", "hint": "Neyin farklı davrandığı, dosya dosya değil, konu konu."},
+    "decisions": {"title": "Kararlar", "hint": "Okuyanın sorgulayacağı tercihler, her biri nedeniyle birlikte."},
+    "to_know": {"title": "Bilinmesi gerekenler", "hint": "Riskler, güncellerken yapılacaklar, kapsam dışında kalanlar."},
     "technical": {
       "title": "Teknik bilgiler",
       "hint": "Geçerli olanları doldurun.",

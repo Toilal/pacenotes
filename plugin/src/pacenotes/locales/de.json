@@ -26,6 +26,11 @@
     "files": {"title": "Dateien und Einstiegspunkte", "hint": "Die zu ändernden Dateien, Funktionen, Routen, Module oder Komponenten mit ihren genauen Pfaden: ein Ausgangspunkt, keine vorgegebene Lösung."},
     "out_of_scope": {"title": "Nicht im Umfang", "hint": "Was dieses Ticket ausdrücklich NICHT umfasst, damit der Umfang nicht ausufert. Gegebenenfalls auf andere Tickets verweisen."},
     "questions": {"title": "Offene Fragen", "hint": "Funktionale oder technische Unklarheiten, die vor oder während der Entwicklung zu klären sind. Leer heißt: keine."},
+    "brief.pr": {"hint": "In 1 bis 2 Sätzen, ohne Fachjargon: was dieser Pull Request ändert, und für wen."},
+    "cause": {"title": "Ursache", "hint": "Nur bei Bugs: warum der Fehler auftrat, nicht was zu sehen war."},
+    "changes": {"title": "Änderungen", "hint": "Was sich anders verhält, nach Thema, nicht Datei für Datei."},
+    "decisions": {"title": "Entscheidungen", "hint": "Die Entscheidungen, die ein Leser hinterfragen würde, jeweils mit Begründung."},
+    "to_know": {"title": "Gut zu wissen", "hint": "Risiken, was beim Update zu tun ist, was ausgelassen wurde."},
     "technical": {
       "title": "Technische Informationen",
       "hint": "Ausfüllen, was zutrifft.",

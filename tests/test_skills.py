@@ -65,6 +65,15 @@ AUTONOMY = (
     "then `autonomy` to take the recommended answers and ask only about a decision "
     "that blocks."
 )
+DESCRIPTION = (
+    "`pacenotes pr <N>` gives the commits made since the PR's description was written. "
+    "Rewrite the sections they make wrong or incomplete, and only those: "
+    "`pacenotes pr <N> --fill ID=FILE` (`--body FILE` when it has no section). A "
+    "behaviour, a decision or something to do when updating counts; a typo, a test or "
+    "a fix that changes nothing it says does not. It says the state of the branch, "
+    "never its history, and copies neither the proofs, the findings nor the test "
+    "results."
+)
 DELEGATES = "Its rules are in it, not here."
 CHECKOUT = "Run in the worktree of the issue's branch."
 SHARED = {
@@ -87,6 +96,7 @@ SHARED = {
         "issue-verify",
         "issue-merge",
     },
+    DESCRIPTION: {"issue-review", "issue-merge"},
     DELEGATES: {"issue-autopilot", "issue-ship"},
     CHECKOUT: {"issue-review", "issue-verify", "issue-merge"},
 }
@@ -254,6 +264,23 @@ def test_the_pull_request_is_titled_in_the_repositorys_language() -> None:
     skill = ROOT / "plugin" / "skills" / "issue-implement" / "SKILL.md"
     text = " ".join(skill.read_text().split())
     assert "`--title` in the repository's language when the issue is in another" in text
+
+
+def test_the_pull_request_opens_with_its_description() -> None:
+    skill = PLUGIN / "skills" / "issue-implement" / "SKILL.md"
+    text = " ".join(skill.read_text().split())
+    opens = "`pacenotes pr <N> --fill ID=FILE --fill ID=FILE` opens the draft PR"
+    assert f"At the first commit, {opens}" in text
+    assert "Its description is written from the issue" in text
+
+
+def test_the_description_is_checked_before_the_review_and_before_the_merge() -> None:
+    review, merge = (
+        " ".join(_body(PLUGIN / "skills" / name / "SKILL.md").split())
+        for name in ("issue-review", "issue-merge")
+    )
+    assert f"**Before the first pass**, check the description. {DESCRIPTION}" in review
+    assert f"**Description**: {DESCRIPTION} 4. **Merge**" in merge
 
 
 def test_the_author_of_a_review_only_settles() -> None:

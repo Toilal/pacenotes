@@ -10,7 +10,7 @@ was reviewed. Twelve skills read and write them:
 
 | Skill | What it does |
 |---|---|
-| `/pacenotes:issue-setup` | sets a repository up: the labels, the issue templates in your language, the open issues brought to them |
+| `/pacenotes:issue-setup` | sets a repository up: the labels, the issue and pull request templates in your language, the open issues brought to them |
 | `/pacenotes:issue-ideate` | looks for ideas with you, from a theme, a problem or nothing, digs into the ones you keep and opens their issues |
 | `/pacenotes:issue-new` | opens an issue from a bug, an idea or the conversation, labelled, with a spec body |
 | `/pacenotes:issue-card` | shows an issue on one screen: why, what changes, what stays, the criteria, what is left to decide |
@@ -18,14 +18,14 @@ was reviewed. Twelve skills read and write them:
 | `/pacenotes:issue-next` | picks the next issue to work on: refined first, then by priority, bugs first, smaller first |
 | `/pacenotes:issue-autopilot` | runs issues all the way without stopping, from refining to merging, one after the other |
 | `/pacenotes:issue-ship` | takes a ready issue to its merge, through the four skills below |
-| `/pacenotes:issue-implement` | builds an issue in a worktree, with its tests, and opens its draft pull request |
+| `/pacenotes:issue-implement` | builds an issue in a worktree, with its tests, and opens its draft pull request, described from the first commit |
 | `/pacenotes:issue-review` | reviews the branch and fixes what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who checks and sorts its findings, all in one comment of the pull request |
 | `/pacenotes:issue-verify` | proves each acceptance criterion from the branch and records the proof on the issue |
 | `/pacenotes:issue-merge` | lands the pull request: branch up to date, checks green, the acceptance and review gates, merge, cleanup |
 
-Issues are written from templates (feature, bug, technical task) in 14 languages,
-English by default, whose sections carry invisible anchors the skills fill in; copy
-them into your repository to customize them
+Issues (feature, bug, technical task) and pull requests are written from templates in 14
+languages, English by default, whose sections carry invisible anchors the skills fill
+in; copy them into your repository to customize them
 ([docs/templates.md](https://github.com/Toilal/pacenotes/blob/main/docs/templates.md)).
 
 Claude picks them from plain requests too: *"what should I work on next?"*, *"open an
@@ -41,7 +41,7 @@ From Claude Code:
 
 It needs the [GitHub CLI](https://cli.github.com) 2.73 or newer, logged in
 (`gh auth login`), and Python 3.9 or newer as `python3`. Then, in a repository, run `/pacenotes:issue-setup`
-(or ask Claude *"set up pacenotes"*): it creates the labels, installs the issue
+(or ask Claude *"set up pacenotes"*): it creates the labels, installs the
 templates in the language you pick and labels the open issues, asking before each
 change. The labels and what each means are in
 [docs/labels.md](https://github.com/Toilal/pacenotes/blob/main/docs/labels.md).

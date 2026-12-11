@@ -20,9 +20,12 @@ Run in the worktree of the issue's branch.
 2. **Checks**: `gh pr checks --watch`, in the background, until all are green. What the CI
    does not run, run here. A failing test that passes when run again is flaky: name it in
    the PR. Any other failure is fixed.
-3. **Description**: `pacenotes pr <N> --body FILE`: what changed and why (for a bug, the
-   root cause), and what its reader must know. The proofs are on the issue,
-   the review in its own comment: do not copy them.
+3. **Description**: `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
+   the sections they make wrong or incomplete, and only those:
+   `pacenotes pr <N> --fill ID=FILE` (`--body FILE` when it has no section). A behaviour, a
+   decision or something to do when updating counts; a typo, a test or a fix that changes
+   nothing it says does not. It says the state of the branch, never its history, and copies
+   neither the proofs, the findings nor the test results.
 4. **Merge**: `pacenotes merge <N>` merges as the repository does, closes the issue and
    deletes the branch on origin.
    - It refuses while a criterion is pending (the `issue-verify` skill) or the review is

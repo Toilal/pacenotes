@@ -21,8 +21,10 @@ all:
 
 - pacenotes' [templates](templates.md) in `LANG` (by default, the language of the
   repository's own templates, else `en`), against the checkout's
-  `.github/ISSUE_TEMPLATE/`: `+` to write, or lacking only its language comment, `=` up to
-  date, `~` differs (customized, or another language; overwritten with `--force` only).
+  `.github/ISSUE_TEMPLATE/` and `.github/pull_request_template.md`: `+` to write, or
+  lacking only its language comment, `=` up to date, `~` differs (customized, or another
+  language; overwritten with `--force` only). A pull request template that is not
+  pacenotes' is kept, even with `--force`.
   The templates written, and only them, are committed, unless `--no-commit`;
 - pacenotes' [labels](labels.md), as `labels` lists them;
 - the open issues, rewritten by `adopt --all` with `--adopt` only.
@@ -73,13 +75,14 @@ pacenotes search WORDS… [--limit N] [--json]
 Issues open or closed matching the words, one line each: number, state, status, title.
 
 ```
-pacenotes template {feature,bug,tech} [--lang LANG] [--output FILE]
+pacenotes template {feature,bug,tech,pr} [--lang LANG] [--output FILE]
 ```
 
 The body of a new issue: the repository's own template (in the checkout's
 `.github/ISSUE_TEMPLATE/`, any file carrying `<!-- pacenotes:template KIND -->`), else
 pacenotes' in `LANG` (by default, the language of the repository's other templates, else
-`en`). On stderr: where it came from, its language and the labels it sets.
+`en`). On stderr: where it came from, its language and the labels it sets. With `pr`, the
+template of the [pull requests](templates.md#the-pull-request).
 
 ```
 pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {high,medium,low}]
@@ -136,13 +139,27 @@ with `--fill`, replaces the sections named, the rest of the body as it is, in on
 They run in the checkout of the work's branch (a worktree).
 
 ```
-pacenotes pr NUMBER [--title TITLE] [--body FILE]
+pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
 ```
 
 Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
-against the default branch, titled as the issue, its description ending with
-`Closes #NUMBER`. With the pull request open, pushes and updates its title or
-description when given.
+against the default branch, titled as the issue, its description on the
+[pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
+With the pull request open, pushes and updates its title or description when given, and
+adds a missing `Closes #NUMBER`.
+
+- **`--fill ID=FILE`** writes a section and keeps the others, what was changed by hand
+  included; one the description lacks is added where the template has it. The root cause
+  is left out when the issue is no bug, unless it is given.
+- **`--body FILE`** gives the whole description: for a repository whose template is not
+  pacenotes', or a pull request written without sections. `--fill` is refused there, and
+  nothing is pushed.
+
+It ends with where the description stands: none yet, up to date, or the commits made
+since it was written, neither the merges nor what they brought from the base branch. The
+commit it was written at is in a comment GitHub does not show, set by `--fill` and
+`--body`; when the branch no longer has it, all the branch's commits are given. Sections
+left empty are named.
 
 ```
 pacenotes review NUMBER [--json]
@@ -255,7 +272,8 @@ every acceptance criterion of the issue is verified or deferred and its review h
 critical or major finding of the change open, nor the fix of one waiting to be reviewed
 again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
-reviewed is merged, and `merge` says so. It marks it ready, merges it with the method
+reviewed is merged, and `merge` says so. Where GitHub is set to write the description in
+the commit, `merge` gives it without its comments nor the sections left empty. It marks it ready, merges it with the method
 the repository allows that the base branch's last 30 commits use most (merge commits,
 squashed `(#N)` subjects, or a linear history: rebase), and stops when a rule holds it.
 Then checks the issue closed and removes its status, deletes the branch on origin
@@ -274,7 +292,7 @@ base branch. Run again on a merged pull request, it does the rest.
 | `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check` | `issue-card`, `issue-ship` |
 | `issue-autopilot` | `next`, `show` | `issue-new`, `issue-refine`, `issue-ship` |
 | `issue-ship` | `show`, `review`, `ac` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
-| `issue-implement` | `show`, `set`, `pr` | `issue-refine` |
+| `issue-implement` | `show`, `set`, `pr`, `template` | `issue-refine` |
 | `issue-review` | `review`, `show`, `pr` | `issue-new` |
 | `issue-verify` | `ac`, `section`, `pr` | `issue-review` |
 | `issue-merge` | `pr`, `merge` | `issue-verify`, `issue-review` |

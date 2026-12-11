@@ -7,6 +7,7 @@ from typing import Any
 
 from pacenotes import comments, git
 from pacenotes.commands import pr
+from pacenotes.description import closes
 from pacenotes.review import Review, ReviewError
 from pacenotes.review_comment import MARKER, of_comment
 
@@ -27,7 +28,7 @@ def pull_request(
     }
     own = _of_branch(repo)
     if own and own["state"] != "CLOSED":
-        if own["number"] in linked or pr.closes(str(own.get("body") or ""), number):
+        if own["number"] in linked or closes(str(own.get("body") or ""), number):
             return own
     found = [pr.pull_request(n, repo) for n in linked]
     opened = [p for p in found if p["state"] == "OPEN"]

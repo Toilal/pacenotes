@@ -1,5 +1,6 @@
-"""Issue templates: one structure per kind, its words from a locale file, its sections
-anchored by comments GitHub does not show, so the skills find them in any language."""
+"""The templates of the issues, one structure per kind, and of the pull requests: their
+words from a locale file, their sections anchored by comments GitHub does not show, so
+the skills find them in any language."""
 
 from __future__ import annotations
 
@@ -11,11 +12,15 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import git
+from pacenotes.description import CLOSES
 from pacenotes.sections import parse
 
 LOCALES = Path(__file__).parent / "locales"
 DEFAULT_LANG = "en"
 TEMPLATE_DIR = Path(".github") / "ISSUE_TEMPLATE"
+PR = "pr"
+PR_TEMPLATE = Path(".github") / "pull_request_template.md"
+PR_FOLDERS = (".github", "", "docs")
 MARKER = re.compile(r"^<!-- pacenotes:template ([a-z]+) -->[ \t]*$", re.M)
 LANG = re.compile(
     r"^<!-- pacenotes:lang ([A-Za-z]+(?:[-_][A-Za-z0-9]+)*) -->[ \t]*$", re.M
@@ -40,6 +45,10 @@ EMOJIS = {
     "out_of_scope": "🚫",
     "questions": "❓",
     "technical": "🔧",
+    "cause": "🔍",
+    "changes": "🔧",
+    "decisions": "🧭",
+    "to_know": "⚠️",
     "readiness": "🔧",
 }
 
@@ -96,6 +105,10 @@ KINDS = {
         readiness=("context", "description", "acceptance", "out_of_scope", "questions"),
     ),
 }
+
+PULL_REQUEST = Kind(
+    sections=("brief", "cause", "changes", "decisions", "to_know"), labels=()
+)
 
 
 class TemplateError(Exception):
@@ -196,7 +209,7 @@ def repo_language(root: Path | None) -> str:
 
 def _repo_told(root: Path | None) -> str:
     """What the first of the repository's own templates to tell one tells, else ''."""
-    found = [repo_template(root, kind) for kind in KINDS] if root else []
+    found = [repo_template(root, kind) for kind in (*KINDS, PR)] if root else []
     for own in filter(None, found):
         told = _told(split_frontmatter(own.read_text(encoding="utf-8"))[1])
         if told:
@@ -231,18 +244,12 @@ def _content(section: str, kind: str, words: dict[str, Any]) -> list[str]:
 
 
 def render(kind: str, lang: str = DEFAULT_LANG) -> str:
-    """The template file, front matter included, as GitHub reads it. It says `lang`,
-    in the words of its locale."""
-    spec = KINDS[kind]
+    """The template file as GitHub reads it, an issue's with its front matter. It says
+    `lang`, in the words of its locale."""
+    spec = KINDS.get(kind, PULL_REQUEST)
     words_in = locale_for(lang)
-    about = locale(words_in)["kinds"][kind]
     lines = [
-        "---",
-        f"name: {json.dumps(about['name'], ensure_ascii=False)}",
-        f"about: {json.dumps(about['about'], ensure_ascii=False)}",
-        f"labels: {json.dumps(list(spec.labels))}",
-        "---",
-        "",
+        *([] if kind == PR else _frontmatter(kind, words_in)),
         f"<!-- pacenotes:template {kind} -->",
         lang_comment(lang),
         "",
@@ -259,7 +266,21 @@ def render(kind: str, lang: str = DEFAULT_LANG) -> str:
         if content:
             lines += ["", *content]
         lines += ["", "---", ""]
+    if kind == PR:
+        lines += [CLOSES, "Closes #", ""]
     return "\n".join(lines)
+
+
+def _frontmatter(kind: str, words_in: str) -> list[str]:
+    about = locale(words_in)["kinds"][kind]
+    return [
+        "---",
+        f"name: {json.dumps(about['name'], ensure_ascii=False)}",
+        f"about: {json.dumps(about['about'], ensure_ascii=False)}",
+        f"labels: {json.dumps(list(KINDS[kind].labels))}",
+        "---",
+        "",
+    ]
 
 
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
@@ -283,9 +304,10 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
 def body_for(
     kind: str, lang: str | None, start: Path, repo: str | None = None
 ) -> tuple[str, list[str], str]:
-    """The body of a new issue of that kind, the labels its template sets, and where
-    it came from: the repository's own template, else pacenotes' in `lang`, by default
-    the language of the repository's other templates. The body says its language.
+    """The body of a new issue of that kind, or of a pull request, the labels its
+    template sets, and where it came from: the repository's own template, else
+    pacenotes' in `lang`, by default the language of the repository's other templates.
+    The body says its language.
     A checkout of another repository than `repo` has no say."""
     root = repo_root(start)
     if root and repo and not git.is_checkout_of(repo, root):
@@ -307,7 +329,7 @@ def body_for(
         lang = lang or repo_language(root)
         meta, body = split_frontmatter(render(kind, lang))
         source = f"pacenotes ({lang})"
-    labels = meta.get("labels", list(KINDS[kind].labels))
+    labels = meta.get("labels", list(KINDS.get(kind, PULL_REQUEST).labels))
     if isinstance(labels, str):
         labels = [label.strip() for label in labels.split(",") if label.strip()]
     return body, [str(label) for label in labels], source
@@ -321,13 +343,30 @@ def repo_root(start: Path) -> Path | None:
 
 
 def repo_template(root: Path, kind: str) -> Path | None:
-    """The repository's own template of that kind: a file of its issue templates
-    carrying pacenotes' marker for it."""
-    folder = root / TEMPLATE_DIR
-    if not folder.is_dir():
-        return None
-    for path in sorted(folder.glob("*.md")):
+    """The repository's own template of that kind: a file of its issue templates, or
+    of its pull request ones, carrying pacenotes' marker for it."""
+    files = pr_templates(root) if kind == PR else (root / TEMPLATE_DIR).glob("*.md")
+    for path in sorted(files):
         found = MARKER.search(path.read_text(encoding="utf-8"))
         if found and found.group(1) == kind:
             return path
     return None
+
+
+def pr_templates(root: Path) -> list[Path]:
+    """The files GitHub reads as pull request templates, in any case."""
+    found = []
+    for folder in (root / name for name in PR_FOLDERS):
+        for path in sorted(folder.iterdir()) if folder.is_dir() else []:
+            if path.name.lower() == "pull_request_template" and path.is_dir():
+                found += sorted(path.iterdir())
+            elif path.stem.lower() == "pull_request_template":
+                found.append(path)
+    return [p for p in found if p.suffix.lower() in (".md", ".txt") and p.is_file()]
+
+
+def foreign_pr_template(root: Path | None) -> Path | None:
+    """The pull request template of a repository that has one, and not pacenotes'."""
+    if root is None or repo_template(root, PR):
+        return None
+    return next(iter(pr_templates(root)), None)

@@ -8,8 +8,8 @@ Guidance for Claude Code (and humans) working in this repository.
 ships as a Claude Code plugin named `pacenotes` (twelve skills, also slash commands
 `/pacenotes:…`) and as a Python CLI (PyPI `pacenotes`) the skills run:
 
-- `issue-setup`: set a repository up (labels, issue templates, open issues brought to
-  them);
+- `issue-setup`: set a repository up (labels, issue and pull request templates, open
+  issues brought to them);
 - `issue-ideate`: find ideas with the user, sort them and dig into the ones kept, then
   open them through `issue-new`;
 - `issue-new`: open an issue from its template, labelled;
@@ -60,12 +60,15 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
     the plugin runs without installing the package.
   - `src/pacenotes/`
     - `schema.py` — pacenotes' labels, the database's schema.
-    - `templates.py` — the issue templates: one structure per kind (`KINDS`), its
-      words from `locales/<lang>.json` (every locale has `en.json`'s keys:
+    - `templates.py` — the templates of the issues, one structure per kind (`KINDS`),
+      and of the pull requests (`PULL_REQUEST`): their words from
+      `locales/<lang>.json` (every locale has `en.json`'s keys:
       `tests/test_templates.py`), rendered with an invisible anchor per section; and
       the repository's own template, found by its `pacenotes:template` marker.
     - `sections.py` — an issue body cut at its anchors: a section read or replaced
       alone.
+    - `description.py` — a pull request's description: its sections, the lines that
+      close issues after them, the commit it was written at.
     - `acceptance.py` — the acceptance criteria's one format, read, written,
       marked, and what keeps an issue from being merged.
     - `proof.py` — a proof as GitHub shows it: the emoji of its kind, its tests as
@@ -132,7 +135,8 @@ module is imported only when it runs.
 - **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,
   `<!-- pacenotes:check ID -->`, `<!-- pacenotes:ac AC-n -->` (and the criteria
   format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->`,
-  `<!-- pacenotes:lang LANG -->` and `<!-- pacenotes:review -->` (with its
+  `<!-- pacenotes:lang LANG -->`, `<!-- pacenotes:closes -->`,
+  `<!-- pacenotes:written COMMIT -->` and `<!-- pacenotes:review -->` (with its
   `pacenotes:review-state` JSON) are what the skills and the repositories'
   customized templates rely on. Rename a section id or a kind only with a migration
   path for existing issues and templates.

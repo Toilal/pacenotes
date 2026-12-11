@@ -11,7 +11,7 @@ import pytest
 
 from pacenotes.cli import main
 from pacenotes.commands.merge import method
-from pacenotes.commands.pr import closes, with_closes
+from pacenotes.description import closes, with_closes
 from pacenotes.sections import fill, tick
 from pacenotes.templates import render, split_frontmatter
 
@@ -257,7 +257,8 @@ def test_pr_pushes_and_opens_a_draft_closing_the_issue(
     assert ["push", "--force-with-lease", "-u", "origin", "trips"] in fake_git.calls
     create = next(c for c in fake_gh.calls if c[:2] == ["pr", "create"])
     assert create[2:8] == ["--draft", "--base", "develop", "--head", "trips", "--title"]
-    assert fake_gh.body_files == ["Closes #7\n"]
+    [body] = fake_gh.body_files
+    assert body.endswith("\nCloses #7\n")
     assert "PR #9 opened as a draft, closing #7" in capsys.readouterr().out
 
 
@@ -267,15 +268,27 @@ def test_pr_updates_the_open_one_with_the_body_given(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
-    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u", "body": "Closes #7"}])
+    fake_gh.on(
+        "pr",
+        "list",
+        returns=[
+            {"number": 9, "url": "u", "baseRefName": "develop", "body": "Closes #7"}
+        ],
+    )
     fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
     fake_gh.on("pr", "edit")
+    fake_git.on("rev-parse", "HEAD", returns=f"{'a' * 40}\n")
+    fake_git.on("merge-base", "--is-ancestor")
+    fake_git.on("fetch")
+    fake_git.on("log")
     body = tmp_path / "pr.md"
     body.write_text("What and why.\n")
 
     assert main(["pr", "7", "--body", str(body), "--repo", "o/r"]) == 0
 
-    assert fake_gh.body_files == ["What and why.\n\nCloses #7\n"]
+    assert fake_gh.body_files == [
+        f"<!-- pacenotes:written {'a' * 40} -->\nWhat and why.\n\nCloses #7\n"
+    ]
 
 
 def test_pr_refuses_the_default_branch(
@@ -474,7 +487,13 @@ def test_pr_renames_the_open_one_and_leaves_its_body(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
-    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u", "body": "Closes #7"}])
+    fake_gh.on(
+        "pr",
+        "list",
+        returns=[
+            {"number": 9, "url": "u", "baseRefName": "develop", "body": "Closes #7"}
+        ],
+    )
     fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
     fake_gh.on("pr", "edit")
 
@@ -482,7 +501,9 @@ def test_pr_renames_the_open_one_and_leaves_its_body(
 
     edit = next(c for c in fake_gh.calls if c[:2] == ["pr", "edit"])
     assert edit == ["pr", "edit", "9", "--title", "Trips for riders", "--repo", "o/r"]
-    assert capsys.readouterr().out == "PR #9 pushed, title updated: u\n"
+    assert capsys.readouterr().out == (
+        "PR #9 pushed, title updated: u\ndescription: none yet\n"
+    )
 
 
 def test_pr_open_with_nothing_to_change_only_pushes(
@@ -491,13 +512,19 @@ def test_pr_open_with_nothing_to_change_only_pushes(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
-    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u", "body": "Closes #7"}])
+    fake_gh.on(
+        "pr",
+        "list",
+        returns=[
+            {"number": 9, "url": "u", "baseRefName": "develop", "body": "Closes #7"}
+        ],
+    )
     fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
 
     assert main(["pr", "7", "--repo", "o/r"]) == 0
 
     assert not any(call[:2] == ["pr", "edit"] for call in fake_gh.calls)
-    assert capsys.readouterr().out == "PR #9 pushed: u\n"
+    assert capsys.readouterr().out == "PR #9 pushed: u\ndescription: none yet\n"
 
 
 def test_merge_with_no_method_allowed_says_so(fake_git: FakeGit) -> None:
@@ -601,11 +628,18 @@ def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
 ) -> None:
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
+    fake_git.on("fetch")
+    fake_git.on("log", returns="feat: trips\n")
     fake_gh.on("api", returns=REPO)
-    fake_gh.on("pr", "list", returns=[{"number": 9, "url": "u", "body": "What."}])
+    fake_gh.on(
+        "pr",
+        "list",
+        returns=[{"number": 9, "url": "u", "baseRefName": "develop", "body": "What."}],
+    )
     fake_gh.on("pr", "edit")
 
     assert main(["pr", "7", "--repo", "o/r"]) == 0
 
     assert fake_gh.body_files == ["What.\n\nCloses #7\n"]
-    assert capsys.readouterr().out == "PR #9 pushed, body updated: u\n"
+    out = capsys.readouterr().out
+    assert out.startswith("PR #9 pushed, body updated: u\n")

@@ -26,6 +26,11 @@
     "files": {"title": "Fichiers / points d'entrée concernés", "hint": "Les fichiers, fonctions, routes, modules ou composants à toucher, avec leurs chemins exacts : un point de départ, pas une solution imposée."},
     "out_of_scope": {"title": "Hors-scope", "hint": "Ce que ce ticket ne fait PAS, explicitement, pour éviter que le périmètre ne dérive. Renvoyer vers d'autres tickets si pertinent."},
     "questions": {"title": "Questions ouvertes", "hint": "Incertitudes fonctionnelles ou techniques à lever avant ou pendant le développement. Vide = aucune."},
+    "brief.pr": {"hint": "En 1 à 2 phrases, sans jargon : ce que cette pull request change, et pour qui."},
+    "cause": {"title": "Cause", "hint": "Bug uniquement : pourquoi il se produisait, pas ce que l'on voyait."},
+    "changes": {"title": "Changements", "hint": "Ce qui se comporte autrement, par sujet, pas fichier par fichier."},
+    "decisions": {"title": "Décisions", "hint": "Les choix qu'un lecteur remettrait en question, chacun avec sa raison."},
+    "to_know": {"title": "À savoir", "hint": "Les risques, ce qu'il faut faire à la mise à jour, ce qui est laissé de côté."},
     "technical": {
       "title": "Informations techniques",
       "hint": "Compléter ce qui s'applique.",

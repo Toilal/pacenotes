@@ -2,29 +2,20 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 from pathlib import Path
 from typing import Any
 
-from pacenotes import gh, git
+from pacenotes import description, gh, git
+from pacenotes.description import closes, with_closes
+from pacenotes.schema import current_names, kind_of
+from pacenotes.sections import SectionError, read_fills
+from pacenotes.templates import PR, body_for, foreign_pr_template, repo_root
 
-OPEN_FIELDS = "number,url,body"
+OPEN_FIELDS = "number,url,body,baseRefName"
 FIELDS = (
     "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
     "comments,closingIssuesReferences"
 )
-
-
-def closes(body: str, number: int) -> bool:
-    keyword = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
-    return re.search(rf"\b{keyword}:?\s+#{number}\b", body, re.I) is not None
-
-
-def with_closes(body: str, number: int) -> str:
-    body = body.strip("\n")
-    if closes(body, number):
-        return body + "\n"
-    return (f"{body}\n\n" if body else "") + f"Closes #{number}\n"
 
 
 def repository(repo: str | None) -> dict[str, Any]:
@@ -61,51 +52,101 @@ def pull_request(number: int | None, repo: str | None) -> dict[str, Any]:
     return found
 
 
+def _filled(
+    current: str, contents: dict[str, str], issue: dict[str, Any], root: Path
+) -> str:
+    """The description with these sections, on the template in use when it says nothing
+    yet."""
+    foreign = foreign_pr_template(repo_root(root))
+    bug = kind_of(current_names(issue.get("labels", []))) == "bug"
+    template = "" if foreign else body_for(PR, None, root)[0]
+    if not description.sections(current):
+        if foreign and contents:
+            raise SectionError(
+                f"{foreign.name}, the repository's pull request template, is not "
+                f"pacenotes': `--body FILE` gives the whole description"
+            )
+        if contents and description.says(current):
+            raise SectionError(
+                "the pull request's description has no section: `--body FILE` gives "
+                "it whole"
+            )
+        if foreign:
+            return current
+        current = description.laid_on(template, current)
+    return description.fill(current, contents, template, bug)
+
+
+def _standing(body: str, since: list[str]) -> str:
+    """Where the description stands: what was done since, what it leaves empty."""
+    if not description.says(body):
+        told = "none yet"
+    elif not since:
+        told = "up to date"
+    elif description.written_at(body):
+        told = f"{len(since)} commit(s) since it was written"
+    else:
+        told = f"written by hand, the branch has {len(since)} commit(s)"
+    empty = ", ".join(description.empty(body))
+    lines = [f"description: {told}", *(f"  {subject}" for subject in since)]
+    return "\n".join([*lines, *([f"empty: {empty}"] if empty else [])])
+
+
 def run(args: argparse.Namespace) -> int:
     root = Path.cwd()
+    if args.body and args.fill:
+        raise SectionError("--body gives the whole description, --fill some sections")
     branch = git.branch(root)
     default = str(repository(args.repo)["default_branch"])
     if branch == default:
         raise git.GitError(
             f"on {default}, the default branch: a pull request needs its own branch"
         )
-    git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
     found = gh.run_json(
         ["pr", "list", "--head", branch, "--state", "open", "--json", OPEN_FIELDS],
         args.repo,
     )
-    given = Path(args.body).read_text(encoding="utf-8") if args.body else None
-    if not found:
-        title = args.title or str(
-            gh.run_json(
-                ["issue", "view", str(args.number), "--json", "title"], args.repo
-            )["title"]
-        )
-        with gh.body_file(with_closes(given or "", args.number)) as path:
+    number = args.number
+    base = str(found[0]["baseRefName"]) if found else default
+    current = str(found[0].get("body") or "") if found else ""
+    body = current.replace("\r\n", "\n")
+    contents = read_fills(args.fill or [])
+    issue = {}
+    if contents or not found:
+        view = ["issue", "view", str(number), "--json", "title,labels"]
+        issue = gh.run_json(view, args.repo)
+    if args.body:
+        body = Path(args.body).read_text(encoding="utf-8")
+    elif contents or not found:
+        body = _filled(body, contents, issue, root)
+    if not closes(body, number) or args.body:
+        body = with_closes(body, number)
+    since = []
+    if args.body or contents:
+        body = description.signed(body, git.head(root))
+    elif description.says(body):
+        written = description.written_at(body)
+        known = written if written and git.is_ancestor(written, root) else ""
+        since = git.own_subjects(known, base, root)
+    git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
+    with gh.body_file(body) as path:
+        if found:
+            changed = body != current.replace("\r\n", "\n")
+            edit = [
+                *(["--title", args.title] if args.title else []),
+                *(["--body-file", path] if changed else []),
+            ]
+            if edit:
+                gh.run(["pr", "edit", str(found[0]["number"]), *edit], args.repo)
+            names = ["title"] * bool(args.title) + ["body"] * changed
+            tail = f", {' and '.join(names)} updated" if names else ""
+            print(f"PR #{found[0]['number']} pushed{tail}: {found[0]['url']}")
+        else:
             create = ["pr", "create", "--draft", "--base", default, "--head", branch]
-            url = (
-                gh.run([*create, "--title", title, "--body-file", path], args.repo)
-                .strip()
-                .splitlines()[-1]
-            )
-        opened = url.rstrip("/").rsplit("/", 1)[-1]
-        print(f"PR #{opened} opened as a draft, closing #{args.number}: {url}")
-        return 0
-    number, url = int(found[0]["number"]), str(found[0]["url"])
-    current = str(found[0].get("body") or "")
-    if given is None and not closes(current, args.number):
-        given = current
-    edit = ["pr", "edit", str(number)]
-    changed = []
-    if args.title:
-        edit += ["--title", args.title]
-        changed.append("title")
-    with gh.body_file(with_closes(given or "", args.number)) as path:
-        if given is not None:
-            edit += ["--body-file", path]
-            changed.append("body")
-        if changed:
-            gh.run(edit, args.repo)
-    tail = f", {' and '.join(changed)} updated" if changed else ""
-    print(f"PR #{number} pushed{tail}: {url}")
+            title = args.title or str(issue["title"])
+            made = gh.run([*create, "--title", title, "--body-file", path], args.repo)
+            url = made.strip().splitlines()[-1]
+            opened = url.rstrip("/").rsplit("/", 1)[-1]
+            print(f"PR #{opened} opened as a draft, closing #{number}: {url}")
+    print(_standing(body, since))
     return 0

@@ -62,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup = _add_command(
         sub,
         "setup",
-        "Set the repository up: labels, issue templates, and with --adopt the open "
+        "Set the repository up: labels, templates, and with --adopt the open "
         "issues rewritten on them.",
         repo,
         lang,
@@ -113,10 +113,15 @@ def build_parser() -> argparse.ArgumentParser:
     template = _add_command(
         sub,
         "template",
-        "The body of a new issue: the repository's template, else pacenotes'.",
+        "The body of a new issue or pull request: the repository's template, else "
+        "pacenotes'.",
         lang,
     )
-    template.add_argument("kind", choices=TEMPLATE_KINDS, help="the issue's kind")
+    template.add_argument(
+        "kind",
+        choices=(*TEMPLATE_KINDS, "pr"),
+        help="the issue's kind, or pr for a pull request",
+    )
     template.add_argument("--output", metavar="FILE", help="write it to FILE")
 
     new = _add_command(
@@ -196,15 +201,16 @@ def build_parser() -> argparse.ArgumentParser:
         sub,
         "pr",
         "Push the current branch and open its draft pull request closing the "
-        "issue, or update it.",
+        "issue, or update it; say where its description stands.",
         repo,
+        fills,
     )
     pr.add_argument("number", type=int, help="the issue it closes")
     pr.add_argument("--title", help="the title (default: the issue's)")
     pr.add_argument(
         "--body",
         metavar="FILE",
-        help="the description; `Closes #N` is added when missing",
+        help="the whole description; `Closes #N` is added when missing",
     )
 
     ac = _add_command(
