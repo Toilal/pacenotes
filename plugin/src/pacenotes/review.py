@@ -212,6 +212,11 @@ class Review:
             done.merged, done.ruled_out = _sorted_out(
                 data, opened.native, {f.id for f in self.findings}
             )
+        elif _answers_a_brief(data):
+            raise ReviewError(
+                "this is the answer to a brief, and no pass is under way: it is "
+                "recorded already. A review made elsewhere is a JSON list of findings"
+            )
         verified = {f.id: f for f in self.findings if f.id in verify}
         unknown = [i for i in reopened if i.upper() not in verified]
         if unknown:
@@ -444,6 +449,16 @@ def _by_id(data: dict[str, Any], key: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ReviewError(f"{key!r} maps the number of a native finding, N1…")
     return {str(k).upper(): v for k, v in value.items()}
+
+
+def _answers_a_brief(data: Any) -> bool:
+    if not isinstance(data, dict):
+        return False
+    return (
+        "known" in data
+        or "dismissed" in data
+        or any("native" in found for found in data.get("findings") or [])
+    )
 
 
 def _sorted_out(

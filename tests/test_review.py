@@ -1152,6 +1152,23 @@ def test_the_repository_given_before_the_action_is_kept(
     assert any(call[1] == "repos/x/y/issues/comments/42" for call in fake_gh.calls)
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"findings": [{**BUG, "native": ["N1"]}]},
+        {"findings": [], "dismissed": {}, "known": {}, "reopened": {}},
+    ],
+)
+def test_an_answer_is_recorded_once(answer: Any) -> None:
+    review = _opened(Review(), FOUND[:1] if answer["findings"] else [])
+    review.record(HEAD, BASE, "now", answer)
+    before = review.to_json()
+
+    with pytest.raises(ReviewError, match="no pass is under way"):
+        review.record(HEAD, BASE, "now", answer)
+    assert review.to_json() == before
+
+
 # what it holds
 
 
