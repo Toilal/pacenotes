@@ -107,6 +107,20 @@ def test_a_label_under_an_old_name_is_renamed_not_created() -> None:
     assert found.create == found.update == found.merge == found.others == []
 
 
+def test_a_label_in_another_case_takes_its_exact_name() -> None:
+    existing = [e for e in _ours() if e["name"] != "priority:high"]
+
+    found = plan([*existing, _old("Priority:High", "Urgent"), OLD[0]])
+
+    assert [(old, label.name) for old, label in found.rename] == [
+        ("Priority:High", "priority:high")
+    ]
+    assert [(old, label.name) for old, label in found.merge] == [
+        ("P1", "priority:high")
+    ]
+    assert found.create == found.update == found.others == []
+
+
 def test_a_label_of_the_repository_named_as_an_old_one_is_left_alone() -> None:
     found = plan([*_without_priorities(), _old("P1", "Phase 1")])
 

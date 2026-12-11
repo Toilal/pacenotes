@@ -22,8 +22,8 @@ class Plan:
 
 
 def plan(existing: Iterable[Mapping[str, Any]]) -> Plan:
-    """What to do for each label. One under an old name is renamed, or merged into the
-    label that has its current name already."""
+    """What to do for each label. One under an old name, or in another case, is renamed;
+    an old one is merged into the label that has its current name already."""
     by_name = {str(label["name"]).lower(): label for label in existing}
     old = {
         current_name(label): str(label["name"])
@@ -36,11 +36,13 @@ def plan(existing: Iterable[Mapping[str, Any]]) -> Plan:
     merge: list[tuple[str, Label]] = []
     for label in LABELS:
         found = by_name.get(label.name.lower())
-        if label.name in old:
-            (merge if found else rename).append((old[label.name], label))
-            if found is None:
-                continue
-        if found is None:
+        if found and label.name in old:
+            merge.append((old[label.name], label))
+        if found and found["name"] != label.name:
+            rename.append((str(found["name"]), label))
+        elif not found and label.name in old:
+            rename.append((old[label.name], label))
+        elif not found:
             create.append(label)
         elif (
             str(found.get("color", "")).lower() != label.color
