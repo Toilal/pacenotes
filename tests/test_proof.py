@@ -172,6 +172,26 @@ describe("Outbox", () => {
 """
 
 
+def test_a_comment_before_a_suite_leaves_it_as_deep() -> None:
+    source = """\
+describe("Inbox", () => {
+  describe("list", () => {
+    /* slow */ describe("pages", () => {
+      it("turns", () => {})
+    })
+    /* both
+       mailboxes */ describe("search", () => {
+      it("finds", () => {})
+    })
+    it("is empty", () => {})
+  })
+})
+"""
+    assert line_of(source, "Inbox::list::pages::turns") == 4
+    assert line_of(source, "Inbox::list::search::finds") == 8
+    assert line_of(source, "Inbox::list::is empty") == 10
+
+
 @pytest.mark.parametrize(
     "opening",
     [
