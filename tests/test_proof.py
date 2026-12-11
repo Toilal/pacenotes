@@ -133,6 +133,18 @@ def test_the_line_of_a_python_test_is_read_from_its_syntax(
     assert line_of(PYTHON, name) == line
 
 
+GO = """\
+package a
+
+/* was:
+func TestOld(t *testing.T) {
+}
+*/
+func TestOld(t *testing.T) {
+}
+/* new */ func TestNew(t *testing.T) {
+}
+"""
 RUST = """\
 mod tests {
     fn parses() { let s = r#"
@@ -188,6 +200,8 @@ test.describe("Inbox", () => {{
 @pytest.mark.parametrize(
     ("source", "name", "line"),
     [
+        (GO, "TestOld", 7),
+        (GO, "TestNew", 9),
         (RUST, "tests::adds", 6),
         (RUST, "others::adds", 9),
         (RUST, "tests::other", 0),
