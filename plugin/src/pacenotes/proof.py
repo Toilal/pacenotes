@@ -39,6 +39,7 @@ CALLED = (
 BLOCK = re.compile(
     rf"{MODIFIERS}(?:{BLOCKS})\s+\w|^\s*(?:[\w.]+\.)?(?:{SUITES})\s*[.(\"'`]"
 )
+COMMENT = re.compile(r"^[ \t]*/\*.*?\*/", re.DOTALL | re.MULTILINE)
 
 Hit = TypeVar("Hit")
 Locate = Callable[[str, str], str]
@@ -150,7 +151,8 @@ def line_of(source: str, name: str) -> int:
             warnings.simplefilter("ignore")
             tree = ast.parse(source)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return _line_in_text(source.split("\n"), names)
+        code = COMMENT.sub(lambda found: "\n" * found[0].count("\n"), source)
+        return _line_in_text(code.split("\n"), names)
     return _line_in_python(tree, names)
 
 
