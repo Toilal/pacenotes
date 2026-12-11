@@ -19,7 +19,7 @@ from pacenotes.templates import render as template
 from .conftest import FakeGh, FakeGit
 
 REPO = "https://github.com/o/r"
-HEAD, BASE, NEXT = "a" * 40, "b" * 40, "d" * 40
+HEAD, BASE = "a" * 40, "b" * 40
 BUG = {
     "criticality": "major",
     "title": "Off by one",
@@ -264,7 +264,7 @@ def test_the_issues_review_is_left_when_the_copy_is_not_the_same(
     host.lost = True
 
     assert main(["review", "7", "move"]) == 1
-    assert "does not show the same review yet" in capsys.readouterr().err
+    assert "does not show the same one" in capsys.readouterr().err
     assert len(host.reviews("issues/7")) == 1
 
 
@@ -298,34 +298,70 @@ def test_a_command_that_changes_a_review_on_the_issue_moves_it(
     assert host.comments["issues/7"] == []
 
 
+def _under_way() -> Review:
+    review = Review()
+    review.open_pass(HEAD, BASE, BASE, [], branch="trips")
+    return review
+
+
+def _dismissed() -> Review:
+    review = _review([BUG])
+    review.settle(["F1"], "dismissed", note="No loop there.")
+    return review
+
+
+@pytest.mark.parametrize(
+    ("on_issue", "on_pull"),
+    [
+        (_review([BUG]), _review([], at="2026-12-11 09:00")),
+        (_under_way(), _review([BUG])),
+        (_dismissed(), _review([BUG])),
+        (_review([BUG]), _dismissed()),
+    ],
+)
 def test_another_review_on_the_pull_request_leaves_the_issues(
-    host: Host, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    host: Host,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    on_issue: Review,
+    on_pull: Review,
 ) -> None:
-    host.put("issues/7", _review([BUG]))
-    host.put("pull/9", _review([], at="2026-12-11 09:00"))
+    host.put("issues/7", on_issue)
+    host.put("pull/9", on_pull)
+    said = f"the one on {REPO}/pull/9 is another review"
 
     assert main(["review", "7", "move"]) == 1
-    assert f"the one on {REPO}/pull/9 is another review" in capsys.readouterr().err
+    assert said in capsys.readouterr().err
     assert main(["review", "7", "pass", _file(tmp_path, [])]) == 0
-    assert "#7: the review on the issue is left there" in capsys.readouterr().out
+    assert said in capsys.readouterr().out
 
-    assert len(host.reviews("issues/7")) == 1
+    [left] = host.reviews("issues/7")
+    assert left.to_json() == on_issue.to_json()
     assert len(host.reviews("pull/9")[0].passes) == 2
 
 
-def test_a_review_follows_the_one_it_came_from() -> None:
-    one = _review([BUG])
-    two = Review.from_json(one.to_json())
-    two.settle(["F1"], "dismissed", note="No.")
-    two.record(HEAD, BASE, "2026-12-11 09:00", [])
-    under_way = Review.from_json(two.to_json())
-    under_way.open_pass(NEXT, BASE, HEAD, [], branch="trips")
+def test_an_action_whose_move_fails_is_not_recorded(
+    host: Host, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host.put("issues/7", _review([BUG]))
+    report = _file(tmp_path, [BUG])
 
-    assert two.follows(one)
-    assert under_way.follows(two)
-    assert not one.follows(two)
-    assert not two.follows(under_way)
-    assert not _review([BUG], at="2026-12-12 10:00").follows(one)
+    def refused(args: Sequence[str], repo: str | None = None) -> str:
+        if "DELETE" in args:
+            raise gh.GhError("HTTP 502")
+        return host.run(args, repo)
+
+    monkeypatch.setattr(gh, "run", refused)
+    for _ in range(2):
+        assert main(["review", "7", "pass", report]) == 1
+        assert len(host.reviews("pull/9")[0].passes) == 1
+        assert len(host.reviews("issues/7")) == 1
+
+    monkeypatch.setattr(gh, "run", host.run)
+    assert main(["review", "7", "pass", report]) == 0
+    [review] = host.reviews("pull/9")
+    assert (len(review.passes), len(review.findings)) == (2, 2)
+    assert host.comments["issues/7"] == []
 
 
 def test_only_the_users_own_review_is_read(host: Host) -> None:

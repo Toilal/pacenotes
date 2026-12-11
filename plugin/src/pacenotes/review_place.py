@@ -49,19 +49,25 @@ def needed(number: int, pr: dict[str, Any] | None) -> dict[str, Any]:
     return pr
 
 
-def leave_issue(
-    item: dict[str, Any], pr: dict[str, Any], review: Review, repo: str | None
-) -> str:
-    """Deletes the issue's comment once the pull request, given as it was before, shows
-    `review`: why it is kept, else ''."""
-    old, left = comments.own(item, MARKER), kept_in(item)
-    if old is None or left is None:
-        return ""
-    if kept_in(pr) and not review.follows(left):
-        return f"the one on {pr['url']} is another review"
-    now = gh.run_json(["pr", "view", str(pr["number"]), "--json", "comments"], repo)
-    copy = kept_in(now)
-    if copy is None or copy.to_json() != review.to_json():
-        return f"{pr['url']} does not show the same review yet"
+def differ(item: dict[str, Any], pr: dict[str, Any]) -> bool:
+    """Whether the pull request has another review than the one still on the issue."""
+    left, there = kept_in(item), kept_in(pr)
+    return bool(left and there and left.to_json() != there.to_json())
+
+
+def move(item: dict[str, Any], pr: dict[str, Any], repo: str | None) -> dict[str, Any]:
+    """The pull request with the issue's review taken to it as it is. The issue's
+    comment goes only once the pull request shows the same."""
+    old = comments.own(item, MARKER)
+    if old is None:
+        return pr
+    if kept_in(pr) is None:
+        comments.upsert(pr, MARKER, str(old["body"]), repo)
+        view = ["pr", "view", str(pr["number"]), "--json", PR_FIELDS]
+        pr = gh.run_json(view, repo)
+    if kept_in(pr) is None or differ(item, pr):
+        raise ReviewError(
+            f"the review is left on the issue: {pr['url']} does not show the same one"
+        )
     comments.delete(old, repo)
-    return ""
+    return pr

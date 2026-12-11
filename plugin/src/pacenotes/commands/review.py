@@ -36,6 +36,7 @@ FIELDS = f"body,comments,labels,url,{review_place.CLOSED_BY}"
 LIGHT = {"XS", "S"}
 NATIVE_OPTIONS = "--include-nits --include-pre-existing"
 OR_DISMISS = "or dismiss ID --reason PROOF"
+_LEFT = "the review on the issue is left there, the one on {} is another review"
 # What the reviewer keeps and looks for: the first pass finds the defects of the branch,
 # the later ones check its fixes.
 KEEPS = """\
@@ -284,27 +285,25 @@ def _saved(
     pr: dict[str, Any],
     repo: str | None,
 ) -> str:
-    url = _write(review, item, pr, repo)
-    why = review_place.leave_issue(item, pr, review, repo)
-    left = f"\n#{number}: the review on the issue is left there, {why}" if why else ""
-    return f"#{number}: review comment {url}{left}"
+    """Writes the review on the pull request, the issue's taken there first: a move that
+    fails leaves the action undone, to run again."""
+    left = ""
+    if review_place.differ(item, pr):
+        left = f"\n#{number}: {_LEFT.format(pr['url'])}"
+    else:
+        pr = review_place.move(item, pr, repo)
+    return f"#{number}: review comment {_write(review, item, pr, repo)}{left}"
 
 
 def _move(
-    number: int,
-    review: Review,
-    item: dict[str, Any],
-    pr: dict[str, Any],
-    repo: str | None,
+    number: int, item: dict[str, Any], pr: dict[str, Any], repo: str | None
 ) -> None:
     if review_place.kept_in(item) is None:
         print(f"#{number}: no review on the issue, nothing to move")
         return
-    if review_place.kept_in(pr) is None:
-        _write(review, item, pr, repo)
-    why = review_place.leave_issue(item, pr, review, repo)
-    if why:
-        raise ReviewError(f"the review of #{number} is left on the issue: {why}")
+    if review_place.differ(item, pr):
+        raise ReviewError(f"#{number}: {_LEFT.format(pr['url'])}")
+    review_place.move(item, pr, repo)
     print(f"#{number}: review moved to {pr['url']}")
 
 
@@ -425,7 +424,7 @@ def run(args: argparse.Namespace) -> int:
         return 0
     pr = review_place.needed(number, found)
     if action == "move":
-        _move(number, review, item, pr, repo)
+        _move(number, item, pr, repo)
         return 0
     root = Path.cwd()
     if action == "pass":
