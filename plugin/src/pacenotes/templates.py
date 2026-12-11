@@ -279,8 +279,13 @@ def body_for(
         meta, body = split_frontmatter(own.read_text(encoding="utf-8"))
         source = str(own.relative_to(root))
         told = lang or _told(body) or _repo_told(root)
-        if told and not LANG.search(parse(body)[0]):
-            body = MARKER.sub(rf"\g<0>\n{lang_comment(told)}", body, count=1)
+        header = parse(body)[0]
+        if told and not LANG.search(header):
+            line = lang_comment(told)
+            if MARKER.search(header):
+                body = MARKER.sub(rf"\g<0>\n{line}", body, count=1)
+            else:
+                body = f"{line}\n{body}"
     else:
         lang = lang or repo_language(root)
         meta, body = split_frontmatter(render(kind, lang))
