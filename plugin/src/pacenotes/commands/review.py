@@ -244,7 +244,7 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
         return (
             f"the user decides on the fixes not reviewed again, {ids}: "
             f"`{cli} dismiss ID --reason WHY`, `pacenotes merge {number} --force`, or "
-            f"one more pass:{_steps(number, review, item, repo, ' --extra')}"
+            f"one more pass:{_steps_if_told(number, review, item, repo, ' --extra')}"
         )
     return (
         f"pass {len(review.passes) + 1} of {MAX_PASSES} at most:"
