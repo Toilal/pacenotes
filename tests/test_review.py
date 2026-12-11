@@ -1459,6 +1459,20 @@ def test_a_fixed_finding_dismissed_during_a_pass_is_known_as_such() -> None:
     assert review.findings[0].status == "dismissed"
 
 
+def test_at_the_limit_the_ways_on_need_no_git(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review = _reviewed(*([] for _ in range(MAX_PASSES - 1)), [BUG])
+    review.fix("F1", FIX, test="t::a")
+    _world(fake_gh, fake_git, _comment(review))
+    fake_git.on("fetch", fails="Permission denied (publickey).")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "`pacenotes merge 7 --force`, or one more pass: `pacenotes review 7`" in out
+    assert "once this is solved: Permission denied" in out
+
+
 # what it holds
 
 
