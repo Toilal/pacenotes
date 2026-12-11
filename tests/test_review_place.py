@@ -436,3 +436,20 @@ def test_show_gives_the_issue_when_its_review_cannot_be_read(
     monkeypatch.setattr(gh, "run", refused)
     assert main(["show", "7"]) == 0
     assert "review: cannot be read, HTTP 502" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("review", "said"),
+    [
+        (_review([BUG]), "F1 open"),
+        (_review([]), "its review is the one of PR #12, not of PR #9"),
+    ],
+)
+def test_the_merge_waits_for_the_review_kept_on_another_pull_request(
+    host: Host, capsys: pytest.CaptureFixture[str], review: Review, said: str
+) -> None:
+    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
+    host.put("pull/12", review)
+
+    assert main(["merge", "7"]) == 1
+    assert f"#7 is not reviewed clean: {said}" in capsys.readouterr().err
