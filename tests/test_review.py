@@ -64,7 +64,7 @@ FOUND = [
 
 def _opened(review: Review, native: Any, **more: Any) -> Review:
     start = review.passes[-1].head if review.passes else BASE
-    review.open_pass(NEXT, BASE, start, native, **more)
+    review.open_pass(NEXT, BASE, start, native, branch="trips", **more)
     return review
 
 
@@ -77,7 +77,7 @@ def _told(review: Review, answer: Any = None) -> dict[str, Any]:
 def _reviewed(*reports: Any) -> Review:
     review = Review()
     for report in reports:
-        review.record(HEAD, BASE, "2026-12-10 10:00", report)
+        review.record(HEAD, BASE, "2026-12-10 10:00", report, branch="trips")
     return review
 
 
@@ -1252,6 +1252,10 @@ def test_a_clean_review_gives_the_pass_for_the_commits_added_since(
     assert main(["review", "7"]) == 0
     assert f"--include-pre-existing {BASE}...{NEXT}" in capsys.readouterr().out
 
+    fake_git.on("branch", "--show-current", returns="develop\n")
+    assert main(["review", "7"]) == 0
+    assert "next: none, the review is clean\n" in capsys.readouterr().out
+
 
 def test_a_pass_starts_over_with_a_native_review_of_the_new_commit(
     fake_gh: FakeGh,
@@ -1339,6 +1343,23 @@ def test_a_finding_fixed_during_a_pass_is_still_known_as_the_brief_gave_it() -> 
 
     assert (done.native, done.merged) == (1, 1)
     assert review.findings[0].status == "fixed"
+
+
+def test_a_pass_is_known_by_its_branch(
+    fake_gh: FakeGh, fake_git: FakeGit, tmp_path: Path
+) -> None:
+    _world(fake_gh, fake_git)
+    report = tmp_path / "report.json"
+    report.write_text("[]")
+    assert main(["review", "7", "pass", str(report)]) == 0
+    assert main(["review", "7", "brief", str(report), *AT]) == 0
+
+    elsewhere, opened = map(of_comment, fake_gh.body_files)
+    assert elsewhere.passes[0].branch == "trips"
+    assert opened.opened
+    assert opened.opened.branch == "trips"
+    done = opened.record("", "", "now", _told(opened))
+    assert done.branch == "trips"
 
 
 # what it holds

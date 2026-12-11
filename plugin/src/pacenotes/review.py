@@ -105,6 +105,7 @@ class Pass:
     native: int | None = None
     merged: int = 0
     ruled_out: list[dict[str, str]] = field(default_factory=list)
+    branch: str = ""
 
 
 @dataclass
@@ -131,6 +132,7 @@ class Opened:
     native: list[Native] = field(default_factory=list)
     verify: dict[str, str] = field(default_factory=dict)
     fixed: list[str] = field(default_factory=list)
+    branch: str = ""
 
 
 @dataclass
@@ -183,7 +185,14 @@ class Review:
         return ""
 
     def open_pass(
-        self, head: str, base: str, start: str, data: Any, extra: bool = False
+        self,
+        head: str,
+        base: str,
+        start: str,
+        data: Any,
+        *,
+        branch: str = "",
+        extra: bool = False,
     ) -> Opened:
         """Opens a pass on the findings of its native review."""
         if self.open():
@@ -206,16 +215,19 @@ class Review:
             native=native,
             verify=verify,
             fixed=[f.id for f in self.findings if f.status == FIXED],
+            branch=branch,
         )
         return self.opened
 
-    def record(self, head: str, base: str, at: str, data: Any) -> Pass:
+    def record(
+        self, head: str, base: str, at: str, data: Any, branch: str = ""
+    ) -> Pass:
         """A pass and what it reported: new findings, fixes that do not hold. It is the
         one under way if any, on the commit that one is about."""
         opened = self.opened
         new, reopened = parse_report(data)
         verify = {f.id: f.commit for f in self.to_verify()}
-        done = Pass(number=len(self.passes) + 1, head=head, base=base, at=at)
+        done = Pass(len(self.passes) + 1, head, base, at, branch=branch)
         if opened:
             given = data.get("brief") if isinstance(data, dict) else None
             if given != opened.id:
@@ -226,7 +238,7 @@ class Review:
                 )
             verify = opened.verify
             done.head, done.base, done.start = opened.head, opened.base, opened.start
-            done.native = len(opened.native)
+            done.native, done.branch = len(opened.native), opened.branch
             done.merged, done.ruled_out = _sorted_out(
                 data,
                 opened.native,
