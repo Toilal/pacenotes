@@ -5,6 +5,7 @@ labels: ["type:bug", "status:refine"]
 ---
 
 <!-- pacenotes:template bug -->
+<!-- pacenotes:lang en -->
 
 <!-- pacenotes:section brief -->
 ### 🗣️ In short
