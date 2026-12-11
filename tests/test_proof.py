@@ -51,6 +51,7 @@ def test_the_kind_of_a_proof_is_told_from_its_text(text: str, kind: str) -> None
         "tests/test_a.py::test_b[x-1], src/a b.py",
         "src/(app)/inbox.test.ts::returns []",
         "tests/test_a.py::test_b, then by hand",
+        "tests/test_a.py::test_b[1, 2]",
     ],
 )
 def test_a_linked_test_reads_back_as_it_was_given(text: str) -> None:
@@ -108,3 +109,26 @@ def test_a_test_is_found_in_a_file_that_is_not_utf_8(tmp_path: Path) -> None:
     link = at_commit("https://github.com/o/r", git.head(tmp_path), tmp_path)
 
     assert link("test_a.py", "test_b").endswith("/test_a.py#L2")
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("tests/a.py::t1,tests/b.py::t2", ["t1", "t2"]),
+        ("tests/a.py::t1, tests/b.py::t2", ["t1", "t2"]),
+        ("tests/a.py::t[1, 2], tests/b.py::t2", ["t[1, 2]", "t2"]),
+        ("`a.ts::shows a, b`, then by hand", ["shows a, b"]),
+        ("seen by hand, tests/a.py::t1", ["t1"]),
+    ],
+)
+def test_each_test_is_linked_under_its_whole_name(text: str, names: list[str]) -> None:
+    asked = []
+
+    def locate(path: str, name: str) -> str:
+        asked.append(name)
+        return f"https://github.com/o/r/blob/{'a' * 40}/{path}"
+
+    line = shown(text, locate)
+
+    assert asked == names
+    assert all(f"[`{name}`](https://" in line for name in names)
