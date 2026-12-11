@@ -416,3 +416,23 @@ def test_show_prints_someone_elses_review_without_its_state(
     assert "Comments: 1" in out
     assert "Off by one" in out
     assert "review-state" not in out
+
+
+def test_show_gives_the_issue_when_its_review_cannot_be_read(
+    host: Host, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host._post("pull/9", f"{MARKER}\n## Review")
+    assert main(["show", "7"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("#7 Trips (open)")
+    assert f"pull request: {REPO}/pull/9\n" in out
+    assert "review: cannot be read, the review comment has lost its state" in out
+
+    def refused(args: Sequence[str], repo: str | None = None) -> str:
+        if list(args[:2]) == ["pr", "view"]:
+            raise gh.GhError("HTTP 502")
+        return host.run(args, repo)
+
+    monkeypatch.setattr(gh, "run", refused)
+    assert main(["show", "7"]) == 0
+    assert "review: cannot be read, HTTP 502" in capsys.readouterr().out
