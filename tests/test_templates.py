@@ -327,6 +327,8 @@ def test_the_language_an_issue_says_wins_over_its_titles() -> None:
 
     assert language_of(body.replace("lang en", "lang fr")) == "fr"
     assert language_of(body.replace("lang en", "lang pt-BR")) == "pt-BR"
+    assert language_of(body.replace("lang en", "lang pt_BR")) == "pt-BR"
+    assert said(body.replace("lang en", "lang FR")) == "Français (fr)"
     assert language_of(_unsaid(body, "en").replace("\n", "\r\n")) == "en"
     assert language_of(body.replace("lang en", "lang fr").replace("\n", "\r\n")) == "fr"
 

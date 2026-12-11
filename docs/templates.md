@@ -74,6 +74,8 @@ does every issue opened from it:
 <!-- pacenotes:lang fr -->
 ```
 
+`LANG` is the language's code, with a region if it matters: `fr`, `pt-BR`.
+
 The skills write everything they put on an issue in that language, and the review's
 comment and its findings too; commits and pull requests follow the repository. The
 comment counts above the first section only. Without it, an issue's language is known by
