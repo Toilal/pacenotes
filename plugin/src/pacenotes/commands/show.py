@@ -4,11 +4,11 @@ import argparse
 import json
 from typing import Any
 
-from pacenotes import acceptance, gh, review_place
+from pacenotes import acceptance, comments, gh, review_place, templates
 from pacenotes.commands.set import _group
 from pacenotes.issues import Issue
 from pacenotes.review import verdict
-from pacenotes.review_comment import MARKER
+from pacenotes.review_comment import MARKER, STATE
 from pacenotes.sections import (
     READINESS,
     Section,
@@ -16,7 +16,6 @@ from pacenotes.sections import (
     parse,
     without_hints,
 )
-from pacenotes.templates import said
 
 FIELDS = f"number,title,state,url,labels,body,comments,{review_place.CLOSED_BY}"
 
@@ -40,16 +39,21 @@ def _content(section: Section) -> str:
     return "\n".join([*lines, *(f"out of format: {line}" for line in malformed)])
 
 
+def _lf(text: object) -> str:
+    return str(text or "").replace("\r\n", "\n")
+
+
 def _comments(item: dict[str, Any]) -> list[dict[str, Any]]:
+    review = comments.own(item, MARKER)
     return [
         {
             "author": str((comment.get("author") or {}).get("login", "")),
             "created_at": str(comment.get("createdAt", ""))[:10],
-            "body": without_hints(str(comment.get("body", "")).replace("\r\n", "\n")),
+            "body": without_hints(STATE.sub("", _lf(comment.get("body")))),
             "url": str(comment.get("url", "")),
         }
         for comment in item.get("comments", [])
-        if MARKER not in str(comment.get("body"))
+        if comment is not review
     ]
 
 
@@ -59,7 +63,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
     comments."""
     item = gh.run_json(["issue", "view", str(number), "--json", FIELDS], repo)
     issue = Issue.from_gh(item)
-    body = str(item.get("body") or "").replace("\r\n", "\n")
+    body = _lf(item.get("body"))
     prefix, sections = parse(body)
     boxes = checks(body)
     _, criteria, _ = acceptance.of_issue(body)
@@ -77,7 +81,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
         "status": issue.status,
         "labels": [label for label in issue.labels if _group(label) is None],
         "template": bool(sections),
-        "language": said(body) if sections else "",
+        "language": templates.said(body) if sections else "",
         "acceptance": acceptance.summary(criteria) if criteria else "",
         "pull_request": str(pr["url"]) if pr else "",
         "review": verdict(review).replace("**", "") if reviewed else "",
@@ -139,10 +143,10 @@ def _text(found: dict[str, Any]) -> str:
         if section["state"] == "empty" or section["id"] == READINESS:
             continue
         lines += ["", f"{section['heading']} [{section['id']}]", section["content"]]
-    comments = found["comments"]
-    if comments:
-        lines += ["", f"Comments: {len(comments)}"]
-    for comment in comments:
+    said = found["comments"]
+    if said:
+        lines += ["", f"Comments: {len(said)}"]
+    for comment in said:
         lines += ["", f"@{comment['author']} {comment['created_at']}"]
         lines.append(comment["body"])
     return "\n".join(lines)
