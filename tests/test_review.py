@@ -1208,6 +1208,25 @@ def test_a_native_finding_known_as_a_fixed_one_reopens_it() -> None:
         review.record(HEAD, BASE, "now", answer)
 
 
+def test_a_clean_review_gives_the_pass_for_the_commits_added_since(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review = _reviewed([])
+    _world(fake_gh, fake_git, _comment(review))
+    assert main(["review", "7"]) == 0
+    assert "next: none, the review is clean\n" in capsys.readouterr().out
+
+    fake_git.on("rev-parse", "HEAD", returns=f"{NEXT}\n")
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "next: none, the review is clean. Code committed since `aaaaaaa`" in out
+    assert f"--include-pre-existing {HEAD}...{NEXT}" in out
+
+    fake_git.on("merge-base", "--is-ancestor", fails="not an ancestor")
+    assert main(["review", "7"]) == 0
+    assert f"--include-pre-existing {BASE}...{NEXT}" in capsys.readouterr().out
+
+
 # what it holds
 
 
