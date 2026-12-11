@@ -440,6 +440,22 @@ def test_ac_format_puts_the_labelled_proofs_in_format(
     assert of_issue(body)[1][0].note == "tests/test_inbox.py::test_empty"
 
 
+def test_ac_format_keeps_the_note_of_a_deferred_criterion_ticked_by_hand(
+    fake_gh: FakeGh,
+) -> None:
+    ticked = CRITERIA.replace(
+        "- [ ] <!-- pacenotes:ac AC-2", "- [x] <!-- pacenotes:ac AC-2"
+    )
+    _view(fake_gh, _body(f"{ticked}\nWhen by hand, then read."))
+
+    assert main(["ac", "7", "--format"]) == 0
+
+    _, criteria, malformed = of_issue(fake_gh.body_files[0])
+    note = "prod, a day after, the error rate under 1%"
+    assert malformed == []
+    assert (criteria[1].status, criteria[1].note) == (VERIFIED, note)
+
+
 def test_ac_format_leaves_a_section_already_in_format(fake_gh: FakeGh) -> None:
     _view(fake_gh, _body())
 

@@ -85,7 +85,8 @@ class _Note:
         return cls(status, given[1], line.strip())
 
     def under(self, criterion: Criterion) -> Criterion:
-        return replace(criterion, note=self.text, shown=self.shown)
+        shown = self.shown if self.status == criterion.status else ""
+        return replace(criterion, note=self.text, shown=shown)
 
 
 def _number(criterion_id: str) -> int:
