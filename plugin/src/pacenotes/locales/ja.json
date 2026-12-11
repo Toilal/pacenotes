@@ -49,5 +49,36 @@
         "questions": "ブロッカーとなる**未解決の質問**が残っていない"
       }
     }
+  },
+  "review": {
+    "title": "レビュー",
+    "settled": "対応済み",
+    "passes": "パス",
+    "pass": "パス",
+    "native": "Claude Codeのレビュー",
+    "fresh": "新しいレビュアー",
+    "whole": "ブランチ全体",
+    "fixes": "修正分",
+    "problem": "問題",
+    "scenario": "シナリオ",
+    "consequence": "影響",
+    "fix": "修正",
+    "same": "同じ修正：",
+    "reason": "理由",
+    "existing": "この変更の前から存在",
+    "critical": "重大",
+    "major": "重要",
+    "minor": "軽微",
+    "dismissed": "却下",
+    "filed": "別issueに登録：",
+    "skipped": "見送り",
+    "clean": "対応はすべて完了",
+    "to_settle": "要対応",
+    "again": "再レビュー待ちの修正",
+    "stopped": "停止、ユーザーが判断",
+    "checked": "確認した修正",
+    "found": "指摘",
+    "held": "修正は有効",
+    "nothing": "新しい指摘はありません。"
   }
 }

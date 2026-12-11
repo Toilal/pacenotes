@@ -258,12 +258,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="the task of the reviewer of the next pass, fresh context",
     )
     fix = actions.add_parser(
-        "fix", parents=[late_repo], help="findings fixed, by a commit"
+        "fix", parents=[late_repo], help="a finding fixed, by a commit of its own"
     )
-    fix.add_argument("ids", nargs="+", metavar="ID", help="F1…")
-    fix.add_argument("--commit", default="HEAD", help="the fix (default: HEAD)")
+    fix.add_argument("id", metavar="ID", help="F1…")
+    by = fix.add_mutually_exclusive_group()
+    by.add_argument(
+        "--commit", default="HEAD", help="the fix, pushed already (default: HEAD)"
+    )
+    by.add_argument(
+        "--same-as", metavar="ID", help="the finding whose commit fixes this one too"
+    )
     fix.add_argument(
-        "--test", help="the test that pins it, required for an important finding"
+        "--test",
+        help="the test that pins it, required for a critical or major finding the "
+        "change adds",
     )
     dismiss = actions.add_parser(
         "dismiss", parents=[late_repo], help="findings that do not hold"
@@ -277,11 +285,13 @@ def build_parser() -> argparse.ArgumentParser:
     filed = actions.add_parser(
         "file",
         parents=[late_repo],
-        help="findings left to another issue (not an important one)",
+        help="findings left to another issue: minor, or there before the change",
     )
     filed.add_argument("ids", nargs="+", metavar="ID")
     filed.add_argument("--issue", type=int, required=True, help="that issue")
-    skip = actions.add_parser("skip", parents=[late_repo], help="nits not taken")
+    skip = actions.add_parser(
+        "skip", parents=[late_repo], help="minor findings left as they are"
+    )
     skip.add_argument("ids", nargs="+", metavar="ID")
     skip.add_argument("--reason", help="why, if not obvious")
 

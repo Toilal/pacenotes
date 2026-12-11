@@ -15,30 +15,22 @@ from pacenotes.review import (
     CLEAN,
     DISMISSED,
     FILED,
-    FIXED,
-    IMPORTANT,
-    MARKER,
     MAX_PASSES,
+    MINOR,
     NATIVE,
-    NIT,
-    PRE_EXISTING,
     SKIPPED,
+    Finding,
     Review,
     ReviewError,
     loads,
-    of_comment,
-    render,
     verdict,
 )
+from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.schema import SIZE_PREFIX
+from pacenotes.templates import language_of
 
 LIGHT = {"XS", "S"}
 OR_DISMISS = "or dismiss ID --reason PROOF"
-SETTLE_HINTS = {
-    IMPORTANT: f"fix ID --test TEST once its fix is committed, {OR_DISMISS}",
-    PRE_EXISTING: f"fix ID once committed, file ID --issue OTHER, {OR_DISMISS}",
-    NIT: f"fix ID once committed, skip ID, {OR_DISMISS}",
-}
 BRIEF = Template(
     """\
 You review, read-only, the branch `$branch` of issue #$number, in the checkout
@@ -56,15 +48,23 @@ nothing of how it was made: judge it from the code.
 $fixed
 2. Review the changes since the last review for new defects: correctness bugs they
    add, rules they break. The rest of the change was reviewed already: read it as
-   context. Report only a defect you can show with a concrete scenario. Severity:
-   `important` for a bug the change adds or makes worse, `pre_existing` for one that
-   was there before it, `nit` for a minor issue.
+   context. Report only a defect you can show with a concrete scenario.
+
+Each finding says:
+- `criticality`: `critical` (data lost or damaged, a security hole, the main use
+  broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
+  result for the user);
+- `pre_existing`: true when it was there before the change and is no worse since;
+- `title`: the defect in a few words, whole;
+- `problem`: what the code does wrong; `scenario`: the steps and the values that run
+  into it; `consequence`: what it costs whoever does. Each for a reader who does not
+  know the code, without repeating the others.
 
 Your last message is this JSON and nothing else, `reopened` naming the fixes that do
 not hold:
-{"reopened": {"F1": "why the fix does not hold"}, "findings": [{"severity":
-"important", "file": "path/to/file.py", "line": 12, "title": "the defect in a few
-words", "detail": "the scenario that fails"}]}
+{"reopened": {"F1": "why the fix does not hold"}, "findings": [{"criticality":
+"major", "pre_existing": false, "file": "path/to/file.py", "line": 12, "title": "…",
+"problem": "…", "scenario": "…", "consequence": "…"}]}
 Everything holds and nothing new: {"reopened": {}, "findings": []}
 """
 )
@@ -72,7 +72,9 @@ Everything holds and nothing new: {"reopened": {}, "findings": []}
 
 def _issue(number: int, repo: str | None) -> dict[str, Any]:
     return dict(
-        gh.run_json(["issue", "view", str(number), "--json", "comments,labels"], repo)
+        gh.run_json(
+            ["issue", "view", str(number), "--json", "body,comments,labels,url"], repo
+        )
     )
 
 
@@ -90,6 +92,18 @@ def _level(item: dict[str, Any]) -> str:
 def _range(repo: str | None, root: Path) -> tuple[str, str]:
     default = str(repository(repo)["default_branch"])
     return git.merge_base(default, root), git.head(root)
+
+
+def _settle_hint(finding: Finding) -> str:
+    """What may settle it, by its grade."""
+    test = " --test TEST" if finding.blocks else ""
+    ways = [f"fix ID{test} once its fix is committed and pushed"]
+    if not finding.blocks:
+        ways.append("file ID --issue OTHER")
+    if finding.criticality == MINOR:
+        ways.append("skip ID")
+    hint = ", ".join([*ways, OR_DISMISS]).replace("ID", finding.id)
+    return f"{finding.id} ({finding.grade}): {hint}"
 
 
 def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -> str:
@@ -114,22 +128,21 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
             f"the user decides on the fixes not reviewed again: "
             f"{' '.join(f.id for f in review.to_verify())}"
         )
-    return "; ".join(
-        f"{f.id} ({f.severity}): {SETTLE_HINTS[f.severity].replace('ID', f.id)}"
-        for f in review.open()
-    )
+    return "; ".join(map(_settle_hint, review.open()))
 
 
 def _print(number: int, review: Review, item: dict[str, Any], repo: str | None) -> None:
     print(f"#{number} review: {verdict(review).replace('**', '')}")
     for f in review.findings:
         where = f" {f.where}" if f.where else ""
-        print(f"{f.id} {f.severity}{where} · {f.title} → {f.outcome}")
+        print(f"{f.id} {f.grade}{where} · {f.title} → {f.outcome}")
     print(f"next: {_next(number, review, item, repo)}")
 
 
 def _save(number: int, review: Review, item: dict[str, Any], repo: str | None) -> None:
-    url, _ = comments.upsert(number, repo, MARKER, render(review), item)
+    repo_url = str(item["url"]).rsplit("/issues/", 1)[0]
+    body = render(review, repo_url, language_of(str(item.get("body") or "")))
+    url, _ = comments.upsert(number, repo, MARKER, body, item)
     print(f"#{number}: review comment {url}")
 
 
@@ -144,9 +157,9 @@ def _brief(number: int, review: Review, repo: str | None) -> str:
     base, head = _range(repo, root)
     last = review.passes[-1].head
     fixed = [
-        f"   - {f.id} {f.severity}{f' `{f.where}`' if f.where else ''}: {f.title}"
-        f"{f' ({f.detail})' if f.detail else ''}; fixed in {f.commit[:7]}"
-        f"{f', test `{f.test}`' if f.test else ''}"
+        f"   - {f.id} {f.grade}{f' `{f.where}`' if f.where else ''}: {f.title}. "
+        f"{' '.join(filter(None, (f.problem, f.scenario, f.consequence)))} "
+        f"Fixed in {f.commit[:7]}{f', test `{f.test}`' if f.test else ''}."
         for f in review.to_verify()
     ] or ["   - none"]
     return BRIEF.substitute(
@@ -193,8 +206,16 @@ def run(args: argparse.Namespace) -> int:
         at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
         review.record(head, base, at, data)
     elif action == "fix":
-        commit = git.resolve(args.commit, root)
-        review.settle(args.ids, FIXED, commit=commit, test=args.test or "")
+        if args.same_as:
+            review.fix_same(args.id, args.same_as, args.test or "")
+        else:
+            commit = git.resolve(args.commit, root)
+            if not git.pushed(commit, root):
+                raise ReviewError(
+                    f"{commit[:7]} is not on GitHub yet, its link would be dead: "
+                    f"`pacenotes pr {number}` pushes it"
+                )
+            review.fix(args.id, commit, git.subject(commit, root), args.test or "")
     elif action == "dismiss":
         review.settle(args.ids, DISMISSED, note=args.reason)
     elif action == "file":

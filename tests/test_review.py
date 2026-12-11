@@ -4,36 +4,48 @@ is settled, what comes next, and the merge it holds."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from pacenotes import review_comment
 from pacenotes.cli import main
 from pacenotes.review import (
     AGAIN,
     CAP,
     CLEAN,
-    MARKER,
     MAX_PASSES,
     NATIVE,
     SETTLE,
     Review,
     ReviewError,
     loads,
-    of_comment,
     parse_report,
-    render,
 )
+from pacenotes.review_comment import MARKER, of_comment, render, without_state
+from pacenotes.templates import KINDS, language_of, languages, locale
+from pacenotes.templates import render as template
 
 from .conftest import FakeGh, FakeGit
 
 HEAD = "a" * 40
 BASE = "b" * 40
 FIX = "c" * 40
-BUG = {"severity": "important", "file": "src/a.py", "line": 3, "title": "Off by one"}
-OLD = {"severity": "pre_existing", "file": "src/b.py", "title": "Leak"}
-NIT = {"severity": "nit", "title": "Name"}
+NEXT = "d" * 40
+REPO = "https://github.com/o/r"
+TOLD = {"problem": "The last is skipped.", "scenario": "Three.", "consequence": "Two."}
+BUG = {
+    "criticality": "major",
+    "file": "src/a.py",
+    "line": 3,
+    "title": "Off by one",
+    **TOLD,
+}
+WORSE = {**BUG, "criticality": "critical", "title": "Data lost"}
+OLD = {**BUG, "pre_existing": True, "file": "src/b.py", "line": None, "title": "Leak"}
+NIT = {"criticality": "minor", "title": "Name", "problem": "It says the opposite."}
 
 
 def _reviewed(*reports: Any) -> Review:
@@ -47,28 +59,41 @@ def _reviewed(*reports: Any) -> Review:
 
 
 def test_a_report_takes_the_native_reviews_own_fields() -> None:
+    native = {
+        "severity": "important",
+        "file": "src/a.py",
+        "line": 3,
+        "short_summary": "Off by one",
+        "summary": "The last item is skipped.",
+        "failure_scenario": "Three items,\ntwo shown.",
+    }
     findings, reopened = parse_report(
-        [
-            {
-                "file": "src/a.py",
-                "line": 3,
-                "short_summary": "Off by one",
-                "summary": "The last item is skipped.",
-                "failure_scenario": "Three items, two shown.",
-            }
-        ]
+        [{**native, "criticality": "Major", "consequence": "An order is lost."}]
     )
 
     assert findings == [
         {
-            "severity": "important",
+            "criticality": "major",
             "title": "Off by one",
             "file": "src/a.py",
             "line": 3,
-            "detail": "The last item is skipped. Three items, two shown.",
+            "problem": "The last item is skipped.",
+            "scenario": "Three items, two shown.",
+            "consequence": "An order is lost.",
+            "pre_existing": False,
         }
     ]
     assert reopened == {}
+
+
+@pytest.mark.parametrize(
+    "item", [{**BUG, "severity": "pre_existing"}, {**BUG, "pre_existing": True}]
+)
+def test_a_finding_there_before_the_change_is_told_apart(item: Any) -> None:
+    finding = _reviewed([item]).findings[0]
+
+    assert (finding.criticality, finding.pre_existing) == ("major", True)
+    assert not finding.blocks
 
 
 def test_a_report_names_the_fixes_that_do_not_hold() -> None:
@@ -81,8 +106,15 @@ def test_a_report_names_the_fixes_that_do_not_hold() -> None:
     ("report", "error"),
     [
         ("text", "a JSON list"),
-        ([{"severity": "major", "title": "x"}], "severity 'major'"),
-        ([{"severity": "nit"}], "no title"),
+        ([{**BUG, "severity": "major"}], "severity 'major'"),
+        ([{**BUG, "criticality": ""}], "finding 1: criticality ''"),
+        ([NIT, {**BUG, "criticality": "high"}], "finding 2: criticality 'high'"),
+        ([{**NIT, "severity": "important"}], "major at least, not minor"),
+        ([{"criticality": "minor"}], "has no title, no problem"),
+        (
+            [{**BUG, "scenario": " ", "consequence": None}],
+            r"finding 1 \(major\) has no scenario, no consequence",
+        ),
         (["x"], "not an object"),
         ({"reopened": ["F1"]}, "maps a finding"),
     ],
@@ -104,7 +136,7 @@ def test_the_json_of_a_report_is_found_in_its_fence_or_its_prose() -> None:
 
 def test_a_pass_numbers_its_findings_after_the_known_ones() -> None:
     review = _reviewed([BUG, NIT])
-    review.settle(["F1"], "fixed", commit=FIX, test="t::a")
+    review.fix("F1", FIX, test="t::a")
     review.settle(["F2"], "skipped")
     review.record(HEAD, BASE, "now", [OLD])
 
@@ -120,8 +152,8 @@ def test_the_loop_starts_with_the_native_review_then_settles() -> None:
 
 def test_an_important_finding_fixed_is_reviewed_again() -> None:
     review = _reviewed([BUG, NIT])
-    review.settle(["F1"], "fixed", commit=FIX, test="t::a")
-    review.settle(["F2"], "fixed", commit=FIX)
+    review.fix("F1", FIX, test="t::a")
+    review.fix("F2", NEXT)
 
     assert review.next_step() == AGAIN
     assert [f.id for f in review.to_verify()] == ["F1", "F2"]
@@ -131,7 +163,10 @@ def test_an_important_finding_fixed_is_reviewed_again() -> None:
 def test_no_important_fix_ends_the_loop(nit: str) -> None:
     review = _reviewed([BUG, NIT])
     review.settle(["F1"], "dismissed", note="Ruled out by tests/t.py")
-    review.settle(["F2"], nit, commit=FIX if nit == "fixed" else "")
+    if nit == "fixed":
+        review.fix("F2", FIX)
+    else:
+        review.settle(["F2"], nit)
 
     assert review.next_step() == CLEAN
     assert review.blocking() == ""
@@ -139,13 +174,14 @@ def test_no_important_fix_ends_the_loop(nit: str) -> None:
 
 def test_a_fix_that_does_not_hold_opens_its_finding_again() -> None:
     review = _reviewed([BUG])
-    review.settle(["F1"], "fixed", commit=FIX, test="t::a")
+    review.fix("F1", FIX, test="t::a")
     review.record(HEAD, BASE, "now", {"reopened": {"F1": "Empty list."}})
 
     finding = review.findings[0]
     assert (finding.status, finding.commit) == ("open", "")
     assert finding.note == "reopened by pass 2: Empty list."
-    assert review.passes[1].reported == ["F1"]
+    assert review.passes[1].reported == []
+    assert review.passes[1].checked == {"F1": "Empty list."}
     assert review.blocking() == "F1 open"
 
 
@@ -166,9 +202,9 @@ def test_a_pass_waits_for_every_finding_to_be_settled() -> None:
 
 def test_the_loop_stops_after_its_last_pass() -> None:
     review = Review()
-    for _ in range(MAX_PASSES):
+    for number in range(MAX_PASSES):
         review.record(HEAD, BASE, "now", [BUG])
-        review.settle([review.findings[-1].id], "fixed", commit=FIX, test="t::a")
+        review.fix(review.findings[-1].id, str(number) * 40, test="t::a")
 
     assert review.next_step() == CAP
     assert "not reviewed again" in review.blocking()
@@ -176,15 +212,15 @@ def test_the_loop_stops_after_its_last_pass() -> None:
         review.record(HEAD, BASE, "now", [])
 
 
-def test_how_a_finding_is_settled_depends_on_its_severity() -> None:
+def test_how_a_finding_is_settled_depends_on_its_grade() -> None:
     review = _reviewed([BUG, OLD, NIT])
 
-    with pytest.raises(ReviewError, match="F1 is important: fix it"):
+    with pytest.raises(ReviewError, match="F1 is major: fix it"):
         review.settle(["F1"], "filed", note="#8")
-    with pytest.raises(ReviewError, match="only a nit is skipped"):
+    with pytest.raises(ReviewError, match="F2 is major, pre-existing: only a minor"):
         review.settle(["F2"], "skipped")
     with pytest.raises(ReviewError, match="name the test"):
-        review.settle(["F1"], "fixed", commit=FIX)
+        review.fix("F1", FIX)
     with pytest.raises(ReviewError, match=r"no finding F9 \(known: F1, F2, F3\)"):
         review.settle(["F9"], "dismissed", note="x")
     review.settle(["F2"], "filed", note="#8")
@@ -193,27 +229,278 @@ def test_how_a_finding_is_settled_depends_on_its_severity() -> None:
     assert [f.outcome for f in review.findings[1:]] == ["filed as #8", "skipped"]
 
 
+def test_a_commit_fixes_one_finding_alone() -> None:
+    review = _reviewed([BUG, WORSE])
+    review.fix("F1", FIX, "fix: count the last", "t::a")
+
+    with pytest.raises(ReviewError, match=r"fixes F1: .*--same-as F1"):
+        review.fix("F2", FIX, test="t::b")
+    review.fix("F1", FIX, "fix: count the last", "t::b")
+    review.fix("F2", NEXT, test="t::b")
+
+    assert [f.commit for f in review.findings] == [FIX, NEXT]
+
+
+def test_one_change_that_fixes_two_findings_says_so() -> None:
+    review = _reviewed([BUG, WORSE])
+
+    with pytest.raises(ReviewError, match="F2 is not another finding already fixed"):
+        review.fix_same("F1", "F2")
+    review.fix("F1", FIX, "fix: count the last", "t::a")
+    with pytest.raises(ReviewError, match="F1 is not another finding"):
+        review.fix_same("F1", "F1")
+    second = review.fix_same("F2", "f1")
+
+    assert second.outcome == "fixed in ccccccc, with F1, test t::a"
+    assert [f.id for f in review.to_verify()] == ["F1", "F2"]
+
+
 # the comment
 
 
-def test_the_comment_carries_its_state_and_reads_back() -> None:
-    review = _reviewed([{**BUG, "detail": "a --> b"}, NIT])
-    review.settle(["F1"], "fixed", commit=FIX, test="tests/t.py::test_a")
-    body = render(review)
+def _panel(body: str, summary: str) -> str:
+    """The folded panel whose summary starts so."""
+    panels: list[str] = re.findall(r"<details>.*?</details>", body, re.S)
+    return next(p for p in panels if f"<b>{summary}</b>" in p)
 
-    assert body.startswith(f"{MARKER}\n## Review\n")
-    assert "| 1 | `aaaaaaa` | `bbbbbbb` | native /code-review | 1 | 0 | 1 |" in body
-    assert "- [x] **F1** · important · `src/a.py:3` · Off by one" in body
-    assert "  → fixed in ccccccc, test tests/t.py::test_a" in body
-    assert "- [ ] **F2** · nit · Name" in body
-    state = body.split("<!-- pacenotes:review-state ", 1)[1]
-    assert state.count("-->") == 1
+
+def _unfolded(body: str) -> str:
+    return re.sub(r"<details>.*?</details>|<!--.*?-->", "", body, flags=re.S)
+
+
+def test_the_comment_carries_its_state_and_reads_back() -> None:
+    quoted = "a --> b `<!-- pacenotes:review-state {} -->`"
+    review = _reviewed([{**BUG, "problem": quoted, "title": quoted}, NIT])
+    review.fix("F1", FIX, quoted, "tests/t.py::test_a")
+    body = render(review, REPO)
+
+    assert body.startswith(f"{MARKER}\n## 🔍 Review\n")
     assert of_comment(body).to_json() == review.to_json()
+    assert of_comment(body.replace("\n", "\r\n")).to_json() == review.to_json()
+    assert '"passes":' in body
+    assert '"passes":' not in without_state(body)
+
+
+@pytest.mark.parametrize(
+    ("criticality", "heading"),
+    [
+        ("critical", "### 🔴 F1 · Critical · Off by one"),
+        ("major", "### 🟠 F1 · Major · Off by one"),
+        ("minor", "### 🟡 F1 · Minor · Off by one"),
+    ],
+)
+def test_an_open_finding_shows_its_criticality(criticality: str, heading: str) -> None:
+    body = render(_reviewed([{**BUG, "criticality": criticality}]), REPO)
+
+    assert heading in _unfolded(body)
+
+
+def test_a_finding_tells_its_parts_apart_and_its_whole_title() -> None:
+    title = "`setup --repo` " + "writes into another repository " * 5 + "<b>"
+    body = render(_reviewed([{**OLD, "title": title}]), REPO)
+
+    assert f"F1 · Major · {title.replace('<b>', '&lt;b&gt;')}\n" in body
+    assert "- 🕰️ Already there before this change\n" in body
+    assert "- **Problem**: The last is skipped.\n" in body
+    assert "- **Scenario**: Three.\n" in body
+    assert "- **Consequence**: Two.\n" in body
+
+
+def test_a_fixed_finding_gets_a_check_and_the_link_to_its_commit() -> None:
+    review = _reviewed([{**BUG, "title": "`a<b` is off"}, WORSE])
+    review.fix("F1", FIX, "fix: count the last", "tests/t.py::test_a")
+    review.fix_same("F2", "F1")
+    body = render(review, REPO)
+
+    assert (
+        "<summary>✅ <b>F1</b> · Major · <code>a&lt;b</code> is off → "
+        f'<a href="{REPO}/commit/{FIX}"><code>ccccccc</code></a></summary>'
+    ) in body
+    assert "- **Fix**: fix: count the last\n- 🧪 `tests/t.py::test_a`\n" in body
+    assert "- 🔗 Same fix as F1\n" in _panel(body, "F2")
+    assert "🟠" not in _panel(body, "F1")
+
+
+def test_a_finding_settled_without_a_fix_gets_no_check() -> None:
+    review = _reviewed([BUG, OLD, NIT])
+    review.settle(["F1"], "dismissed", note="Ruled out by t.py")
+    review.settle(["F2"], "filed", note="#8")
+    review.settle(["F3"], "skipped")
+    body = render(review, REPO)
+
+    for key, outcome in (("F1", "dismissed"), ("F2", "filed as #8"), ("F3", "skipped")):
+        panel = _panel(body, key)
+        assert f"<summary>⚪ <b>{key}</b>" in panel
+        assert f"→ {outcome}</summary>" in panel
+        assert "✅" not in panel
+    assert "- **Reason**: Ruled out by t.py\n" in _panel(body, "F1")
+    assert "Reason" not in _panel(body, "F2")
+
+
+def test_the_open_findings_come_first_the_most_serious_first() -> None:
+    review = _reviewed([NIT, BUG, WORSE, OLD])
+    review.settle(["F4"], "filed", note="#8")
+    body = render(review, REPO)
+
+    assert re.findall(r"^### .*", body, re.M) == [
+        "### 🔴 F3 · Critical · Data lost",
+        "### 🟠 F2 · Major · Off by one",
+        "### 🟡 F1 · Minor · Name",
+        "### Settled",
+        "### Passes",
+    ]
+    assert "Leak" not in _unfolded(body)
+
+
+def test_the_box_at_the_top_says_where_the_review_stands() -> None:
+    def box(review: Review) -> list[str]:
+        return [x for x in render(review, REPO).splitlines() if x.startswith(">")]
+
+    assert box(_reviewed([])) == [
+        "> [!TIP]",
+        "> **Clean** · `aaaaaaa` · Passes: 1 · 🔴 0 · 🟠 0 · 🟡 0 · ✅ 0 · ⚪ 0",
+    ]
+    review = _reviewed([BUG, WORSE, NIT])
+    assert box(review)[0] == "> [!CAUTION]"
+    assert "**To settle: 3** · " in box(review)[1]
+    assert "🔴 1 · 🟠 1 · 🟡 1 · ✅ 0 · ⚪ 0" in box(review)[1]
+    review.fix("F2", FIX, test="t::a")
+    review.settle(["F3"], "skipped")
+    assert box(review)[0] == "> [!WARNING]"
+    assert "🔴 0 · 🟠 1 · 🟡 0 · ✅ 1 · ⚪ 1" in box(review)[1]
+    review.fix("F1", NEXT, test="t::a")
+    assert box(review)[0] == "> [!WARNING]"
+    assert "**Fixes to review again: F1 F2**" in box(review)[1]
+
+
+def test_each_pass_has_a_panel_that_later_ones_leave_as_it_is() -> None:
+    review = _reviewed([BUG, WORSE])
+    review.fix("F1", FIX, test="t::a")
+    review.fix("F2", NEXT, test="t::b")
+    first = _panel(render(review, REPO), "Pass 1")
+    review.record(
+        "e" * 40,
+        BASE,
+        "2026-12-10 11:00",
+        {"reopened": {"f2": "Lost on a worktree."}, "findings": [NIT]},
+    )
+    second = _panel(render(review, REPO), "Pass 2")
+
+    assert "· Claude Code's review\n· 🔴 1 · 🟠 1 · 🟡 0\n" in first
+    assert (
+        "🕐 2026-12-10 10:00 UTC · the whole branch, `bbbbbbb` → `aaaaaaa`\n" in first
+    )
+    assert "**Found**\n- 🟠 F1 · Off by one\n- 🔴 F2 · Data lost\n" in first
+    assert "Checked" not in first
+    assert "· fresh reviewer\n· ✅ 1 · ↩️ 1\n· 🔴 0 · 🟠 0 · 🟡 1\n" in second
+    assert "UTC · the fixes, `aaaaaaa` → `eeeeeee`\n" in second
+    assert "- ✅ F1: the fix holds\n- ↩️ F2: Lost on a worktree.\n" in second
+    assert "- 🟡 F3 · Name\n" in second
+    assert "- ↩️ **Pass 2**: Lost on a worktree.\n" in render(review, REPO)
+
+    review.fix("F2", "f" * 40, test="t::c")
+    review.settle(["F3"], "skipped")
+    review.record(HEAD, BASE, "later", [])
+    body = render(review, REPO)
+    assert _panel(body, "Pass 1") == first
+    assert _panel(body, "Pass 2") == second
+    assert "Nothing new found." in _panel(body, "Pass 3")
+
+
+@pytest.mark.parametrize("lang", languages())
+def test_the_comment_is_in_the_language_of_the_issue(lang: str) -> None:
+    for kind in KINDS:
+        assert language_of(template(kind, lang)) == lang
+    words = locale(lang)["review"]
+    review = _reviewed([BUG, NIT])
+    review.settle(["F2"], "skipped")
+    body = render(review, REPO, lang)
+
+    assert f"## 🔍 {words['title']}\n" in body
+    assert f"F1 · {words['major']} · Off by one" in body
+    assert f"- **{words['consequence']}**: Two.\n" in body
+    assert f"→ {words['skipped']}</summary>" in body
+
+
+def test_an_issue_on_no_template_gets_a_comment_in_english() -> None:
+    assert language_of("It crashes.") == "en"
+
+
+def test_the_layout_is_read_from_its_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = tmp_path / "layout.md"
+    text = review_comment.LAYOUT.read_text(encoding="utf-8")
+    monkeypatch.setattr(review_comment, "LAYOUT", layout)
+
+    layout.write_text(
+        text.replace("major 🟠", "major 🚨").replace("## 🔍 $t_title", "# $$ $t_title")
+    )
+    body = render(_reviewed([BUG]), REPO)
+    assert "\n# $ Review\n" in body
+    assert "### 🚨 F1 · Major" in body
+
+    layout.write_text(text.replace("$t_title", "$nope"))
+    with pytest.raises(ReviewError, match=r"layout.md: no value \$nope in 'comment'"):
+        render(_reviewed([BUG]), REPO)
+    layout.write_text(text.replace("%% pass\n", "%% other\n"))
+    with pytest.raises(ReviewError, match=r"layout.md has no block 'pass'"):
+        render(_reviewed([BUG]), REPO)
+
+
+def test_a_comment_with_severities_keeps_its_passes_and_findings() -> None:
+    def stored(key: str, found: int, severity: str, **more: Any) -> dict[str, Any]:
+        return {
+            "id": key,
+            "found": found,
+            "severity": severity,
+            "title": f"{key} title",
+            "file": "src/a.py",
+            "line": 3,
+            "detail": f"{key} in one text.",
+            "status": "fixed",
+            "note": "",
+            "commit": FIX,
+            "test": "t::a",
+            "settled_after": 1,
+            **more,
+        }
+
+    still = {"status": "open", "note": "reopened by pass 2: Still.", "commit": ""}
+    state = {
+        "passes": [
+            {"number": n, "head": HEAD, "base": BASE, "at": "now", "reported": ids}
+            for n, ids in ((1, ["F1", "F2", "F3"]), (2, ["F2", "F4"]))
+        ],
+        "findings": [
+            stored("F1", 1, "important"),
+            stored("F2", 1, "important", **still),
+            stored("F3", 1, "pre_existing", status="filed", note="#8", commit=""),
+            stored("F4", 2, "nit", status="open", commit="", settled_after=0),
+        ],
+    }
+    body = (
+        f"{MARKER}\n## Review\n\n<!-- pacenotes:review-state {json.dumps(state)} -->\n"
+    )
+
+    review = of_comment(body)
+
+    assert [(f.criticality, f.pre_existing) for f in review.findings] == [
+        ("major", False),
+        ("major", False),
+        ("major", True),
+        ("minor", False),
+    ]
+    assert review.findings[0].problem == "F1 in one text."
+    assert [p.reported for p in review.passes] == [["F1", "F2", "F3"], ["F4"]]
+    assert [p.checked for p in review.passes] == [{}, {"F1": None, "F2": "Still."}]
+    assert review.blocking() == "F2 open"
+    assert of_comment(render(review, REPO)).to_json() == review.to_json()
 
 
 def test_a_comment_without_its_state_is_refused() -> None:
     with pytest.raises(ReviewError, match="lost its state"):
-        of_comment(f"{MARKER}\n## Review\n")
+        of_comment(f"{MARKER}\n## 🔍 Review\n")
 
 
 # the command
@@ -221,7 +508,7 @@ def test_a_comment_without_its_state_is_refused() -> None:
 
 def _comment(review: Review, mine: bool = True) -> dict[str, Any]:
     return {
-        "body": render(review),
+        "body": render(review, REPO),
         "url": "https://github.com/o/r/issues/7#issuecomment-42",
         "viewerDidAuthor": mine,
     }
@@ -233,7 +520,12 @@ def _world(
     fake_gh.on(
         "issue",
         "view",
-        returns={"labels": [{"name": size}], "comments": list(comments)},
+        returns={
+            "labels": [{"name": size}],
+            "comments": list(comments),
+            "url": f"{REPO}/issues/7",
+            "body": template("bug", "fr"),
+        },
     )
     fake_gh.on("issue", "comment", returns="https://github.com/o/r/issues/7#c-1\n")
     fake_gh.on("api", returns={"default_branch": "develop"})
@@ -244,6 +536,8 @@ def _world(
     fake_git.on("rev-parse", "--verify", returns=f"{FIX}\n")
     fake_git.on("status", returns="")
     fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("branch", "--remotes", returns="  origin/trips\n")
+    fake_git.on("log", returns="fix: count the last\n")
 
 
 @pytest.mark.parametrize(("size", "level"), [("size:S", "medium"), ("size:L", "high")])
@@ -282,7 +576,7 @@ def test_a_pass_posts_the_review_comment(
     assert posted.passes[0].base == BASE
     out = capsys.readouterr().out
     assert "review comment https://github.com/o/r/issues/7#c-1" in out
-    assert "next: F1 (important): fix F1 --test TEST" in out
+    assert "next: F1 (major): fix F1 --test TEST" in out
 
 
 def test_a_pass_refuses_a_checkout_with_changes(
@@ -308,7 +602,37 @@ def test_a_fix_updates_the_comment_you_posted(
     assert api[0][1:4] == ["repos/o/r/issues/comments/42", "-X", "PATCH"]
     fixed = of_comment(fake_gh.body_files[0]).findings[0]
     assert (fixed.status, fixed.commit, fixed.test) == ("fixed", FIX, "t::a")
+    assert f'<a href="{REPO}/commit/{FIX}">' in fake_gh.body_files[0]
+    assert "- **Correction**: fix: count the last" in fake_gh.body_files[0]
     assert "brief` is the task of a reviewer" in capsys.readouterr().out
+
+
+def test_a_fix_no_remote_has_is_refused(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, _comment(_reviewed([BUG])))
+    fake_git.on("branch", "--remotes", returns="")
+
+    assert main(["review", "7", "fix", "F1", "--test", "t::a"]) == 1
+    assert fake_gh.body_files == []
+    error = capsys.readouterr().err
+    assert "ccccccc is not on GitHub yet" in error
+    assert "`pacenotes pr 7` pushes it" in error
+    assert ["branch", "--remotes", "--contains", FIX] in fake_git.calls
+
+
+def test_a_fix_shared_by_two_findings_is_named(
+    fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    review = _reviewed([BUG, WORSE])
+    review.fix("F1", FIX, "fix: count the last", "t::a")
+    _world(fake_gh, fake_git, _comment(review))
+
+    assert main(["review", "7", "fix", "F2", "--test", "t::b"]) == 1
+    assert main(["review", "7", "fix", "F2", "--same-as", "F1"]) == 0
+
+    second = of_comment(fake_gh.body_files[0]).findings[1]
+    assert (second.commit, second.same_as, second.test) == (FIX, "F1", "t::a")
 
 
 def test_someone_elses_review_comment_is_left_alone(
@@ -324,7 +648,7 @@ def test_the_brief_lists_the_fixes_to_check_and_the_answer_expected(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
     review = _reviewed([BUG])
-    review.settle(["F1"], "fixed", commit=FIX, test="t::a")
+    review.fix("F1", FIX, test="t::a")
     _world(fake_gh, fake_git, _comment(review))
 
     assert main(["review", "7", "brief"]) == 0
@@ -333,7 +657,8 @@ def test_the_brief_lists_the_fixes_to_check_and_the_answer_expected(
     assert "the branch `trips` of issue #7" in out
     assert f"`git diff {BASE}...{HEAD}`" in out
     assert (
-        "- F1 important `src/a.py:3`: Off by one; fixed in ccccccc, test `t::a`" in out
+        "- F1 major `src/a.py:3`: Off by one. The last is skipped. Three. Two. "
+        "Fixed in ccccccc, test `t::a`." in out
     )
     assert '{"reopened": {}, "findings": []}' in out
     assert fake_gh.body_files == []
@@ -442,6 +767,6 @@ def test_show_prints_the_review_comment_without_its_state(
     assert main(["show", "7"]) == 0
 
     out = capsys.readouterr().out
-    assert "## Review" in out
+    assert "## 🔍 Review" in out
     assert "review-state" not in out
     assert MARKER not in out

@@ -49,5 +49,36 @@
         "questions": "Nessuna **domanda aperta** bloccante"
       }
     }
+  },
+  "review": {
+    "title": "Revisione",
+    "settled": "Risolti",
+    "passes": "Passate",
+    "pass": "Passata",
+    "native": "revisione di Claude Code",
+    "fresh": "nuovo revisore",
+    "whole": "tutto il branch",
+    "fixes": "le correzioni",
+    "problem": "Problema",
+    "scenario": "Scenario",
+    "consequence": "Conseguenza",
+    "fix": "Correzione",
+    "same": "Stessa correzione di",
+    "reason": "Motivo",
+    "existing": "Già presente prima di questa modifica",
+    "critical": "Critico",
+    "major": "Maggiore",
+    "minor": "Minore",
+    "dismissed": "scartato",
+    "filed": "registrato in",
+    "skipped": "tralasciato",
+    "clean": "Niente da risolvere",
+    "to_settle": "Da risolvere",
+    "again": "Correzioni da rivedere",
+    "stopped": "Interrotta, decide l'utente",
+    "checked": "Verificato",
+    "found": "Trovato",
+    "held": "la correzione regge",
+    "nothing": "Niente di nuovo."
   }
 }

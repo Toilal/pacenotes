@@ -24,21 +24,30 @@ what to do now. Follow it until the review is clean; commit before each pass.
 
 - **Native review**: run the `code-review` skill with exactly the args `next:` gives.
   Write its findings verbatim to a scratchpad file, as a JSON list in their own fields
-  (`severity`, `file`, `line`, `short_summary`, `summary`, `failure_scenario`), `[]` for
-  none, then `pacenotes review <N> pass FILE`.
-- **Settle** each finding, by its severity:
-  - `important`: fix it with a test that fails without the fix, run the formatters,
-    linters and tests, commit, then
-    `pacenotes review <N> fix F1 --test "tests/test_x.py::test_y"`. Findings with one
-    cause share a commit and a call.
-  - `pre_existing`: fix it when it is the issue's own subject; otherwise open an issue
-    with the `issue-new` skill, then `pacenotes review <N> file F2 --issue OTHER`.
-  - `nit`: fix it when cheap and clearly right, or `pacenotes review <N> skip F3`.
-  - One that does not hold, whatever its severity:
+  (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none. Add to each,
+  for a reader who does not know the code:
+  - `title`: the defect in a few words;
+  - `consequence`: what it costs whoever runs into it;
+  - `criticality`: `critical` (data lost or damaged, a security hole, the main use
+    broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
+    result for the user).
+
+  Then `pacenotes review <N> pass FILE`.
+- **Settle** each finding:
+  - Critical or major: fix it with a test that fails without the fix.
+  - There before the change: fix it when it is the issue's own subject; otherwise open
+    an issue with the `issue-new` skill, then
+    `pacenotes review <N> file F2 --issue OTHER`.
+  - Minor: fix it when cheap and clearly right, or `pacenotes review <N> skip F3`.
+  - One that does not hold, whatever its criticality:
     `pacenotes review <N> dismiss F1 --reason "the proof"`, a test run or the code that
     rules it out.
   - Ask when a fix needs what the issue does not (a dependency, a stored field, a public
     option), or when the finding contradicts the issue (`pacenotes show <N>`).
+- **Fix** one finding a commit, whose subject says what the fix changes: run the
+  formatters, linters and tests, commit, `pacenotes pr <N>` to push, then
+  `pacenotes review <N> fix F1 --commit SHA --test "tests/test_x.py::test_y"`. Only when
+  one change cannot be split: `pacenotes review <N> fix F2 --same-as F1`.
 - **Review again**: give the output of `pacenotes review <N> brief`, verbatim and alone,
   to a fresh general-purpose agent (`Agent` tool, never a fork). Write its last message
   verbatim to a scratchpad file, then `pacenotes review <N> pass FILE`.
@@ -47,5 +56,5 @@ what to do now. Follow it until the review is clean; commit before each pass.
 
 `next:` does not see commits added after a clean review: start those at **Review again**.
 
-Once clean, `pacenotes pr <N>` pushes the fixes. Report the passes, the comment's link,
-and the findings fixed, dismissed (why) and filed (where).
+Report the passes, the comment's link, and the findings fixed, dismissed (why) and filed
+(where).

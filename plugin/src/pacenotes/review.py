@@ -3,7 +3,7 @@ each one reported and how each was settled, and what the loop does next.
 
 The first pass is Claude Code's native review; each later one, a reviewer with a
 fresh context checking the fixes and the changes since. The loop reviews again
-while a pass reported an important finding that was then fixed, up to MAX_PASSES.
+while a finding that blocks the merge was fixed since the last pass, up to MAX_PASSES.
 """
 
 from __future__ import annotations
@@ -13,12 +13,13 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-MARKER = "<!-- pacenotes:review -->"
-STATE = re.compile(r"\n*<!-- pacenotes:review-state (.*?) -->", re.S)
 MAX_PASSES = 5
 
 IMPORTANT, PRE_EXISTING, NIT = "important", "pre_existing", "nit"
 SEVERITIES = (IMPORTANT, PRE_EXISTING, NIT)
+CRITICAL, MAJOR, MINOR = "critical", "major", "minor"
+CRITICALITIES = (CRITICAL, MAJOR, MINOR)
+UNGRADED = {IMPORTANT: MAJOR, PRE_EXISTING: MAJOR, NIT: MINOR}
 OPEN, FIXED, DISMISSED, FILED, SKIPPED = (
     "open",
     "fixed",
@@ -26,7 +27,6 @@ OPEN, FIXED, DISMISSED, FILED, SKIPPED = (
     "filed",
     "skipped",
 )
-REVIEWERS = ("native /code-review", "fresh reviewer agent")
 
 NATIVE, SETTLE, AGAIN, CAP, CLEAN = "native", "settle", "again", "cap", "clean"
 
@@ -39,16 +39,29 @@ class ReviewError(Exception):
 class Finding:
     id: str
     found: int
-    severity: str
+    criticality: str
     title: str
     file: str = ""
     line: int | None = None
-    detail: str = ""
+    problem: str = ""
+    scenario: str = ""
+    consequence: str = ""
+    pre_existing: bool = False
     status: str = OPEN
     note: str = ""
     commit: str = ""
     test: str = ""
+    same_as: str = ""
     settled_after: int = 0
+
+    @property
+    def blocks(self) -> bool:
+        """Whether a merge waits for it to be fixed or dismissed."""
+        return self.criticality != MINOR and not self.pre_existing
+
+    @property
+    def grade(self) -> str:
+        return f"{self.criticality}{', pre-existing' if self.pre_existing else ''}"
 
     @property
     def where(self) -> str:
@@ -59,8 +72,9 @@ class Finding:
     @property
     def outcome(self) -> str:
         if self.status == FIXED:
+            same = f", with {self.same_as}" if self.same_as else ""
             test = f", test {self.test}" if self.test else ""
-            return f"fixed in {self.commit[:7]}{test}"
+            return f"fixed in {self.commit[:7]}{same}{test}"
         if self.status == FILED:
             return f"filed as {self.note}"
         if self.status in (DISMISSED, SKIPPED):
@@ -70,15 +84,15 @@ class Finding:
 
 @dataclass
 class Pass:
+    """`reported`: the findings new to it. `checked`: the fixes it looked at, and why
+    each one does not hold, None when it does."""
+
     number: int
     head: str
     base: str
     at: str
     reported: list[str] = field(default_factory=list)
-
-    @property
-    def reviewer(self) -> str:
-        return REVIEWERS[0] if self.number == 1 else REVIEWERS[1]
+    checked: dict[str, str | None] = field(default_factory=dict)
 
 
 @dataclass
@@ -109,20 +123,20 @@ class Review:
             return NATIVE
         if self.open():
             return SETTLE
-        if not any(f.severity == IMPORTANT for f in self.to_verify()):
+        if not any(f.blocks for f in self.to_verify()):
             return CLEAN
         return CAP if len(self.passes) >= MAX_PASSES else AGAIN
 
     def blocking(self) -> str:
         """Why a merge waits for this review, or ''."""
-        important = [f.id for f in self.open() if f.severity == IMPORTANT]
-        if important:
-            return f"{', '.join(important)} open"
+        blocking = [f.id for f in self.open() if f.blocks]
+        if blocking:
+            return f"{', '.join(blocking)} open"
         if self.next_step() == AGAIN:
-            ids = [f.id for f in self.to_verify() if f.severity == IMPORTANT]
+            ids = [f.id for f in self.to_verify() if f.blocks]
             return f"{', '.join(ids)} fixed, not reviewed again"
         if self.next_step() == CAP:
-            return f"{MAX_PASSES} passes and important fixes not reviewed again"
+            return f"{MAX_PASSES} passes and fixes not reviewed again"
         return ""
 
     def record(self, head: str, base: str, at: str, data: Any) -> Pass:
@@ -141,14 +155,15 @@ class Review:
                 f"(fixed since: {', '.join(verified) or 'none'})"
             )
         done = Pass(number=len(self.passes) + 1, head=head, base=base, at=at)
+        done.checked = dict.fromkeys(verified)
         for key, why in reopened.items():
             finding = verified[key.upper()]
             finding.status, finding.note = (
                 OPEN,
                 f"reopened by pass {done.number}: {why}",
             )
-            finding.commit = finding.test = ""
-            done.reported.append(finding.id)
+            finding.commit = finding.test = finding.same_as = ""
+            done.checked[finding.id] = why
         count = max((int(f.id[1:]) for f in self.findings), default=0)
         for item in new:
             count += 1
@@ -163,29 +178,53 @@ class Review:
         status: str,
         *,
         note: str = "",
-        commit: str = "",
-        test: str = "",
     ) -> list[Finding]:
         findings = self.get(ids)
         for finding in findings:
-            if status == FILED and finding.severity == IMPORTANT:
+            if status == FILED and finding.blocks:
                 raise ReviewError(
-                    f"{finding.id} is important: fix it in this branch, or dismiss it "
-                    f"with a proof"
+                    f"{finding.id} is {finding.grade}: fix it in this branch, or "
+                    f"dismiss it with a proof"
                 )
-            if status == SKIPPED and finding.severity != NIT:
+            if status == SKIPPED and finding.criticality != MINOR:
                 raise ReviewError(
-                    f"{finding.id} is {finding.severity}: only a nit is skipped"
-                )
-            if status == FIXED and finding.severity == IMPORTANT and not test:
-                raise ReviewError(
-                    f"{finding.id} is important: name the test that pins its fix"
+                    f"{finding.id} is {finding.grade}: only a minor one is skipped"
                 )
         for finding in findings:
             finding.status, finding.note = status, note
-            finding.commit, finding.test = commit, test
+            finding.commit = finding.test = finding.same_as = ""
             finding.settled_after = len(self.passes)
         return findings
+
+    def fix(self, key: str, commit: str, subject: str = "", test: str = "") -> Finding:
+        """Settles a finding by the commit that fixes it, and no other."""
+        finding = self.get([key])[0]
+        for other in self.findings:
+            if other is not finding and other.commit == commit:
+                raise ReviewError(
+                    f"{commit[:7]} already fixes {other.id}: commit each fix on its "
+                    f"own, or `--same-as {other.id}` when one change fixes both"
+                )
+        return self._fixed(finding, commit, subject, test)
+
+    def fix_same(self, key: str, as_key: str, test: str = "") -> Finding:
+        """Settles a finding by the commit that fixes another."""
+        finding, other = self.get([key, as_key])
+        if other is finding or other.status != FIXED:
+            raise ReviewError(f"{other.id} is not another finding already fixed")
+        self._fixed(finding, other.commit, other.note, test or other.test)
+        finding.same_as = other.id
+        return finding
+
+    def _fixed(self, finding: Finding, commit: str, note: str, test: str) -> Finding:
+        if finding.blocks and not test:
+            raise ReviewError(
+                f"{finding.id} is {finding.grade}: name the test that pins its fix"
+            )
+        finding.status, finding.note = FIXED, note
+        finding.commit, finding.test, finding.same_as = commit, test, ""
+        finding.settled_after = len(self.passes)
+        return finding
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -195,20 +234,93 @@ class Review:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Review:
+        findings = [Finding(**_graded(f)) for f in data.get("findings", [])]
         return cls(
-            passes=[Pass(**p) for p in data.get("passes", [])],
-            findings=[Finding(**f) for f in data.get("findings", [])],
+            passes=[Pass(**_checked(p, findings)) for p in data.get("passes", [])],
+            findings=findings,
         )
 
 
+def _graded(stored: dict[str, Any]) -> dict[str, Any]:
+    """A finding stored with a severity and one text, given a criticality."""
+    if "severity" not in stored:
+        return stored
+    kept = {k: v for k, v in stored.items() if k not in ("severity", "detail")}
+    return {
+        **kept,
+        "criticality": UNGRADED[stored["severity"]],
+        "pre_existing": stored["severity"] == PRE_EXISTING,
+        "problem": stored.get("detail", ""),
+    }
+
+
+def _checked(stored: dict[str, Any], findings: list[Finding]) -> dict[str, Any]:
+    """A pass stored with the fixes it reopened among its findings, told apart."""
+    if "checked" in stored:
+        return stored
+    number, reported = stored["number"], stored.get("reported", [])
+    new = [f.id for f in findings if f.id in reported and f.found == number]
+    checked: dict[str, str | None] = {}
+    for f in findings:
+        if f.id in reported and f.id not in new:
+            why = f.note.partition(f"reopened by pass {number}: ")[2]
+            checked[f.id] = why or "…"
+        elif f.status == FIXED and f.found < number and f.settled_after == number - 1:
+            checked[f.id] = None
+    return {**stored, "reported": new, "checked": checked}
+
+
 def _text(item: dict[str, Any], *keys: str) -> str:
-    return " ".join(str(item[k]).strip() for k in keys if item.get(k)).strip()
+    """The first of these fields that says something, on one line."""
+    for key in keys:
+        text = " ".join(str(item.get(key) or "").split())
+        if text:
+            return text
+    return ""
+
+
+def _finding(index: int, item: dict[str, Any]) -> dict[str, Any]:
+    severity = str(item.get("severity") or "")
+    if severity and severity not in SEVERITIES:
+        raise ReviewError(
+            f"finding {index}: severity {severity!r}, not one of "
+            f"{', '.join(SEVERITIES)}"
+        )
+    criticality = str(item.get("criticality") or "").lower()
+    if criticality not in CRITICALITIES:
+        raise ReviewError(
+            f"finding {index}: criticality {criticality!r}, not one of "
+            f"{', '.join(CRITICALITIES)}"
+        )
+    if severity == IMPORTANT and criticality == MINOR:
+        raise ReviewError(f"finding {index} is important: major at least, not minor")
+    line = item.get("line")
+    finding = {
+        "criticality": criticality,
+        "title": _text(item, "title", "short_summary"),
+        "file": str(item.get("file") or ""),
+        "line": int(line) if line not in (None, "") else None,
+        "problem": _text(item, "problem", "summary"),
+        "scenario": _text(item, "scenario", "failure_scenario"),
+        "consequence": _text(item, "consequence"),
+        "pre_existing": severity == PRE_EXISTING or item.get("pre_existing") is True,
+    }
+    needed = ["title", "problem"]
+    if criticality != MINOR:
+        needed += ["scenario", "consequence"]
+    missing = [name for name in needed if not finding[name]]
+    if missing:
+        raise ReviewError(
+            f"finding {index} ({criticality}) has no {', no '.join(missing)}"
+        )
+    return finding
 
 
 def parse_report(data: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """A reviewer's report: a list of findings, or {"findings": […], "reopened":
-    {id: why}}. A finding takes `title` or `short_summary`, `detail` or `summary`
-    and `failure_scenario`: the native review's own fields."""
+    {id: why}}. A finding may keep the native review's own fields: `severity`,
+    `short_summary` for its title, `summary` for its problem and `failure_scenario`
+    for its scenario."""
     if isinstance(data, list):
         data = {"findings": data}
     if not isinstance(data, dict):
@@ -222,27 +334,10 @@ def parse_report(data: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:
     for index, item in enumerate(data.get("findings") or [], 1):
         if not isinstance(item, dict):
             raise ReviewError(f"finding {index} is not an object")
-        severity = str(item.get("severity") or IMPORTANT)
-        if severity not in SEVERITIES:
-            raise ReviewError(
-                f"finding {index}: severity {severity!r}, not one of "
-                f"{', '.join(SEVERITIES)}"
-            )
-        title = _text(item, "title") or _text(item, "short_summary")
-        detail = _text(item, "detail") or _text(item, "summary", "failure_scenario")
-        if not title and not detail:
-            raise ReviewError(f"finding {index} has no title")
-        line = item.get("line")
-        findings.append(
-            {
-                "severity": severity,
-                "title": title or detail.split(". ")[0][:80],
-                "file": str(item.get("file") or ""),
-                "line": int(line) if line not in (None, "") else None,
-                "detail": detail if detail != title else "",
-            }
-        )
-    return findings, {str(k): str(v) for k, v in reopened.items()}
+        findings.append(_finding(index, item))
+    return findings, {
+        str(k): " ".join(str(v).split()) or "…" for k, v in reopened.items()
+    }
 
 
 def loads(text: str) -> Any:
@@ -265,18 +360,6 @@ def loads(text: str) -> Any:
     raise ReviewError("the report holds no JSON a reviewer's report is written in")
 
 
-def of_comment(body: str) -> Review:
-    found = STATE.search(body)
-    if not found:
-        raise ReviewError("the review comment has lost its state")
-    return Review.from_json(json.loads(found[1]))
-
-
-def counts(review: Review, done: Pass) -> dict[str, int]:
-    reported = review.get(done.reported)
-    return {s: sum(f.severity == s for f in reported) for s in SEVERITIES}
-
-
 def verdict(review: Review) -> str:
     step = review.next_step()
     passes = len(review.passes)
@@ -287,7 +370,7 @@ def verdict(review: Review) -> str:
         plural = "es" if passes > 1 else ""
         return (
             f"**Clean** at `{head}` after {passes} pass{plural}: "
-            f"no important finding left."
+            f"nothing left to settle."
         )
     if step == SETTLE:
         ids = " ".join(f.id for f in review.open())
@@ -299,33 +382,3 @@ def verdict(review: Review) -> str:
         f"{' '.join(f.id for f in review.to_verify())} fixed but not reviewed again; "
         f"the user decides."
     )
-
-
-def render(review: Review) -> str:
-    lines = [MARKER, "## Review", "", verdict(review)]
-    if review.passes:
-        lines += [
-            "",
-            "| Pass | Head | Base | Reviewer | Important | Pre-existing | Nit | At |",
-            "|---|---|---|---|---|---|---|---|",
-        ]
-        for done in review.passes:
-            c = counts(review, done)
-            lines.append(
-                f"| {done.number} | `{done.head[:7]}` | `{done.base[:7]}` | "
-                f"{done.reviewer} | {c[IMPORTANT]} | {c[PRE_EXISTING]} | {c[NIT]} | "
-                f"{done.at} |"
-            )
-    if review.findings:
-        lines += ["", "### Findings", ""]
-        for f in review.findings:
-            box = "x" if f.status != OPEN else " "
-            where = f" · `{f.where}`" if f.where else ""
-            lines.append(f"- [{box}] **{f.id}** · {f.severity}{where} · {f.title}")
-            if f.detail:
-                lines.append(f"  {' '.join(f.detail.split())}")
-            lines.append(f"  → {f.outcome}")
-    state = json.dumps(review.to_json(), ensure_ascii=False, separators=(",", ":"))
-    state = state.replace(">", "\\u003e")
-    lines += ["", f"<!-- pacenotes:review-state {state} -->"]
-    return "\n".join(lines) + "\n"

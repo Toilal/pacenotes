@@ -7,7 +7,7 @@ from typing import Any
 from pacenotes import acceptance, gh
 from pacenotes.commands.set import _group
 from pacenotes.issues import Issue
-from pacenotes.review import MARKER, STATE
+from pacenotes.review_comment import without_state
 from pacenotes.sections import (
     READINESS,
     Section,
@@ -44,12 +44,7 @@ def _comments(item: dict[str, Any]) -> list[dict[str, Any]]:
             "author": str((comment.get("author") or {}).get("login", "")),
             "created_at": str(comment.get("createdAt", ""))[:10],
             "body": without_hints(
-                STATE.sub(
-                    "",
-                    str(comment.get("body", ""))
-                    .replace("\r\n", "\n")
-                    .replace(MARKER, ""),
-                )
+                without_state(str(comment.get("body", "")).replace("\r\n", "\n"))
             ),
             "url": str(comment.get("url", "")),
         }

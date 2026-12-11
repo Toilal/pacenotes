@@ -49,5 +49,36 @@
         "questions": "Aucune **question ouverte** bloquante"
       }
     }
+  },
+  "review": {
+    "title": "Review",
+    "settled": "Réglés",
+    "passes": "Passes",
+    "pass": "Passe",
+    "native": "review de Claude Code",
+    "fresh": "relecteur neuf",
+    "whole": "toute la branche",
+    "fixes": "les corrections",
+    "problem": "Problème",
+    "scenario": "Scénario",
+    "consequence": "Conséquence",
+    "fix": "Correction",
+    "same": "Même correction que",
+    "reason": "Raison",
+    "existing": "Déjà présent avant ce changement",
+    "critical": "Critique",
+    "major": "Majeur",
+    "minor": "Mineur",
+    "dismissed": "écarté",
+    "filed": "reporté dans",
+    "skipped": "laissé de côté",
+    "clean": "Rien à régler",
+    "to_settle": "À régler",
+    "again": "Corrections à relire",
+    "stopped": "Arrêt, à l'utilisateur de décider",
+    "checked": "Vérifié",
+    "found": "Trouvé",
+    "held": "la correction tient",
+    "nothing": "Rien de nouveau."
   }
 }

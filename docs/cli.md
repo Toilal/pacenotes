@@ -138,37 +138,53 @@ description when given.
 pacenotes review NUMBER [--json]
 pacenotes review NUMBER pass FILE
 pacenotes review NUMBER brief
-pacenotes review NUMBER fix ID… [--commit SHA] [--test TEST]
+pacenotes review NUMBER fix ID [--commit SHA | --same-as ID] [--test TEST]
 pacenotes review NUMBER dismiss ID… --reason PROOF
 pacenotes review NUMBER file ID… --issue OTHER
 pacenotes review NUMBER skip ID… [--reason WHY]
 ```
 
 The branch's review, kept in one comment on the issue, marked by an invisible
-`<!-- pacenotes:review -->` and updated in place. The comment holds a table of the
-passes (head, base, reviewer, findings by severity), the findings with how each was
-settled, and the loop's state in a hidden JSON block.
+`<!-- pacenotes:review -->` and updated in place. It shows where the review stands, the
+findings still open, the most serious first, then, folded, those settled (a fixed one
+links to its commit) and each pass: who reviewed which commits, the fixes it checked, what
+it found. Its fixed words are in the language of the issue, known by its section titles.
+A last line GitHub does not show holds the loop's state.
+
+Its layout is one file, `plugin/src/pacenotes/review_comment.md`, which says how it is
+written.
 
 Without an action, `review` says where the review stands and what comes next:
 
 1. Claude Code's native review of `<merge base>...<HEAD>`, at `medium` for an `XS` or
    `S` issue and `high` otherwise.
 2. The findings to settle.
-3. Another pass, when an `important` finding was fixed since the last one.
+3. Another pass, when a critical or major finding the change adds was fixed since the
+   last one.
 4. Clean.
 
 Other details of the actions:
 
-- **`pass`** records a reviewer's report: a JSON list of findings (`severity`
-  `important`, `pre_existing` or `nit`; `file`, `line`, `title` or `short_summary`,
-  `detail` or `summary` and `failure_scenario`), or
+- **`pass`** records a reviewer's report: a JSON list of findings, or
   `{"findings": […], "reopened": {"F1": "why"}}` for the fixes that do not hold. The
   JSON may sit in a fence or in prose. It refuses a checkout with uncommitted changes,
-  a finding still open, and a sixth pass.
+  a finding still open, and a sixth pass. A finding has:
+  - `criticality`: `critical` (data lost or damaged, a security hole, the main use
+    broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
+    result for the user);
+  - `title` and `problem`, and unless it is minor, `scenario` and `consequence`;
+  - `file`, `line`, and `pre_existing`, true when it was there before the change;
+  - or Claude Code's own fields: `short_summary` for the title, `summary` for the
+    problem, `failure_scenario` for the scenario, and `severity`: `pre_existing`, `nit`,
+    or `important`, which is never minor.
+- **`fix`** settles one finding by its commit, whose subject tells the fix. It refuses a
+  commit that already fixes another finding (`--same-as F1` when one change fixes both),
+  and one that no remote has yet, since the comment links to it: `pacenotes pr` pushes
+  it.
 - **`brief`** prints the task of the next reviewer, who starts with a fresh context:
   the range, the fixes to check and the answer expected.
-- **Settling** follows the severity: an `important` finding is fixed with a test, or
-  dismissed with a proof, never filed; only a `nit` is skipped.
+- **Settling** follows the grade: a critical or major finding the change adds is fixed
+  with a test, or dismissed with a proof, never filed; only a minor one is skipped.
 
 `--json` adds `next` and `blocking`, the reason a merge waits.
 
@@ -178,7 +194,8 @@ pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 
 Merges the current branch's pull request (or `--pr`), which must close the issue,
 once every acceptance criterion of the issue is verified or deferred and the review,
-if any, has no `important` finding open nor a fix waiting to be reviewed again
+if any, has no critical or major finding of the change open, nor the fix of one waiting
+to be reviewed again
 (`--force` to merge anyway; it says so): marks it ready, merges it with the method the repository allows that the base
 branch's last 30 commits use most (merge commits, squashed `(#N)` subjects, or a
 linear history: rebase), and stops when a rule holds it. Then checks the issue closed

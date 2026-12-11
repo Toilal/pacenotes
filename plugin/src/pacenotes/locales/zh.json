@@ -49,5 +49,36 @@
         "questions": "没有阻塞性的**待解决问题**"
       }
     }
+  },
+  "review": {
+    "title": "审查",
+    "settled": "已处理",
+    "passes": "轮次",
+    "pass": "轮次",
+    "native": "Claude Code 审查",
+    "fresh": "新的审查者",
+    "whole": "整个分支",
+    "fixes": "修复部分",
+    "problem": "问题",
+    "scenario": "场景",
+    "consequence": "后果",
+    "fix": "修复",
+    "same": "同一修复：",
+    "reason": "原因",
+    "existing": "此变更之前已存在",
+    "critical": "严重",
+    "major": "重要",
+    "minor": "轻微",
+    "dismissed": "已驳回",
+    "filed": "已登记为",
+    "skipped": "已跳过",
+    "clean": "全部处理完毕",
+    "to_settle": "待处理",
+    "again": "待重新审查的修复",
+    "stopped": "已停止，由用户决定",
+    "checked": "已核对",
+    "found": "发现",
+    "held": "修复有效",
+    "nothing": "没有新发现。"
   }
 }
