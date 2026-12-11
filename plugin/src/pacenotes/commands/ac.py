@@ -26,6 +26,10 @@ from pacenotes.sections import find, parse, replace, without_hints
 from pacenotes.templates import repo_root, said
 
 
+class NotPushedError(AcceptanceError):
+    pass
+
+
 def _locate(number: int, item: dict[str, Any], repo: str | None) -> proof.Locate:
     """Links to the tests of this checkout's commit, which must be on GitHub."""
     root = repo_root(Path.cwd())
@@ -41,7 +45,7 @@ def _locate(number: int, item: dict[str, Any], repo: str | None) -> proof.Locate
     def locate(path: str, name: str) -> str:
         url = at(path, name)
         if url and not pushed():
-            raise AcceptanceError(
+            raise NotPushedError(
                 f"{commit[:7]} is not on GitHub yet, the link to {name} would be dead: "
                 f"`pacenotes pr {number}` pushes it"
             )
@@ -80,8 +84,13 @@ def run(args: argparse.Namespace) -> int:
     if args.format and (malformed or any(c.note and not c.shown for c in criteria)):
         _, sections = parse(body)
         content = without_hints(find(sections, ACCEPTANCE).content)
+        by_hand = malformed
         criteria, malformed = read(normalize(content, criteria))
-        criteria = shown(criteria, _locate(args.number, item, args.repo))
+        try:
+            criteria = shown(criteria, _locate(args.number, item, args.repo))
+        except NotPushedError:
+            if not by_hand:
+                raise
         gh.edit_body(
             args.number, replace(body, ACCEPTANCE, render(criteria)), args.repo
         )
