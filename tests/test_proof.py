@@ -68,30 +68,44 @@ def test_a_line_without_an_emoji_is_no_proof() -> None:
 
 
 SOURCE = """\
-# test_empty is below
+# def test_full() is below
+import login
 class TestOther:
-    def test_empty_box(self): ...
+    def test_box(self): ...
+    def test_empty(self): ...
+    def test_full(self): ...
+
+class TestInbox(
+    Base
+):
     def test_empty(self): ...
 
-class TestInbox:
-    def test_empty(self): ...
-
+def test_box(): ...
+it("returns nothing", () => {})
 it("returns", () => {})
-it("returns []", () => {})
-func (s *Suite) TestGo() {}
+test.only('returns []', () => {})
+func (s *Suite) TestGo(t *testing.T) {
+    @Test void opens() {}
 """
 
 
 @pytest.mark.parametrize(
     ("name", "line"),
     [
-        ("test_empty", 4),
-        ("test_empty[fr-1]", 4),
-        ("TestInbox::test_empty", 7),
-        ("returns []", 10),
-        ("TestGo", 11),
-        ("test_gone", 0),
-        ("TestInbox::test_empty_box", 0),
+        ("test_full", 6),
+        ("test_full[fr-1]", 6),
+        ("test_box", 13),
+        ("test_empty", 0),
+        ("TestOther::test_empty", 5),
+        ("TestInbox::test_empty", 11),
+        ("TestOther::test_gone", 0),
+        ("TestInbox::test_full", 0),
+        ("TestInbox::test_box", 0),
+        ("returns", 15),
+        ("returns []", 16),
+        ("TestGo", 17),
+        ("opens", 18),
+        ("login", 0),
     ],
 )
 def test_the_line_of_a_test_is_where_it_is_defined(name: str, line: int) -> None:
