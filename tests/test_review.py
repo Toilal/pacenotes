@@ -68,6 +68,12 @@ def _opened(review: Review, native: Any, **more: Any) -> Review:
     return review
 
 
+def _told(review: Review, answer: Any = None) -> dict[str, Any]:
+    """An answer to the brief of the pass under way."""
+    assert review.opened
+    return {**(answer or {}), "brief": review.opened.id}
+
+
 def _reviewed(*reports: Any) -> Review:
     review = Review()
     for report in reports:
@@ -241,13 +247,14 @@ def test_the_merge_waits_for_the_pass_under_way() -> None:
 
     assert review.next_step() == REVIEWING
     assert review.blocking() == "pass 2 under way"
-    review.record("e" * 40, BASE, "now", {"dismissed": {"N1": {"reason": "No."}}})
+    answer = _told(review, {"dismissed": {"N1": {"reason": "No."}}})
+    review.record("e" * 40, BASE, "now", answer)
     assert (review.next_step(), review.blocking()) == (CLEAN, "")
 
 
 def test_a_pass_is_about_the_commit_it_was_opened_on() -> None:
     review = _opened(_reviewed([]), [])
-    done = review.record("e" * 40, "e" * 40, "now", [])
+    done = review.record("e" * 40, "e" * 40, "now", _told(review))
 
     assert (done.start, done.head, done.base) == (HEAD, NEXT, BASE)
 
@@ -259,7 +266,7 @@ def test_a_fix_made_during_a_pass_is_left_to_the_next(reopened: Any) -> None:
     review.fix("F2", "e" * 40, test="t::b")
     _opened(review, [])
     review.fix("F1", "f" * 40, test="t::a")
-    done = review.record(HEAD, BASE, "now", {"reopened": reopened})
+    done = review.record(HEAD, BASE, "now", _told(review, {"reopened": reopened}))
 
     assert done.checked == {**reopened, "F2": None}
     assert review.findings[0].commit == "f" * 40
@@ -276,7 +283,7 @@ def test_each_native_finding_is_kept_merged_or_dismissed() -> None:
         "dismissed": {"N2": {"title": "A race", "reason": "One thread runs."}},
         "known": {"N4": "f1"},
     }
-    done = review.record(HEAD, BASE, "now", answer)
+    done = review.record(HEAD, BASE, "now", _told(review, answer))
 
     assert done.reported == ["F2", "F3"]
     assert (done.native, done.merged) == (4, 2)
@@ -289,7 +296,7 @@ def test_each_native_finding_is_kept_merged_or_dismissed() -> None:
 @pytest.mark.parametrize(
     ("answer", "error"),
     [
-        ([], "N1 is left out; N2 is left out"),
+        ({}, "N1 is left out; N2 is left out"),
         ({"findings": [{**BUG, "native": "N1"}]}, "^N2 is left out"),
         (
             {"findings": [{**BUG, "native": ["N1", "N2"]}], "known": {"N2": "F1"}},
@@ -313,7 +320,7 @@ def test_an_answer_that_loses_a_native_finding_records_nothing(
     before = review.to_json()
 
     with pytest.raises(ReviewError, match=error):
-        review.record(HEAD, BASE, "now", answer)
+        review.record(HEAD, BASE, "now", _told(review, answer))
     assert review.to_json() == before
 
 
@@ -343,14 +350,15 @@ def test_past_the_limit_each_pass_is_allowed_on_its_own() -> None:
 
     _opened(review, [], extra=True)
     _opened(review, FOUND[:1])
-    review.record(HEAD, BASE, "now", {"findings": [{**BUG, "native": ["N1"]}]})
+    answer = _told(review, {"findings": [{**BUG, "native": ["N1"]}]})
+    review.record(HEAD, BASE, "now", answer)
     review.fix("F1", FIX, test="t::a")
     assert review.next_step() == CAP
     with pytest.raises(ReviewError, match=r"^6 passes run already"):
         _opened(review, [])
 
     _opened(review, [], extra=True)
-    review.record(HEAD, BASE, "now", [])
+    review.record(HEAD, BASE, "now", _told(review))
     assert (review.next_step(), review.blocking()) == (CLEAN, "")
 
 
@@ -617,7 +625,7 @@ def test_a_panel_says_what_became_of_the_native_findings() -> None:
             "N4": "Ruled out by tests/t.py",
         },
     }
-    review.record(HEAD, BASE, "now", answer)
+    review.record(HEAD, BASE, "now", _told(review, answer))
     [panel] = _panels(render(review, REPO))
 
     assert "<b>Pass 1</b> · Claude Code's review + fresh reviewer\n" in panel
@@ -635,9 +643,10 @@ def test_a_panel_says_what_became_of_the_native_findings() -> None:
 
 def test_a_panel_shows_where_its_pass_read_from() -> None:
     review = _reviewed([])
-    _opened(review, []).record(HEAD, BASE, "now", [])
+    _opened(review, [])
+    review.record(HEAD, BASE, "now", _told(review))
     review.open_pass("e" * 40, "f" * 40, "f" * 40, [])
-    review.record(HEAD, BASE, "now", [])
+    review.record(HEAD, BASE, "now", _told(review))
     _, second, rebased = _panels(render(review, REPO))
 
     assert "UTC · the fixes, `aaaaaaa` → `ddddddd`\n" in second
@@ -949,14 +958,16 @@ def test_a_pass_posts_the_review_comment(
 def test_the_answer_is_recorded_for_the_commit_of_the_brief(
     fake_gh: FakeGh, fake_git: FakeGit, tmp_path: Path
 ) -> None:
-    _world(fake_gh, fake_git, _comment(_opened(Review(), FOUND[:1])))
+    review = _opened(Review(), FOUND[:1])
+    _world(fake_gh, fake_git, _comment(review))
     fake_git.on("status", returns=" M src/a.py\n")
     answer = tmp_path / "answer.json"
     answer.write_text("[]")
     assert main(["review", "7", "pass", str(answer)]) == 1
     assert fake_gh.body_files == []
 
-    answer.write_text(json.dumps({"findings": [{**BUG, "native": ["N1"]}]}))
+    found = {"findings": [{**BUG, "native": ["N1"]}]}
+    answer.write_text(json.dumps(_told(review, found)))
     assert main(["review", "7", "pass", str(answer)]) == 0
 
     recorded = of_comment(fake_gh.body_files[0])
@@ -1099,6 +1110,7 @@ def test_the_brief_opens_the_pass_and_says_all_its_reviewer_needs(
     assert posted.opened
     assert [n.id for n in posted.opened.native] == ["N1", "N2"]
     assert posted.opened.verify == {"F1": FIX}
+    assert out.count(f'{{"brief": "{posted.opened.id}",') == 2
 
     _world(fake_gh, fake_git, _comment(posted))
     fake_git.on("rev-parse", "HEAD", returns=f"{NEXT}\n")
@@ -1178,6 +1190,7 @@ def test_the_repository_given_before_the_action_is_kept(
 )
 def test_an_answer_is_recorded_once(answer: Any) -> None:
     review = _opened(Review(), FOUND[:1] if answer["findings"] else [])
+    answer = _told(review, answer)
     review.record(HEAD, BASE, "now", answer)
     before = review.to_json()
 
@@ -1201,7 +1214,7 @@ def test_what_comes_next_never_fails_an_action_already_saved(
 
 def test_a_native_finding_known_as_a_fixed_one_reopens_it() -> None:
     review = _opened(_fixed_once(), FOUND[:1])
-    answer: dict[str, Any] = {"findings": [], "known": {"N1": "F1"}}
+    answer = _told(review, {"known": {"N1": "F1"}})
 
     with pytest.raises(
         ReviewError, match=r"^N1 is known as F1, which is fixed: reopen"
@@ -1213,6 +1226,7 @@ def test_a_native_finding_known_as_a_fixed_one_reopens_it() -> None:
     review.fix("F1", NEXT, test="t::a")
     review.record(HEAD, BASE, "now", [])
     _opened(review, FOUND[:1])
+    answer = _told(review, {"known": {"N1": "F1"}})
     with pytest.raises(
         ReviewError, match=r"^N1 is known as F1, which is fixed: reopen"
     ):
@@ -1280,12 +1294,26 @@ def test_the_brief_gives_the_proofs_of_the_earlier_dismissals(
 ) -> None:
     review = _opened(Review(), FOUND[:1])
     proof = {"N1": {"title": "A race", "reason": "One thread runs."}}
-    review.record(HEAD, BASE, "now", {"dismissed": proof})
+    review.record(HEAD, BASE, "now", _told(review, {"dismissed": proof}))
     _world(fake_gh, fake_git, _comment(_opened(review, [])))
 
     assert main(["review", "7", "brief"]) == 0
     told = "- dismissed in pass 1 `src/a.py:1`: A race → One thread runs.\n"
     assert told in capsys.readouterr().out
+
+
+def test_an_answer_is_to_the_brief_of_the_pass_under_way() -> None:
+    review = _opened(Review(), FOUND[:1])
+    first = _told(review, {"dismissed": {"N1": "Ruled out."}})
+    review.open_pass(FIX, BASE, BASE, FOUND[1:2])
+    moved = _told(review, {"dismissed": {"N1": "Ruled out."}})
+    review.open_pass(FIX, BASE, BASE, FOUND[2:3])
+    before = review.to_json()
+
+    for answer in (first, moved, {"dismissed": {"N1": "Ruled out."}}, []):
+        with pytest.raises(ReviewError, match="the brief of the pass under way is"):
+            review.record(HEAD, BASE, "now", answer)
+    assert review.to_json() == before
 
 
 # what it holds
