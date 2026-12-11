@@ -55,7 +55,8 @@ what to do now. Follow it until the review is clean; commit before each pass.
   reason, or merge with `--force`. `autonomy` takes none of the three: stop there.
 
 Once the review is clean, `next:` still gives one more pass when commits were added since
-the last one: run it only if they hold more than the fixes of its findings.
+the last one: run it only if they hold more than the fixes of its findings. Past it,
+after the last pass allowed, it is the user's call too.
 
 Report the passes, the comment's link, and the findings fixed, dismissed (why) and filed
 (where).

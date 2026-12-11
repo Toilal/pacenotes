@@ -1317,6 +1317,19 @@ def test_an_answer_is_to_the_brief_of_the_pass_under_way() -> None:
     assert review.to_json() == before
 
 
+def test_past_the_limit_a_clean_review_leaves_one_more_pass_to_the_user(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review = _reviewed(*([] for _ in range(MAX_PASSES)))
+    _world(fake_gh, fake_git, _comment(review))
+    fake_git.on("rev-parse", "HEAD", returns=f"{NEXT}\n")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "needs one more pass, which after 5 is the user's call:\n" in out
+    assert "--extra`" in out
+
+
 # what it holds
 
 
