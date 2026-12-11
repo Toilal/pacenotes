@@ -468,6 +468,24 @@ def test_ac_format_keeps_the_note_of_a_deferred_criterion_ticked_by_hand(
     assert (criteria[1].status, criteria[1].note) == (VERIFIED, note)
 
 
+def test_ac_format_waits_for_no_push_to_format_lines_written_by_hand(
+    checkout: FakeGit, fake_gh: FakeGh
+) -> None:
+    checkout.on("show", f"{HEAD}:tests/test_inbox.py", returns="def test_empty():\n")
+    fake_gh.on("api", fails="gh: No commit found for SHA (HTTP 422)")
+
+    _view(fake_gh, _body(LABELLED))
+    assert main(["ac", "7", "--format"]) == 1
+    assert not fake_gh.body_files
+
+    _view(fake_gh, _body(f"{LABELLED}\nWhen by hand, then read."))
+    assert main(["ac", "7", "--format"]) == 0
+
+    body = fake_gh.body_files[0]
+    assert "  proof: tests/test_inbox.py::test_empty\n" in body
+    assert "**AC-4** When by hand, then read." in body
+
+
 def test_ac_format_leaves_a_section_already_in_format(fake_gh: FakeGh) -> None:
     _view(fake_gh, _body())
 
