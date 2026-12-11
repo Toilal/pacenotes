@@ -248,3 +248,9 @@ def test_the_cli_reference_says_what_each_skill_runs_and_hands_off_to() -> None:
         )
         for p in SKILLS
     }
+
+
+def test_the_pull_request_is_titled_in_the_repositorys_language() -> None:
+    skill = ROOT / "plugin" / "skills" / "issue-implement" / "SKILL.md"
+    text = " ".join(skill.read_text().split())
+    assert "`--title` in the repository's language when the issue is in another" in text
