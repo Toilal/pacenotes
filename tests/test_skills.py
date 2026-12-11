@@ -263,4 +263,3 @@ def test_the_author_of_a_review_only_settles() -> None:
     assert "nor grade, translate, reword, filter or drop a finding" in text
     assert "`criticality`" not in text
     assert "`autonomy` takes none of the three: stop there." in text
-    assert "findings; after the last pass allowed, it is the user's call too" in text

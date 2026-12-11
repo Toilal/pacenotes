@@ -105,7 +105,6 @@ class Pass:
     native: int | None = None
     merged: int = 0
     ruled_out: list[dict[str, str]] = field(default_factory=list)
-    branch: str = ""
 
 
 @dataclass
@@ -219,15 +218,13 @@ class Review:
         )
         return self.opened
 
-    def record(
-        self, head: str, base: str, at: str, data: Any, branch: str = ""
-    ) -> Pass:
+    def record(self, head: str, base: str, at: str, data: Any) -> Pass:
         """A pass and what it reported: new findings, fixes that do not hold. It is the
         one under way if any, on the commit that one is about."""
         opened = self.opened
         new, reopened = parse_report(data)
         verify = {f.id: f.commit for f in self.to_verify()}
-        done = Pass(len(self.passes) + 1, head, base, at, branch=branch)
+        done = Pass(len(self.passes) + 1, head, base, at)
         if opened:
             given = data.get("brief") if isinstance(data, dict) else None
             if not given:
@@ -244,7 +241,7 @@ class Review:
             verify = opened.verify
             fixed = {f.id for f in self.findings if f.status == FIXED}
             done.head, done.base, done.start = opened.head, opened.base, opened.start
-            done.native, done.branch = len(opened.native), opened.branch
+            done.native = len(opened.native)
             done.merged, done.ruled_out = _sorted_out(
                 data,
                 opened.native,

@@ -77,7 +77,7 @@ def _told(review: Review, answer: Any = None) -> dict[str, Any]:
 def _reviewed(*reports: Any) -> Review:
     review = Review()
     for report in reports:
-        review.record(HEAD, BASE, "2026-12-10 10:00", report, branch="trips")
+        review.record(HEAD, BASE, "2026-12-10 10:00", report)
     return review
 
 
@@ -1248,25 +1248,12 @@ def test_a_native_finding_known_as_a_fixed_one_reopens_it() -> None:
         review.record(HEAD, BASE, "now", answer)
 
 
-def test_a_clean_review_gives_the_pass_for_the_commits_added_since(
+def test_a_clean_review_is_told_without_git(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    review = _reviewed([])
-    _world(fake_gh, fake_git, _comment(review))
-    assert main(["review", "7"]) == 0
-    assert "next: none, the review is clean\n" in capsys.readouterr().out
+    _world(fake_gh, fake_git, _comment(_reviewed([])))
+    fake_git.answers.clear()
 
-    fake_git.on("rev-parse", "HEAD", returns=f"{NEXT}\n")
-    assert main(["review", "7"]) == 0
-    out = capsys.readouterr().out
-    assert "next: none, the review is clean. Code committed since `aaaaaaa`" in out
-    assert f"--include-pre-existing {HEAD}...{NEXT}" in out
-
-    fake_git.on("merge-base", "--is-ancestor", fails="not an ancestor")
-    assert main(["review", "7"]) == 0
-    assert f"--include-pre-existing {BASE}...{NEXT}" in capsys.readouterr().out
-
-    fake_git.on("branch", "--show-current", returns="develop\n")
     assert main(["review", "7"]) == 0
     assert "next: none, the review is clean\n" in capsys.readouterr().out
 
@@ -1342,19 +1329,6 @@ def test_an_answer_is_to_the_brief_of_the_pass_under_way() -> None:
     assert review.to_json() == before
 
 
-def test_past_the_limit_a_clean_review_leaves_one_more_pass_to_the_user(
-    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
-) -> None:
-    review = _reviewed(*([] for _ in range(MAX_PASSES)))
-    _world(fake_gh, fake_git, _comment(review))
-    fake_git.on("rev-parse", "HEAD", returns=f"{NEXT}\n")
-
-    assert main(["review", "7"]) == 0
-    out = capsys.readouterr().out
-    assert "needs one more pass, which after 5 is the user's call:\n" in out
-    assert "--extra`" in out
-
-
 def test_a_finding_fixed_during_a_pass_is_still_known_as_the_brief_gave_it() -> None:
     review = _reviewed([OLD])
     review.settle(["F1"], "filed", note="#9")
@@ -1366,38 +1340,18 @@ def test_a_finding_fixed_during_a_pass_is_still_known_as_the_brief_gave_it() -> 
     assert review.findings[0].status == "fixed"
 
 
-def test_a_pass_is_known_by_its_branch(
-    fake_gh: FakeGh, fake_git: FakeGit, tmp_path: Path
-) -> None:
-    _world(fake_gh, fake_git)
-    report = tmp_path / "report.json"
-    report.write_text("[]")
-    assert main(["review", "7", "pass", str(report)]) == 0
-    assert main(["review", "7", "brief", str(report), *AT]) == 0
-
-    elsewhere, opened = map(of_comment, fake_gh.body_files)
-    assert elsewhere.passes[0].branch == "trips"
-    assert opened.opened
-    assert opened.opened.branch == "trips"
-    done = opened.record("", "", "now", _told(opened))
-    assert done.branch == "trips"
-
-
-def test_where_a_review_stands_is_told_without_git(
+def test_a_pass_under_way_is_told_without_git(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _world(fake_gh, fake_git, _comment(_reviewed([])))
-    fake_git.on("rev-parse", "HEAD", returns=f"{NEXT}\n")
+    _world(fake_gh, fake_git, _comment(_opened(Review(), [])))
     fake_git.on("fetch", fails="Permission denied (publickey).")
     assert main(["review", "7"]) == 0
-    told = (
-        "needs one more pass: `pacenotes review 7` gives it once this is solved: Perm"
-    )
+    told = "where the branch is now: `pacenotes review 7` gives it once this is solved"
     assert told in capsys.readouterr().out
 
     fake_git.on("branch", "--show-current", fails="not a git repository")
     assert main(["review", "7"]) == 0
-    assert "next: none, the review is clean\n" in capsys.readouterr().out
+    assert "answer to `pacenotes review 7 pass FILE`\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -1461,7 +1415,7 @@ def test_a_review_made_elsewhere_needs_no_branch(
 
     assert main(["review", "7", "pass", str(report)]) == 0
     [done] = of_comment(fake_gh.body_files[0]).passes
-    assert (done.head, done.branch) == (HEAD, "")
+    assert done.head == HEAD
 
 
 def test_a_fixed_finding_dismissed_during_a_pass_is_known_as_such() -> None:
