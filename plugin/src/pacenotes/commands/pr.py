@@ -79,16 +79,33 @@ def _filled(
     return description.fill(current, contents, template, bug)
 
 
-def _standing(body: str, since: list[str]) -> str:
-    """Where the description stands: what was done since, what it leaves empty."""
+def _since(body: str, base: str, root: Path) -> tuple[str, list[str]]:
+    """Where the description stands, and the commits its reader may have to look at."""
     if not description.says(body):
-        told = "none yet"
-    elif not since:
-        told = "up to date"
-    elif description.written_at(body):
-        told = f"{len(since)} commit(s) since it was written"
+        return "none yet", []
+    commit = description.written_at(body)
+    if commit and commit == git.head(root):
+        return "up to date", []
+    known = bool(commit) and git.is_ancestor(commit, root)
+    try:
+        since = git.own_subjects(commit if known else "", base, root)
+    except git.GitError as error:
+        return f"the commits since are not known ({error})", []
+    if known:
+        told = f"{len(since)} commit(s) since it was written" if since else "up to date"
+    elif commit:
+        told = (
+            f"the branch no longer has the commit it was written at, "
+            f"here are all its {len(since)} commit(s)"
+        )
     else:
         told = f"written by hand, the branch has {len(since)} commit(s)"
+    return told, since
+
+
+def _standing(body: str, base: str, root: Path) -> str:
+    """Where the description stands: what was done since, what it leaves empty."""
+    told, since = _since(body, base, root)
     empty = ", ".join(description.empty(body))
     lines = [f"description: {told}", *(f"  {subject}" for subject in since)]
     return "\n".join([*lines, *([f"empty: {empty}"] if empty else [])])
@@ -110,8 +127,9 @@ def run(args: argparse.Namespace) -> int:
     )
     number = args.number
     base = str(found[0]["baseRefName"]) if found else default
-    current = str(found[0].get("body") or "") if found else ""
-    body = current.replace("\r\n", "\n")
+    given = None
+    if args.body:
+        given = description.whole(Path(args.body).read_text("utf-8"), "--body")
     contents = read_fills(args.fill or [])
     for name, text in contents.items():
         description.whole(text, f"--fill {name}")
@@ -119,19 +137,21 @@ def run(args: argparse.Namespace) -> int:
     if contents or not found:
         view = ["issue", "view", str(number), "--json", "title,labels"]
         issue = gh.run_json(view, args.repo)
-    if args.body:
-        body = description.whole(Path(args.body).read_text("utf-8"), "--body")
-    elif contents or not found:
-        body = _filled(body, contents, issue, root)
-    body = with_closes(body, number)
-    since = []
-    if args.body or contents:
-        body = description.signed(body, git.head(root))
-    elif description.says(body):
-        written = description.written_at(body)
-        known = written if written and git.is_ancestor(written, root) else ""
-        since = git.own_subjects(known, base, root)
+
+    def written(current: str) -> str:
+        body = current.replace("\r\n", "\n") if given is None else given
+        if contents or (given is None and not found):
+            body = _filled(body, contents, issue, root)
+        body = with_closes(body, number)
+        writes = contents or given is not None
+        return description.signed(body, git.head(root)) if writes else body
+
+    body = written(str(found[0].get("body") or "") if found else "")
     git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
+    if found:
+        view = ["pr", "view", str(found[0]["number"]), "--json", "body"]
+        current = str(gh.run_json(view, args.repo).get("body") or "")
+        body = written(current)
     with gh.body_file(body) as path:
         if found:
             changed = body != current.replace("\r\n", "\n")
@@ -151,5 +171,5 @@ def run(args: argparse.Namespace) -> int:
             url = made.strip().splitlines()[-1]
             opened = url.rstrip("/").rsplit("/", 1)[-1]
             print(f"PR #{opened} opened as a draft, closing #{number}: {url}")
-    print(_standing(body, since))
+    print(_standing(body, base, root))
     return 0

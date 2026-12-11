@@ -268,6 +268,7 @@ def test_pr_updates_the_open_one_with_the_body_given(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("pr", "view", returns={"body": "Closes #7"})
     fake_gh.on(
         "pr",
         "list",
@@ -487,6 +488,7 @@ def test_pr_renames_the_open_one_and_leaves_its_body(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("pr", "view", returns={"body": "Closes #7"})
     fake_gh.on(
         "pr",
         "list",
@@ -512,6 +514,7 @@ def test_pr_open_with_nothing_to_change_only_pushes(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("pr", "view", returns={"body": "Closes #7"})
     fake_gh.on(
         "pr",
         "list",
@@ -631,6 +634,7 @@ def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
     fake_git.on("fetch")
     fake_git.on("log", returns="feat: trips\n")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("pr", "view", returns={"body": "What."})
     fake_gh.on(
         "pr",
         "list",
