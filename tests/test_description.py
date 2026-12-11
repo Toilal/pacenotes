@@ -11,6 +11,7 @@ import pytest
 
 from pacenotes import description, gh, git
 from pacenotes.cli import main
+from pacenotes.sections import SectionError
 from pacenotes.templates import PR, body_for, languages, pr_templates, render
 
 from .conftest import FakeGh, FakeGit
@@ -414,6 +415,327 @@ def test_a_number_left_out_in_the_text_is_not_the_one_completed() -> None:
     assert description.with_closes(f"{shown}\nCloses #\n", 7) == (
         f"{shown}\nCloses #7\n"
     )
+
+
+# the parts a description is cut into
+
+SHOWN = (
+    "As so:\n\n```markdown\n<!-- pacenotes:section changes -->\n### Changes\n\n---\n\n"
+    "<!-- pacenotes:closes -->\nCloses #\n```\n\nThat is all."
+)
+
+
+def _described(**contents: str) -> str:
+    return description.with_closes(
+        description.fill(render(PR), contents, render(PR), with_cause=True), 7
+    )
+
+
+def _section(body: str, name: str) -> str:
+    return next(s.content for s in description.sections(body) if s.id == name)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "By hand.\n\n---\n\nMore.\n\nCloses #7\n",
+        render(PR),
+        _described(brief=SHOWN, to_know="Last."),
+        _described(brief="Trips.").replace("<!-- pacenotes:closes -->\n", ""),
+        f"{_described(brief='Trips.')}\n<!-- pacenotes:section more -->\n### More\n",
+    ],
+)
+def test_the_parts_joined_again_are_the_description(body: str) -> None:
+    assert "".join(part.text for part in description._parts(body)) == body
+
+
+@pytest.mark.parametrize(
+    "closing",
+    [
+        "Closes #7 and closes #8",
+        "Closes #7, #8",
+        "Closes #7\nCloses https://github.com/o/r/issues/8",
+        "Closes #7\nCloses #8\n\nThanks to all.",
+        "Thanks to all.\n\nCloses #7 (trips), fixes #8 (map).",
+        "Closes #7\n\n---\n\nSent from a phone.",
+    ],
+)
+def test_without_its_anchor_what_follows_the_last_section_is_kept(closing: str) -> None:
+    body = _described(to_know="Old.")
+    body = body.replace("<!-- pacenotes:closes -->\nCloses #7\n", f"{closing}\n")
+
+    after = description.fill(body, {"to_know": "New."}, render(PR), with_cause=True)
+
+    assert after.endswith(f"\n\nNew.\n\n---\n\n{description.CLOSES}\n{closing}\n")
+    assert "Old." not in after
+    again = description.fill(after, {"to_know": "New."}, render(PR), with_cause=True)
+    assert again == after
+
+
+def test_without_anchor_nor_line_between_sections_the_closing_lines_are_kept() -> None:
+    body = "<!-- pacenotes:section to_know -->\n### To know\n\nOld.\n\nFixes #8: map.\n"
+
+    after = description.fill(body, {"to_know": "New."}, render(PR), with_cause=True)
+
+    assert after == (
+        "<!-- pacenotes:section to_know -->\n### To know\n\nNew.\n\n"
+        "<!-- pacenotes:closes -->\nFixes #8: map.\n"
+    )
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~", "````"])
+def test_what_code_shows_is_text(fence: str) -> None:
+    shown = SHOWN.replace("```", fence)
+    body = _described(brief=shown, changes="- A list.")
+
+    assert [s.id for s in description.sections(body)] == IDS
+    assert _section(body, "brief") == shown
+    assert _section(body, "changes") == "- A list."
+    assert body.endswith("<!-- pacenotes:closes -->\nCloses #7\n")
+    assert f"### 🗣️ In short\n\n{shown}\n\n### 🔧" in description.commit_message(body)
+
+    after = description.fill(body, {"brief": "Short."}, render(PR), with_cause=True)
+    assert after == _described(brief="Short.", changes="- A list.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "```\nCloses #7\n```",
+        "Write `Closes #7` there.",
+        "<!-- Closes #7 -->",
+        "Closes `this` #7",
+        "~~~\nCloses #\n~~~",
+    ],
+)
+def test_an_issue_named_where_github_does_not_read_it_is_not_closed(text: str) -> None:
+    assert not description.closes(text, 7)
+    assert description.with_closes(text, 7) == f"{text}\n\nCloses #7\n"
+
+
+def test_an_anchor_within_a_line_or_a_comment_is_text() -> None:
+    body = _described(
+        brief="Its <!-- pacenotes:section changes --> anchor.",
+        changes="<!-- as so:\n<!-- pacenotes:section brief -->\nDone.",
+    )
+
+    assert [s.id for s in description.sections(body)] == IDS
+
+
+def test_the_closing_lines_may_come_before_the_sections(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    closing = "<!-- pacenotes:closes -->\nCloses #\n"
+    text = render(PR).replace(closing, "")
+    text = text.replace(
+        "<!-- pacenotes:section brief", f"{closing}\n<!-- pacenotes:section brief"
+    )
+    own = host.root / "pull_request_template.md"
+    own.write_text(text, "utf-8")
+
+    assert host.pr(brief="Trips.") == 0
+    assert host.pr(cause="A race.", changes="- A list.") == 0
+
+    assert host.body
+    assert [s.id for s in description.sections(host.body)] == IDS
+    assert host.section("brief") == "Trips."
+    assert host.body.index("Closes #7") < host.body.index("pacenotes:section brief")
+    assert host.body.count("Closes #") == 1
+    assert host.body.count("<!-- pacenotes:closes -->") == 1
+    assert "up to date" in capsys.readouterr().out
+
+
+def test_an_anchor_with_nothing_after_it_still_starts_the_closing_lines() -> None:
+    body = _described(to_know="Old.").replace("\nCloses #7\n", "")
+    assert body.endswith("<!-- pacenotes:closes -->")
+
+    after = description.fill(body, {"to_know": "New."}, render(PR), with_cause=True)
+    after = description.with_closes(after, 7)
+
+    assert after.endswith("\n\nNew.\n\n---\n\n<!-- pacenotes:closes -->\n\nCloses #7\n")
+
+
+@pytest.mark.parametrize("between", ["\n\n", "\n- ", "\n## ", "\n> ", "\n1. "])
+def test_lone_backticks_of_two_blocks_hold_no_code(between: str) -> None:
+    body = f"Use the ` key.<!-- a note -->{between}And ` again.\n\nCloses #7\n"
+
+    assert description.commit_message(body) == body.replace("<!-- a note -->", "")
+
+
+def _last(content: str) -> str:
+    """A description of one section, with no anchor for its closing lines."""
+    section = "<!-- pacenotes:section to_know -->\n### To know"
+    return f"{section}\n\n{content}\n\n---\n\nCloses #8\n"
+
+
+def _anchored(body: str) -> str:
+    return body.replace("\nCloses #8\n", f"\n{description.CLOSES}\nCloses #8\n")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "One.\n\n---\n\nTwo.",
+        "One.\n\n---\n\n---\n\nTwo.",
+        "```yaml\na: 1\n\n---\n\nb: 2\n```",
+        "`A title`\n---\nTwo.",
+    ],
+)
+def test_a_line_drawn_in_the_last_section_does_not_end_it(content: str) -> None:
+    body = _last(content)
+
+    assert _section(body, "to_know") == content
+    after = description.fill(body, {"to_know": "New."}, render(PR), with_cause=True)
+    assert after == _anchored(_last("New."))
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        "````md\n```\n<!-- pacenotes:section brief -->\n````",
+        "~~~~md\n~~~\n<!-- pacenotes:section brief -->\n~~~~",
+        "```md\n<!-- pacenotes:section brief -->\n`````",
+        "~~~md\n<!-- pacenotes:section brief -->\n~~~~~",
+    ],
+)
+def test_a_code_block_ends_at_a_fence_at_least_as_long_as_its_own(shown: str) -> None:
+    body = _last(f"{shown}\n\nAfter.")
+
+    assert [s.id for s in description.sections(body)] == ["to_know"]
+    body = body.replace("After.", "<!-- pacenotes:section more -->")
+    assert [s.id for s in description.sections(body)] == ["to_know", "more"]
+
+
+def test_a_line_drawn_in_code_ends_no_section() -> None:
+    shown = "```yaml\na: 1\n\n---\n\nb: 2\n```"
+    body = _last(shown).replace("\n```\n\n---\n", "\n```\n")
+
+    assert _section(body, "to_know") == shown
+
+
+def test_a_code_block_never_closed_hides_no_section() -> None:
+    body = "~~~~\n" + _last("Old.") + "~~~\n"
+
+    assert [s.id for s in description.sections(body)] == ["to_know"]
+
+
+@pytest.mark.parametrize("opened", ["```", "~~~", "  ````md", "<!--"])
+@pytest.mark.parametrize("option", ["--fill brief", "--body"])
+def test_what_is_never_closed_is_refused(
+    host: Host,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    opened: str,
+    option: str,
+) -> None:
+    text = host.root / "text.md"
+    text.write_text(f"```\nOne.\n```\n\n{opened}\nTwo.\n", "utf-8")
+    given = {"--fill brief": f"--fill=brief={text}", "--body": f"--body={text}"}
+
+    assert host.pr(given[option]) == 1
+
+    told = f"{option}: a code block or a comment is never closed"
+    assert told in capsys.readouterr().err
+    assert host.body is None
+    assert not _pushed(fake_git)
+
+
+def test_a_section_is_not_added_to_a_description_left_open(
+    host: Host, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = _last("Old.") + "\n<!-- never closed\n"
+    host.body = body
+
+    assert host.pr(brief="Trips.") == 1
+
+    assert "the pull request's description: a code block" in capsys.readouterr().err
+    assert host.body == body
+    assert not _pushed(fake_git)
+
+
+@pytest.mark.parametrize(
+    "content", ["Written `<!--` or <!-- as is.", "A <!-- note\nhere -->."]
+)
+def test_a_comment_opened_within_a_line_ends_with_its_paragraph(content: str) -> None:
+    body = _described(brief=content, changes="- A list.")
+
+    assert [s.id for s in description.sections(body)] == IDS
+    assert _section(body, "brief") == content
+
+
+def test_a_code_block_closed_is_taken(host: Host) -> None:
+    shown = "```\nOne.\n```"
+
+    assert host.pr(brief=shown) == 0
+    assert host.section("brief") == shown
+
+
+def test_an_escaped_backtick_opens_no_code() -> None:
+    body = "The \\` key.<!-- a note --> Its ` too.\n\nCloses #7\n"
+
+    assert description.commit_message(body) == body.replace("<!-- a note -->", "")
+
+
+def test_text_beside_an_anchor_makes_it_no_anchor() -> None:
+    body = _last("Old.").replace("Old.", "<!-- pacenotes:section brief --> is one.")
+
+    assert [s.id for s in description.sections(body)] == ["to_know"]
+
+
+def test_the_last_number_left_out_is_the_one_completed() -> None:
+    assert description.with_closes("Closes #\n\nCloses #\n", 7) == (
+        "Closes #\n\nCloses #7\n"
+    )
+
+
+def test_a_section_is_added_first_below_closing_lines_that_come_first() -> None:
+    text = render(PR)
+    closing = text[text.index("<!-- pacenotes:closes") :]
+    changes = "<!-- pacenotes:section changes -->\n### Changes\n\nA list."
+
+    after = description.fill(closing + changes, {"brief": "T."}, text, with_cause=True)
+
+    assert [s.id for s in description.sections(after)] == ["brief", "changes"]
+    assert after.startswith(closing)
+    after = description.fill(after, {"to_know": "Last."}, text, with_cause=True)
+    assert "\n\nA list.\n\n<!-- pacenotes:section to_know -->\n" in after
+
+
+def test_a_section_the_template_ends_with_is_added_apart_from_the_next() -> None:
+    template = "<!-- pacenotes:section brief -->\n### In short"
+
+    after = description.fill(_last("Old."), {"brief": "T."}, template, with_cause=True)
+
+    added = "<!-- pacenotes:section brief -->\n### In short\n\nT.\n\n"
+    assert after == added + _anchored(_last("Old."))
+
+
+def test_text_written_after_the_closing_lines_is_a_description() -> None:
+    body = render(PR).replace("Closes #", "Closes #7")
+
+    assert not description.says(body)
+    assert description.says(f"{body}\nThanks to all.\n")
+
+
+def test_the_closing_lines_are_no_section_to_fill() -> None:
+    with pytest.raises(SectionError, match="no section 'closes'"):
+        description.fill(_last("Old."), {"closes": "x"}, render(PR), with_cause=True)
+
+
+def test_a_template_that_closes_nothing_gets_the_closing_lines_at_its_end() -> None:
+    template = _last("To fill.").replace("Closes #8\n", "")
+
+    assert description.laid_on(template, "Closes #8\n") == _last("To fill.")
+
+
+def test_the_templates_line_is_completed_when_a_section_closes_the_issue(
+    host: Host,
+) -> None:
+    assert host.pr(brief="Fixes #7, at last.") == 0
+
+    assert host.body
+    assert host.body.endswith("<!-- pacenotes:closes -->\nCloses #7\n")
 
 
 # where it stands

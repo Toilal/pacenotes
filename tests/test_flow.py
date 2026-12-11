@@ -238,7 +238,7 @@ def test_closes_reads_the_keywords_github_reads() -> None:
     assert closes("resolved: #7", 7)
     assert not closes("Closes #70", 7)
     assert with_closes("What and why.", 7) == "What and why.\n\nCloses #7\n"
-    assert with_closes("Closes #7", 7) == "Closes #7\n"
+    assert with_closes("Closes #7", 7) == "Closes #7"
 
 
 def test_pr_pushes_and_opens_a_draft_closing_the_issue(
