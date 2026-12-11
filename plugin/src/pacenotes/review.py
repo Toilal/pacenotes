@@ -242,13 +242,14 @@ class Review:
                     f"fresh reviewer"
                 )
             verify = opened.verify
+            fixed = {f.id for f in self.findings if f.status == FIXED}
             done.head, done.base, done.start = opened.head, opened.base, opened.start
             done.native, done.branch = len(opened.native), opened.branch
             done.merged, done.ruled_out = _sorted_out(
                 data,
                 opened.native,
                 {f.id for f in self.findings},
-                set(opened.fixed) - {key.upper() for key in reopened},
+                fixed.intersection(opened.fixed) - {key.upper() for key in reopened},
             )
         elif _answers_a_brief(data):
             raise ReviewError(
