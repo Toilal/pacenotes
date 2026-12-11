@@ -27,7 +27,7 @@ CODE = re.compile(r"`[^`]+`")
 PARAMETERS = re.compile(r"(?<=\w)\[.*\]$")
 MODIFIERS = r"^\s*(?:[\w@.()]+\s+)*"
 BLOCKS = r"class|mod|module|namespace|object|interface|trait|struct"
-SUITES = r"describe|context|suite"
+SUITES = r"[xf]?(?:describe|context)|suite"
 DEFINED = (
     rf"{MODIFIERS}(?:(?:def|function|fn|fun|void|Task|{BLOCKS})\s+"
     r"|func\s+(?:\([^)]*\)\s*)?)`?{}`?\s*(?:[(:<{{\[]|extends\b|implements\b|$)"

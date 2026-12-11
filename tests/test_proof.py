@@ -181,6 +181,9 @@ describe("Outbox", () => {
         'describe.skipIf(cond)("Outbox", () => {',
         "describe.each`",
         'describe "Outbox" do',
+        'xdescribe("Outbox", () => {',
+        'fdescribe.each([1, 2])("Outbox %i", () => {',
+        'xcontext "Outbox" do',
     ],
 )
 def test_a_suite_ends_at_the_next_one_however_it_opens(opening: str) -> None:
