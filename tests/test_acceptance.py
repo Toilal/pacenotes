@@ -113,6 +113,18 @@ def test_criteria_written_one_a_line_are_numbered_in_format() -> None:
     ]
 
 
+def test_a_criterion_written_with_an_emoji_first_is_not_a_note() -> None:
+    written = "  When it opens, then x.\n  🚀 The app launches.\n  When closed, then y."
+
+    criteria, _ = read(normalize(written, []))
+
+    assert [c.text for c in criteria] == [
+        "When it opens, then x.",
+        "🚀 The app launches.",
+        "When closed, then y.",
+    ]
+
+
 def _rewritten(*lines: str) -> list[tuple[str, str, str]]:
     """The fixture's criteria rewritten as these lines: id, status and note of each."""
     criteria, malformed = read(normalize("\n".join(lines), read(CRITERIA)[0]))
