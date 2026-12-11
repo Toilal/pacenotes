@@ -71,7 +71,8 @@ def _opened(review: Review, native: Any, **more: Any) -> Review:
 def _told(review: Review, answer: Any = None) -> dict[str, Any]:
     """An answer to the brief of the pass under way."""
     assert review.opened
-    return {"findings": [], **(answer or {}), "brief": review.opened.id}
+    parts = {"findings": [], "reopened": {}, **(answer or {})}
+    return {**parts, "brief": review.opened.id}
 
 
 def _reviewed(*reports: Any) -> Review:
@@ -108,6 +109,21 @@ def test_a_report_without_its_findings_records_nothing(report: Any) -> None:
     before = review.to_json()
     with pytest.raises(ReviewError, match='no "findings" list'):
         review.record("", "", "now", {**report, "brief": review.opened.id})
+    assert review.to_json() == before
+
+
+@pytest.mark.parametrize(
+    "answer", [{}, {"reopen": {"F1": "Still there."}}, {"reopened": None}]
+)
+def test_an_answer_without_what_it_reopens_records_nothing(answer: Any) -> None:
+    review = _fixed_once()
+    _opened(review, [])
+    assert review.opened
+    before = review.to_json()
+
+    told = {"findings": [], **answer, "brief": review.opened.id}
+    with pytest.raises(ReviewError, match='no "reopened" object'):
+        review.record("", "", "now", told)
     assert review.to_json() == before
 
 
