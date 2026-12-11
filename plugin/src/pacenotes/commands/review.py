@@ -331,6 +331,12 @@ def run(args: argparse.Namespace) -> int:
                 f"no pass is under way: `pacenotes review {number}` says what comes "
                 f"next"
             )
+        here = git.branch(Path.cwd())
+        if here != review.opened.branch:
+            raise ReviewError(
+                f"the pass under way is on `{review.opened.branch}`, and this checkout "
+                f"on `{here}`: run it in the worktree of that branch"
+            )
         print(_brief(number, review, item, review.opened))
         return 0
     if action is None:

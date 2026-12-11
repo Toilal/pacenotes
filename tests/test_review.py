@@ -1404,6 +1404,18 @@ def test_an_answer_without_its_brief_is_no_review_made_elsewhere(answer: Any) ->
     assert review.to_json() == before
 
 
+def test_the_brief_is_given_on_the_branch_of_its_pass(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, _comment(_opened(Review(), FOUND[:1])))
+    fake_git.on("branch", "--show-current", returns="develop\n")
+
+    assert main(["review", "7", "brief"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "the pass under way is on `trips`, and this checkout on `develop`" in err
+
+
 # what it holds
 
 
