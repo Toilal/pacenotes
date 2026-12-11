@@ -2,11 +2,23 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from urllib.parse import quote
 
 import pytest
 
-from pacenotes.proof import CI, COMMAND, LATER, SEEN, TEST, given, line_of, shown
+from pacenotes import git
+from pacenotes.proof import (
+    CI,
+    COMMAND,
+    LATER,
+    SEEN,
+    TEST,
+    at_commit,
+    given,
+    line_of,
+    shown,
+)
 
 RUN = "https://github.com/o/r/actions/runs/123"
 
@@ -83,3 +95,16 @@ func (s *Suite) TestGo() {}
 )
 def test_the_line_of_a_test_is_where_it_is_defined(name: str, line: int) -> None:
     assert line_of(SOURCE, name) == line
+
+
+@pytest.mark.spawns
+def test_a_test_is_found_in_a_file_that_is_not_utf_8(tmp_path: Path) -> None:
+    (tmp_path / "test_a.py").write_bytes("# é\ndef test_b(): ...\n".encode("latin-1"))
+    author = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["add", "test_a.py"], tmp_path)
+    git.run([*author, "commit", "--quiet", "--no-verify", "-m", "t"], tmp_path)
+
+    link = at_commit("https://github.com/o/r", git.head(tmp_path), tmp_path)
+
+    assert link("test_a.py", "test_b").endswith("/test_a.py#L2")

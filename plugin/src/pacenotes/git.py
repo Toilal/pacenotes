@@ -18,7 +18,12 @@ REMOTE = re.compile(r"[:/]([^/:\s]+/[^/\s]+?)(?:\.git)?/?\s")
 
 def run(args: Sequence[str], cwd: Path) -> str:
     done = subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     if done.returncode != 0:
         raise GitError(done.stderr.strip() or f"`git {' '.join(args)}` failed")
