@@ -40,7 +40,13 @@ def of_comment(body: str) -> Review:
     found = STATE.search(body)
     if not found:
         raise ReviewError("the review comment has lost its state")
-    return Review.from_json(json.loads(found[1]))
+    try:
+        return Review.from_json(json.loads(found[1]))
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise ReviewError(
+            f"the state of the review comment cannot be read, damaged or written by "
+            f"another version of pacenotes: {error}"
+        ) from None
 
 
 def _markdown(text: str) -> str:

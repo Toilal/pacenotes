@@ -499,3 +499,29 @@ def test_a_shared_review_takes_the_level_of_the_largest_issue(
 
     assert main(["review", "7"]) == 0
     assert f'args "{level} --include-nits' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "{",
+        "[]",
+        "null",
+        '{"findings": [{"id": "F1"}]}',
+        '{"findings": [{"severity": "new", "title": "A"}]}',
+        '{"passes": [{"number": 1, "later": true}]}',
+        '{"opened": {"head": "a"}}',
+    ],
+)
+def test_a_state_that_cannot_be_read_is_said(
+    host: Host, capsys: pytest.CaptureFixture[str], state: str
+) -> None:
+    host._post("pull/9", f"{MARKER}\n<!-- pacenotes:review-state {state} -->")
+
+    assert main(["show", "7"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("#7 Trips (open)")
+    assert "review: cannot be read, the state of the review comment" in out
+
+    assert main(["merge", "7"]) == 1
+    assert "the state of the review comment cannot be read" in capsys.readouterr().err
