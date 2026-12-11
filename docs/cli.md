@@ -62,8 +62,9 @@ pacenotes show NUMBER [--comments {all,none}] [--json]
 ```
 
 An issue in one read: its kind, priority, size, status and other labels, its language,
-its readiness boxes, its sections without their hints (the empty ones only named), and
-its comments unless `--comments none`. An issue on no template is printed as it is.
+its readiness boxes, the pull request that closes it and where its review stands, its
+sections without their hints (the empty ones only named), and its comments unless
+`--comments none`. An issue on no template is printed as it is.
 
 ```
 pacenotes search WORDS… [--limit N] [--json]
@@ -151,10 +152,14 @@ pacenotes review NUMBER fix ID [--commit SHA | --same-as ID] [--test TEST]
 pacenotes review NUMBER dismiss ID… --reason PROOF
 pacenotes review NUMBER file ID… --issue OTHER
 pacenotes review NUMBER skip ID… [--reason WHY]
+pacenotes review NUMBER move
 ```
 
-The branch's review, kept in one comment on the issue, marked by an invisible
-`<!-- pacenotes:review -->` and updated in place. It shows where the review stands and
+The branch's review, kept in one comment on the pull request that closes the issue,
+marked by an invisible `<!-- pacenotes:review -->` and updated in place. That pull request
+is the one GitHub links to the issue: the newest open one, else the last merged one;
+without one, nothing is written. Issues closed by one pull request share its review. The
+comment shows where the review stands and
 what is left to settle, the most serious first, then one folding panel per pass: who
 reviewed which commits, the fixes it checked, what became of the native review's findings,
 and each finding it found, whole, with how it was settled (a fixed one links to its
@@ -231,6 +236,11 @@ Other details of the actions:
   `pacenotes pr` pushes it.
 - **Settling** follows the grade: a critical or major finding the change adds is fixed
   with a test, or dismissed with a proof, never filed; only a minor one is skipped.
+
+- **`move`** takes a review still on the issue to the pull request, and deletes it from the
+  issue once the copy reads back the same. Until then it is read on the issue, and any
+  action that changes it moves it. When the pull request has another review, the issue's
+  is left, and the command says so.
 
 `--json` adds `next` and `blocking`, the reason a merge waits.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from string import Template
 from typing import Any
 
-from pacenotes import comments, gh, git, proof
+from pacenotes import comments, gh, git, proof, review_place
 from pacenotes.commands.pr import repository
 from pacenotes.review import (
     CAP,
@@ -28,10 +28,11 @@ from pacenotes.review import (
     loads,
     verdict,
 )
-from pacenotes.review_comment import MARKER, of_comment, render
+from pacenotes.review_comment import MARKER, render
 from pacenotes.schema import SIZE_PREFIX
 from pacenotes.templates import language_of, said
 
+FIELDS = f"body,comments,labels,url,{review_place.CLOSED_BY}"
 LIGHT = {"XS", "S"}
 NATIVE_OPTIONS = "--include-nits --include-pre-existing"
 OR_DISMISS = "or dismiss ID --reason PROOF"
@@ -113,16 +114,7 @@ Each part is left empty when it has nothing:
 
 
 def _issue(number: int, repo: str | None) -> dict[str, Any]:
-    return dict(
-        gh.run_json(
-            ["issue", "view", str(number), "--json", "body,comments,labels,url"], repo
-        )
-    )
-
-
-def load(item: dict[str, Any]) -> Review:
-    found = comments.own(item, MARKER)
-    return of_comment(str(found["body"])) if found else Review()
+    return dict(gh.run_json(["issue", "view", str(number), "--json", FIELDS], repo))
 
 
 def _language(item: dict[str, Any]) -> str:
@@ -256,20 +248,64 @@ def _next(number: int, review: Review, item: dict[str, Any], repo: str | None) -
     )
 
 
-def _print(number: int, review: Review, item: dict[str, Any], repo: str | None) -> None:
+def _print(
+    number: int,
+    review: Review,
+    item: dict[str, Any],
+    pr: dict[str, Any] | None,
+    repo: str | None,
+) -> None:
     print(f"#{number} review: {verdict(review).replace('**', '')}")
     print(f"language: {said(str(item.get('body') or ''))}")
     for f in review.findings:
         where = f" {f.where}" if f.where else ""
         print(f"{f.id} {f.grade}{where} · {f.title} → {f.outcome}")
+    if pr is None and review.next_step() != CLEAN:
+        print(
+            f"next: `pacenotes pr {number}` opens the pull request the review is kept "
+            f"on"
+        )
+        return
     print(f"next: {_next(number, review, item, repo)}")
 
 
-def _save(number: int, review: Review, item: dict[str, Any], repo: str | None) -> str:
+def _write(
+    review: Review, item: dict[str, Any], pr: dict[str, Any], repo: str | None
+) -> str:
     repo_url = str(item["url"]).rsplit("/issues/", 1)[0]
     body = render(review, repo_url, language_of(str(item.get("body") or "")))
-    url, _ = comments.upsert(number, repo, MARKER, body, item)
-    return f"#{number}: review comment {url}"
+    return comments.upsert(pr, MARKER, body, repo)
+
+
+def _saved(
+    number: int,
+    review: Review,
+    item: dict[str, Any],
+    pr: dict[str, Any],
+    repo: str | None,
+) -> str:
+    url = _write(review, item, pr, repo)
+    why = review_place.leave_issue(item, pr, review, repo)
+    left = f"\n#{number}: the review on the issue is left there, {why}" if why else ""
+    return f"#{number}: review comment {url}{left}"
+
+
+def _move(
+    number: int,
+    review: Review,
+    item: dict[str, Any],
+    pr: dict[str, Any],
+    repo: str | None,
+) -> None:
+    if review_place.kept_in(item) is None:
+        print(f"#{number}: no review on the issue, nothing to move")
+        return
+    if review_place.kept_in(pr) is None:
+        _write(review, item, pr, repo)
+    why = review_place.leave_issue(item, pr, review, repo)
+    if why:
+        raise ReviewError(f"the review of #{number} is left on the issue: {why}")
+    print(f"#{number}: review moved to {pr['url']}")
 
 
 def _listed(lines: list[str]) -> str:
@@ -325,9 +361,11 @@ def _brief(number: int, review: Review, item: dict[str, Any], opened: Opened) ->
 def run(args: argparse.Namespace) -> int:
     number, repo, action = args.number, args.repo, args.action
     item = _issue(number, repo)
-    review = load(item)
+    found = review_place.pull_request(item, repo)
+    review = review_place.load(item, found)
     if action == "brief":
         if args.file:
+            pr = review_place.needed(number, found)
             root = Path.cwd()
             if git.dirty(root):
                 raise ReviewError(
@@ -351,7 +389,7 @@ def run(args: argparse.Namespace) -> int:
             start = _start(review, base, head, root)
             branch = git.branch(root)
             review.open_pass(head, base, start, data, branch=branch, extra=args.extra)
-            print(_save(number, review, item, repo), file=sys.stderr)
+            print(_saved(number, review, item, pr, repo), file=sys.stderr)
         elif args.extra or args.commit:
             raise ReviewError(
                 f"--{'extra' if args.extra else 'commit'} opens a pass: give it FILE, "
@@ -383,7 +421,11 @@ def run(args: argparse.Namespace) -> int:
                 )
             )
         else:
-            _print(number, review, item, repo)
+            _print(number, review, item, found, repo)
+        return 0
+    pr = review_place.needed(number, found)
+    if action == "move":
+        _move(number, review, item, pr, repo)
         return 0
     root = Path.cwd()
     if action == "pass":
@@ -412,9 +454,9 @@ def run(args: argparse.Namespace) -> int:
         review.settle(args.ids, FILED, note=f"#{args.issue}")
     elif action == "skip":
         review.settle(args.ids, SKIPPED, note=args.reason or "")
-    print(_save(number, review, item, repo))
+    print(_saved(number, review, item, pr, repo))
     try:
-        _print(number, review, item, repo)
+        _print(number, review, item, pr, repo)
     except (gh.GhError, git.GitError) as error:
         print(f"next: `pacenotes review {number}`, once this is solved: {error}")
     return 0

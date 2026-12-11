@@ -1,0 +1,358 @@
+"""Where a review is kept: the pull request, and the issue for one not moved yet."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes import gh
+from pacenotes.cli import main
+from pacenotes.review import Review
+from pacenotes.review_comment import MARKER, of_comment, render
+from pacenotes.review_place import load, pull_request
+from pacenotes.templates import render as template
+
+from .conftest import FakeGh, FakeGit
+
+REPO = "https://github.com/o/r"
+HEAD, BASE, NEXT = "a" * 40, "b" * 40, "d" * 40
+BUG = {
+    "criticality": "major",
+    "title": "Off by one",
+    "problem": "The last is skipped.",
+    "scenario": "Three.",
+    "consequence": "Two.",
+}
+
+
+class Host:
+    """Issues 7 and 8 and their pull requests, whose comments are kept."""
+
+    def __init__(self, fake_gh: FakeGh) -> None:
+        self.fake, self.answer = fake_gh, fake_gh.run
+        self.comments: dict[str, list[dict[str, Any]]] = {
+            "issues/7": [],
+            "issues/8": [],
+        }
+        self.pulls = {9: {"state": "OPEN", "mergedAt": None}}
+        self.posted = 100
+        self.lost = False
+
+    def put(self, place: str, review: Review, mine: bool = True) -> None:
+        self._post(place, render(review, REPO), mine)
+
+    def _post(self, place: str, body: str, mine: bool = True) -> str:
+        self.posted += 1
+        url = f"{REPO}/{place}#issuecomment-{self.posted}"
+        comment = {"url": url, "body": body, "viewerDidAuthor": mine}
+        self.comments.setdefault(place, []).append(comment)
+        return url
+
+    def reviews(self, place: str) -> list[Review]:
+        found = self.comments.get(place, [])
+        return [of_comment(c["body"]) for c in found if MARKER in c["body"]]
+
+    def run(self, args: Sequence[str], repo: str | None = None) -> str:
+        kind, action = args[0], args[1]
+        if (kind, action) == ("issue", "view"):
+            return json.dumps(self._issue(args[2]))
+        if (kind, action) == ("pr", "view"):
+            number = int(args[2]) if args[2].isdigit() else 9
+            return json.dumps(self._pull(number))
+        if (kind, action) == ("pr", "comment"):
+            self.fake.calls.append(list(args))
+            body = Path(args[args.index("--body-file") + 1]).read_text("utf-8")
+            kept = "cut" if self.lost else body
+            return self._post(f"pull/{args[2]}", kept)
+        if kind == "api" and "/issues/comments/" in action:
+            self.fake.calls.append(list(args))
+            return self._edit(action.rsplit("/", 1)[-1], args)
+        return self.answer(args, repo)
+
+    def _issue(self, number: str) -> dict[str, Any]:
+        refs = [{"number": n, "url": f"{REPO}/pull/{n}"} for n in self.pulls]
+        return {
+            "number": int(number),
+            "title": "Trips",
+            "state": "OPEN",
+            "labels": [{"name": "size:M"}],
+            "url": f"{REPO}/issues/{number}",
+            "body": template("bug", "en"),
+            "comments": self.comments[f"issues/{number}"],
+            "closedByPullRequestsReferences": refs,
+        }
+
+    def _pull(self, number: int) -> dict[str, Any]:
+        return {
+            "number": number,
+            "url": f"{REPO}/pull/{number}",
+            "baseRefName": "develop",
+            "headRefName": "trips",
+            "body": "Closes #7",
+            "comments": self.comments.get(f"pull/{number}", []),
+            **self.pulls[number],
+        }
+
+    def _edit(self, comment_id: str, args: Sequence[str]) -> str:
+        for found in self.comments.values():
+            for comment in found:
+                if not comment["url"].endswith(f"-{comment_id}"):
+                    continue
+                if "DELETE" in args:
+                    found.remove(comment)
+                else:
+                    path = next(a for a in args if a.startswith("body=@"))[6:]
+                    comment["body"] = Path(path).read_text("utf-8")
+                return ""
+        raise AssertionError(f"no comment {comment_id}")
+
+
+@pytest.fixture
+def host(fake_gh: FakeGh, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch) -> Host:
+    made = Host(fake_gh)
+    monkeypatch.setattr(gh, "run", made.run)
+    fake_gh.on("api", returns={"default_branch": "develop"})
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
+    fake_git.on("fetch")
+    fake_git.on("merge-base", returns=f"{BASE}\n")
+    fake_git.on("rev-parse", returns=f"{HEAD}\n")
+    fake_git.on("status", returns="")
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    return made
+
+
+def _review(*reports: Any, at: str = "2026-12-10 10:00") -> Review:
+    review = Review()
+    for report in reports:
+        review.record(HEAD, BASE, at, report)
+    return review
+
+
+def _file(tmp_path: Path, data: Any) -> str:
+    path = tmp_path / "data.json"
+    path.write_text(json.dumps(data))
+    return str(path)
+
+
+def test_a_pass_is_written_on_the_pull_request(host: Host, tmp_path: Path) -> None:
+    empty = _file(tmp_path, [])
+
+    assert main(["review", "7", "pass", empty]) == 0
+    assert main(["review", "7", "brief", empty, "--commit", HEAD[:12]]) == 0
+
+    [review] = host.reviews("pull/9")
+    assert len(review.passes) == 1
+    assert review.opened
+    assert host.comments["issues/7"] == []
+
+
+def test_issues_closed_by_one_pull_request_share_its_review(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.put("pull/9", _review([BUG]))
+
+    for number in ("7", "8"):
+        assert main(["review", number]) == 0
+        assert "F1 major · Off by one → open" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("states", "expected"),
+    [
+        ({9: "OPEN", 12: "OPEN", 15: "MERGED"}, 12),
+        ({9: "CLOSED", 12: "MERGED", 15: "MERGED"}, 12),
+        ({9: "CLOSED"}, None),
+        ({}, None),
+    ],
+)
+def test_the_review_is_on_the_open_pull_request_else_the_last_merged(
+    host: Host, states: dict[int, str], expected: int | None
+) -> None:
+    merged = {12: "2026-12-09T00:00:00Z", 15: "2026-12-01T00:00:00Z"}
+    host.pulls = {
+        n: {"state": state, "mergedAt": merged.get(n)} for n, state in states.items()
+    }
+
+    found = pull_request(host._issue("7"), None)
+
+    assert (found and found["number"]) == expected
+
+
+def test_a_pull_request_of_another_repository_is_not_the_issues(host: Host) -> None:
+    item = host._issue("7")
+    item["closedByPullRequestsReferences"] = [
+        {"number": 9, "url": "https://github.com/o/other/pull/9"}
+    ]
+
+    assert pull_request(item, None) is None
+
+
+def test_without_a_pull_request_nothing_is_written(
+    host: Host, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.pulls = {}
+    empty = _file(tmp_path, [])
+
+    for action in (
+        ["brief", empty, "--commit", HEAD[:12]],
+        ["pass", empty],
+        ["skip", "F1"],
+        ["move"],
+    ):
+        assert main(["review", "7", *action]) == 1
+        assert "`pacenotes pr 7` opens it" in capsys.readouterr().err
+    assert host.comments == {"issues/7": [], "issues/8": []}
+
+    assert main(["review", "7"]) == 0
+    assert "next: `pacenotes pr 7` opens the pull request" in capsys.readouterr().out
+
+
+def test_the_merge_waits_for_the_review_of_the_pull_request(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.put("pull/9", _review([BUG]))
+
+    assert main(["merge", "7"]) == 1
+    assert "#7 is not reviewed clean: F1 open" in capsys.readouterr().err
+
+
+def test_the_merge_waits_for_a_review_still_on_the_issue(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.put("issues/7", _review([BUG]))
+
+    assert main(["merge", "7"]) == 1
+    assert "#7 is not reviewed clean: F1 open" in capsys.readouterr().err
+
+
+def test_move_takes_the_review_to_the_pull_request(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review = _review([BUG])
+    host.put("issues/7", review)
+    host._post("issues/7", "A question?")
+
+    assert main(["review", "7", "move"]) == 0
+
+    assert capsys.readouterr().out == f"#7: review moved to {REPO}/pull/9\n"
+    assert [r.to_json() for r in host.reviews("pull/9")] == [review.to_json()]
+    assert [c["body"] for c in host.comments["issues/7"]] == ["A question?"]
+
+    assert main(["review", "7", "move"]) == 0
+    assert "nothing to move" in capsys.readouterr().out
+    assert len(host.comments["pull/9"]) == 1
+
+
+def test_move_finishes_what_was_left_without_posting_twice(host: Host) -> None:
+    review = _review([BUG])
+    host.put("issues/7", review)
+    host.put("pull/9", review)
+
+    assert main(["review", "7", "move"]) == 0
+    assert len(host.reviews("pull/9")) == 1
+    assert host.comments["issues/7"] == []
+
+
+def test_the_issues_review_is_left_when_the_copy_is_not_the_same(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.put("issues/7", _review([BUG]))
+    host.lost = True
+
+    assert main(["review", "7", "move"]) == 1
+    assert "does not show the same review yet" in capsys.readouterr().err
+    assert len(host.reviews("issues/7")) == 1
+
+
+def test_the_issues_review_is_left_when_the_copy_is_not_posted(
+    host: Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host.put("issues/7", _review([BUG]))
+
+    def refused(args: Sequence[str], repo: str | None = None) -> str:
+        if list(args[:2]) == ["pr", "comment"]:
+            raise gh.GhError("HTTP 403")
+        return host.run(args, repo)
+
+    monkeypatch.setattr(gh, "run", refused)
+    assert main(["review", "7", "move"]) == 1
+    assert len(host.reviews("issues/7")) == 1
+
+
+def test_a_command_that_changes_a_review_on_the_issue_moves_it(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.put("issues/7", _review([BUG]))
+    assert main(["review", "7"]) == 0
+    assert "F1 major · Off by one → open" in capsys.readouterr().out
+    assert len(host.reviews("issues/7")) == 1
+
+    assert main(["review", "7", "dismiss", "F1", "--reason", "No loop there."]) == 0
+
+    [moved] = host.reviews("pull/9")
+    assert moved.findings[0].status == "dismissed"
+    assert host.comments["issues/7"] == []
+
+
+def test_another_review_on_the_pull_request_leaves_the_issues(
+    host: Host, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.put("issues/7", _review([BUG]))
+    host.put("pull/9", _review([], at="2026-12-11 09:00"))
+
+    assert main(["review", "7", "move"]) == 1
+    assert f"the one on {REPO}/pull/9 is another review" in capsys.readouterr().err
+    assert main(["review", "7", "pass", _file(tmp_path, [])]) == 0
+    assert "#7: the review on the issue is left there" in capsys.readouterr().out
+
+    assert len(host.reviews("issues/7")) == 1
+    assert len(host.reviews("pull/9")[0].passes) == 2
+
+
+def test_a_review_follows_the_one_it_came_from() -> None:
+    one = _review([BUG])
+    two = Review.from_json(one.to_json())
+    two.settle(["F1"], "dismissed", note="No.")
+    two.record(HEAD, BASE, "2026-12-11 09:00", [])
+    under_way = Review.from_json(two.to_json())
+    under_way.open_pass(NEXT, BASE, HEAD, [], branch="trips")
+
+    assert two.follows(one)
+    assert under_way.follows(two)
+    assert not one.follows(two)
+    assert not two.follows(under_way)
+    assert not _review([BUG], at="2026-12-12 10:00").follows(one)
+
+
+def test_only_the_users_own_review_is_read(host: Host) -> None:
+    host.put("issues/7", _review([BUG]), mine=False)
+    host.put("pull/9", _review([BUG]), mine=False)
+
+    item = host._issue("7")
+    assert load(item, pull_request(item, None)) == Review()
+
+
+@pytest.mark.parametrize("place", ["pull/9", "issues/7"])
+def test_show_says_where_the_review_stands_without_printing_it(
+    host: Host, capsys: pytest.CaptureFixture[str], place: str
+) -> None:
+    host.put(place, _review([BUG]))
+    host._post("issues/7", "A question?")
+
+    assert main(["show", "7", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert found["pull_request"] == f"{REPO}/pull/9"
+    assert found["review"] == "In progress, pass 1: F1 to settle."
+    assert [c["body"] for c in found["comments"]] == ["A question?"]
+
+
+def test_show_gives_the_pull_request_in_one_line(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["show", "7"]) == 0
+    out = capsys.readouterr().out
+    assert f"pull request: {REPO}/pull/9\nreview: Not reviewed yet.\n" in out

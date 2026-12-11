@@ -4,10 +4,11 @@ import argparse
 import json
 from typing import Any
 
-from pacenotes import acceptance, gh
+from pacenotes import acceptance, gh, review_place
 from pacenotes.commands.set import _group
 from pacenotes.issues import Issue
-from pacenotes.review_comment import without_state
+from pacenotes.review import verdict
+from pacenotes.review_comment import MARKER
 from pacenotes.sections import (
     READINESS,
     Section,
@@ -17,7 +18,7 @@ from pacenotes.sections import (
 )
 from pacenotes.templates import said
 
-FIELDS = "number,title,state,url,labels,body,comments"
+FIELDS = f"number,title,state,url,labels,body,comments,{review_place.CLOSED_BY}"
 
 
 def _state(section: Section) -> str:
@@ -44,24 +45,27 @@ def _comments(item: dict[str, Any]) -> list[dict[str, Any]]:
         {
             "author": str((comment.get("author") or {}).get("login", "")),
             "created_at": str(comment.get("createdAt", ""))[:10],
-            "body": without_hints(
-                without_state(str(comment.get("body", "")).replace("\r\n", "\n"))
-            ),
+            "body": without_hints(str(comment.get("body", "")).replace("\r\n", "\n")),
             "url": str(comment.get("url", "")),
         }
         for comment in item.get("comments", [])
+        if MARKER not in str(comment.get("body"))
     ]
 
 
 def read(number: int, repo: str | None) -> dict[str, Any]:
     """The issue as pacenotes reads it: its labels decoded, its sections without
-    their hints, its readiness, its comments."""
+    their hints, its readiness, its pull request and where its review stands, its
+    comments."""
     item = gh.run_json(["issue", "view", str(number), "--json", FIELDS], repo)
     issue = Issue.from_gh(item)
     body = str(item.get("body") or "").replace("\r\n", "\n")
     prefix, sections = parse(body)
     boxes = checks(body)
     _, criteria, _ = acceptance.of_issue(body)
+    pr = review_place.pull_request(item, repo)
+    review = review_place.load(item, pr)
+    reviewed = pr or review.passes or review.opened
     return {
         "number": issue.number,
         "title": issue.title,
@@ -75,6 +79,8 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
         "template": bool(sections),
         "language": said(body) if sections else "",
         "acceptance": acceptance.summary(criteria) if criteria else "",
+        "pull_request": str(pr["url"]) if pr else "",
+        "review": verdict(review).replace("**", "") if reviewed else "",
         "readiness": {
             "ticked": [box for box, ticked in boxes if ticked],
             "unticked": [box for box, ticked in boxes if not ticked],
@@ -116,6 +122,10 @@ def _text(found: dict[str, Any]) -> str:
         lines.append(f"readiness {len(readiness['ticked'])}/{total}{tail}")
     if found["acceptance"]:
         lines.append(found["acceptance"])
+    if found["pull_request"]:
+        lines.append(f"pull request: {found['pull_request']}")
+    if found["review"]:
+        lines.append(f"review: {found['review']}")
     sections = found["sections"]
     if not found["template"]:
         lines.append(

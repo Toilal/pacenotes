@@ -1,6 +1,6 @@
 ---
 name: issue-review
-description: "Review an issue's branch and fix what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who sorts its findings, all in one issue comment. 'review #12', 'review and fix', 'loop the review'."
+description: "Review an issue's branch and fix what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who sorts its findings, all in one PR comment. 'review #12', 'review and fix', 'loop the review'."
 argument-hint: "<issue number> [autonomy]"
 allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes review:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
 ---
@@ -22,9 +22,9 @@ Run in the worktree of the issue's branch.
 You are the **author**: you fix. The **reviewer** is someone else at every pass, so never
 review your own fixes, nor grade, translate, reword, filter or drop a finding.
 
-`pacenotes review <N>` keeps the loop in one comment of the issue, and ends with `next:`,
-what to do now. Follow it until the review is clean; commit before each pass. The first
-pass finds the defects of the branch; the later ones only check its fixes.
+`pacenotes review <N>` keeps the loop in one comment of the issue's pull request, and ends
+with `next:`, what to do now. Follow it until the review is clean; commit before each
+pass. The first pass finds the defects of the branch; the later ones only check its fixes.
 
 - **A pass**, the same each time:
   1. Run the `code-review` skill with exactly the args `next:` gives. Write all its

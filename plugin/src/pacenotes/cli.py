@@ -170,7 +170,8 @@ def build_parser() -> argparse.ArgumentParser:
         sub,
         "show",
         "An issue in one read: its labels decoded, its sections without their "
-        "hints, its readiness, its comments.",
+        "hints, its readiness, its pull request and where its review stands, its "
+        "comments.",
         repo,
     )
     show.add_argument("number", type=int, help="the issue's number")
@@ -237,7 +238,8 @@ def build_parser() -> argparse.ArgumentParser:
     review = _add_command(
         sub,
         "review",
-        "A branch's review, kept in one comment of its issue: the passes, their "
+        "A branch's review, kept in one comment of the pull request that closes "
+        "the issue: the passes, their "
         "findings and how each was settled; without an action, where it stands and "
         "what comes next.",
         repo,
@@ -316,6 +318,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     skip.add_argument("ids", nargs="+", metavar="ID")
     skip.add_argument("--reason", help="why, if not obvious")
+    actions.add_parser(
+        "move",
+        parents=[late_repo],
+        help="take a review still on the issue to its pull request",
+    )
 
     merge = _add_command(
         sub,

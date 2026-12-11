@@ -7,10 +7,9 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from pacenotes import gh, git
+from pacenotes import gh, git, review_place
 from pacenotes.acceptance import AcceptanceError, blocking, of_issue, summary
 from pacenotes.commands.pr import closes, pull_request, repository
-from pacenotes.commands.review import load
 from pacenotes.commands.set import relabel
 from pacenotes.review import ReviewError, verdict
 
@@ -69,7 +68,7 @@ def run(args: argparse.Namespace) -> int:
     issue = gh.run_json(
         ["issue", "view", str(args.number), "--json", "body,comments"], args.repo
     )
-    reviewed = load(issue)
+    reviewed = review_place.load(issue, pr)
     unclean = reviewed.blocking()
     if unclean and state != "MERGED" and not args.force:
         raise ReviewError(

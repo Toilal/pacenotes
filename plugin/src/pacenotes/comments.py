@@ -1,5 +1,5 @@
-"""The comments pacenotes keeps on an issue: one of each kind per author, found by
-its anchor and updated in place."""
+"""The comments pacenotes keeps on a pull request: one of each kind per author, found
+by its anchor and updated in place."""
 
 from __future__ import annotations
 
@@ -18,25 +18,21 @@ def own(item: dict[str, Any], anchor: str) -> dict[str, Any] | None:
     return found[-1] if found else None
 
 
-def upsert(
-    number: int, repo: str | None, anchor: str, body: str, item: dict[str, Any]
-) -> tuple[str, bool]:
-    """Writes `body` into the user's comment carrying `anchor`, or posts it: its url,
-    and whether it was updated."""
-    existing = own(item, anchor)
+def _path(comment: dict[str, Any]) -> str:
+    return f"issues/comments/{str(comment['url']).rsplit('issuecomment-', 1)[-1]}"
+
+
+def upsert(pr: dict[str, Any], anchor: str, body: str, repo: str | None) -> str:
+    """Writes `body` into the user's comment carrying `anchor`, or posts it: its url."""
+    existing = own(pr, anchor)
     with gh.body_file(body.rstrip("\n") + "\n") as path:
         if existing:
-            url = str(existing["url"])
-            comment_id = url.rsplit("issuecomment-", 1)[-1]
-            gh.api(
-                f"issues/comments/{comment_id}",
-                repo,
-                "-X",
-                "PATCH",
-                "-F",
-                f"body=@{path}",
-                "--silent",
-            )
-            return url, True
-        out = gh.run(["issue", "comment", str(number), "--body-file", path], repo)
-        return out.strip(), False
+            patch = ["-X", "PATCH", "-F", f"body=@{path}", "--silent"]
+            gh.api(_path(existing), repo, *patch)
+            return str(existing["url"])
+        post = ["pr", "comment", str(pr["number"]), "--body-file", path]
+        return gh.run(post, repo).strip()
+
+
+def delete(comment: dict[str, Any], repo: str | None) -> None:
+    gh.api(_path(comment), repo, "-X", "DELETE", "--silent")

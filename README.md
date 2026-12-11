@@ -5,8 +5,8 @@
 In a rally, the co-driver reads the pace notes and the driver takes each bend as they
 say. pacenotes gives Claude Code the same notes: the repository's GitHub issues. An
 issue's description is the spec of a piece of work, with what was decided, its labels say
-what it is and where it stands, and one comment keeps how the work was reviewed. Twelve
-skills read and write them:
+what it is and where it stands, and one comment on its pull request keeps how the work
+was reviewed. Twelve skills read and write them:
 
 | Skill | What it does |
 |---|---|
@@ -19,7 +19,7 @@ skills read and write them:
 | `/pacenotes:issue-autopilot` | runs issues all the way without stopping, from refining to merging, one after the other |
 | `/pacenotes:issue-ship` | takes a ready issue to its merge, through the four skills below |
 | `/pacenotes:issue-implement` | builds an issue in a worktree, with its tests, and opens its draft pull request |
-| `/pacenotes:issue-review` | reviews the branch and fixes what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who checks and sorts its findings, all in one issue comment |
+| `/pacenotes:issue-review` | reviews the branch and fixes what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who checks and sorts its findings, all in one comment of the pull request |
 | `/pacenotes:issue-verify` | proves each acceptance criterion from the branch and records the proof on the issue |
 | `/pacenotes:issue-merge` | lands the pull request: branch up to date, checks green, the acceptance and review gates, merge, cleanup |
 
