@@ -12,6 +12,8 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
+MIN_GH = "2.73"
+
 
 class GhError(Exception):
     pass
@@ -27,6 +29,8 @@ def run(args: Sequence[str], repo: str | None = None) -> str:
         ) from None
     if done.returncode != 0:
         message = done.stderr.strip() or f"`gh {' '.join(args)}` failed"
+        if "Unknown JSON field" in message:
+            message = f"pacenotes needs gh {MIN_GH} or newer, upgrade it: {message}"
         raise GhError(message)
     return done.stdout
 
