@@ -128,7 +128,7 @@ module is imported only when it runs.
 - **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,
   `<!-- pacenotes:check ID -->`, `<!-- pacenotes:ac AC-n -->` (and the criteria
   format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->`,
-  and `<!-- pacenotes:review -->` (with its
+  `<!-- pacenotes:lang LANG -->` and `<!-- pacenotes:review -->` (with its
   `pacenotes:review-state` JSON) are what the skills and the repositories'
   customized templates rely on. Rename a section id or a kind only with a migration
   path for existing issues and templates.

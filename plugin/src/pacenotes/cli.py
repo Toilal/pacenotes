@@ -41,8 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
     lang = argparse.ArgumentParser(add_help=False)
     lang.add_argument(
         "--lang",
-        default="en",
-        help="the language of pacenotes' templates (default: en)",
+        help="the language of pacenotes' templates (default: that of the "
+        "repository's own, else en)",
     )
     apply = argparse.ArgumentParser(add_help=False)
     apply.add_argument(

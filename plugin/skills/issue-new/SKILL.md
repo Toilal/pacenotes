@@ -11,6 +11,9 @@ The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first. What goes to git and GitHub is in the repository's language, without
 personal data, credentials or internal names.
+An issue is written wholly in its own language (`language:` in what pacenotes prints):
+title, sections, criteria, findings and notes; only code, commands and names stay as they
+are.
 
 Arguments: `$ARGUMENTS`: what the issue is about (by default, what the conversation is
 about), then `autonomy` to take the recommended answers and ask only about a decision
@@ -23,8 +26,9 @@ that blocks.
 3. Decide, from what the labels mean: the kind, the priority, the size (the largest of
    the change's scope, uncertainty and risk; `XL`: offer to split it), the repository's
    own labels that apply, and the title.
-4. `pacenotes template KIND --lang LANG`: the sections, with what each one holds.
-   `LANG` is the code of the repository's language.
+4. `pacenotes template KIND`: the sections, with what each one holds, then where the
+   template comes from and its language. When it is pacenotes' own, in another language
+   than the repository's, add `--lang LANG`, its code, here and in step 6.
 5. Write what is known, and nothing invented, one scratchpad file a section; leave out
    `readiness` and the sections with nothing to say. `acceptance` holds one criterion a
    line, "When …, then …", checkable, and nothing else. What is open goes to
@@ -32,7 +36,7 @@ that blocks.
 6. Open it:
 
 ```
-pacenotes new KIND --title TITLE --lang LANG --priority P2 --size M --label LABEL --fill ID=FILE --fill ID=FILE
+pacenotes new KIND --title TITLE --priority P2 --size M --label LABEL --fill ID=FILE --fill ID=FILE
 ```
 
 7. **Show** its card: the `issue-card` skill (`Skill` tool), with args `<N>`.

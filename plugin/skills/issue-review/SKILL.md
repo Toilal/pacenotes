@@ -11,6 +11,9 @@ The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first. What goes to git and GitHub is in the repository's language, without
 personal data, credentials or internal names.
+An issue is written wholly in its own language (`language:` in what pacenotes prints):
+title, sections, criteria, findings and notes; only code, commands and names stay as they
+are.
 
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
@@ -24,8 +27,9 @@ what to do now. Follow it until the review is clean; commit before each pass.
 
 - **Native review**: run the `code-review` skill with exactly the args `next:` gives.
   Write its findings verbatim to a scratchpad file, as a JSON list in their own fields
-  (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none. Add to each,
-  for a reader who does not know the code:
+  (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none. Texts in
+  another language than the issue's are translated, and only that: nothing reworded,
+  softened, shortened or left out. Add to each, for a reader who does not know the code:
   - `title`: the defect in a few words;
   - `consequence`: what it costs whoever runs into it;
   - `criticality`: `critical` (data lost or damaged, a security hole, the main use

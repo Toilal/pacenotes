@@ -456,6 +456,11 @@ def test_the_language_is_known_after_an_edit_in_the_browser() -> None:
     assert language_of(template("feature", "fr").replace("\n", "\r\n")) == "fr"
 
 
+def test_a_comment_in_a_language_without_words_borrows_them() -> None:
+    assert "- **Problème**:" in render(_reviewed([BUG]), REPO, "fr-CA")
+    assert "- **Problem**:" in render(_reviewed([BUG]), REPO, "sv")
+
+
 def test_an_issue_on_no_template_gets_a_comment_in_english() -> None:
     assert language_of("It crashes.") == "en"
 
@@ -589,6 +594,7 @@ def test_review_starts_with_the_native_review_of_the_branch(
     out = capsys.readouterr().out
     assert "#7 review: Not reviewed yet." in out
     assert f'args "{level} {BASE}...{HEAD}"' in out
+    assert "the findings it reports, in Français (fr), as JSON" in out
     assert ["fetch", "--quiet", "origin", "develop"] in fake_git.calls
 
 
@@ -699,6 +705,8 @@ def test_the_brief_lists_the_fixes_to_check_and_the_answer_expected(
         "Fixed in ccccccc, test `t::a`." in out
     )
     assert '{"reopened": {}, "findings": []}' in out
+    assert "Each finding says, in Français (fr):" in out
+    assert "its texts in Français (fr)" in out
     assert fake_gh.body_files == []
 
 

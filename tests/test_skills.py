@@ -56,6 +56,11 @@ WRITES = (
     "What goes to git and GitHub is in the repository's language, without personal "
     "data, credentials or internal names."
 )
+WRITES_ISSUE = (
+    "An issue is written wholly in its own language (`language:` in what pacenotes "
+    "prints): title, sections, criteria, findings and notes; only code, commands and "
+    "names stay as they are."
+)
 AUTONOMY = (
     "then `autonomy` to take the recommended answers and ask only about a decision "
     "that blocks."
@@ -72,6 +77,7 @@ SHARED = {
         "issue-verify",
         "issue-merge",
     },
+    WRITES_ISSUE: {"issue-new", "issue-refine", "issue-review", "issue-verify"},
     AUTONOMY: {
         "issue-new",
         "issue-refine",

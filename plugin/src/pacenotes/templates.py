@@ -16,6 +16,9 @@ LOCALES = Path(__file__).parent / "locales"
 DEFAULT_LANG = "en"
 TEMPLATE_DIR = Path(".github") / "ISSUE_TEMPLATE"
 MARKER = re.compile(r"^<!-- pacenotes:template ([a-z]+) -->[ \t]*$", re.M)
+LANG = re.compile(
+    r"^<!-- pacenotes:lang ([A-Za-z]+(?:-[A-Za-z0-9]+)*) -->[ \t]*$", re.M
+)
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n+", re.S)
 
 EMOJIS = {
@@ -111,9 +114,17 @@ def locale(lang: str) -> dict[str, Any]:
     return loaded
 
 
-def language_of(body: str) -> str:
-    """The language whose titles most of an issue's sections have, else English."""
-    sections = parse(body.replace("\r\n", "\n"))[1]
+def lang_comment(lang: str) -> str:
+    return f"<!-- pacenotes:lang {lang} -->"
+
+
+def _told(body: str) -> str:
+    """The language an issue says it is in, above its first section, else the one
+    whose titles most of its sections have, else ''."""
+    header, sections = parse(body.replace("\r\n", "\n"))
+    told = LANG.search(header)
+    if told:
+        return told[1]
 
     def known(lang: str) -> int:
         titles = locale(lang)["sections"]
@@ -123,7 +134,39 @@ def language_of(body: str) -> str:
             if s.id in titles
         )
 
-    return max([DEFAULT_LANG, *languages()], key=known)
+    best = max([DEFAULT_LANG, *languages()], key=known)
+    return best if known(best) else ""
+
+
+def language_of(body: str) -> str:
+    """The language an issue is written in, which may have no locale."""
+    return _told(body) or DEFAULT_LANG
+
+
+def locale_for(lang: str) -> str:
+    """The locale with the words of a language: its own, that of `pt` for `pt-BR`,
+    else English."""
+    return _base(lang) if _base(lang) in languages() else DEFAULT_LANG
+
+
+def language_name(lang: str) -> str:
+    """`Français (fr)`, or the code alone of a language without a locale."""
+    if _base(lang) not in languages():
+        return lang
+    return f"{locale(_base(lang))['language']} ({lang})"
+
+
+def _base(lang: str) -> str:
+    return lang.split("-")[0].lower()
+
+
+def repo_language(root: Path | None) -> str:
+    """The locale of the repository's own templates, else English."""
+    found = [repo_template(root, kind) for kind in KINDS] if root else []
+    for own in filter(None, found):
+        _, body = split_frontmatter(own.read_text(encoding="utf-8"))
+        return locale_for(language_of(body))
+    return DEFAULT_LANG
 
 
 def _words(lang: str, section: str, kind: str) -> dict[str, Any]:
@@ -164,6 +207,7 @@ def render(kind: str, lang: str = DEFAULT_LANG) -> str:
         "---",
         "",
         f"<!-- pacenotes:template {kind} -->",
+        lang_comment(lang),
         "",
     ]
     for section in spec.sections:
@@ -199,16 +243,22 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     return meta, text[found.end() :]
 
 
-def body_for(kind: str, lang: str, start: Path) -> tuple[str, list[str], str]:
+def body_for(kind: str, lang: str | None, start: Path) -> tuple[str, list[str], str]:
     """The body of a new issue of that kind, the labels its template sets, and where
-    it came from: the repository's own template, else pacenotes' in `lang`."""
-    locale(lang)
+    it came from: the repository's own template, else pacenotes' in `lang`, by default
+    the language of the repository's other templates. The body says its language."""
     root = repo_root(start)
+    if lang:
+        locale(lang)
     own = repo_template(root, kind) if root else None
     if own is not None and root is not None:
         meta, body = split_frontmatter(own.read_text(encoding="utf-8"))
         source = str(own.relative_to(root))
+        told = _told(body) or lang
+        if told and not LANG.search(parse(body)[0]):
+            body = MARKER.sub(rf"\g<0>\n{lang_comment(told)}", body, count=1)
     else:
+        lang = lang or repo_language(root)
         meta, body = split_frontmatter(render(kind, lang))
         source = f"pacenotes ({lang})"
     labels = meta.get("labels", list(KINDS[kind].labels))
