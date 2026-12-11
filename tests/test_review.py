@@ -446,7 +446,8 @@ def test_the_comment_has_one_panel_a_pass_with_all_it_found() -> None:
     first, second, third = _panels(body)
 
     assert body.count("<details") == 3
-    assert "<b>Pass 1</b> · Claude Code's review\n· 🔴 1 · 🟠 1 · 🟡 0\n" in first
+    found = "· 🔴 1 · 🟠 1 · 🟡 0\n→ ✅ 2 · ⚪ 0\n</summary>"
+    assert f"<b>Pass 1</b> · Claude Code's review\n{found}" in first
     assert (
         "🕐 2026-12-10 10:00 UTC · the whole branch, `bbbbbbb` → `aaaaaaa`\n" in first
     )
@@ -454,6 +455,8 @@ def test_the_comment_has_one_panel_a_pass_with_all_it_found() -> None:
     assert "#### ✅ F1 · Major · Off by one\n" in first
     assert "#### ✅ F2 · Critical · Data lost\n" in first
     assert "· fresh reviewer\n· ✅ 1 · ↩️ 1\n· 🔴 0 · 🟠 0 · 🟡 1\n" in second
+    assert "\n→ ✅ 0 · ⚪ 1\n</summary>" in second
+    assert "→ ✅" not in third
     assert "UTC · the fixes, `aaaaaaa` → `eeeeeee`\n" in second
     assert "- ✅ F1: the fix holds\n- ↩️ F2: Lost on a worktree.\n" in second
     assert "#### ⚪ F3 · Minor · Name\n" in second
