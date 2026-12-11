@@ -52,7 +52,6 @@
   },
   "review": {
     "title": "Review",
-    "settled": "Settled",
     "passes": "Passes",
     "pass": "Pass",
     "native": "Claude Code's review",
@@ -77,7 +76,6 @@
     "again": "Fixes to review again",
     "stopped": "Stopped, the user decides",
     "checked": "Checked",
-    "found": "Found",
     "held": "the fix holds",
     "nothing": "Nothing new found."
   }

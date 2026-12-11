@@ -52,7 +52,6 @@
   },
   "review": {
     "title": "İnceleme",
-    "settled": "Sonuçlananlar",
     "passes": "Geçişler",
     "pass": "Geçiş",
     "native": "Claude Code incelemesi",
@@ -77,7 +76,6 @@
     "again": "Yeniden incelenecek düzeltmeler",
     "stopped": "Durduruldu, karar kullanıcının",
     "checked": "Denetlenen",
-    "found": "Bulunan",
     "held": "düzeltme geçerli",
     "nothing": "Yeni bir şey yok."
   }

@@ -46,22 +46,17 @@ def without_state(body: str) -> str:
     return STATE.sub("", body.replace(MARKER, ""))
 
 
-def _escaped(text: str, code: str) -> str:
-    """`text` with nothing left that HTML reads, its code spans written as `code`."""
+def _markdown(text: str) -> str:
+    """`text` with nothing left that HTML reads, but in its code spans."""
     parts, end = [], 0
     for span in CODE.finditer(text):
-        parts += [html.escape(text[end : span.start()], quote=False)]
-        parts += [code.format(span[0], html.escape(span[2].strip(), quote=False))]
+        parts += [html.escape(text[end : span.start()], quote=False), span[0]]
         end = span.end()
     return "".join([*parts, html.escape(text[end:], quote=False)])
 
 
-def _markdown(text: str) -> str:
-    return _escaped(text, "{0}")
-
-
-def _html(text: str) -> str:
-    return _escaped(text, "<code>{1}</code>")
+def _gravity(finding: Finding) -> int:
+    return CRITICALITIES.index(finding.criticality)
 
 
 class _Comment:
@@ -100,38 +95,36 @@ class _Comment:
                 return self.fill("reopened_by", number=done.number, why=_markdown(why))
         return ""
 
-    def _outcome(self, finding: Finding) -> str:
-        if finding.status == OPEN:
-            return ""
+    def _fix(self, finding: Finding) -> str:
         return self.fill(
-            finding.status,
+            "fixed",
             url=f"{self.repo_url}/commit/{finding.commit}",
             sha=finding.commit[:7],
-            note=html.escape(finding.note, quote=False),
-        )
+            subject=_markdown(finding.note) or " ",
+        ).rstrip()
 
     def finding(self, finding: Finding) -> str:
-        fixed = finding.status == FIXED
-        mark = finding.criticality if finding.status == OPEN else "settled"
+        status = finding.status
+        fixed = status == FIXED
+        mark = finding.criticality if status == OPEN else "settled"
+        note = html.escape(finding.note, quote=False)
         return self.fill(
-            "open" if finding.status == OPEN else "settled",
+            "finding",
             mark=self.marks["fixed" if fixed else mark],
             id=finding.id,
             criticality=self.words[finding.criticality],
             title=_markdown(finding.title),
-            title_html=_html(finding.title),
             where=finding.where,
-            number=finding.found,
             existing=self.words["existing"] if finding.pre_existing else "",
             problem=_markdown(finding.problem),
             scenario=_markdown(finding.scenario),
             consequence=_markdown(finding.consequence),
             reopened=self._reopened(finding),
-            outcome=self._outcome(finding),
-            fix=_markdown(finding.note) if fixed else "",
+            fix=self._fix(finding) if fixed else "",
             same_as=finding.same_as,
             test=finding.test,
-            reason=_markdown(finding.note) if finding.status in REASONED else "",
+            closed="" if status in (OPEN, FIXED) else self.fill(status, note=note),
+            reason=_markdown(finding.note) if status in REASONED else "",
         )
 
     def _count(self, findings: list[Finding]) -> dict[str, int]:
@@ -147,17 +140,11 @@ class _Comment:
             else self.fill("held", id=key)
             for key, why in done.checked.items()
         ]
-        found = [
-            self.fill(
-                "found",
-                mark=self.marks[f.criticality],
-                id=f.id,
-                title=_markdown(f.title),
-            )
-            for f in new
-        ]
+        left = sorted((f for f in new if f.status == OPEN), key=_gravity)
+        settled = [f for f in new if f.status != OPEN]
         return self.fill(
             "pass",
+            details=self.fill("unfolded" if left else "folded"),
             number=done.number,
             reviewer=self.words["native" if first else "fresh"],
             scope=self.words["whole" if first else "fixes"],
@@ -170,9 +157,8 @@ class _Comment:
             reopened=len(reopened) if done.checked else "",
             if_checked=self.words["checked"] if checked else "",
             checked="\n".join(checked),
-            if_found=self.words["found"] if found else "",
-            found="\n".join(found),
-            nothing="" if found else self.words["nothing"],
+            findings="\n\n".join(map(self.finding, [*left, *settled])),
+            nothing="" if new else self.words["nothing"],
             **self._count(new),
         )
 
@@ -187,7 +173,7 @@ class _Comment:
 
     def text(self) -> str:
         review = self.review
-        open_ = sorted(review.open(), key=lambda f: CRITICALITIES.index(f.criticality))
+        open_ = review.open()
         closed = [f for f in review.findings if f.status != OPEN]
         fixed = sum(f.status == FIXED for f in closed)
         box = "open"
@@ -203,9 +189,6 @@ class _Comment:
             passes=len(review.passes),
             fixed=fixed,
             others=len(closed) - fixed,
-            open="\n\n".join(map(self.finding, open_)),
-            settled="\n\n".join(map(self.finding, closed)),
-            if_settled=self.words["settled"] if closed else "",
             panels="\n\n".join(map(self.panel, review.passes)),
             **self._count(open_),
         )
