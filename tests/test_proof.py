@@ -91,6 +91,32 @@ func (s *Suite) TestGo(t *testing.T) {
 
 @pytest.mark.parametrize(
     ("name", "line"),
+    [("TestA::test_y", 10), ("test_z", 12), ("tests::adds", 15)],
+)
+def test_comments_and_strings_never_end_a_class(name: str, line: int) -> None:
+    source = '''\
+class TestA:
+    def test_x(self):
+        assert x == """\\
+hello
+def test_z():
+""".strip()
+# more
+/* and
+more */
+    def test_y(self): ...
+
+def test_z(): ...
+pub(crate) mod tests {
+    #[test]
+    fn adds() {}
+}
+'''
+    assert line_of(source, name) == line
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
     [
         ("test_full", 6),
         ("test_full[fr-1]", 6),

@@ -23,13 +23,16 @@ RUN = re.compile(r"https://\S+/actions/runs/\d+")
 CODE = re.compile(r"`[^`]+`")
 PARAMETERS = re.compile(r"(?<=\w)\[.*\]$")
 DEFINED = (
-    r"^\s*(?:[\w@.]+\s+)*(?:(?:def|class|function|fn|fun|void|Task)\s+"
+    r"^\s*(?:[\w@.()]+\s+)*(?:(?:def|class|function|fn|fun|void|Task"
+    r"|mod|module|namespace|object|interface|trait|struct)\s+"
     r"|func\s+(?:\([^)]*\)\s*)?)`?{}`?\s*(?:[(:<{{\[]|extends\b|implements\b|$)"
 )
 CALLED = (
     r"^\s*(?:(?:it|test|describe|context|specify|scenario|suite)\b[^\"'`]*"
     r"|[\])}}]+\()[\"'`]{}[\"'`]"
 )
+LONG = re.compile(r"(\"\"\"|''').*?\1|^[ \t]*/\*.*?\*/", re.DOTALL | re.MULTILINE)
+NO_END = ("(", ")", "[", "]", "{", "}", '"', "'", "#", "//")
 
 Locate = Callable[[str, str], str]
 """The link to a test, from its file and its name, '' when it has none."""
@@ -97,18 +100,25 @@ def _defined(lines: list[str], name: str, start: int, end: int) -> int:
 
 
 def _block_end(lines: list[str], at: int, end: int) -> int:
-    """The first line after a definition that is no deeper, its brackets aside."""
+    """The first line of code after a definition that is no deeper."""
     for i in range(at + 1, end):
         text = lines[i].strip()
-        if text and text[0] not in "()[]{}" and _indent(lines[i]) <= _indent(lines[at]):
+        deeper = _indent(lines[i]) > _indent(lines[at])
+        if text and not deeper and not text.startswith(NO_END):
             return i
     return end
+
+
+def _emptied(text: re.Match[str]) -> str:
+    """A string or a comment of several lines, without what it says."""
+    count = text[0].count("\n")
+    return "\n" * count + '""' if count else text[0]
 
 
 def line_of(source: str, name: str) -> int:
     """The line of a test in its file, each part of `Class::test` looked for in the one
     before, 0 when it is not there or more than one could be it."""
-    lines = source.splitlines()
+    lines = LONG.sub(_emptied, source).split("\n")
     at, end = -1, len(lines)
     for part in PARAMETERS.sub("", name).split("::"):
         at = _defined(lines, part.strip(), at + 1, end) if part.strip() else -1
