@@ -431,3 +431,10 @@ def test_a_language_nothing_tells_is_reported_so(
     assert main(["template", "feature"]) == 0
     assert "\nlanguage: not said\n" in capsys.readouterr().err
     assert (said(own), language_of(own)) == ("not said", "en")
+
+
+def test_a_template_that_says_no_language_leaves_it_to_the_others(repo: Path) -> None:
+    _own(repo, "feature.md", "<!-- pacenotes:template feature -->\n\nPourquoi ?\n")
+    _own(repo, "bug.md", _unsaid(render("bug", "fr"), "fr"))
+
+    assert body_for("tech", None, repo)[2] == "pacenotes (fr)"

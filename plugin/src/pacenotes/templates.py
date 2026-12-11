@@ -170,8 +170,9 @@ def repo_language(root: Path | None) -> str:
     """The locale of the repository's own templates, else English."""
     found = [repo_template(root, kind) for kind in KINDS] if root else []
     for own in filter(None, found):
-        _, body = split_frontmatter(own.read_text(encoding="utf-8"))
-        return locale_for(language_of(body))
+        told = _told(split_frontmatter(own.read_text(encoding="utf-8"))[1])
+        if told:
+            return locale_for(told)
     return DEFAULT_LANG
 
 
