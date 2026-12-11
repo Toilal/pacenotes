@@ -174,7 +174,7 @@ Without an action, `review` says where the review stands and what comes next:
 2. The findings to settle.
 3. Another pass, the same way, when a critical or major finding the change adds was fixed
    since the last one. It is on the commits since that pass, or on the whole branch when
-   its commit is no longer in it.
+   its commit is no longer in it or the default branch was merged into it since.
 4. Clean.
 
 After 5 passes, the user decides: one more (`brief FILE --extra`), dismiss the fixes not

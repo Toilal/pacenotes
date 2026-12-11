@@ -834,19 +834,25 @@ def _fixed_once() -> Review:
 
 
 @pytest.mark.parametrize(
-    ("last", "in_branch", "start"),
-    [(FIX, True, FIX), (FIX, False, BASE), (HEAD, True, BASE)],
+    ("last", "base", "in_branch", "start"),
+    [
+        (FIX, BASE, True, FIX),
+        (FIX, BASE, False, BASE),
+        (HEAD, BASE, True, BASE),
+        (FIX, "e" * 40, True, BASE),
+    ],
 )
 def test_the_native_review_reads_what_the_last_pass_has_not(
     fake_gh: FakeGh,
     fake_git: FakeGit,
     capsys: pytest.CaptureFixture[str],
     last: str,
+    base: str,
     in_branch: bool,
     start: str,
 ) -> None:
     review = _fixed_once()
-    review.passes[0].head = last
+    review.passes[0].head, review.passes[0].base = last, base
     _world(fake_gh, fake_git, _comment(review), size="size:L")
     ancestor = ("merge-base", "--is-ancestor", last, "HEAD")
     fake_git.on(*ancestor, fails=None if in_branch else "not an ancestor")
