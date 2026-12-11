@@ -6,7 +6,14 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import gh
-from pacenotes.schema import KIND_LABELS, STATUS_PREFIX, kind_of
+from pacenotes.commands.labels import of_template
+from pacenotes.schema import (
+    KIND_LABELS,
+    PRIORITY_LABELS,
+    STATUS_PREFIX,
+    current_name,
+    kind_of,
+)
 from pacenotes.sections import fill, parse
 from pacenotes.templates import MARKER, body_for, said
 
@@ -65,18 +72,25 @@ def step(
         )
         has_status = any(label.startswith(STATUS_PREFIX) for label in labels)
         has_kind = any(label in KIND_LABELS.values() for label in labels)
+        has_priority = any(
+            current_name(label) in PRIORITY_LABELS for label in item.get("labels", [])
+        )
         add = [
             label
-            for label in template_labels
+            for label in of_template(template_labels, repo, prioritized=has_priority)
             if label not in labels
             and not (label.startswith(STATUS_PREFIX) and has_status)
             and not (label in KIND_LABELS.values() and has_kind)
         ]
-        extra = ["--add-label", ",".join(add)] if add else []
-        try:
-            gh.edit_body(number, new_body, repo, *extra)
-        except gh.GhError as error:
-            raise gh.missing_label_hint(error) from None
+        # Labels first: an issue on a template is never adopted again.
+        if add:
+            try:
+                gh.run(
+                    ["issue", "edit", str(number), "--add-label", ",".join(add)], repo
+                )
+            except gh.GhError as error:
+                raise gh.missing_label_hint(error) from None
+        gh.edit_body(number, new_body, repo)
     return todo
 
 
