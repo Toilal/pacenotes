@@ -155,6 +155,9 @@ adds a missing `Closes #NUMBER`.
   pacenotes', or a pull request written without sections. `--fill` is refused there, and
   nothing is pushed.
 
+A text with a code block or a comment never closed is refused before the push: GitHub
+would take what follows it for code or a comment.
+
 It ends with where the description stands: none yet, up to date, or the commits made
 since it was written, neither the merges nor what they brought from the base branch. The
 commit it was written at is in a comment GitHub does not show, set by `--fill` and
