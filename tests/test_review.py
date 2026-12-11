@@ -418,7 +418,7 @@ def test_the_box_at_the_top_says_where_the_review_stands() -> None:
     ]
     review = _reviewed([BUG, WORSE, NIT])
     assert box(review)[0] == "> [!CAUTION]"
-    assert "**To settle: 3** · " in box(review)[1]
+    assert "**To settle: F2 F1 F3** · " in box(review)[1]
     assert "🔴 1 · 🟠 1 · 🟡 1 · ✅ 0 · ⚪ 0" in box(review)[1]
     review.fix("F2", FIX, test="t::a")
     review.settle(["F3"], "skipped")

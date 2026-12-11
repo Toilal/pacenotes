@@ -150,11 +150,11 @@ pacenotes review NUMBER skip ID… [--reason WHY]
 ```
 
 The branch's review, kept in one comment on the issue, marked by an invisible
-`<!-- pacenotes:review -->` and updated in place. It shows where the review stands, then
-one folding panel per pass: who reviewed which commits, the fixes it checked, and each
+`<!-- pacenotes:review -->` and updated in place. It shows where the review stands and
+what is left to settle, the most serious first, then one folding panel per pass: who reviewed which commits, the fixes it checked, and each
 finding it found, whole, with what became of it (a fixed one links to its commit). A
-panel stays unfolded while a finding in it is open; the open ones come first, the most
-serious first. The comment is in the language of the issue, its fixed words and its
+panel stays unfolded while a finding in it is open; there too the open ones come
+first, the most serious first. The comment is in the language of the issue, its fixed words and its
 findings: `next:` and `brief` name that [language](templates.md#languages).
 A last line GitHub does not show holds the loop's state.
 
