@@ -1188,6 +1188,26 @@ def test_what_comes_next_never_fails_an_action_already_saved(
     assert "next: `pacenotes review 7`, once this is solved: Permission denied" in out
 
 
+def test_a_native_finding_known_as_a_fixed_one_reopens_it() -> None:
+    review = _opened(_fixed_once(), FOUND[:1])
+    answer: dict[str, Any] = {"findings": [], "known": {"N1": "F1"}}
+
+    with pytest.raises(
+        ReviewError, match=r"^N1 is known as F1, which is fixed: reopen"
+    ):
+        review.record(HEAD, BASE, "now", answer)
+    review.record(HEAD, BASE, "now", {**answer, "reopened": {"f1": "Still there."}})
+    assert review.blocking() == "F1 open"
+
+    review.fix("F1", NEXT, test="t::a")
+    review.record(HEAD, BASE, "now", [])
+    _opened(review, FOUND[:1])
+    with pytest.raises(
+        ReviewError, match=r"^N1 is known as F1, which is fixed: reopen"
+    ):
+        review.record(HEAD, BASE, "now", answer)
+
+
 # what it holds
 
 

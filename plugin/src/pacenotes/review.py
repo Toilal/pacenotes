@@ -210,7 +210,10 @@ class Review:
             done.head, done.base, done.start = opened.head, opened.base, opened.start
             done.native = len(opened.native)
             done.merged, done.ruled_out = _sorted_out(
-                data, opened.native, {f.id for f in self.findings}
+                data,
+                opened.native,
+                {f.id: f.status for f in self.findings},
+                {key.upper() for key in reopened},
             )
         elif _answers_a_brief(data):
             raise ReviewError(
@@ -462,7 +465,7 @@ def _answers_a_brief(data: Any) -> bool:
 
 
 def _sorted_out(
-    data: Any, native: list[Native], known: set[str]
+    data: Any, native: list[Native], known: dict[str, str], reopened: set[str]
 ) -> tuple[int, list[dict[str, str]]]:
     """What the reviewer says became of each native finding: how many are the defect of
     another, and those that do not hold. Each has one place in the answer."""
@@ -477,6 +480,13 @@ def _sorted_out(
         f"{i} is known as {found}, which is no finding"
         for i, found in same.items()
         if str(found).upper() not in known
+    ]
+    wrong += [
+        f"{i} is known as {found}, which is fixed: reopen {found} if its fix was to "
+        f"check and does not hold, give {i} a finding of its own if it was not, or "
+        f"dismiss {i}"
+        for i, found in same.items()
+        if known.get(str(found).upper()) == FIXED and str(found).upper() not in reopened
     ]
     ruled_out = []
     for found in native:
