@@ -234,7 +234,9 @@ class Review:
                 f"{', '.join(unknown)} reopened but not fixed since the last pass "
                 f"(fixed since: {', '.join(verified) or 'none'})"
             )
-        done.checked = dict.fromkeys(verified)
+        done.checked = {
+            key: None for key, f in verified.items() if f.commit == verify[key]
+        }
         for finding in self.to_verify():
             if finding.commit != verify.get(finding.id):
                 finding.settled_after = done.number
