@@ -115,6 +115,34 @@ def test_new_reads_an_old_priority_in_the_repositorys_template(
     assert given == ["type:bug", "status:refine", *priority]
 
 
+@pytest.mark.parametrize(
+    ("has", "added"),
+    [
+        ([], "type:bug,status:refine,priority:medium"),
+        ([{"name": "priority:low"}], "type:bug,status:refine"),
+    ],
+)
+def test_adopt_reads_an_old_priority_in_the_repositorys_template(
+    fake_gh: FakeGh, tmp_path: Path, has: list[dict[str, str]], added: str
+) -> None:
+    folder = tmp_path / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (tmp_path / ".git").mkdir()
+    text = render("bug").replace('"status:refine"', '"status:refine", "P2"', 1)
+    (folder / "bug.md").write_text(text, encoding="utf-8")
+    fake_gh.on("label", "list", returns=[{"name": "priority:medium"}])
+    item = {**issue(7, "bug"), "body": "It crashes."}
+    item["labels"] += has
+    fake_gh.on("issue", "view", returns=item)
+    fake_gh.on("issue", "edit")
+
+    assert main(["adopt", "7", "--apply"]) == 0
+
+    labels, body = [c for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
+    assert labels == ["issue", "edit", "7", "--add-label", added]
+    assert "--body-file" in body
+
+
 def test_set_kind_takes_the_template_and_sets_its_label(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -291,11 +319,15 @@ def test_adopt_shows_the_plan_then_rewrites_keeping_the_text(
     assert not fake_gh.body_files
 
     assert main(["adopt", "--all", "--apply"]) == 0
-    edits = [c for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
-    assert [c[2] for c in edits] == ["1", "2", "5"]
-    assert edits[0][-2:] == ["--add-label", "type:bug"]
-    assert edits[1][-2:] == ["--add-label", "status:refine"]
-    assert edits[2][-2:] == ["--add-label", "type:tech,status:refine"]
+    edits = [c[2:] for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
+    assert edits[::2] == [
+        ["1", "--add-label", "type:bug"],
+        ["2", "--add-label", "status:refine"],
+        ["5", "--add-label", "type:tech,status:refine"],
+    ]
+    assert [edit[:2] for edit in edits[1::2]] == [
+        [number, "--body-file"] for number in ("1", "2", "5")
+    ]
     _, found = parse(fake_gh.body_files[0])
     assert found[1].id == "context"
     assert found[1].content == "> It crashes.\n>\n> On login."
@@ -356,7 +388,8 @@ def test_setup_apply_adopt_rewrites_the_open_issues(
     fake_gh.on("issue", "edit")
 
     assert main(["setup", "--apply", "--adopt", "--no-commit"]) == 0
-    assert [c[2] for c in fake_gh.calls if c[:2] == ["issue", "edit"]] == ["1"]
+    edits = [c[2:4] for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
+    assert edits == [["1", "--add-label"], ["1", "--body-file"]]
 
 
 def _git(root: Path, *args: str) -> str:
@@ -449,4 +482,5 @@ def test_adopt_a_missing_label_points_to_setup(
 
     assert main(["adopt", "1", "--apply"]) == 1
 
+    assert not fake_gh.body_files
     assert "pacenotes setup --apply" in capsys.readouterr().err

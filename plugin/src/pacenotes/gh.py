@@ -46,9 +46,9 @@ def body_file(text: str) -> Iterator[str]:
         os.unlink(path)
 
 
-def edit_body(number: int, body: str, repo: str | None, *extra: str) -> None:
+def edit_body(number: int, body: str, repo: str | None) -> None:
     with body_file(body) as path:
-        run(["issue", "edit", str(number), "--body-file", path, *extra], repo)
+        run(["issue", "edit", str(number), "--body-file", path], repo)
 
 
 def edit_pr_body(number: int, body: str, repo: str | None) -> None:

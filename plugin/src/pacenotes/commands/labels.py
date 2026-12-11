@@ -8,7 +8,7 @@ from typing import Any
 from urllib.parse import quote
 
 from pacenotes import gh
-from pacenotes.schema import LABELS, PRIORITY_LABELS, Label, current_name
+from pacenotes.schema import LABELS, OLD_NAMES, PRIORITY_LABELS, Label, current_name
 
 
 @dataclass(frozen=True)
@@ -79,6 +79,21 @@ def _merge(old: str, label: Label, repo: str | None) -> None:
             added = ["-f", f"labels[]={label.name}", "--silent"]
             gh.api(f"issues/{issue['number']}/labels", repo, *added)
     gh.run(["label", "delete", old, "--yes"], repo)
+
+
+def of_template(labels: list[str], repo: str | None, prioritized: bool) -> list[str]:
+    """A template's labels by the names the repository has for them, without its
+    priority for an issue that has another."""
+    there = {}
+    if any(name in OLD_NAMES for name in labels):
+        found = gh.run_json(
+            ["label", "list", "--limit", "500", "--json", "name,description"], repo
+        )
+        there = {str(label["name"]): current_name(label) for label in found}
+    kept = [name if name in there else OLD_NAMES.get(name, name) for name in labels]
+    if prioritized:
+        return [x for x in kept if there.get(x, x) not in PRIORITY_LABELS]
+    return kept
 
 
 def step(repo: str | None, apply: bool) -> int:
