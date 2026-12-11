@@ -180,8 +180,11 @@ Without an action, `review` says where the review stands and what comes next:
 After 5 passes, the user decides: one more (`--extra`), dismiss the fixes not reviewed
 again, or `merge --force`.
 
-The native review runs at `medium` on an `XS` or `S` issue and from the second pass on, at
-`high` otherwise, and always gives its nits and what was there before the change.
+The first pass finds the defects of the branch: its native review runs at `medium` on an
+`XS` or `S` issue, at `high` otherwise, and gives its nits and what was there before the
+change. The later ones check the fixes: at `medium`, without these, and their reviewer
+keeps only a fix that does not hold or a critical or major defect the branch adds. What
+they leave is listed in their panel, dismissed with why.
 
 Other details of the actions:
 
@@ -213,8 +216,8 @@ Other details of the actions:
   commit, a JSON list of findings or `{"findings": […], "reopened": {…}}`, and refuses
   the answer to a brief: it is recorded already. A finding has:
   - `criticality`: `critical` (data lost or damaged, a security hole, the main use
-    broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
-    result for the user);
+    broken), `major` (a wrong result or a failure when the documented use is followed) or
+    `minor` (no wrong result for the user, or one that takes a misuse and loses no data);
   - `title` and `problem`, and unless it is minor, `scenario` and `consequence`;
   - `file`, `line`, and `pre_existing`, true when it was there before the change;
   - or Claude Code's own fields: `short_summary` for the title, `summary` for the

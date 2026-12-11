@@ -23,7 +23,8 @@ You are the **author**: you fix. The **reviewer** is someone else at every pass,
 review your own fixes, nor grade, translate, reword, filter or drop a finding.
 
 `pacenotes review <N>` keeps the loop in one comment of the issue, and ends with `next:`,
-what to do now. Follow it until the review is clean; commit before each pass.
+what to do now. Follow it until the review is clean; commit before each pass. The first
+pass finds the defects of the branch; the later ones only check its fixes.
 
 - **A pass**, the same each time:
   1. Run the `code-review` skill with exactly the args `next:` gives. Write all its
@@ -42,7 +43,11 @@ what to do now. Follow it until the review is clean; commit before each pass.
   - There before the change: fix it when it is the issue's own subject; otherwise open
     an issue with the `issue-new` skill, then
     `pacenotes review <N> file F2 --issue OTHER`.
-  - Minor: fix it when cheap and clearly right, or `pacenotes review <N> skip F3`.
+  - Minor: fix it only when cheap and clearly right, else `pacenotes review <N> skip F3`:
+    each fix is new code to review.
+  - Reopened: its fix was the wrong one. Go back to the cause and change the design, by
+    removing code when that does it; never one more guard on top.
+  - Out of the issue's scope: never fixed here. Dismiss it, quoting the issue, or file it.
   - One that does not hold, whatever its criticality:
     `pacenotes review <N> dismiss F1 --reason "the proof"`, a test run or the code that
     rules it out.
@@ -53,8 +58,9 @@ what to do now. Follow it until the review is clean; commit before each pass.
   `pacenotes review <N> fix F1 --commit SHA --test "tests/test_x.py::test_y"`. Only when
   one change cannot be split: `pacenotes review <N> fix F2 --same-as F1`.
 - **The user decides**, after the last pass allowed, on the fixes not reviewed again:
-  one more pass (`pacenotes review <N> brief FILE --commit SHA --extra`), dismiss them with their
-  reason, or merge with `--force`. `autonomy` takes none of the three: stop there.
+  one more pass (`pacenotes review <N> brief FILE --commit SHA --extra`), dismiss them
+  with their reason, or merge with `--force`. `autonomy` takes none of the three: stop
+  there.
 
 Code added after a clean review, such as a conflict solved at the merge, is a pass on the
 whole branch: its native review takes the args `medium BASE...HEAD`, as full shas, `BASE`

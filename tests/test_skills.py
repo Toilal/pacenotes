@@ -263,3 +263,11 @@ def test_the_author_of_a_review_only_settles() -> None:
     assert "nor grade, translate, reword, filter or drop a finding" in text
     assert "`criticality`" not in text
     assert "`autonomy` takes none of the three: stop there." in text
+
+
+def test_the_author_of_a_review_goes_back_to_the_cause() -> None:
+    skill = PLUGIN / "skills" / "issue-review" / "SKILL.md"
+    text = " ".join(skill.read_text().split())
+
+    assert "Reopened: its fix was the wrong one. Go back to the cause" in text
+    assert "Out of the issue's scope: never fixed here" in text

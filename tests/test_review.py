@@ -894,8 +894,7 @@ def test_the_native_review_reads_what_the_last_pass_has_not(
 
     out = capsys.readouterr().out
     assert "next: pass 2 of 5 at most:\n" in out
-    options = "--include-nits --include-pre-existing"
-    assert f'args "medium {options} {start}...{HEAD}"\n' in out
+    assert f'args "medium {start}...{HEAD}"\n' in out
 
 
 def test_the_next_pass_waits_for_the_changes_to_be_committed(
@@ -1457,6 +1456,40 @@ def test_the_commit_the_native_review_read_is_given_by_its_sha(
     assert main(["review", "7", "brief", str(native), "--commit", name]) == 1
     assert f"{name!r} is no sha" in capsys.readouterr().err
     assert fake_gh.body_files == []
+
+
+def test_a_later_pass_only_checks_the_fixes_and_what_they_break(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def brief(review: Review) -> str:
+        _world(fake_gh, fake_git, _comment(review))
+        assert main(["review", "7", "brief"]) == 0
+        return " ".join(capsys.readouterr().out.split())
+
+    kept = "- it holds, and is critical or major and added by this branch: in the"
+    rest = "- it holds, but is minor or was there before the branch: in `dismissed`"
+    look = "for a critical or major defect it adds"
+
+    first = brief(_opened(Review(), FOUND[:1]))
+    assert "- it holds: in the `native` of one of your `findings`" in first
+    assert "Look yourself for defects in what is to review now" in first
+    assert not any(text in first for text in (kept, rest, look))
+
+    later = brief(_opened(_fixed_once(), FOUND[:1]))
+    assert all(text in later for text in (kept, rest, look))
+    assert "- it holds: in the" not in later
+
+
+def test_the_brief_says_that_a_misuse_is_minor_and_the_scope_is_the_issues(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, _comment(_opened(Review(), [])))
+
+    assert main(["review", "7", "brief"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "`major` (a wrong result or a failure when the documented use is" in out
+    assert "or one that takes a misuse, such as a wrong file, branch or option" in out
+    assert "- it asks for what the issue leaves out of its scope: in `dismissed`" in out
 
 
 # what it holds
