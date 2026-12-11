@@ -1315,9 +1315,16 @@ def test_an_answer_is_to_the_brief_of_the_pass_under_way() -> None:
     review.open_pass(FIX, BASE, BASE, FOUND[2:3])
     before = review.to_json()
 
-    for answer in (first, moved, {"dismissed": {"N1": "Ruled out."}}, []):
-        with pytest.raises(ReviewError, match="the brief of the pass under way is"):
+    for answer, error in (
+        (first, "started over since: .* a fresh reviewer"),
+        (moved, "started over since: .* a fresh reviewer"),
+        ({"dismissed": {"N1": "Ruled out."}}, 'has no "brief"'),
+        ([], 'has no "brief"'),
+    ):
+        with pytest.raises(ReviewError, match=error) as refused:
             review.record(HEAD, BASE, "now", answer)
+        assert review.opened
+        assert review.opened.id not in str(refused.value)
     assert review.to_json() == before
 
 

@@ -230,11 +230,16 @@ class Review:
         done = Pass(len(self.passes) + 1, head, base, at, branch=branch)
         if opened:
             given = data.get("brief") if isinstance(data, dict) else None
+            if not given:
+                raise ReviewError(
+                    'this answer has no "brief": nothing is recorded, its reviewer '
+                    "gives it again with the one of their task"
+                )
             if given != opened.id:
                 raise ReviewError(
-                    f"the brief of the pass under way is {opened.id!r}, and this "
-                    f"answer is to {given!r}: nothing is recorded, its reviewer gives "
-                    f'it in "brief"'
+                    f"this is the answer to the brief {given!r}, and the pass was "
+                    f"started over since: nothing is recorded, its task now goes to a "
+                    f"fresh reviewer"
                 )
             verify = opened.verify
             done.head, done.base, done.start = opened.head, opened.base, opened.start
