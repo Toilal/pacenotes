@@ -143,6 +143,12 @@ def test_a_report_out_of_shape_is_refused(report: Any, error: str) -> None:
         parse_report(report)
 
 
+@pytest.mark.parametrize("line", ["12-15", [12, 15]])
+def test_a_report_out_of_shape_is_refused_for_its_line(line: Any) -> None:
+    with pytest.raises(ReviewError, match=r"finding 2: line .*12.* is not a whole num"):
+        parse_report([BUG, {**BUG, "line": line}])
+
+
 def test_the_json_of_a_report_is_found_in_its_fence_or_its_prose() -> None:
     assert loads('Done.\n```json\n{"findings": []}\n```\n') == {"findings": []}
     assert loads('Here: [{"title": "x"}] that is all') == [{"title": "x"}]
