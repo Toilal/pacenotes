@@ -37,7 +37,7 @@ CALLED = (
     r"|[\])}}]+\()[\"'`]{}[\"'`]"
 )
 BLOCK = re.compile(
-    rf"{MODIFIERS}(?:{BLOCKS})\s+\w|^\s*(?:{SUITES})\b[\w.]*\s*\(?\s*[\"'`]"
+    rf"{MODIFIERS}(?:{BLOCKS})\s+\w|^\s*(?:[\w.]+\.)?(?:{SUITES})\s*[.(\"'`]"
 )
 
 Hit = TypeVar("Hit")
