@@ -35,12 +35,17 @@ $details
 
 🕐 $at UTC · $scope, `$start` → `$end`
 
+🔎 $t_native: $native · $t_kept: $kept · $t_merged: $merged · $t_dismissed: $ruled_out
+
 **$if_checked**
 $checked
 
 $findings
 
 $nothing
+
+**$if_ruled_out**
+$ruled_out_list
 
 </details>
 
@@ -80,6 +85,9 @@ $t_filed $note
 
 %% skipped
 $t_skipped
+
+%% ruled_out
+- ⚪ $what: $reason
 
 %% held
 - ✅ $id: $t_held

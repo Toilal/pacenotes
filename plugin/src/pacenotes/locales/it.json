@@ -77,6 +77,10 @@
     "stopped": "Interrotta, decide l'utente",
     "checked": "Verificato",
     "held": "la correzione regge",
-    "nothing": "Niente di nuovo."
+    "nothing": "Niente di nuovo.",
+    "kept": "mantenuto",
+    "merged": "unito a un altro",
+    "ruled_out": "Scartati dal revisore",
+    "reviewing": "Passata in corso"
   }
 }

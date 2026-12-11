@@ -253,13 +253,26 @@ def build_parser() -> argparse.ArgumentParser:
     passed = actions.add_parser(
         "pass",
         parents=[late_repo],
-        help="record a pass: the reviewer's findings, as JSON, from FILE",
+        help="record a pass: the reviewer's answer to its brief, as JSON, from FILE",
     )
     passed.add_argument("file", metavar="FILE")
-    actions.add_parser(
+    brief = actions.add_parser(
         "brief",
         parents=[late_repo],
-        help="the task of the reviewer of the next pass, fresh context",
+        help="open a pass on the native review's findings and print the task of its "
+        "reviewer, fresh context",
+    )
+    brief.add_argument(
+        "file",
+        metavar="FILE",
+        nargs="?",
+        help="the native review's findings, a JSON list; without it, the task of the "
+        "pass under way again",
+    )
+    brief.add_argument(
+        "--extra",
+        action="store_true",
+        help="one more pass than the loop allows: the user's call",
     )
     fix = actions.add_parser(
         "fix", parents=[late_repo], help="a finding fixed, by a commit of its own"

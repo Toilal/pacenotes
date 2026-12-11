@@ -1,15 +1,18 @@
 """A branch's review, kept in one comment of its issue: the passes run, the findings
 each one reported and how each was settled, and what the loop does next.
 
-The first pass is Claude Code's native review; each later one, a reviewer with a
-fresh context checking the fixes and the changes since. The loop reviews again
-while a finding that blocks the merge was fixed since the last pass, up to MAX_PASSES.
+A pass is Claude Code's native review, then a reviewer with a fresh context who says
+what each native finding is worth, checks the fixes and looks for more. It is opened
+with the native findings and recorded with the reviewer's answer. The loop reviews again
+while a finding that blocks the merge was fixed since the last pass, up to MAX_PASSES;
+past it, each pass is the user's call.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -29,6 +32,7 @@ OPEN, FIXED, DISMISSED, FILED, SKIPPED = (
 )
 
 NATIVE, SETTLE, AGAIN, CAP, CLEAN = "native", "settle", "again", "cap", "clean"
+REVIEWING = "reviewing"
 
 
 class ReviewError(Exception):
@@ -86,7 +90,9 @@ class Finding:
 @dataclass
 class Pass:
     """`reported`: the findings new to it. `checked`: the fixes it looked at, and why
-    each one does not hold, None when it does."""
+    each one does not hold, None when it does. `start`: the commit it read from.
+    `native`: how many findings the native review gave, None without one; of these,
+    `merged` are another one's defect, and `ruled_out` do not hold."""
 
     number: int
     head: str
@@ -94,12 +100,39 @@ class Pass:
     at: str
     reported: list[str] = field(default_factory=list)
     checked: dict[str, str | None] = field(default_factory=dict)
+    start: str = ""
+    native: int | None = None
+    merged: int = 0
+    ruled_out: list[dict[str, str]] = field(default_factory=list)
+
+
+@dataclass
+class Native:
+    """A finding of the native review, as it gave it."""
+
+    id: str
+    severity: str
+    where: str
+    problem: str
+    scenario: str
+
+
+@dataclass
+class Opened:
+    """The pass under way. `verify`: the fixes to check, each with its commit."""
+
+    head: str
+    base: str
+    start: str
+    native: list[Native] = field(default_factory=list)
+    verify: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
 class Review:
     passes: list[Pass] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    opened: Opened | None = None
 
     def get(self, ids: list[str]) -> list[Finding]:
         known = {f.id: f for f in self.findings}
@@ -120,6 +153,8 @@ class Review:
         ]
 
     def next_step(self) -> str:
+        if self.opened:
+            return REVIEWING
         if not self.passes:
             return NATIVE
         if self.open():
@@ -133,44 +168,78 @@ class Review:
         blocking = [f.id for f in self.open() if f.blocks]
         if blocking:
             return f"{', '.join(blocking)} open"
+        if self.opened:
+            return f"pass {len(self.passes) + 1} under way"
         if self.next_step() == AGAIN:
             ids = [f.id for f in self.to_verify() if f.blocks]
             return f"{', '.join(ids)} fixed, not reviewed again"
         if self.next_step() == CAP:
-            return f"{MAX_PASSES} passes and fixes not reviewed again"
+            return f"{len(self.passes)} passes and fixes not reviewed again"
         return ""
 
-    def record(self, head: str, base: str, at: str, data: Any) -> Pass:
-        """A pass and what it reported: new findings, fixes that do not hold."""
-        if len(self.passes) >= MAX_PASSES:
-            raise ReviewError(f"{MAX_PASSES} passes run already: the user decides")
-        if self.passes and self.open():
+    def open_pass(
+        self, head: str, base: str, start: str, data: Any, extra: bool = False
+    ) -> Opened:
+        """Opens a pass on the findings of its native review."""
+        if self.open():
             ids = " ".join(f.id for f in self.open())
             raise ReviewError(f"settle {ids} before reviewing again")
+        if len(self.passes) >= MAX_PASSES and not (extra or self.opened):
+            raise ReviewError(
+                f"{len(self.passes)} passes run already: the user decides, "
+                f"and --extra allows one more"
+            )
+        self.opened = Opened(
+            head=head,
+            base=base,
+            start=start,
+            native=parse_native(data),
+            verify={f.id: f.commit for f in self.to_verify()},
+        )
+        return self.opened
+
+    def record(self, head: str, base: str, at: str, data: Any) -> Pass:
+        """A pass and what it reported: new findings, fixes that do not hold. It is the
+        one under way if any, on the commit that one is about."""
+        opened = self.opened
         new, reopened = parse_report(data)
-        verified = {f.id: f for f in self.to_verify()}
+        verify = {f.id: f.commit for f in self.to_verify()}
+        done = Pass(number=len(self.passes) + 1, head=head, base=base, at=at)
+        if opened:
+            verify = opened.verify
+            done.head, done.base, done.start = opened.head, opened.base, opened.start
+            done.native = len(opened.native)
+            done.merged, done.ruled_out = _sorted_out(
+                data, opened.native, {f.id for f in self.findings}
+            )
+        verified = {f.id: f for f in self.findings if f.id in verify}
         unknown = [i for i in reopened if i.upper() not in verified]
         if unknown:
             raise ReviewError(
                 f"{', '.join(unknown)} reopened but not fixed since the last pass "
                 f"(fixed since: {', '.join(verified) or 'none'})"
             )
-        done = Pass(number=len(self.passes) + 1, head=head, base=base, at=at)
         done.checked = dict.fromkeys(verified)
+        for finding in self.to_verify():
+            if finding.commit != verify.get(finding.id):
+                finding.settled_after = done.number
         for key, why in reopened.items():
             finding = verified[key.upper()]
+            done.checked[finding.id] = why
+            if finding.status != FIXED or finding.commit != verify[finding.id]:
+                continue
             finding.status, finding.note = (
                 OPEN,
                 f"reopened by pass {done.number}: {why}",
             )
             self._set_fix(finding)
-            done.checked[finding.id] = why
         count = max((int(f.id[1:]) for f in self.findings), default=0)
         for item in new:
             count += 1
             self.findings.append(Finding(id=f"F{count}", found=done.number, **item))
             done.reported.append(f"F{count}")
         self.passes.append(done)
+        self.opened = None
         return done
 
     def settle(
@@ -246,14 +315,20 @@ class Review:
         return {
             "passes": [asdict(p) for p in self.passes],
             "findings": [asdict(f) for f in self.findings],
+            "opened": asdict(self.opened) if self.opened else None,
         }
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Review:
         findings = [Finding(**_graded(f)) for f in data.get("findings", [])]
+        opened = data.get("opened")
+        if opened:
+            native = [Native(**found) for found in opened["native"]]
+            opened = Opened(**{**opened, "native": native})
         return cls(
             passes=[Pass(**_checked(p, findings)) for p in data.get("passes", [])],
             findings=findings,
+            opened=opened or None,
         )
 
 
@@ -332,6 +407,81 @@ def _finding(index: int, item: dict[str, Any]) -> dict[str, Any]:
     return finding
 
 
+def parse_native(data: Any) -> list[Native]:
+    """The native review's findings, numbered, in the fields it gives them."""
+    found = data.get("findings") if isinstance(data, dict) else data
+    if not isinstance(found, list):
+        raise ReviewError("the native review's findings are a JSON list, [] for none")
+    native = []
+    for index, item in enumerate(found, 1):
+        problem = (
+            _text(item, "summary", "problem", "short_summary")
+            if isinstance(item, dict)
+            else ""
+        )
+        if not problem:
+            raise ReviewError(f"native finding {index} has no summary")
+        file, line = str(item.get("file") or ""), item.get("line")
+        native.append(
+            Native(
+                id=f"N{index}",
+                severity=_text(item, "severity", "criticality"),
+                where=f"{file}:{line}" if file and line else file,
+                problem=problem,
+                scenario=_text(item, "failure_scenario", "scenario"),
+            )
+        )
+    return native
+
+
+def _ids(value: Any) -> list[str]:
+    ids = value if isinstance(value, list) else [value] if value else []
+    return [str(i).upper() for i in ids]
+
+
+def _by_id(data: dict[str, Any], key: str) -> dict[str, Any]:
+    value = data.get(key) or {}
+    if not isinstance(value, dict):
+        raise ReviewError(f"{key!r} maps the number of a native finding, N1…")
+    return {str(k).upper(): v for k, v in value.items()}
+
+
+def _sorted_out(
+    data: Any, native: list[Native], known: set[str]
+) -> tuple[int, list[dict[str, str]]]:
+    """What the reviewer says became of each native finding: how many are the defect of
+    another, and those that do not hold. Each has one place in the answer."""
+    answer = data if isinstance(data, dict) else {"findings": data}
+    kept = [_ids(item.get("native")) for item in answer.get("findings") or []]
+    same, dismissed = _by_id(answer, "known"), _by_id(answer, "dismissed")
+    given = Counter([*(i for ids in kept for i in ids), *same, *dismissed])
+    wrong = [f"{n.id} is left out" for n in native if not given[n.id]]
+    wrong += [f"{i} has {count} places" for i, count in given.items() if count > 1]
+    wrong += [f"there is no {i}" for i in given if i not in {n.id for n in native}]
+    wrong += [
+        f"{i} is known as {found}, which is no finding"
+        for i, found in same.items()
+        if str(found).upper() not in known
+    ]
+    ruled_out = []
+    for found in native:
+        if found.id not in dismissed:
+            continue
+        told = dismissed[found.id]
+        told = told if isinstance(told, dict) else {"reason": told}
+        reason = _text(told, "reason")
+        if not reason:
+            wrong.append(f"{found.id} is dismissed without a reason")
+        title = _text(told, "title") or found.problem
+        ruled_out.append({"title": title, "where": found.where, "reason": reason})
+    if wrong:
+        raise ReviewError(
+            f"{'; '.join(wrong)}: nothing is recorded, have the reviewer give its "
+            f"answer again, whole"
+        )
+    return sum(len(ids) - 1 for ids in kept if ids) + len(same), ruled_out
+
+
 def parse_report(data: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """A reviewer's report: a list of findings, or {"findings": […], "reopened":
     {id: why}}. A finding may keep the native review's own fields: `severity`,
@@ -381,6 +531,9 @@ def verdict(review: Review) -> str:
     passes = len(review.passes)
     if step == NATIVE:
         return "Not reviewed yet."
+    if review.opened:
+        head = review.opened.head[:7]
+        return f"**In progress**: pass {passes + 1} under way on `{head}`."
     if step == CLEAN:
         head = review.passes[-1].head[:7]
         plural = "es" if passes > 1 else ""
@@ -394,7 +547,7 @@ def verdict(review: Review) -> str:
     if step == AGAIN:
         return f"**In progress**: the fixes of pass {passes} to review again."
     return (
-        f"**Stopped** after {MAX_PASSES} passes: "
+        f"**Stopped** after {passes} passes: "
         f"{' '.join(f.id for f in review.to_verify())} fixed but not reviewed again; "
         f"the user decides."
     )

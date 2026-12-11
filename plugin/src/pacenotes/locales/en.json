@@ -77,6 +77,10 @@
     "stopped": "Stopped, the user decides",
     "checked": "Checked",
     "held": "the fix holds",
-    "nothing": "Nothing new found."
+    "nothing": "Nothing new found.",
+    "kept": "kept",
+    "merged": "merged with another",
+    "ruled_out": "Dismissed by the reviewer",
+    "reviewing": "Pass under way"
   }
 }

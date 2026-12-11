@@ -77,6 +77,10 @@
     "stopped": "Angehalten, der Benutzer entscheidet",
     "checked": "Geprüft",
     "held": "die Korrektur hält",
-    "nothing": "Nichts Neues gefunden."
+    "nothing": "Nichts Neues gefunden.",
+    "kept": "behalten",
+    "merged": "mit einem anderen zusammengelegt",
+    "ruled_out": "Vom Reviewer verworfen",
+    "reviewing": "Laufender Durchgang"
   }
 }

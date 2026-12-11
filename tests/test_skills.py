@@ -254,3 +254,12 @@ def test_the_pull_request_is_titled_in_the_repositorys_language() -> None:
     skill = ROOT / "plugin" / "skills" / "issue-implement" / "SKILL.md"
     text = " ".join(skill.read_text().split())
     assert "`--title` in the repository's language when the issue is in another" in text
+
+
+def test_the_author_of_a_review_only_settles() -> None:
+    skill = PLUGIN / "skills" / "issue-review" / "SKILL.md"
+    text = " ".join(skill.read_text().split())
+
+    assert "nor grade, translate, reword, filter or drop a finding" in text
+    assert "`criticality`" not in text
+    assert "`autonomy` takes none of the three: stop there." in text

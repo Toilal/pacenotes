@@ -77,6 +77,10 @@
     "stopped": "已停止，由用户决定",
     "checked": "已核对",
     "held": "修复有效",
-    "nothing": "没有新发现。"
+    "nothing": "没有新发现。",
+    "kept": "保留",
+    "merged": "与其他合并",
+    "ruled_out": "被审查者驳回",
+    "reviewing": "进行中的轮次"
   }
 }

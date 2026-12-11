@@ -18,6 +18,7 @@ from pacenotes.review import (
     CLEAN,
     MAX_PASSES,
     NATIVE,
+    REVIEWING,
     SETTLE,
     Review,
     ReviewError,
@@ -46,6 +47,24 @@ BUG = {
 WORSE = {**BUG, "criticality": "critical", "title": "Data lost"}
 OLD = {**BUG, "pre_existing": True, "file": "src/b.py", "line": None, "title": "Leak"}
 NIT = {"criticality": "minor", "title": "Name", "problem": "It says the opposite."}
+
+
+FOUND = [
+    {
+        "severity": "important",
+        "file": "src/a.py",
+        "line": n,
+        "summary": f"Summary {n}.",
+        "failure_scenario": f"Scenario {n}.",
+    }
+    for n in (1, 2, 3, 4)
+]
+
+
+def _opened(review: Review, native: Any, **more: Any) -> Review:
+    start = review.passes[-1].head if review.passes else BASE
+    review.open_pass(NEXT, BASE, start, native, **more)
+    return review
 
 
 def _reviewed(*reports: Any) -> Review:
@@ -193,11 +212,111 @@ def test_only_a_fix_since_the_last_pass_can_be_reopened() -> None:
         review.record(HEAD, BASE, "now", {"reopened": {"F1": "No."}})
 
 
-def test_a_pass_waits_for_every_finding_to_be_settled() -> None:
+def test_a_pass_opens_once_every_finding_is_settled() -> None:
     review = _reviewed([BUG])
 
     with pytest.raises(ReviewError, match="settle F1"):
+        _opened(review, [])
+    assert review.opened is None
+
+
+def test_a_review_made_is_recorded_whatever_the_state_of_the_loop() -> None:
+    review = _reviewed([BUG], [NIT])
+    for _ in range(MAX_PASSES):
         review.record(HEAD, BASE, "now", [])
+
+    assert len(review.passes) == MAX_PASSES + 2
+    assert [f.id for f in review.open()] == ["F1", "F2"]
+
+
+def test_the_merge_waits_for_the_pass_under_way() -> None:
+    review = _opened(_reviewed([]), FOUND[:1])
+
+    assert review.next_step() == REVIEWING
+    assert review.blocking() == "pass 2 under way"
+    review.record("e" * 40, BASE, "now", {"dismissed": {"N1": {"reason": "No."}}})
+    assert (review.next_step(), review.blocking()) == (CLEAN, "")
+
+
+def test_a_pass_is_about_the_commit_it_was_opened_on() -> None:
+    review = _opened(_reviewed([]), [])
+    done = review.record("e" * 40, "e" * 40, "now", [])
+
+    assert (done.start, done.head, done.base) == (HEAD, NEXT, BASE)
+
+
+@pytest.mark.parametrize("reopened", [{}, {"F1": "Not on a worktree."}])
+def test_a_fix_made_during_a_pass_is_left_to_the_next(reopened: Any) -> None:
+    review = _reviewed([BUG, WORSE])
+    review.fix("F1", FIX, test="t::a")
+    review.fix("F2", "e" * 40, test="t::b")
+    _opened(review, [])
+    review.fix("F1", "f" * 40, test="t::a")
+    done = review.record(HEAD, BASE, "now", {"reopened": reopened})
+
+    assert done.checked == {"F1": reopened.get("F1"), "F2": None}
+    assert review.findings[0].commit == "f" * 40
+    assert [f.id for f in review.to_verify()] == ["F1"]
+    assert review.next_step() == AGAIN
+
+
+def test_each_native_finding_is_kept_merged_or_dismissed() -> None:
+    review = _reviewed([NIT])
+    review.settle(["F1"], "skipped")
+    _opened(review, FOUND)
+    answer = {
+        "findings": [{**BUG, "native": ["n1", "N3"]}, OLD],
+        "dismissed": {"N2": {"title": "A race", "reason": "One thread runs."}},
+        "known": {"N4": "f1"},
+    }
+    done = review.record(HEAD, BASE, "now", answer)
+
+    assert done.reported == ["F2", "F3"]
+    assert (done.native, done.merged) == (4, 2)
+    assert done.ruled_out == [
+        {"title": "A race", "where": "src/a.py:2", "reason": "One thread runs."}
+    ]
+    assert [f.id for f in review.open()] == ["F2", "F3"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        ([], "N1 is left out; N2 is left out"),
+        ({"findings": [{**BUG, "native": "N1"}]}, "^N2 is left out"),
+        (
+            {"findings": [{**BUG, "native": ["N1", "N2"]}], "known": {"N2": "F1"}},
+            "^N2 has 2 places",
+        ),
+        ({"findings": [{**BUG, "native": ["N1", "N2", "N3"]}]}, "^there is no N3"),
+        ({"known": {"N1": "F1", "N2": "F9"}}, "^N2 is known as F9, which is no find"),
+        (
+            {"dismissed": {"N1": "No.", "N2": {"title": "A race", "reason": " "}}},
+            "^N2 is dismissed without a reason",
+        ),
+        ({"dismissed": ["N1", "N2"]}, "'dismissed' maps the number"),
+    ],
+)
+def test_an_answer_that_loses_a_native_finding_records_nothing(
+    answer: Any, error: str
+) -> None:
+    review = _reviewed([NIT])
+    review.settle(["F1"], "skipped")
+    _opened(review, FOUND[:2])
+    before = review.to_json()
+
+    with pytest.raises(ReviewError, match=error):
+        review.record(HEAD, BASE, "now", answer)
+    assert review.to_json() == before
+
+
+@pytest.mark.parametrize("native", ["F1", {"findings": None}, [{"file": "a.py"}], [1]])
+def test_native_findings_out_of_shape_open_no_pass(native: Any) -> None:
+    review = Review()
+
+    with pytest.raises(ReviewError, match="native"):
+        _opened(review, native)
+    assert review.opened is None
 
 
 def test_the_loop_stops_after_its_last_pass() -> None:
@@ -207,9 +326,25 @@ def test_the_loop_stops_after_its_last_pass() -> None:
         review.fix(review.findings[-1].id, str(number) * 40, test="t::a")
 
     assert review.next_step() == CAP
-    assert "not reviewed again" in review.blocking()
-    with pytest.raises(ReviewError, match="the user decides"):
-        review.record(HEAD, BASE, "now", [])
+    assert review.blocking() == "5 passes and fixes not reviewed again"
+    with pytest.raises(ReviewError, match="the user decides, and --extra allows one"):
+        _opened(review, [])
+
+
+def test_past_the_limit_each_pass_is_allowed_on_its_own() -> None:
+    review = _reviewed(*([] for _ in range(MAX_PASSES)))
+
+    _opened(review, [], extra=True)
+    _opened(review, FOUND[:1])
+    review.record(HEAD, BASE, "now", {"findings": [{**BUG, "native": ["N1"]}]})
+    review.fix("F1", FIX, test="t::a")
+    assert review.next_step() == CAP
+    with pytest.raises(ReviewError, match=r"^6 passes run already"):
+        _opened(review, [])
+
+    _opened(review, [], extra=True)
+    review.record(HEAD, BASE, "now", [])
+    assert (review.next_step(), review.blocking()) == (CLEAN, "")
 
 
 def test_how_a_finding_is_settled_depends_on_its_grade() -> None:
@@ -466,6 +601,51 @@ def test_the_comment_has_one_panel_a_pass_with_all_it_found() -> None:
         assert len(re.findall(rf"^#### .* {title}$", body, re.M)) == 1
 
 
+def test_a_panel_says_what_became_of_the_native_findings() -> None:
+    review = _opened(Review(), FOUND)
+    answer = {
+        "findings": [{**BUG, "native": ["N1", "N3"]}],
+        "dismissed": {
+            "N2": {"title": "A race </details>", "reason": "One `<thread>` runs."},
+            "N4": "Ruled out by tests/t.py",
+        },
+    }
+    review.record(HEAD, BASE, "now", answer)
+    [panel] = _panels(render(review, REPO))
+
+    assert "<b>Pass 1</b> · Claude Code's review + fresh reviewer\n" in panel
+    assert (
+        "🔎 Claude Code's review: 4 · kept: 1 · merged with another: 1 · dismissed: 2\n"
+        in panel
+    )
+    assert panel.index("#### 🟠 F1") < panel.index("**Dismissed by the reviewer**")
+    assert (
+        "**Dismissed by the reviewer**\n"
+        "- ⚪ `src/a.py:2` · A race &lt;/details&gt;: One `<thread>` runs.\n"
+        "- ⚪ `src/a.py:4` · Summary 4.: Ruled out by tests/t.py\n"
+    ) in panel
+
+
+def test_a_panel_shows_where_its_pass_read_from() -> None:
+    review = _reviewed([])
+    _opened(review, []).record(HEAD, BASE, "now", [])
+    review.open_pass("e" * 40, "f" * 40, "f" * 40, [])
+    review.record(HEAD, BASE, "now", [])
+    _, second, rebased = _panels(render(review, REPO))
+
+    assert "UTC · the fixes, `aaaaaaa` → `ddddddd`\n" in second
+    assert "UTC · the whole branch, `fffffff` → `eeeeeee`\n" in rebased
+
+
+def test_the_comment_says_a_pass_is_under_way_and_keeps_its_native_findings() -> None:
+    review = _opened(Review(), FOUND)
+    body = render(review, REPO)
+
+    assert "> [!WARNING]\n> **Pass under way: 1** · `ddddddd` · Passes: 0 ·" in body
+    assert _panels(body) == []
+    assert of_comment(body).to_json() == review.to_json()
+
+
 def test_a_reopened_finding_says_which_pass_reopened_it() -> None:
     review = _reviewed([BUG])
     review.fix("F1", FIX, test="t::a")
@@ -574,6 +754,10 @@ def test_a_comment_with_severities_keeps_its_passes_and_findings() -> None:
     assert [p.checked for p in review.passes] == [{}, {"F1": None, "F2": "Still."}]
     assert review.blocking() == "F2 open"
     assert of_comment(render(review, REPO)).to_json() == review.to_json()
+    first, second = _panels(render(review, REPO))
+    assert "<b>Pass 1</b> · Claude Code's review\n" in first
+    assert "<b>Pass 2</b> · fresh reviewer\n" in second
+    assert "🔎" not in first + second
 
 
 def test_a_comment_without_its_state_is_refused() -> None:
@@ -636,18 +820,85 @@ def test_review_starts_with_the_native_review_of_the_branch(
 
     out = capsys.readouterr().out
     assert "#7 review: Not reviewed yet." in out
-    assert f'args "{level} {BASE}...{HEAD}"' in out
-    assert "the findings it reports, in Français (fr), as JSON" in out
+    options = "--include-nits --include-pre-existing"
+    assert f'`code-review` skill, args "{level} {options} {BASE}...{HEAD}"\n' in out
+    assert out.index("code-review") < out.index("`pacenotes review 7 brief FILE`")
+    assert out.index("brief FILE") < out.index("`pacenotes review 7 pass FILE`")
     assert ["fetch", "--quiet", "origin", "develop"] in fake_git.calls
 
 
-def test_a_review_of_an_issue_that_says_no_language_names_none(
-    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+def _fixed_once() -> Review:
+    review = _reviewed([BUG])
+    review.fix("F1", FIX, test="t::a")
+    return review
+
+
+@pytest.mark.parametrize(
+    ("last", "in_branch", "start"),
+    [(FIX, True, FIX), (FIX, False, BASE), (HEAD, True, BASE)],
+)
+def test_the_native_review_reads_what_the_last_pass_has_not(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    last: str,
+    in_branch: bool,
+    start: str,
 ) -> None:
-    _world(fake_gh, fake_git, body="Ça plante.")
+    review = _fixed_once()
+    review.passes[0].head = last
+    _world(fake_gh, fake_git, _comment(review), size="size:L")
+    ancestor = ("merge-base", "--is-ancestor", last, "HEAD")
+    fake_git.on(*ancestor, fails=None if in_branch else "not an ancestor")
 
     assert main(["review", "7"]) == 0
-    assert "it reports, in the language the issue is in, as" in capsys.readouterr().out
+
+    out = capsys.readouterr().out
+    assert "next: pass 2 of 5 at most:\n" in out
+    options = "--include-nits --include-pre-existing"
+    assert f'args "medium {options} {start}...{HEAD}"\n' in out
+
+
+def test_the_next_pass_waits_for_the_changes_to_be_committed(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _world(fake_gh, fake_git)
+    fake_git.on("status", returns=" M src/a.py\n")
+    native = tmp_path / "native.json"
+    native.write_text("[]")
+
+    assert main(["review", "7"]) == 0
+    assert "next: commit the changes of the checkout first" in capsys.readouterr().out
+    assert main(["review", "7", "brief", str(native)]) == 1
+    assert fake_gh.body_files == []
+
+
+def test_at_the_limit_the_user_is_given_the_ways_on(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    review = _reviewed(*([] for _ in range(MAX_PASSES - 1)), [BUG])
+    review.fix("F1", FIX, test="t::a")
+    _world(fake_gh, fake_git, _comment(review))
+    native = tmp_path / "native.json"
+    native.write_text("[]")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "Stopped after 5 passes: F1 fixed but not reviewed again" in out
+    assert "`pacenotes review 7 dismiss ID --reason WHY`" in out
+    assert "`pacenotes merge 7 --force`" in out
+    assert "`pacenotes review 7 brief FILE --extra`" in out
+
+    assert main(["review", "7", "brief", str(native)]) == 1
+    assert fake_gh.body_files == []
+    assert main(["review", "7", "brief", str(native), "--extra"]) == 0
+    assert of_comment(fake_gh.body_files[0]).opened
 
 
 def test_a_pass_posts_the_review_comment(
@@ -672,16 +923,21 @@ def test_a_pass_posts_the_review_comment(
     assert "\nlanguage: Français (fr)\n" in out
 
 
-def test_a_pass_refuses_a_checkout_with_changes(
+def test_the_answer_is_recorded_for_the_commit_of_the_brief(
     fake_gh: FakeGh, fake_git: FakeGit, tmp_path: Path
 ) -> None:
-    _world(fake_gh, fake_git)
+    _world(fake_gh, fake_git, _comment(_opened(Review(), FOUND[:1])))
     fake_git.on("status", returns=" M src/a.py\n")
-    report = tmp_path / "native.json"
-    report.write_text("[]")
-
-    assert main(["review", "7", "pass", str(report)]) == 1
+    answer = tmp_path / "answer.json"
+    answer.write_text("[]")
+    assert main(["review", "7", "pass", str(answer)]) == 1
     assert fake_gh.body_files == []
+
+    answer.write_text(json.dumps({"findings": [{**BUG, "native": ["N1"]}]}))
+    assert main(["review", "7", "pass", str(answer)]) == 0
+
+    recorded = of_comment(fake_gh.body_files[0])
+    assert (recorded.passes[0].head, recorded.opened) == (NEXT, None)
 
 
 def test_a_fix_updates_the_comment_you_posted(
@@ -697,7 +953,7 @@ def test_a_fix_updates_the_comment_you_posted(
     assert (fixed.status, fixed.commit, fixed.test) == ("fixed", FIX, "t::a")
     link = f"[`ccccccc`]({REPO}/commit/{FIX})"
     assert f"- **Correction**: {link} fix: count the last\n" in fake_gh.body_files[0]
-    assert "brief` is the task of a reviewer" in capsys.readouterr().out
+    assert "next: pass 2 of 5 at most:" in capsys.readouterr().out
 
 
 def test_a_fix_links_to_its_test_in_its_commit(
@@ -786,35 +1042,68 @@ def test_a_comment_in_another_layout_takes_this_one_when_updated(
     assert _finding(body, "F2").startswith("#### ⚪ F2 · Mineur · ")
 
 
-def test_the_brief_lists_the_fixes_to_check_and_the_answer_expected(
-    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+def test_the_brief_opens_the_pass_and_says_all_its_reviewer_needs(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    review = _reviewed([BUG])
-    review.fix("F1", FIX, test="t::a")
+    review = _fixed_once()
+    review.passes[0].head = "e" * 40
     _world(fake_gh, fake_git, _comment(review))
+    native = tmp_path / "native.json"
+    native.write_text(json.dumps(FOUND[:2]))
 
-    assert main(["review", "7", "brief"]) == 0
+    assert main(["review", "7", "brief", str(native)]) == 0
 
-    out = capsys.readouterr().out
-    assert "the branch `trips` of issue #7" in out
-    assert f"`git diff {BASE}...{HEAD}`" in out
+    out, err = capsys.readouterr()
+    assert "#7: review comment " in err
+    assert out.startswith("You review, read-only, the branch `trips` of issue #7")
+    assert f"The whole change: `git diff {BASE}...{HEAD}`" in out
+    assert f"To review now: `git diff {'e' * 40}...{HEAD}`" in out
+    assert "- N1 important `src/a.py:1`: Summary 1. Scenario 1.\n" in out
+    assert "- N2 important `src/a.py:2`: Summary 2. Scenario 2.\n" in out
     assert (
         "- F1 major `src/a.py:3`: Off by one. The last is skipped. Three. Two. "
         "Fixed in ccccccc, test `t::a`." in out
     )
-    assert '{"reopened": {}, "findings": []}' in out
+    assert "- F1 major `src/a.py:3`: Off by one → fixed in ccccccc, test t::a" in out
+    assert '"known": {"N4": "F3"}' in out
     assert "Each finding says, in Français (fr):" in out
     assert "its texts in Français (fr)" in out
-    assert fake_gh.body_files == []
+
+    posted = of_comment(fake_gh.body_files[0])
+    assert posted.opened
+    assert [n.id for n in posted.opened.native] == ["N1", "N2"]
+    assert posted.opened.verify == {"F1": FIX}
+
+    _world(fake_gh, fake_git, _comment(posted))
+    fake_git.on("rev-parse", "HEAD", returns=f"{NEXT}\n")
+    assert main(["review", "7"]) == 0
+    assert "pass 2 is under way: `pacenotes review 7 br" in capsys.readouterr().out
+    assert main(["review", "7", "brief"]) == 0
+    assert capsys.readouterr().out == out
+    assert len(fake_gh.body_files) == 1
 
 
-def test_the_brief_waits_for_the_native_review(
+def test_the_brief_of_an_issue_that_says_no_language_names_none(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    opened = _comment(_opened(Review(), []))
+    _world(fake_gh, fake_git, opened, body="Ça plante.")
+
+    assert main(["review", "7", "brief"]) == 0
+    out = capsys.readouterr().out
+    assert "Each finding says, in the language the issue is in:" in out
+
+
+def test_there_is_no_brief_without_a_pass_under_way(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _world(fake_gh, fake_git)
 
     assert main(["review", "7", "brief"]) == 1
-    assert "the native review comes first" in capsys.readouterr().err
+    assert "no pass is under way" in capsys.readouterr().err
 
 
 def test_review_prints_json(

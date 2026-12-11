@@ -77,6 +77,10 @@
     "stopped": "Gestopt, de gebruiker beslist",
     "checked": "Gecontroleerd",
     "held": "de correctie klopt",
-    "nothing": "Niets nieuws gevonden."
+    "nothing": "Niets nieuws gevonden.",
+    "kept": "behouden",
+    "merged": "samengevoegd met een andere",
+    "ruled_out": "Afgewezen door de reviewer",
+    "reviewing": "Ronde bezig"
   }
 }

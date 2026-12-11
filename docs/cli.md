@@ -146,7 +146,7 @@ description when given.
 ```
 pacenotes review NUMBER [--json]
 pacenotes review NUMBER pass FILE
-pacenotes review NUMBER brief
+pacenotes review NUMBER brief [FILE] [--extra]
 pacenotes review NUMBER fix ID [--commit SHA | --same-as ID] [--test TEST]
 pacenotes review NUMBER dismiss ID… --reason PROOF
 pacenotes review NUMBER file ID… --issue OTHER
@@ -156,8 +156,9 @@ pacenotes review NUMBER skip ID… [--reason WHY]
 The branch's review, kept in one comment on the issue, marked by an invisible
 `<!-- pacenotes:review -->` and updated in place. It shows where the review stands and
 what is left to settle, the most serious first, then one folding panel per pass: who
-reviewed which commits, the fixes it checked, and each finding it found, whole, with what
-became of it (a fixed one links to its commit). A panel stays unfolded while a finding in
+reviewed which commits, the fixes it checked, what became of the native review's findings,
+and each finding it found, whole, with how it was settled (a fixed one links to its
+commit). A panel stays unfolded while a finding in
 it is open; there too the open ones come first, the most serious first. The comment is in
 the language of the issue, its fixed words and its findings: `next:` and `brief` name that
 [language](templates.md#languages).
@@ -168,19 +169,45 @@ written.
 
 Without an action, `review` says where the review stands and what comes next:
 
-1. Claude Code's native review of `<merge base>...<HEAD>`, at `medium` for an `XS` or
-   `S` issue and `high` otherwise.
+1. A first pass, on the whole branch: Claude Code's native review, then a reviewer with
+   a fresh context who checks and sorts its findings.
 2. The findings to settle.
-3. Another pass, when a critical or major finding the change adds was fixed since the
-   last one.
+3. Another pass, the same way, when a critical or major finding the change adds was fixed
+   since the last one. It is on the commits since that pass, or on the whole branch when
+   its commit is no longer in it.
 4. Clean.
+
+After 5 passes, the user decides: one more (`brief FILE --extra`), dismiss the fixes not
+reviewed again, or `merge --force`.
+
+The native review runs at `medium` on an `XS` or `S` issue and from the second pass on, at
+`high` otherwise, and always gives its nits and what was there before the change.
 
 Other details of the actions:
 
-- **`pass`** records a reviewer's report: a JSON list of findings, or
-  `{"findings": […], "reopened": {"F1": "why"}}` for the fixes that do not hold. The
-  JSON may sit in a fence or in prose. It refuses a checkout with uncommitted changes,
-  a finding still open, and a sixth pass. A finding has:
+- **`brief FILE`** opens a pass and prints the task of its reviewer. `FILE` is what the
+  native review found, as it gave it: a JSON list, `[]` for none. The pass is saved in
+  the comment first: the native findings, numbered `N1`…, the commit and the fixes to
+  check. Until its answer is recorded, `review` gives it as the next step, the merge waits,
+  `brief` without `FILE` prints the task again, and `brief FILE` starts it over on the
+  current commit. It refuses a checkout with uncommitted changes, a finding still open,
+  and a sixth pass: `--extra` allows one more, each time.
+- **`pass`** records the reviewer's answer, for the commit its brief named. The JSON may
+  sit in a fence or in prose:
+
+  ```json
+  {"findings": [{"native": ["N1", "N3"], "criticality": "major", "title": "…"}],
+   "dismissed": {"N2": {"title": "…", "reason": "the proof"}},
+   "known": {"N4": "F3"},
+   "reopened": {"F1": "why the fix does not hold"}}
+  ```
+
+  Each native finding has one place in it: in the `native` of a finding (several when
+  they are the same defect), `known` as a finding of an earlier pass, or `dismissed` with
+  a reason. Otherwise nothing is recorded, and it says which ones are wrong. A fix made
+  since the brief is left to the next pass. Without a pass under way, it records a review
+  made elsewhere on the current commit: that answer, or a JSON list of findings. A finding
+  has:
   - `criticality`: `critical` (data lost or damaged, a security hole, the main use
     broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
     result for the user);
@@ -193,8 +220,6 @@ Other details of the actions:
   commit that already fixes another finding (`--same-as F1` when one change fixes both),
   and one that GitHub does not have yet, since the comment links to it:
   `pacenotes pr` pushes it.
-- **`brief`** prints the task of the next reviewer, who starts with a fresh context:
-  the range, the fixes to check and the answer expected.
 - **Settling** follows the grade: a critical or major finding the change adds is fixed
   with a test, or dismissed with a proof, never filed; only a minor one is skipped.
 
@@ -207,7 +232,7 @@ pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 Merges the current branch's pull request (or `--pr`), which must close the issue,
 once every acceptance criterion of the issue is verified or deferred and the review,
 if any, has no critical or major finding of the change open, nor the fix of one waiting
-to be reviewed again
+to be reviewed again, nor a pass under way
 (`--force` to merge anyway; it says so): marks it ready, merges it with the method the repository allows that the base
 branch's last 30 commits use most (merge commits, squashed `(#N)` subjects, or a
 linear history: rebase), and stops when a rule holds it. Then checks the issue closed

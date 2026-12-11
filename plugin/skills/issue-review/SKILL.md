@@ -1,6 +1,6 @@
 ---
 name: issue-review
-description: "Review an issue's branch and fix what is found, in a loop: Claude Code's native review first, then a fresh reviewer for each round of fixes, every pass in one issue comment. 'review #12', 'review and fix', 'loop the review'."
+description: "Review an issue's branch and fix what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who sorts its findings, all in one issue comment. 'review #12', 'review and fix', 'loop the review'."
 argument-hint: "<issue number> [autonomy]"
 allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes review:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
 ---
@@ -20,23 +20,21 @@ answers and ask only about a decision that blocks.
 Run in the worktree of the issue's branch.
 
 You are the **author**: you fix. The **reviewer** is someone else at every pass, so never
-review your own fixes, nor reword, filter or drop a finding.
+review your own fixes, nor grade, translate, reword, filter or drop a finding.
 
 `pacenotes review <N>` keeps the loop in one comment of the issue, and ends with `next:`,
 what to do now. Follow it until the review is clean; commit before each pass.
 
-- **Native review**: run the `code-review` skill with exactly the args `next:` gives.
-  Write its findings verbatim to a scratchpad file, as a JSON list in their own fields
-  (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none. Texts in
-  another language than the issue's are translated, and only that: nothing reworded,
-  softened, shortened or left out. Add to each, for a reader who does not know the code:
-  - `title`: the defect in a few words;
-  - `consequence`: what it costs whoever runs into it;
-  - `criticality`: `critical` (data lost or damaged, a security hole, the main use
-    broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
-    result for the user).
-
-  Then `pacenotes review <N> pass FILE`.
+- **A pass**, the same each time:
+  1. Run the `code-review` skill with exactly the args `next:` gives. Write all its
+     findings verbatim to a scratchpad file, as a JSON list in their own fields
+     (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none.
+  2. `pacenotes review <N> brief FILE` opens the pass and prints the reviewer's task:
+     give it, verbatim and alone, to a fresh general-purpose agent (`Agent` tool, never a
+     fork). `pacenotes review <N> brief` prints it again.
+  3. Write that agent's last message verbatim to a scratchpad file, then
+     `pacenotes review <N> pass FILE`. An answer it refuses goes back to the same agent,
+     with what it says is wrong: never complete it yourself.
 - **Settle** each finding:
   - Critical or major: fix it with a test that fails without the fix.
   - There before the change: fix it when it is the issue's own subject; otherwise open
@@ -52,13 +50,12 @@ what to do now. Follow it until the review is clean; commit before each pass.
   formatters, linters and tests, commit, `pacenotes pr <N>` to push, then
   `pacenotes review <N> fix F1 --commit SHA --test "tests/test_x.py::test_y"`. Only when
   one change cannot be split: `pacenotes review <N> fix F2 --same-as F1`.
-- **Review again**: give the output of `pacenotes review <N> brief`, verbatim and alone,
-  to a fresh general-purpose agent (`Agent` tool, never a fork). Write its last message
-  verbatim to a scratchpad file, then `pacenotes review <N> pass FILE`.
-- **The user decides**, after the last pass allowed, on each fix not reviewed again:
-  dismiss it with their reason, or merge with `--force`.
+- **The user decides**, after the last pass allowed, on the fixes not reviewed again:
+  one more pass (`pacenotes review <N> brief FILE --extra`), dismiss them with their
+  reason, or merge with `--force`. `autonomy` takes none of the three: stop there.
 
-`next:` does not see commits added after a clean review: start those at **Review again**.
+`next:` does not see commits added after a clean review: run a pass on those, the native
+review at `medium` on `<last commit reviewed>...<HEAD>` with the options of the first.
 
 Report the passes, the comment's link, and the findings fixed, dismissed (why) and filed
 (where).
