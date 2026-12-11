@@ -392,3 +392,13 @@ def test_show_gives_the_pull_request_in_one_line(
     assert main(["show", "7"]) == 0
     out = capsys.readouterr().out
     assert f"pull request: {REPO}/pull/9\nreview: Not reviewed yet.\n" in out
+
+
+def test_a_comment_that_quotes_the_marker_is_not_the_review(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.put("pull/9", _review([BUG]))
+    host._post("pull/9", f"The marker `{MARKER}` must stay.")
+
+    assert main(["review", "7"]) == 0
+    assert "F1 major · Off by one → open" in capsys.readouterr().out
