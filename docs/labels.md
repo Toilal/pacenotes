@@ -1,9 +1,9 @@
 # Labels
 
 pacenotes keeps the state of the work in the issues' labels. `pacenotes labels`
-compares a repository's labels with these; `pacenotes labels --apply` (or
-`pacenotes setup --apply`) creates the missing ones and updates the ones whose color or description differ. A repository's
-other labels (`area:*` and the like) are kept, and the skills use them.
+compares a repository's labels with these; `pacenotes setup --apply` creates the missing
+ones and updates those whose color or description differ. A repository's other labels
+(`area:*` and the like) are kept, and the skills use them.
 
 | Group | Labels | Meaning |
 |---|---|---|

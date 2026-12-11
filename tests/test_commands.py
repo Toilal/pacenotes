@@ -1,15 +1,24 @@
 from __future__ import annotations
 
+import argparse
 import json
+import re
+from pathlib import Path
 
 import pytest
 
-from pacenotes.cli import SIZE_CHOICES, TEMPLATE_KINDS, main
+from pacenotes.cli import SIZE_CHOICES, TEMPLATE_KINDS, build_parser, main
 from pacenotes.commands.labels import plan
 from pacenotes.schema import KIND_LABELS, LABELS, SIZES
 from pacenotes.templates import KINDS as TEMPLATES
 from tests.conftest import FakeGh, issue
 
+ROOT = Path(__file__).parent.parent
+DOCS = [
+    ROOT / "README.md",
+    ROOT / "plugin" / "README.md",
+    *(ROOT / "docs").glob("*.md"),
+]
 LIST = ("issue", "list")
 LABEL_LIST = ("label", "list")
 
@@ -70,7 +79,7 @@ def test_labels_changes_nothing_without_apply(
     ]
     out = capsys.readouterr().out
     assert "+ P2: Priority: next" in out
-    assert "--apply" in out
+    assert "`pacenotes setup --apply` creates" in out
 
 
 def test_labels_says_what_each_label_means(
@@ -86,12 +95,65 @@ def test_labels_says_what_each_label_means(
     assert lines[len(LABELS) + 1 :] == ["  area:ui: The screens", "  wip"]
 
 
-def test_labels_apply_creates_and_updates_with_force(fake_gh: FakeGh) -> None:
+def test_labels_up_to_date_points_to_nothing(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(*LABEL_LIST, returns=_ours())
+
+    assert main(["labels"]) == 0
+
+    assert "setup" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("argv", [["labels", "--apply"], ["templates"]])
+def test_setup_alone_creates_labels_and_writes_templates(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as refused:
+        main(argv)
+
+    assert refused.value.code == 2
+    assert argv[-1] in capsys.readouterr().err
+
+
+def _commands(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
+    return {
+        name: command
+        for action in parser._actions
+        if isinstance(action, argparse._SubParsersAction)
+        for name, command in action.choices.items()
+    }
+
+
+def _options(parser: argparse.ArgumentParser) -> set[str]:
+    own = {option for action in parser._actions for option in action.option_strings}
+    return own.union(*(_options(sub) for sub in _commands(parser).values()))
+
+
+@pytest.mark.parametrize("path", DOCS, ids=lambda p: str(p.relative_to(ROOT)))
+def test_the_docs_name_only_commands_and_options_there_are(path: Path) -> None:
+    commands = _commands(build_parser())
+    parts = re.split(r"^```.*$", path.read_text(), flags=re.M)
+    command = r"pacenotes\s+([a-z]+)\b([^`\n]*)"
+    shown = [
+        *re.findall(f"`{command}", "\n".join(parts[0::2])),
+        *re.findall(f"^{command}", "\n".join(parts[1::2]), flags=re.M),
+    ]
+    for name, rest in shown:
+        assert name in commands
+        assert set(re.findall(r"--[a-z-]+", rest)) <= _options(commands[name]), name
+
+
+def test_setup_creates_and_updates_labels_with_force(
+    fake_gh: FakeGh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    monkeypatch.chdir(tmp_path)
     existing = [e for e in _ours(P1={"description": "old"}) if e["name"] != "P2"]
     fake_gh.on(*LABEL_LIST, returns=existing)
     fake_gh.on("label", "create")
 
-    assert main(["labels", "--apply", "--repo", "o/r"]) == 0
+    assert main(["setup", "--apply", "--no-commit", "--repo", "o/r"]) == 0
 
     created = [call for call in fake_gh.calls if call[:2] == ["label", "create"]]
     assert [call[2] for call in created] == ["P2", "P1"]

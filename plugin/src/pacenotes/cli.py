@@ -83,23 +83,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="write the templates without committing them",
     )
 
-    labels = _add_command(
-        sub, "labels", "Create or update pacenotes' labels in the repository.", repo
-    )
-    labels.add_argument("--apply", action="store_true", help="make the changes shown")
-
-    templates = _add_command(
+    _add_command(
         sub,
-        "templates",
-        "Write pacenotes' issue templates into .github/ISSUE_TEMPLATE/.",
-        lang,
-        apply,
-    )
-    templates.add_argument(
-        "--force", action="store_true", help="overwrite templates that differ"
-    )
-    templates.add_argument(
-        "--commit", action="store_true", help="commit the templates written"
+        "labels",
+        "pacenotes' labels and what each means, against the repository's.",
+        repo,
     )
 
     adopt = _add_command(
