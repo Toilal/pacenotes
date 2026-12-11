@@ -110,8 +110,9 @@ def merge_base(base: str, cwd: Path) -> str:
 
 def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
     """The subjects of the commits made here since `start`, all of them for '', the
-    oldest first: neither the merges nor what `origin/<base>`, freshly fetched, has."""
+    oldest first: neither the merges nor what `base` has on origin. `FETCH_HEAD` is
+    there even in a clone that tracks no other branch than its own."""
     run(["fetch", "--quiet", "origin", base], cwd)
     log = ["log", "--no-show-signature", "--no-merges", "--reverse", "--format=%s"]
     since = [f"^{start}"] if start else []
-    return run([*log, "HEAD", f"^origin/{base}", *since], cwd).splitlines()
+    return run([*log, "HEAD", "^FETCH_HEAD", *since], cwd).splitlines()

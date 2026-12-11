@@ -45,6 +45,8 @@ class Host:
             return json.dumps(
                 [{**listed, "body": self.body}] if self.body is not None else []
             )
+        if (kind, action) == ("pr", "view"):
+            return json.dumps({"body": self.body})
         if (kind, action) == ("issue", "view"):
             return json.dumps({"title": "Trips", "labels": [{"name": self.label}]})
         if kind == "api":
@@ -808,7 +810,7 @@ def test_pr_gives_the_commits_made_since(
         "  feat: a map\n  fix: the map\n"
     )
     log = next(call for call in fake_git.calls if call[0] == "log")
-    assert log[-3:] == ["HEAD", "^origin/develop", f"^{OLD}"]
+    assert log[-3:] == ["HEAD", "^FETCH_HEAD", f"^{OLD}"]
 
 
 @pytest.mark.parametrize("gone", [True, False])
@@ -822,9 +824,46 @@ def test_pr_gives_all_the_commits_when_it_names_none_of_the_branch(
 
     assert host.pr() == 0
 
-    assert "commit(s)" in capsys.readouterr().out
+    told = "the branch no longer has" if gone else "written by hand, the branch has 1"
+    out = capsys.readouterr().out
+    assert f"description: {told}" in out
+    assert "\n  feat: a map\n" in out
     log = next(call for call in fake_git.calls if call[0] == "log")
-    assert log[-2:] == ["HEAD", "^origin/develop"]
+    assert log[-2:] == ["HEAD", "^FETCH_HEAD"]
+
+
+def test_an_edit_made_during_the_push_is_kept(
+    host: Host, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert host.pr(brief="Trips.", changes="- A list.") == 0
+
+    def run(args: Sequence[str], cwd: Path) -> str:
+        if args[0] == "push" and host.body:
+            host.body = host.body.replace("- A list.", "- A list, by hand.")
+        return fake_git.run(args, cwd)
+
+    monkeypatch.setattr(git, "run", run)
+
+    assert host.pr(to_know="Nothing.") == 0
+
+    assert host.section("changes") == "- A list, by hand."
+    assert host.section("to_know") == "Nothing."
+
+
+def test_commits_that_cannot_be_told_do_not_stop_the_push(
+    host: Host, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.body = "By hand.\n\nCloses #7\n"
+    fake_git.on("fetch", fails="no such ref")
+
+    assert host.pr() == 0
+
+    assert _pushed(fake_git)
+    assert "the commits since are not known (no such ref)" in capsys.readouterr().out
+
+    host.body = "Closes #7\n"
+    assert host.pr(brief="Trips.") == 0
+    assert "description: up to date\n" in capsys.readouterr().out
 
 
 def test_pr_alone_changes_nothing_of_an_open_one(
@@ -880,6 +919,11 @@ def test_the_commits_since_are_the_branchs_own(tmp_path: Path) -> None:
 
     assert git.own_subjects(first, "develop", clone) == ["fix: trips"]
     assert git.own_subjects("", "develop", clone) == ["feat: trips", "fix: trips"]
+
+    run("push", "-q", "origin", "trips", cwd=clone)
+    single = tmp_path / "single"
+    run("clone", "-q", "--single-branch", "-b", "trips", str(origin), str(single))
+    assert git.own_subjects(first, "develop", single) == ["fix: trips"]
 
 
 # the merge
