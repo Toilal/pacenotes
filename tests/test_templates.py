@@ -144,6 +144,7 @@ def test_setup_writes_no_template_without_apply(
 
     assert not (repo / ".github").exists()
     out = capsys.readouterr().out
+    assert "Issue templates, in English (en)\n" in out
     assert "+ .github/ISSUE_TEMPLATE/feature.md" in out
     assert "--apply" in out
 
