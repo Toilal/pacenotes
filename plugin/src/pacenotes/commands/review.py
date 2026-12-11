@@ -179,6 +179,13 @@ context
   3. that reviewer's JSON answer to `{cli} pass FILE`"""
 
 
+def _branch_or_none(root: Path) -> str:
+    try:
+        return git.branch(root)
+    except git.GitError:
+        return ""
+
+
 def _moved(branch: str, last: str) -> bool:
     """Whether the branch reviewed is the one here, with commits since the last."""
     root = Path.cwd()
@@ -372,7 +379,7 @@ def run(args: argparse.Namespace) -> int:
     if action == "pass":
         data = loads(Path(args.file).read_text(encoding="utf-8"))
         base, head = ("", "") if review.opened else _to_review(repo, root)
-        branch = "" if review.opened else git.branch(root)
+        branch = "" if review.opened else _branch_or_none(root)
         at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
         review.record(head, base, at, data, branch)
     elif action == "fix":
