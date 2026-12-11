@@ -310,5 +310,8 @@ def run(args: argparse.Namespace) -> int:
     elif action == "skip":
         review.settle(args.ids, SKIPPED, note=args.reason or "")
     print(_save(number, review, item, repo))
-    _print(number, review, item, repo)
+    try:
+        _print(number, review, item, repo)
+    except (gh.GhError, git.GitError) as error:
+        print(f"next: `pacenotes review {number}`, once this is solved: {error}")
     return 0
