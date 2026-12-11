@@ -85,6 +85,6 @@ def step(repo: str | None, apply: bool) -> int:
 
 
 def run(args: argparse.Namespace) -> int:
-    if step(args.repo, args.apply) and not args.apply:
-        print("Run again with --apply to create (+) and update (~) these labels.")
+    if step(args.repo, apply=False):
+        print("`pacenotes setup --apply` creates (+) and updates (~) these labels.")
     return 0

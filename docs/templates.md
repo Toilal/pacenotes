@@ -74,11 +74,11 @@ file with the same keys as `en.json` (the tests check it).
 ## Customizing them
 
 ```sh
-pacenotes templates --lang fr                    # what is missing from .github/ISSUE_TEMPLATE/
-pacenotes templates --lang fr --apply --commit   # write and commit the missing ones
+pacenotes setup --lang fr           # what is missing: labels, .github/ISSUE_TEMPLATE/
+pacenotes setup --lang fr --apply   # create the labels, write and commit the templates
 ```
 
-(`pacenotes setup` does it too, with the labels.) Then change them as you like: a repository's template carrying
+Then change them as you like: a repository's template carrying
 `<!-- pacenotes:template KIND -->` is used before pacenotes' own, whatever its file
 name, and GitHub offers it in its *New issue* page. Keep the anchors of the sections
 you keep; the skills fill the ones they find. `--force` overwrites templates that

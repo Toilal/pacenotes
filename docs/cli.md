@@ -16,25 +16,22 @@ work on the current branch's pull request (`pr`, `merge`).
 pacenotes setup [--lang LANG] [--apply [--adopt] [--force] [--no-commit]]
 ```
 
-Everything at once: `labels`, `templates` (committed), and with `--adopt` the open
-issues rewritten by `adopt --all`. Without `--apply`, the plan of all three.
+Everything at once; without `--apply`, the plan of it all:
+
+- pacenotes' [labels](labels.md), as `labels` lists them;
+- its [templates](templates.md) in `LANG` (`en` by default), against the checkout's
+  `.github/ISSUE_TEMPLATE/`: `+` to write, `=` up to date, `~` differs (customized, or
+  another language; overwritten with `--force` only). The templates written, and only
+  them, are committed, unless `--no-commit`;
+- the open issues, rewritten by `adopt --all` with `--adopt` only.
 
 ```
-pacenotes labels [--apply]
+pacenotes labels
 ```
 
 pacenotes' [labels](labels.md) and what each means: `+` to create, `~` whose color or
 description differs, `=` up to date. The repository's other labels are listed after
-them, and kept.
-
-```
-pacenotes templates [--lang LANG] [--apply [--force] [--commit]]
-```
-
-pacenotes' [templates](templates.md) in `LANG` (`en` by default) against the
-checkout's `.github/ISSUE_TEMPLATE/`: `+` to write, `=` up to date, `~` differs
-(customized, or another language; overwritten with `--force` only). `--commit` commits
-the templates written, and only them.
+them. It changes nothing: `setup --apply` does.
 
 ```
 pacenotes adopt (NUMBER… | --all) [--lang LANG] [--kind {feature,bug,tech}] [--apply]

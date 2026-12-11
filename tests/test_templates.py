@@ -8,6 +8,7 @@ import pytest
 
 from pacenotes import sections
 from pacenotes.cli import TEMPLATE_KINDS, main
+from pacenotes.schema import LABELS
 from pacenotes.templates import (
     EMOJIS,
     KINDS,
@@ -16,6 +17,7 @@ from pacenotes.templates import (
     render,
     split_frontmatter,
 )
+from tests.conftest import FakeGh
 
 LANGUAGES = languages()
 
@@ -117,10 +119,21 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_templates_writes_nothing_without_apply(
-    repo: Path, capsys: pytest.CaptureFixture[str]
+@pytest.fixture
+def labelled(fake_gh: FakeGh) -> FakeGh:
+    """A repository with pacenotes' labels and no open issue."""
+    ours = [
+        {"name": x.name, "color": x.color, "description": x.description} for x in LABELS
+    ]
+    fake_gh.on("label", "list", returns=ours)
+    fake_gh.on("issue", "list", returns=[])
+    return fake_gh
+
+
+def test_setup_writes_no_template_without_apply(
+    repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["templates"]) == 0
+    assert main(["setup"]) == 0
 
     assert not (repo / ".github").exists()
     out = capsys.readouterr().out
@@ -128,8 +141,10 @@ def test_templates_writes_nothing_without_apply(
     assert "--apply" in out
 
 
-def test_templates_apply_writes_them_in_the_language_asked(repo: Path) -> None:
-    assert main(["templates", "--apply", "--lang", "fr"]) == 0
+def test_setup_writes_the_templates_in_the_language_asked(
+    repo: Path, labelled: FakeGh
+) -> None:
+    assert main(["setup", "--apply", "--no-commit", "--lang", "fr"]) == 0
 
     folder = repo / ".github" / "ISSUE_TEMPLATE"
     assert sorted(p.name for p in folder.iterdir()) == [
@@ -140,15 +155,18 @@ def test_templates_apply_writes_them_in_the_language_asked(repo: Path) -> None:
     assert (folder / "bug.md").read_text(encoding="utf-8") == render("bug", "fr")
 
 
-def test_templates_keeps_a_customized_one_unless_forced(
-    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+def test_setup_keeps_a_customized_template_unless_forced(
+    repo: Path,
+    labelled: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     folder = repo / ".github" / "ISSUE_TEMPLATE"
     folder.mkdir(parents=True)
     (folder / "bug.md").write_text("custom\n", encoding="utf-8")
     (folder / "question.md").write_text("ask\n", encoding="utf-8")
 
-    assert main(["templates", "--apply"]) == 0
+    assert main(["setup", "--apply", "--no-commit"]) == 0
     assert (folder / "bug.md").read_text(encoding="utf-8") == "custom\n"
     out = capsys.readouterr().out
     assert "~ .github/ISSUE_TEMPLATE/bug.md" in out
@@ -159,7 +177,7 @@ def test_templates_keeps_a_customized_one_unless_forced(
         "pacenotes.git.commit",
         lambda root, paths, message: committed.append(message) or True,
     )
-    assert main(["templates", "--apply", "--force", "--commit"]) == 0
+    assert main(["setup", "--apply", "--force"]) == 0
     assert (folder / "bug.md").read_text(encoding="utf-8") == render("bug")
     assert committed == ["chore: update pacenotes' issue templates"]
 
@@ -207,12 +225,14 @@ def test_template_outside_a_repository_gives_pacenotes_one(
     )
 
 
-def test_templates_outside_a_repository_says_so(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_setup_outside_a_repository_says_so(
+    labelled: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr("pacenotes.commands.templates.repo_root", lambda start: None)
+    monkeypatch.setattr("pacenotes.commands.setup.repo_root", lambda start: None)
 
-    assert main(["templates"]) == 1
+    assert main(["setup"]) == 1
     assert "not in a git repository" in capsys.readouterr().err
 
 
