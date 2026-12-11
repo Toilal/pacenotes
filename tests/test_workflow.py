@@ -91,11 +91,9 @@ def test_set_kind_takes_the_template_and_sets_its_label(
 
     assert main(["set", "7", "--kind", "feature"]) == 0
 
-    assert fake_gh.calls[-1][-4:] == [
-        "--add-label",
-        "type:feature",
-        "--remove-label",
-        "type:bug",
+    assert [call[-2:] for call in fake_gh.calls[-2:]] == [
+        ["--add-label", "type:feature"],
+        ["--remove-label", "type:bug"],
     ]
     assert capsys.readouterr().out == "#7: +type:feature -type:bug\n"
 
@@ -108,14 +106,10 @@ def test_set_replaces_each_group_given_and_leaves_the_others(
 
     assert main(["set", "7", "--priority", "high", "--status", "doing"]) == 0
 
-    assert fake_gh.calls[-1] == [
-        "issue",
-        "edit",
-        "7",
-        "--add-label",
-        "priority:high,status:doing",
-        "--remove-label",
-        "priority:low,status:refine",
+    edit = ["issue", "edit", "7"]
+    assert fake_gh.calls[-2:] == [
+        [*edit, "--add-label", "priority:high,status:doing"],
+        [*edit, "--remove-label", "priority:low,status:refine"],
     ]
     assert (
         capsys.readouterr().out
@@ -136,8 +130,9 @@ def test_set_a_priority_takes_off_the_one_under_its_old_name(
 
     assert main(["set", "7", "--priority", "medium"]) == 0
 
-    edit = ["issue", "edit", "7", "--add-label", "priority:medium"]
-    assert fake_gh.calls[-1] == [*edit, *removed]
+    edit = ["issue", "edit", "7"]
+    changes = [[*edit, "--add-label", "priority:medium"]]
+    assert fake_gh.calls[1:] == changes + ([[*edit, *removed]] if removed else [])
 
 
 @pytest.mark.parametrize("argv", [["set", "7"], ["new", "bug", "--title", "T"]])
@@ -382,6 +377,17 @@ def test_set_what_the_issue_already_has_changes_nothing(
 
     assert capsys.readouterr().out == "#7: nothing to change\n"
     assert not any(call[:2] == ["issue", "edit"] for call in fake_gh.calls)
+
+
+def test_set_takes_nothing_off_when_the_label_to_add_is_missing(
+    fake_gh: FakeGh,
+) -> None:
+    _view(fake_gh, "priority:low")
+    fake_gh.on("issue", "edit", fails="'priority:high' not found")
+
+    assert main(["set", "7", "--priority", "high"]) == 1
+
+    assert not any("--remove-label" in call for call in fake_gh.calls)
 
 
 def test_set_a_missing_label_points_to_setup(
