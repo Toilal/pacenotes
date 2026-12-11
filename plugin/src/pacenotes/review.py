@@ -387,6 +387,17 @@ def _text(item: dict[str, Any], *keys: str) -> str:
     return ""
 
 
+def _line(index: int, line: Any) -> int | None:
+    if line in (None, ""):
+        return None
+    try:
+        return int(line)
+    except (TypeError, ValueError):
+        raise ReviewError(
+            f"finding {index}: line {line!r} is not a whole number"
+        ) from None
+
+
 def _finding(index: int, item: dict[str, Any]) -> dict[str, Any]:
     severity = str(item.get("severity") or "")
     if severity and severity not in SEVERITIES:
@@ -402,12 +413,11 @@ def _finding(index: int, item: dict[str, Any]) -> dict[str, Any]:
         )
     if severity == IMPORTANT and criticality == MINOR:
         raise ReviewError(f"finding {index} is important: major at least, not minor")
-    line = item.get("line")
     finding = {
         "criticality": criticality,
         "title": _text(item, "title", "short_summary"),
         "file": str(item.get("file") or ""),
-        "line": int(line) if line not in (None, "") else None,
+        "line": _line(index, item.get("line")),
         "problem": _text(item, "problem", "summary"),
         "scenario": _text(item, "scenario", "failure_scenario"),
         "consequence": _text(item, "consequence"),
