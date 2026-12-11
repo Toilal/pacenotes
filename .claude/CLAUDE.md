@@ -67,7 +67,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
     - `acceptance.py` — the acceptance criteria's one format, read, written,
       marked, and what keeps an issue from being merged.
     - `review.py` — a branch's review: its passes, its findings and how each was
-      settled, what the loop does next, rendered into one comment with its state.
+      settled, what the loop does next.
+    - `review_comment.py` — that review as one comment, with its state:
+      `review_comment.md` is its layout, the locales' `review` its words.
     - `comments.py` — the comments pacenotes keeps on an issue, one per kind and
       author, found by their anchor and updated in place.
     - `issues.py` — an issue read through its labels, and the order to take them in.

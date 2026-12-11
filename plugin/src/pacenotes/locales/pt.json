@@ -49,5 +49,36 @@
         "questions": "Não resta nenhuma **questão em aberto** bloqueante"
       }
     }
+  },
+  "review": {
+    "title": "Revisão",
+    "settled": "Resolvidos",
+    "passes": "Passagens",
+    "pass": "Passagem",
+    "native": "revisão do Claude Code",
+    "fresh": "novo revisor",
+    "whole": "a branch inteira",
+    "fixes": "as correções",
+    "problem": "Problema",
+    "scenario": "Cenário",
+    "consequence": "Consequência",
+    "fix": "Correção",
+    "same": "Mesma correção que",
+    "reason": "Motivo",
+    "existing": "Já existia antes desta mudança",
+    "critical": "Crítico",
+    "major": "Maior",
+    "minor": "Menor",
+    "dismissed": "descartado",
+    "filed": "registrado em",
+    "skipped": "ignorado",
+    "clean": "Nada a resolver",
+    "to_settle": "A resolver",
+    "again": "Correções a revisar de novo",
+    "stopped": "Parada, o usuário decide",
+    "checked": "Verificado",
+    "found": "Encontrado",
+    "held": "a correção é válida",
+    "nothing": "Nada de novo."
   }
 }

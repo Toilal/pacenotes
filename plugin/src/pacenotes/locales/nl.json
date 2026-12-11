@@ -49,5 +49,36 @@
         "questions": "Er staat geen blokkerende **open vraag** meer open"
       }
     }
+  },
+  "review": {
+    "title": "Review",
+    "settled": "Afgehandeld",
+    "passes": "Rondes",
+    "pass": "Ronde",
+    "native": "review van Claude Code",
+    "fresh": "nieuwe reviewer",
+    "whole": "de hele branch",
+    "fixes": "de correcties",
+    "problem": "Probleem",
+    "scenario": "Scenario",
+    "consequence": "Gevolg",
+    "fix": "Correctie",
+    "same": "Zelfde correctie als",
+    "reason": "Reden",
+    "existing": "Bestond al vóór deze wijziging",
+    "critical": "Kritiek",
+    "major": "Ernstig",
+    "minor": "Klein",
+    "dismissed": "afgewezen",
+    "filed": "vastgelegd in",
+    "skipped": "overgeslagen",
+    "clean": "Alles afgehandeld",
+    "to_settle": "Af te handelen",
+    "again": "Correcties opnieuw te reviewen",
+    "stopped": "Gestopt, de gebruiker beslist",
+    "checked": "Gecontroleerd",
+    "found": "Gevonden",
+    "held": "de correctie klopt",
+    "nothing": "Niets nieuws gevonden."
   }
 }

@@ -49,5 +49,36 @@
         "questions": "차단 요소가 되는 **미해결 질문**이 남아 있지 않다"
       }
     }
+  },
+  "review": {
+    "title": "리뷰",
+    "settled": "처리됨",
+    "passes": "패스",
+    "pass": "패스",
+    "native": "Claude Code 리뷰",
+    "fresh": "새 리뷰어",
+    "whole": "브랜치 전체",
+    "fixes": "수정 사항",
+    "problem": "문제",
+    "scenario": "시나리오",
+    "consequence": "영향",
+    "fix": "수정",
+    "same": "같은 수정:",
+    "reason": "이유",
+    "existing": "이 변경 전부터 있던 문제",
+    "critical": "치명적",
+    "major": "주요",
+    "minor": "경미",
+    "dismissed": "기각",
+    "filed": "다른 이슈로 등록:",
+    "skipped": "건너뜀",
+    "clean": "모두 처리됨",
+    "to_settle": "처리할 항목",
+    "again": "다시 리뷰할 수정",
+    "stopped": "중단됨, 사용자가 결정",
+    "checked": "확인한 수정",
+    "found": "발견한 문제",
+    "held": "수정이 유효함",
+    "nothing": "새로 발견된 문제가 없습니다."
   }
 }

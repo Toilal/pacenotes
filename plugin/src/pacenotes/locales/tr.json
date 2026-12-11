@@ -49,5 +49,36 @@
         "questions": "Engelleyici **açık soru** kalmamış"
       }
     }
+  },
+  "review": {
+    "title": "İnceleme",
+    "settled": "Sonuçlananlar",
+    "passes": "Geçişler",
+    "pass": "Geçiş",
+    "native": "Claude Code incelemesi",
+    "fresh": "yeni inceleyici",
+    "whole": "dalın tamamı",
+    "fixes": "düzeltmeler",
+    "problem": "Sorun",
+    "scenario": "Senaryo",
+    "consequence": "Sonuç",
+    "fix": "Düzeltme",
+    "same": "Aynı düzeltme:",
+    "reason": "Gerekçe",
+    "existing": "Bu değişiklikten önce de vardı",
+    "critical": "Kritik",
+    "major": "Önemli",
+    "minor": "Küçük",
+    "dismissed": "reddedildi",
+    "filed": "kaydedildi:",
+    "skipped": "atlandı",
+    "clean": "Çözülecek bir şey yok",
+    "to_settle": "Çözülecek",
+    "again": "Yeniden incelenecek düzeltmeler",
+    "stopped": "Durduruldu, karar kullanıcının",
+    "checked": "Denetlenen",
+    "found": "Bulunan",
+    "held": "düzeltme geçerli",
+    "nothing": "Yeni bir şey yok."
   }
 }

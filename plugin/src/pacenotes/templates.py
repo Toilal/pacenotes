@@ -10,6 +10,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from pacenotes.sections import parse
+
 LOCALES = Path(__file__).parent / "locales"
 DEFAULT_LANG = "en"
 TEMPLATE_DIR = Path(".github") / "ISSUE_TEMPLATE"
@@ -107,6 +109,21 @@ def locale(lang: str) -> dict[str, Any]:
         )
     loaded: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return loaded
+
+
+def language_of(body: str) -> str:
+    """The language whose titles most of an issue's sections have, else English."""
+    sections = parse(body)[1]
+
+    def known(lang: str) -> int:
+        titles = locale(lang)["sections"]
+        return sum(
+            s.heading.endswith(f" {titles[s.id]['title']}")
+            for s in sections
+            if s.id in titles
+        )
+
+    return max([DEFAULT_LANG, *languages()], key=known)
 
 
 def _words(lang: str, section: str, kind: str) -> dict[str, Any]:

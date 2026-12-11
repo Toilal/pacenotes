@@ -49,5 +49,36 @@
         "questions": "Keine blockierende **offene Frage** mehr"
       }
     }
+  },
+  "review": {
+    "title": "Review",
+    "settled": "Erledigt",
+    "passes": "Durchgänge",
+    "pass": "Durchgang",
+    "native": "Review von Claude Code",
+    "fresh": "neuer Reviewer",
+    "whole": "der ganze Branch",
+    "fixes": "die Korrekturen",
+    "problem": "Problem",
+    "scenario": "Szenario",
+    "consequence": "Folge",
+    "fix": "Korrektur",
+    "same": "Gleiche Korrektur wie",
+    "reason": "Grund",
+    "existing": "Bestand schon vor dieser Änderung",
+    "critical": "Kritisch",
+    "major": "Schwer",
+    "minor": "Gering",
+    "dismissed": "verworfen",
+    "filed": "erfasst als",
+    "skipped": "übersprungen",
+    "clean": "Alles erledigt",
+    "to_settle": "Offen",
+    "again": "Korrekturen erneut zu prüfen",
+    "stopped": "Angehalten, der Benutzer entscheidet",
+    "checked": "Geprüft",
+    "found": "Gefunden",
+    "held": "die Korrektur hält",
+    "nothing": "Nichts Neues gefunden."
   }
 }

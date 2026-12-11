@@ -49,5 +49,36 @@
         "questions": "No queda ninguna **pregunta abierta** bloqueante"
       }
     }
+  },
+  "review": {
+    "title": "Revisión",
+    "settled": "Resueltos",
+    "passes": "Pasadas",
+    "pass": "Pasada",
+    "native": "revisión de Claude Code",
+    "fresh": "revisor nuevo",
+    "whole": "toda la rama",
+    "fixes": "las correcciones",
+    "problem": "Problema",
+    "scenario": "Escenario",
+    "consequence": "Consecuencia",
+    "fix": "Corrección",
+    "same": "Misma corrección que",
+    "reason": "Motivo",
+    "existing": "Ya existía antes de este cambio",
+    "critical": "Crítico",
+    "major": "Mayor",
+    "minor": "Menor",
+    "dismissed": "descartado",
+    "filed": "registrado en",
+    "skipped": "omitido",
+    "clean": "Nada por resolver",
+    "to_settle": "Por resolver",
+    "again": "Correcciones por revisar de nuevo",
+    "stopped": "Detenida, decide el usuario",
+    "checked": "Comprobado",
+    "found": "Encontrado",
+    "held": "la corrección es válida",
+    "nothing": "Nada nuevo."
   }
 }

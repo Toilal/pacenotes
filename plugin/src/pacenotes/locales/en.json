@@ -49,5 +49,36 @@
         "questions": "No blocking **open question** is left"
       }
     }
+  },
+  "review": {
+    "title": "Review",
+    "settled": "Settled",
+    "passes": "Passes",
+    "pass": "Pass",
+    "native": "Claude Code's review",
+    "fresh": "fresh reviewer",
+    "whole": "the whole branch",
+    "fixes": "the fixes",
+    "problem": "Problem",
+    "scenario": "Scenario",
+    "consequence": "Consequence",
+    "fix": "Fix",
+    "same": "Same fix as",
+    "reason": "Reason",
+    "existing": "Already there before this change",
+    "critical": "Critical",
+    "major": "Major",
+    "minor": "Minor",
+    "dismissed": "dismissed",
+    "filed": "filed as",
+    "skipped": "skipped",
+    "clean": "Clean",
+    "to_settle": "To settle",
+    "again": "Fixes to review again",
+    "stopped": "Stopped, the user decides",
+    "checked": "Checked",
+    "found": "Found",
+    "held": "the fix holds",
+    "nothing": "Nothing new found."
   }
 }
