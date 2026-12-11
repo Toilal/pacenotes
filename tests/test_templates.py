@@ -487,3 +487,10 @@ def test_the_templates_of_another_repository_are_not_used(
 
     languages = [language_of(body) for body in fake_gh.body_files]
     assert languages == ["en", "en", "fr", "fr"]
+
+
+def test_a_language_quoted_in_an_issue_on_no_template_is_not_its_own() -> None:
+    quoted = "It crashes with:\n\n```\n<!-- pacenotes:lang de -->\n```\n"
+
+    assert said(quoted) == "not said"
+    assert said(f"<!-- pacenotes:template bug -->\n{quoted}") == "Deutsch (de)"
