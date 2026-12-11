@@ -238,6 +238,11 @@ class Review:
                     f"started over since: nothing is recorded, its task now goes to a "
                     f"fresh reviewer"
                 )
+            if not isinstance(data.get("reopened"), dict):
+                raise ReviewError(
+                    'this answer has no "reopened" object, which is {} when every fix '
+                    "holds: nothing is recorded, its reviewer gives it again"
+                )
             verify = opened.verify
             fixed = {f.id for f in self.findings if f.status == FIXED}
             done.head, done.base, done.start = opened.head, opened.base, opened.start
