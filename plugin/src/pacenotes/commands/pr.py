@@ -8,7 +8,6 @@ from typing import Any
 
 from pacenotes import gh, git
 
-STATES = ("CLOSED", "MERGED", "OPEN")
 OPEN_FIELDS = "number,url,body"
 FIELDS = (
     "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
@@ -34,16 +33,17 @@ def repository(repo: str | None) -> dict[str, Any]:
 
 
 def of_branch(repo: str | None) -> dict[str, Any] | None:
-    """The pull request of the repository's branch that has the current one's name: an
-    open one, else a merged one, the newest of several. A fork's is another branch,
-    and the default branch outlives those merged from it."""
+    """The pull request of the repository's branch that has the current one's name: the
+    open one, else the newest, as `gh pr view` picks it without taking a name made of
+    digits for a number. A fork's is another branch, and the default branch outlives
+    those merged from it."""
     branch = git.branch(Path.cwd())
     fields = "number,state,isCrossRepository"
     listed = ["pr", "list", "--head", branch, "--state", "all", "--json", fields]
     own = [pr for pr in gh.run_json(listed, repo) if not pr["isCrossRepository"]]
     if not own:
         return None
-    found = max(own, key=lambda pr: (STATES.index(pr["state"]), int(pr["number"])))
+    found = max(own, key=lambda pr: (pr["state"] == "OPEN", int(pr["number"])))
     if found["state"] != "OPEN" and branch == repository(repo)["default_branch"]:
         return None
     return pull_request(int(found["number"]), repo)
