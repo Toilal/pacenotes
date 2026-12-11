@@ -169,6 +169,27 @@ def test_a_proof_left_under_a_criterion_unticked_by_hand_is_refused(line: str) -
         normalize(content, read(content)[0])
 
 
+@pytest.mark.parametrize("flag", ["", " deferred"])
+@pytest.mark.parametrize("how", ["", "\n  🚀 prod, the error rate"])
+@pytest.mark.parametrize("proof", ["proof: 0.2% in prod", "👁️ 0.2% in prod"])
+def test_a_proof_is_never_dropped_from_a_criterion_not_ticked(
+    flag: str, how: str, proof: str
+) -> None:
+    if how and not flag:
+        pytest.skip("only a deferred criterion says how to check it")
+    content = f"- [ ] <!-- pacenotes:ac AC-1{flag} --> **AC-1** When a, then b.{how}"
+
+    with pytest.raises(AcceptanceError, match="AC-1 is not ticked"):
+        normalize(f"{content}\n  {proof}", read(content)[0])
+
+
+def test_how_to_check_a_criterion_not_deferred_is_never_dropped() -> None:
+    content = "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When a, then b."
+
+    with pytest.raises(AcceptanceError, match=r"AC-1 is not deferred.*--defer"):
+        normalize(f"{content}\n  after deployment: in prod", read(content)[0])
+
+
 def test_ac_format_changes_nothing_while_a_proof_is_under_an_unticked_criterion(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:

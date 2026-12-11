@@ -94,10 +94,15 @@ class _Note:
         """That criterion with this line as its note, whose first one goes with the
         status `noted`; None for a criterion of its own that starts with an emoji."""
         pending = criterion.status == PENDING
-        if in_format and pending and self.shown and self.status == VERIFIED:
+        if in_format and criterion.status != VERIFIED and self.status == VERIFIED:
             raise AcceptanceError(
                 f"{criterion.id} is not ticked, but has a proof under it, "
-                f"{self.shown!r}: tick it if it holds, else delete that line"
+                f"{self.text!r}: tick it if it holds, else delete that line"
+            )
+        if in_format and pending and not self.shown:
+            raise AcceptanceError(
+                f"{criterion.id} is not deferred, but says how to check it after "
+                f"deployment, {self.text!r}: delete that line, then give it to --defer"
             )
         if self.shown and pending:
             return None
