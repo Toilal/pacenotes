@@ -169,12 +169,17 @@ def _base(lang: str) -> str:
 
 def repo_language(root: Path | None) -> str:
     """The locale of the repository's own templates, else English."""
+    return _repo_told(root) or DEFAULT_LANG
+
+
+def _repo_told(root: Path | None) -> str:
+    """What the first of the repository's own templates to tell one tells, else ''."""
     found = [repo_template(root, kind) for kind in KINDS] if root else []
     for own in filter(None, found):
         told = _told(split_frontmatter(own.read_text(encoding="utf-8"))[1])
         if told:
             return locale_for(told)
-    return DEFAULT_LANG
+    return ""
 
 
 def _words(lang: str, section: str, kind: str) -> dict[str, Any]:
@@ -262,7 +267,7 @@ def body_for(kind: str, lang: str | None, start: Path) -> tuple[str, list[str], 
     if own is not None and root is not None:
         meta, body = split_frontmatter(own.read_text(encoding="utf-8"))
         source = str(own.relative_to(root))
-        told = lang or _told(body)
+        told = lang or _told(body) or _repo_told(root)
         if told and not LANG.search(parse(body)[0]):
             body = MARKER.sub(rf"\g<0>\n{lang_comment(told)}", body, count=1)
     else:

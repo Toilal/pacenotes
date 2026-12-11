@@ -452,3 +452,18 @@ def test_a_template_that_says_no_language_leaves_it_to_the_others(repo: Path) ->
     _own(repo, "bug.md", _unsaid(render("bug", "fr"), "fr"))
 
     assert body_for("tech", None, repo)[2] == "pacenotes (fr)"
+
+
+def test_setup_adopts_in_the_language_it_found(repo: Path, labelled: FakeGh) -> None:
+    _own(repo, "feature.md", render("feature", "fr"))
+    own = (
+        "<!-- pacenotes:template bug -->\n\n"
+        "<!-- pacenotes:section context -->\n### Le souci\n"
+    )
+    _own(repo, "bug.md", own)
+    labelled.on("issue", "list", returns=[issue(1, "bug") | {"body": "Ça plante."}])
+    labelled.on("issue", "edit")
+
+    assert main(["setup", "--apply", "--adopt", "--no-commit"]) == 0
+
+    assert "<!-- pacenotes:lang fr -->" in labelled.body_files[-1]
