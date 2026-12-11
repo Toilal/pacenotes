@@ -80,15 +80,14 @@ The skills write everything they put on an issue in that language, and the revie
 comment and its findings too; commits and pull requests follow the repository. The
 comment counts above the first section only. Without it, an issue's language is known by
 its section titles, unless several languages share them: pacenotes then says
-`language: not said`. It may be a language
-pacenotes has no words for. In both cases, only the fixed words of the review's comment
-are in English.
+`language: not said`. It may be a language pacenotes has no words for. In both cases,
+only the fixed words of the review's comment are in English.
 
 pacenotes' templates exist in English (the default), French, German, Spanish, Italian,
 Portuguese, Dutch, Polish, Russian, Ukrainian, Turkish, Japanese, Chinese and Korean:
 one file per language in `plugin/src/pacenotes/locales/`. `--lang` takes these, with a
-region or not (`pt-BR` has the words of `pt`). A new language is one more
-file with the same keys as `en.json` (the tests check it).
+region or not (`pt-BR` has the words of `pt`). A new language is one more file with the
+same keys as `en.json` (the tests check it).
 
 ## Customizing them
 
