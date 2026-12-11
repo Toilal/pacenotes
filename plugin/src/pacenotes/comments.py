@@ -9,11 +9,12 @@ from pacenotes import gh
 
 
 def own(item: dict[str, Any], anchor: str) -> dict[str, Any] | None:
-    """The last comment carrying `anchor` that the user wrote."""
+    """The last comment of the user that starts with `anchor`."""
     found = [
         comment
         for comment in item.get("comments", [])
-        if comment.get("viewerDidAuthor") and anchor in str(comment.get("body"))
+        if comment.get("viewerDidAuthor")
+        and str(comment.get("body")).startswith(anchor)
     ]
     return found[-1] if found else None
 
