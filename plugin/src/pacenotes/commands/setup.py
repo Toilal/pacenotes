@@ -25,7 +25,7 @@ def _checkout(repo: str | None) -> Path:
     root = repo_root(Path.cwd())
     if root is None:
         raise TemplateError("not in a git repository")
-    if repo and "/".join(repo.lower().split("/")[-2:]) not in git.remotes(root):
+    if repo and not git.is_checkout_of(repo, root):
         raise TemplateError(
             f"{root} has no remote {repo}: run setup from a checkout of it, "
             f"where the templates go"

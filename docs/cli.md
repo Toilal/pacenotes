@@ -84,7 +84,9 @@ pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {P1,P2,
 ```
 
 Opens an issue from that template, the sections named filled with the files'
-content, with the template's labels and those given. Prints its number and link.
+content, with the template's labels and those given. Prints its number and link. With
+`--repo`, the checkout's own templates are used only when one of its remotes is that
+repository, as for `adopt`.
 
 ```
 pacenotes set NUMBER [--kind KIND] [--priority P] [--size S] [--status STATUS] [--force]

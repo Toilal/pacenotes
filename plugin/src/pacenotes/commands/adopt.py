@@ -58,7 +58,7 @@ def step(
         print(f"+ #{number} on the {chosen} template: {title}")
         if not apply:
             continue
-        template, template_labels, _ = body_for(chosen, lang, Path.cwd())
+        template, template_labels, _ = body_for(chosen, lang, Path.cwd(), repo)
         new_body = (
             fill(template, {"context": quoted(body)}) if body.strip() else template
         )

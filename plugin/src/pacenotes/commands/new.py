@@ -12,7 +12,7 @@ from pacenotes.templates import body_for
 
 
 def run(args: argparse.Namespace) -> int:
-    body, labels, _ = body_for(args.kind, args.lang, Path.cwd())
+    body, labels, _ = body_for(args.kind, args.lang, Path.cwd(), args.repo)
     body = fill(body, prepared(body, read_fills(args.fill or [])))
     wanted = [
         *labels,

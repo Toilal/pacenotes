@@ -467,3 +467,20 @@ def test_setup_adopts_in_the_language_it_found(repo: Path, labelled: FakeGh) -> 
     assert main(["setup", "--apply", "--adopt", "--no-commit"]) == 0
 
     assert "<!-- pacenotes:lang fr -->" in labelled.body_files[-1]
+
+
+def test_the_templates_of_another_repository_are_not_used(
+    repo: Path, fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    _own(repo, "bug.md", render("bug", "fr"))
+    fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/a.git (fetch)\n")
+    fake_gh.on("issue", "create", returns="https://github.com/o/b/issues/9\n")
+    fake_gh.on("issue", "view", returns=issue(7, "bug") | {"body": "It crashes."})
+    fake_gh.on("issue", "edit")
+
+    for name in ("o/b", "o/a"):
+        assert main(["new", "bug", "--title", "T", "--repo", name]) == 0
+        assert main(["adopt", "7", "--apply", "--repo", name]) == 0
+
+    languages = [language_of(body) for body in fake_gh.body_files]
+    assert languages == ["en", "en", "fr", "fr"]
