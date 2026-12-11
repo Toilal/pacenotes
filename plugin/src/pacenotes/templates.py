@@ -113,7 +113,7 @@ def locale(lang: str) -> dict[str, Any]:
 
 def language_of(body: str) -> str:
     """The language whose titles most of an issue's sections have, else English."""
-    sections = parse(body)[1]
+    sections = parse(body.replace("\r\n", "\n"))[1]
 
     def known(lang: str) -> int:
         titles = locale(lang)["sections"]
