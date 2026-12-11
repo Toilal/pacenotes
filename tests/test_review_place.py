@@ -33,7 +33,8 @@ class Host:
     """Issues 7 and 8 and their pull requests, whose comments are kept."""
 
     def __init__(self, fake_gh: FakeGh, fake_git: FakeGit) -> None:
-        self.git = fake_git
+        self.heads = {9: "trips", 20: "develop"}
+        self.forks: set[int] = set()
         self.fake, self.answer = fake_gh, fake_gh.run
         self.comments: dict[str, list[dict[str, Any]]] = {
             "issues/7": [],
@@ -66,8 +67,22 @@ class Host:
             return json.dumps(self._issue(args[2]))
         if (kind, action) == ("pr", "view"):
             fields = args[args.index("--json") + 1].split(",")
-            pull = self._pull(self._asked(args[2]))
+            pull = self._pull(int(args[2]))
             return json.dumps({name: pull[name] for name in fields})
+        if (kind, action) == ("pr", "list"):
+            head, fields = (
+                args[args.index("--head") + 1],
+                args[args.index("--json") + 1],
+            )
+            every = args[args.index("--state") + 1] == "all"
+            found = [self._pull(n) for n in self.pulls if self._head(n) == head]
+            return json.dumps(
+                [
+                    {name: pull[name] for name in fields.split(",")}
+                    for pull in found
+                    if every or pull["state"] == "OPEN"
+                ]
+            )
         if (kind, action) == ("pr", "comment"):
             self.fake.calls.append(list(args))
             body = Path(args[args.index("--body-file") + 1]).read_text("utf-8")
@@ -78,16 +93,8 @@ class Host:
             return self._edit(action.rsplit("/", 1)[-1], args)
         return self.answer(args, repo)
 
-    @staticmethod
-    def _head(number: int) -> str:
-        return {9: "trips", 20: "develop"}.get(number, f"trips-{number}")
-
-    def _asked(self, target: str) -> int:
-        """The pull request gh finds: by its number, or by the name of its branch."""
-        for number in self.pulls:
-            if target in (str(number), self._head(number)):
-                return number
-        raise gh.GhError(f'no pull requests found for branch "{target}"')
+    def _head(self, number: int) -> str:
+        return self.heads.get(number, f"trips-{number}")
 
     def _issue(self, number: str) -> dict[str, Any]:
         linked = sorted(self.pulls.keys() - self.unlinked)
@@ -109,7 +116,7 @@ class Host:
             "url": f"{REPO}/pull/{number}",
             "baseRefName": "develop",
             "isDraft": False,
-            "isCrossRepository": False,
+            "isCrossRepository": number in self.forks,
             "headRefName": self._head(number),
             "body": self.bodies.get(number, "Closes #7 and fixes #8"),
             "comments": self.comments.get(f"pull/{number}", []),
@@ -262,13 +269,90 @@ def test_a_branch_with_no_pull_request_never_merges_another_ones(
     assert not any(call[:2] == ["pr", "merge"] for call in host.fake.calls)
 
 
+@pytest.mark.parametrize(
+    ("states", "expected"),
+    [
+        ({9: CLOSED, 14: OPEN, 15: CLOSED}, 14),
+        ({9: MERGED, 14: MERGED, 15: CLOSED}, 14),
+        ({9: OPEN, 14: OPEN}, 14),
+        ({9: CLOSED, 14: CLOSED}, 12),
+    ],
+)
+def test_of_several_for_one_branch_the_open_one_comes_first(
+    host: Host, states: dict[int, str], expected: int
+) -> None:
+    host.pulls = {
+        n: {"state": state, "mergedAt": "2026-12-01T00:00:00Z"}
+        for n, state in {**states, 12: OPEN}.items()
+    }
+    host.heads.update({14: "trips", 15: "trips"})
+
+    found = pull_request(7, host._issue("7"), None)
+
+    assert found
+    assert found["number"] == expected
+
+
+def test_a_release_merged_from_the_default_branch_is_not_its_pull_request(
+    host: Host, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.pulls[20] = {"state": "MERGED", "mergedAt": "2026-12-01T00:00:00Z"}
+    host.put("pull/9", _review([BUG]))
+    fake_git.on("branch", "--show-current", returns="develop\n")
+
+    assert main(["review", "7"]) == 0
+    assert f"pull request: {REPO}/pull/9\n" in capsys.readouterr().out
+    assert main(["merge", "7"]) == 1
+    assert 'no pull requests found for branch "develop"' in capsys.readouterr().err
+    assert not any("--delete" in call for call in fake_git.calls)
+
+
+def test_a_release_open_from_the_default_branch_is_its_pull_request(
+    host: Host, fake_git: FakeGit
+) -> None:
+    host.pulls = {20: {"state": "OPEN", "mergedAt": None}, 21: host.pulls[9]}
+    fake_git.on("branch", "--show-current", returns="develop\n")
+
+    found = pull_request(7, host._issue("7"), None)
+
+    assert found
+    assert found["number"] == 20
+
+
+def test_a_forks_branch_of_the_same_name_is_another_one(
+    host: Host, tmp_path: Path
+) -> None:
+    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
+    host.heads[12] = "trips"
+    host.forks = {12}
+
+    assert main(["review", "7", "pass", _file(tmp_path, [BUG])]) == 0
+
+    assert len(host.reviews("pull/9")) == 1
+    assert host.reviews("pull/12") == []
+
+
+def test_a_branch_named_with_digits_is_no_number(
+    host: Host, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.heads[9] = "12"
+    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
+    host.put("pull/9", _review([BUG]))
+    fake_git.on("branch", "--show-current", returns="12\n")
+
+    assert main(["review", "7"]) == 0
+    assert f"pull request: {REPO}/pull/9\n" in capsys.readouterr().out
+    assert main(["merge", "7"]) == 1
+    assert "#7 is not reviewed clean: F1 open, on PR #9" in capsys.readouterr().err
+
+
 def test_a_failed_call_never_sends_the_review_elsewhere(
     host: Host, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     host.pulls[12] = {"state": "OPEN", "mergedAt": None}
 
     def refused(args: Sequence[str], repo: str | None = None) -> str:
-        if list(args[:3]) == ["pr", "view", "trips"]:
+        if list(args[:2]) == ["pr", "list"]:
             raise gh.GhError("HTTP 502")
         return host.run(args, repo)
 

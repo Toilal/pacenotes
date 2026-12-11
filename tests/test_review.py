@@ -884,6 +884,8 @@ def _world(
             "comments": list(comments),
         },
     )
+    listed = {"number": 9, "state": "OPEN", "isCrossRepository": False}
+    fake_gh.on("pr", "list", returns=[listed])
     fake_gh.on("pr", "comment", returns=f"{REPO}/pull/9#issuecomment-1\n")
     fake_gh.on("api", returns={"default_branch": "develop"})
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})

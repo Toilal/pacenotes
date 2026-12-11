@@ -336,6 +336,8 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_git.on("worktree", "list", returns="worktree /repo\nHEAD abc\n")
     fake_git.on("pull")
     fake_gh.on("api", returns=REPO)
+    listed = {"number": 9, "state": "OPEN", "isCrossRepository": False}
+    fake_gh.on("pr", "list", returns=[listed])
     fake_gh.on("pr", "view", returns={**_PR, "body": body})
     fake_gh.on("pr", "ready")
     fake_gh.on("pr", "merge")
