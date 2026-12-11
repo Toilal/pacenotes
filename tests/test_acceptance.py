@@ -179,6 +179,32 @@ def test_ac_format_changes_nothing_while_a_proof_is_under_an_unticked_criterion(
     assert not fake_gh.body_files
 
 
+HOW, SAW = "🚀 prod, the error rate", "👁️ looked in prod: 0.2%"
+
+
+@pytest.mark.parametrize(
+    ("below", "note"),
+    [
+        ([HOW, SAW], "looked in prod: 0.2%"),
+        ([HOW, "proof: looked in prod: 0.2%"], "looked in prod: 0.2%"),
+        (["after deployment: prod", SAW], "looked in prod: 0.2%"),
+        ([SAW, "after deployment: prod"], "looked in prod: 0.2%"),
+        (["proof: a.py::t1", "proof: b.py::t2"], "a.py::t1, b.py::t2"),
+        ([HOW], "prod, the error rate"),
+    ],
+)
+def test_the_proof_of_a_deferred_criterion_ticked_by_hand_is_its_note(
+    below: list[str], note: str
+) -> None:
+    ticked = "- [x] <!-- pacenotes:ac AC-1 deferred --> **AC-1** When a, then b."
+    content = "\n  ".join([ticked, *below])
+
+    criteria, malformed = read(normalize(content, read(content)[0]))
+
+    assert malformed == []
+    assert [(c.id, c.status, c.note) for c in criteria] == [("AC-1", VERIFIED, note)]
+
+
 def _rewritten(*lines: str) -> list[tuple[str, str, str]]:
     """The fixture's criteria rewritten as these lines: id, status and note of each."""
     criteria, malformed = read(normalize("\n".join(lines), read(CRITERIA)[0]))
