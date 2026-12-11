@@ -55,7 +55,8 @@ nothing of how it was made: judge it from the code.
    - it is one of the earlier findings listed in 3: in `known`, with that one's id. When
      it shows that a fix listed in 2 does not hold, that one is in `reopened` too; when
      it shows so of an older fix, it is a finding of its own instead;
-   - it does not hold: in `dismissed`, with the proof.
+   - it does not hold: in `dismissed`, with the proof; one dismissed in an earlier pass
+     is listed in 3 with its proof, to take again if it still stands.
 $native
 2. Each finding below was fixed since the last review. Check that the fix holds, that
    it does not just move the defect, and that its test fails without it.
@@ -243,6 +244,13 @@ def _brief(number: int, review: Review, item: dict[str, Any], opened: Opened) ->
     earlier = [
         f"{f.id} {f.grade}{f' `{f.where}`' if f.where else ''}: {f.title} → {f.outcome}"
         for f in review.findings
+    ]
+    earlier += [
+        f"dismissed in pass {done.number}{f' `{where}`' if where else ''}: "
+        f"{found['title']} → {found['reason']}"
+        for done in review.passes
+        for found in done.ruled_out
+        for where in [found["where"]]
     ]
     return BRIEF.substitute(
         branch=git.branch(root),
