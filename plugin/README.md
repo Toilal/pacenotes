@@ -16,7 +16,9 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 - **Runs** `python3 scripts/pacenotes` (standard library only), which calls the GitHub
   CLI `gh` with your login and `git` in your checkout: it reads the repository's
   settings, labels, issues and comments; when asked, creates or updates pacenotes'
-  labels, writes and commits issue templates into `.github/ISSUE_TEMPLATE/` (`setup`),
+  labels, renames those under an old name (or, when the new one is there already, gives it
+  to their issues and pull requests, then deletes the old one), writes and commits issue
+  templates into `.github/ISSUE_TEMPLATE/` (`setup`),
   opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
   boxes of its description (`section --fill`, `check`) and the marks on its acceptance
   criteria (`ac`), keeps its review comment (`review`), rewrites issues on their
