@@ -44,7 +44,7 @@ def needed(number: int, pr: dict[str, Any] | None) -> dict[str, Any]:
     if pr is None:
         raise ReviewError(
             f"#{number} has no pull request to keep its review on: "
-            f"`pacenotes pr {number}` opens it"
+            f"`pacenotes pr {number}` opens it, or has the branch's own close the issue"
         )
     return pr
 
