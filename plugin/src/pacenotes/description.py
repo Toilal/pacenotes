@@ -5,9 +5,10 @@ the same text, so that writing one changes no other."""
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from pacenotes import markdown
 from pacenotes.sections import SEPARATOR, Section, SectionError, read
 
 CAUSE = "cause"
@@ -25,15 +26,6 @@ STARTS_CLOSING = re.compile(
 )
 UNNUMBERED = re.compile(rf"^([ \t]*{KEYWORD}:?[ \t]+#)[ \t]*$", re.I | re.M)
 RULE = re.compile(r"(?:\A|(?<=\n))[ \t]*\n---[ \t]*(?:\n|\Z)")
-NEW_BLOCK = r"\n[ \t]*(?:\n|<!--|#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|>|```|~~~|---)"
-CODE_OR_COMMENT = re.compile(
-    r"(?P<code>^[ \t]*(?:(?P<back>```+)[^`\n]*|(?P<tilde>~~~+)(?!~)[^\n]*)$"
-    r".*?^[ \t]*(?:(?P=back)`*|(?P=tilde)~*)[ \t]*$|"
-    rf"(?<![\\`])(?P<tick>`+)(?!`)(?:(?!{NEW_BLOCK}).)+?(?<!`)(?P=tick)(?!`))|"
-    rf"^ {{0,3}}<!--.*?-->|<!--(?:(?!{NEW_BLOCK}).)*?-->",
-    re.M | re.S,
-)
-LEFT_OPEN = re.compile(r"^ {0,3}(?:```+[^`\n]*$|~~~|<!--)", re.M)
 ANCHOR = re.compile(r"<!-- pacenotes:(?:section ([a-z_]+)|closes) -->")
 
 
@@ -57,19 +49,27 @@ class Part:
         self.text = "\n".join([*lines, "", ""])
 
 
+def _without(text: str, put: Callable[[str, bool], str]) -> str:
+    """The text with something put in place of each code and comment it holds."""
+    out, at = "", 0
+    for span in markdown.spans(text):
+        out += text[at : span.start] + put(text[span.start : span.end], span.code)
+        at = span.end
+    return out + text[at:]
+
+
 def _plain(text: str) -> str:
     """The text with dots for its code and blanks for its comments, where GitHub reads
     neither an issue to close nor a line of Markdown. Each character keeps its place."""
 
-    def hide(found: re.Match[str]) -> str:
-        return re.sub(r"[^\n]", "." if found["code"] else " ", found[0])
-
-    return CODE_OR_COMMENT.sub(hide, text)
+    return _without(
+        text, lambda shown, code: re.sub(r"[^\n]", "." if code else " ", shown)
+    )
 
 
 def whole(text: str, where: str) -> str:
     """The text, unless GitHub would take all that follows it for code or a comment."""
-    if LEFT_OPEN.search(_plain(text.replace("\r\n", "\n"))):
+    if markdown.left_open(text.replace("\r\n", "\n")):
         raise SectionError(f"{where}: a code block or a comment is never closed")
     return text
 
@@ -105,13 +105,14 @@ def written_at(body: str) -> str:
 def _anchors(body: str) -> list[tuple[int, str]]:
     """Where each part starts, with its id: an anchor shown in code is not one."""
     found = []
-    for token in CODE_OR_COMMENT.finditer(body):
-        anchor = ANCHOR.fullmatch(token[0])
+    for span in markdown.spans(body):
+        shown = body[span.start : span.end]
+        anchor = ANCHOR.fullmatch(shown)
         if not anchor:
             continue
-        line = body[body.rfind("\n", 0, token.start()) + 1 :].partition("\n")[0]
-        if line.rstrip() == token[0]:
-            found.append((token.start(), anchor[1] or CLOSES))
+        line = body[body.rfind("\n", 0, span.start) + 1 :].partition("\n")[0]
+        if line.rstrip() == shown:
+            found.append((span.start, anchor[1] or CLOSES))
     return found
 
 
@@ -144,7 +145,7 @@ def _of_sections(parts: list[Part]) -> list[Part]:
 
 def _visible(text: str) -> str:
     """What GitHub shows of it: its comments left out, but for those in code."""
-    return CODE_OR_COMMENT.sub(lambda found: found["code"] or "", text).strip()
+    return _without(text, lambda shown, code: shown if code else "").strip()
 
 
 def sections(body: str) -> list[Section]:

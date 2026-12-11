@@ -67,6 +67,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
       the repository's own template, found by its `pacenotes:template` marker.
     - `sections.py` — an issue body cut at its anchors: a section read or replaced
       alone.
+    - `markdown.py` — where a text holds code and comments, as GitHub's parser reads it.
     - `description.py` — a pull request's description: its sections, the lines that
       close issues after them, the commit it was written at.
     - `acceptance.py` — the acceptance criteria's one format, read, written,

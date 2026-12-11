@@ -538,6 +538,24 @@ def test_what_code_shows_is_text(fence: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "shown", ["- ```sh\n  ls\n  ```", "* ```\n  ls\n  ```", "1. ~~~\n   ls\n   ~~~"]
+)
+def test_a_code_block_opened_on_a_list_items_line_is_one(
+    host: Host, shown: str
+) -> None:
+    assert host.pr(brief=shown, changes="- A list.", decisions=shown) == 0
+    present = [s.id for s in description.sections(host.body or "")]
+    assert present == ["brief", "changes", "decisions", "to_know"]
+    assert description.closes(f"{shown}\n\nCloses #8\n\n```\nx\n```\n", 8)
+
+    assert host.pr(brief="Short.") == 0
+
+    assert host.section("brief") == "Short."
+    assert host.section("changes") == "- A list."
+    assert host.section("decisions") == shown
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "```\nCloses #7\n```",
