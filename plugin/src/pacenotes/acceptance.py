@@ -84,6 +84,16 @@ class _Note:
         status = DEFERRED if given[0] == proof.LATER else VERIFIED
         return cls(status, given[1], line.strip())
 
+    def belongs_to(self, criterion: Criterion, in_format: bool) -> bool:
+        """Whether the line is that criterion's note, not a criterion of its own that
+        starts with an emoji."""
+        if criterion.note:
+            return False
+        if not self.shown:
+            return True
+        settled = criterion.status != PENDING
+        return in_format and (settled or proof.names_a_test(self.shown))
+
     def under(self, criterion: Criterion) -> Criterion:
         shown = self.shown if self.status == criterion.status else ""
         return replace(criterion, note=self.text, shown=shown)
@@ -111,7 +121,12 @@ def read(content: str) -> tuple[list[Criterion], list[str]]:
                 malformed.append(line)
                 continue
             criteria.append(Criterion(item.group(2), item.group(5).strip(), status))
-        elif note and criteria and criteria[-1].status == note.status:
+        elif (
+            note
+            and criteria
+            and criteria[-1].status == note.status
+            and not criteria[-1].note
+        ):
             criteria[-1] = note.under(criteria[-1])
         else:
             malformed.append(line)
@@ -171,7 +186,7 @@ def normalize(text: str, previous: list[Criterion]) -> str:
                 status = VERIFIED
             written.append(Criterion(item.group(2), item.group(5).strip(), status))
             in_format = True
-        elif note and written and (in_format or not note.shown):
+        elif note and written and note.belongs_to(written[-1], in_format):
             written[-1] = note.under(written[-1])
         else:
             match = LOOSE.match(line.strip())

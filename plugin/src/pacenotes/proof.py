@@ -78,6 +78,10 @@ def given(line: str) -> tuple[str, str] | None:
     return kind, text
 
 
+def names_a_test(line: str) -> bool:
+    return bool(LINK.search(line) or UNLINKED.search(line))
+
+
 def _indent(line: str) -> int:
     return len(line) - len(line.lstrip())
 

@@ -125,6 +125,46 @@ def test_a_criterion_written_with_an_emoji_first_is_not_a_note() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("box", "below", "note"),
+    [
+        (" ", "", ""),
+        ("x", "\n  👁️ seen by hand", "seen by hand"),
+        ("x", "\n  proof: by hand", "by hand"),
+    ],
+)
+@pytest.mark.parametrize("emoji", ["🚀", "👁️", "🧪"])
+def test_a_criterion_added_under_one_in_format_is_not_its_note(
+    box: str, below: str, note: str, emoji: str
+) -> None:
+    above = f"- [{box}] <!-- pacenotes:ac AC-1 --> **AC-1** When a, then b.{below}"
+    added = f"{emoji} The app launches when clicked."
+    content = f"{above}\n  {added}"
+    previous, malformed = read(content)
+
+    criteria, left = read(normalize(content, previous))
+
+    assert malformed == [f"  {added}"]
+    assert left == []
+    assert [(c.id, c.text, c.note) for c in criteria] == [
+        ("AC-1", "When a, then b.", note),
+        ("AC-2", added, ""),
+    ]
+
+
+def test_the_test_of_a_criterion_unticked_by_hand_is_no_criterion() -> None:
+    content = CRITERIA.replace("- [x]", "- [ ]")
+
+    criteria, malformed = read(normalize(content, read(content)[0]))
+
+    assert malformed == []
+    assert [(c.id, c.status) for c in criteria] == [
+        ("AC-1", PENDING),
+        ("AC-2", DEFERRED),
+        ("AC-3", PENDING),
+    ]
+
+
 def _rewritten(*lines: str) -> list[tuple[str, str, str]]:
     """The fixture's criteria rewritten as these lines: id, status and note of each."""
     criteria, malformed = read(normalize("\n".join(lines), read(CRITERIA)[0]))
