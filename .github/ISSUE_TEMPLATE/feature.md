@@ -5,6 +5,7 @@ labels: ["type:feature", "status:refine"]
 ---
 
 <!-- pacenotes:template feature -->
+<!-- pacenotes:lang en -->
 
 <!-- pacenotes:section brief -->
 ### 🗣️ In short

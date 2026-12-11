@@ -5,6 +5,7 @@ labels: ["type:tech", "status:refine"]
 ---
 
 <!-- pacenotes:template tech -->
+<!-- pacenotes:lang en -->
 
 <!-- pacenotes:section brief -->
 ### 🗣️ In short
