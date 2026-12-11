@@ -7,7 +7,7 @@ from typing import Any
 from pacenotes import acceptance, comments, gh, review_place, templates
 from pacenotes.commands.set import _group
 from pacenotes.issues import Issue
-from pacenotes.review import verdict
+from pacenotes.review import ReviewError, verdict
 from pacenotes.review_comment import MARKER, STATE
 from pacenotes.sections import (
     READINESS,
@@ -57,6 +57,21 @@ def _comments(item: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _reviewed(item: dict[str, Any], repo: str | None) -> tuple[str, str]:
+    """The link of the issue's pull request and where its review stands, or why it
+    cannot be read: the issue is shown all the same."""
+    url = ""
+    try:
+        pr = review_place.pull_request(item, repo)
+        url = str(pr["url"]) if pr else ""
+        review = review_place.load(item, pr)
+    except (gh.GhError, ReviewError) as error:
+        return url, f"cannot be read, {error}"
+    if not (pr or review.passes or review.opened):
+        return "", ""
+    return url, verdict(review).replace("**", "")
+
+
 def read(number: int, repo: str | None) -> dict[str, Any]:
     """The issue as pacenotes reads it: its labels decoded, its sections without
     their hints, its readiness, its pull request and where its review stands, its
@@ -67,9 +82,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
     prefix, sections = parse(body)
     boxes = checks(body)
     _, criteria, _ = acceptance.of_issue(body)
-    pr = review_place.pull_request(item, repo)
-    review = review_place.load(item, pr)
-    reviewed = pr or review.passes or review.opened
+    pr, reviewed = _reviewed(item, repo)
     return {
         "number": issue.number,
         "title": issue.title,
@@ -83,8 +96,8 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
         "template": bool(sections),
         "language": templates.said(body) if sections else "",
         "acceptance": acceptance.summary(criteria) if criteria else "",
-        "pull_request": str(pr["url"]) if pr else "",
-        "review": verdict(review).replace("**", "") if reviewed else "",
+        "pull_request": pr,
+        "review": reviewed,
         "readiness": {
             "ticked": [box for box, ticked in boxes if ticked],
             "unticked": [box for box, ticked in boxes if not ticked],
