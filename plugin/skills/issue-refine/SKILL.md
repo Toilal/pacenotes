@@ -23,7 +23,8 @@ answers and ask only about a decision that blocks.
 1. **Read** `pacenotes show <N>`, its comments included, the issues it links
    (`pacenotes show OTHER --comments none`), the code it touches, the repository's
    `CLAUDE.md` files and `CONTRIBUTING.md`. An issue on no template:
-   `pacenotes adopt <N> --apply` first.
+   `pacenotes adopt <N> --lang LANG --apply` first, `LANG` the code of the language it
+   is written in.
 2. **Settle** each point it leaves open: a behaviour, a migration, a compatibility, the
    edge of the scope. For a bug, find the root cause.
 3. **Write** it all into the issue's description, and nowhere else: never a comment.

@@ -8,7 +8,7 @@ from typing import Any
 from pacenotes import gh
 from pacenotes.schema import KIND_LABELS, STATUS_PREFIX, kind_of
 from pacenotes.sections import fill, parse
-from pacenotes.templates import MARKER, body_for
+from pacenotes.templates import MARKER, body_for, said
 
 FIELDS = "number,title,labels,body"
 
@@ -55,10 +55,11 @@ def step(
             )
             continue
         todo += 1
-        print(f"+ #{number} on the {chosen} template: {title}")
+        template, template_labels, _ = body_for(chosen, lang, Path.cwd(), repo)
+        language = said(template, "a language it does not say")
+        print(f"+ #{number} on the {chosen} template, in {language}: {title}")
         if not apply:
             continue
-        template, template_labels, _ = body_for(chosen, lang, Path.cwd(), repo)
         new_body = (
             fill(template, {"context": quoted(body)}) if body.strip() else template
         )

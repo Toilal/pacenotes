@@ -329,7 +329,7 @@ def test_ac_on_an_issue_on_no_template_says_so(
     _view(fake_gh, "Plain text.")
 
     assert main(["ac", "7"]) == 1
-    assert "pacenotes adopt 7 --apply" in capsys.readouterr().err
+    assert "pacenotes adopt 7 --lang LANG --apply" in capsys.readouterr().err
 
 
 def test_new_writes_its_criteria_in_format(fake_gh: FakeGh, tmp_path: Path) -> None:

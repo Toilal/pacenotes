@@ -118,7 +118,9 @@ def _text(found: dict[str, Any]) -> str:
         lines.append(found["acceptance"])
     sections = found["sections"]
     if not found["template"]:
-        lines.append(f"on no template: pacenotes adopt {found['number']} --apply")
+        lines.append(
+            f"on no template: pacenotes adopt {found['number']} --lang LANG --apply"
+        )
         lines += ["", found["body"]] if found["body"] else []
     empty = [s["id"] for s in sections if s["state"] == "empty"]
     if empty:

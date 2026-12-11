@@ -525,3 +525,16 @@ def test_a_language_without_words_is_for_the_repository_to_say(
     assert "<!-- pacenotes:lang LANG --> in a template of your own" in (
         capsys.readouterr().err
     )
+
+
+def test_adopt_says_the_language_and_how_to_give_it(
+    repo: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "view", returns=issue(7, "bug") | {"body": "Ça plante."})
+    fake_gh.on("issue", "edit")
+
+    assert main(["adopt", "7"]) == 0
+    assert "+ #7 on the bug template, in English (en): " in capsys.readouterr().out
+    assert main(["adopt", "7", "--lang", "fr", "--apply"]) == 0
+    assert "+ #7 on the bug template, in Français (fr): " in capsys.readouterr().out
+    assert language_of(fake_gh.body_files[-1]) == "fr"

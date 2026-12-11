@@ -49,7 +49,7 @@ def run(args: argparse.Namespace) -> int:
     if not present:
         raise AcceptanceError(
             f"#{args.number} has no acceptance section: "
-            f"`pacenotes adopt {args.number} --apply` puts it on a template"
+            f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"
         )
     if args.format and malformed:
         _, sections = parse(body)

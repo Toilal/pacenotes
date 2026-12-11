@@ -27,4 +27,4 @@ pacenotes setup --lang LANG --apply [--adopt]        # does it
 4. Apply, and show the output.
 5. Say what is left: push the templates' commit the way the repository does, and for each
    issue listed without a kind, `pacenotes set <N> --kind bug` (or another) then
-   `pacenotes adopt <N> --apply`.
+   `pacenotes adopt <N> --lang LANG --apply`.

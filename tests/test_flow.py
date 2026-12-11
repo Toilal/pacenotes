@@ -126,7 +126,7 @@ def test_show_points_an_issue_on_no_template_to_adopt(
 
     out = capsys.readouterr().out
     assert "bug · no status" in out
-    assert "pacenotes adopt 7 --apply" in out
+    assert "pacenotes adopt 7 --lang LANG --apply" in out
     assert out.rstrip().endswith("It crashes.")
 
 
