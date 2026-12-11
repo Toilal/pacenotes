@@ -35,6 +35,24 @@ from pacenotes.templates import language_of, said
 LIGHT = {"XS", "S"}
 NATIVE_OPTIONS = "--include-nits --include-pre-existing"
 OR_DISMISS = "or dismiss ID --reason PROOF"
+# What the reviewer keeps and looks for: the first pass finds the defects of the branch,
+# the later ones check its fixes.
+KEEPS = """\
+   - it holds: in the `native` of one of your `findings`, told and graded by you; those
+     that are the same defect go together in one finding;"""
+LOOKS = """\
+Look yourself for defects in what is to review now: correctness bugs it adds, rules
+   it breaks. Report only a defect you can show with a concrete scenario."""
+LATER_KEEPS = """\
+   - it holds, and is critical or major and added by this branch: in the `native` of one
+     of your `findings`, told and graded by you; those that are the same defect go
+     together in one finding;
+   - it holds, but is minor or was there before the branch: in `dismissed`, saying
+     so;"""
+LATER_LOOKS = """\
+Look yourself, in what is to review now, for a critical or major defect it adds, that
+   you can show with a concrete scenario. Report no other one: the first pass read the
+   branch whole, this one checks its fixes."""
 BRIEF = Template(
     """\
 You review, read-only, the branch `$branch` of issue #$number, in the checkout
@@ -51,8 +69,9 @@ nothing of how it was made: judge it from the code.
    below, numbered `N1`, `N2`… Its reviewer knew nothing of the earlier passes, and may
    be wrong. Check each one against the code, by running it whenever you can, then give
    it one place in your answer, and only one:
-   - it holds: in the `native` of one of your `findings`, told and graded by you; those
-     that are the same defect go together in one finding;
+$keeps
+   - it asks for what the issue leaves out of its scope: in `dismissed`, quoting the
+     issue;
    - it is one of the earlier findings listed in 3: in `known`, with that one's id. When
      it shows that a fix listed in 2 does not hold, that one is in `reopened` too; when
      it shows so of an older fix, it is a finding of its own instead;
@@ -64,14 +83,13 @@ $native
 $fixed
 3. The findings of the earlier passes, and what became of each:
 $earlier
-4. Look yourself for defects in what is to review now: correctness bugs it adds, rules
-   it breaks. The rest of the change was reviewed already: read it as context. Report
-   only a defect you can show with a concrete scenario.
+4. $looks
 
 Each finding says, in $language:
 - `criticality`: `critical` (data lost or damaged, a security hole, the main use
-  broken), `major` (a wrong result or a failure in a real case) or `minor` (no wrong
-  result for the user);
+  broken), `major` (a wrong result or a failure when the documented use is followed) or
+  `minor` (no wrong result for the user, or one that takes a misuse, such as a wrong
+  file, branch or option, and loses no data);
 - `pre_existing`: true when it was there before the change and is no worse since;
 - `title`: the defect in a few words, whole;
 - `problem`: what the code does wrong; `scenario`: the steps and the values that run
@@ -85,7 +103,8 @@ naming the fixes that do not hold, `brief` as it is here:
 "findings": [{"native": ["N1", "N3"], "criticality": "major", "pre_existing": false,
 "file": "path/to/file.py", "line": 12, "title": "…", "problem": "…", "scenario": "…",
 "consequence": "…"}], "dismissed": {"N2": {"title": "the defect it claims, in a few
-words", "reason": "the proof that it does not hold"}}, "known": {"N4": "F3"},
+words", "reason": "the proof that it does not hold, or why it is not kept"}},
+"known": {"N4": "F3"},
 "reopened": {"F1": "why the fix does not hold"}}
 Each part is left empty when it has nothing:
 {"brief": "$brief", "findings": [], "dismissed": {}, "known": {}, "reopened": {}}
@@ -171,9 +190,10 @@ def _steps(
         )
     start = _start(review, base, head, root)
     cli = f"pacenotes review {number}"
+    options = "" if review.passes else f"{NATIVE_OPTIONS} "
     return f"""
   1. the native review: the `code-review` skill, args "{_level(review, item)} \
-{NATIVE_OPTIONS} {start}...{head}"
+{options}{start}...{head}"
   2. its findings, all and as they are, as a JSON list to FILE, then \
 `{cli} brief FILE --commit {head[:12]}{extra}`: the task of a reviewer with a fresh \
 context
@@ -287,6 +307,8 @@ def _brief(number: int, review: Review, item: dict[str, Any], opened: Opened) ->
     ]
     return BRIEF.substitute(
         brief=opened.id,
+        keeps=LATER_KEEPS if review.passes else KEEPS,
+        looks=LATER_LOOKS if review.passes else LOOKS,
         branch=git.branch(root),
         number=number,
         root=root,
