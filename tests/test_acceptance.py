@@ -384,6 +384,17 @@ def test_ac_and_show_print_a_proof_as_it_was_given(
     assert "blob" not in out
 
 
+@pytest.mark.parametrize("way", ["--proof", "--defer"])
+def test_ac_keeps_a_note_of_several_lines_on_one(fake_gh: FakeGh, way: str) -> None:
+    _view(fake_gh, _body())
+
+    assert main(["ac", "7", "AC-3", way, "`uv run pytest`:\n\n3 passed\n"]) == 0
+
+    _, criteria, malformed = of_issue(fake_gh.body_files[0])
+    assert malformed == []
+    assert criteria[2].note == "`uv run pytest`: 3 passed"
+
+
 def test_ac_defers_and_resets(fake_gh: FakeGh) -> None:
     _view(fake_gh, _body())
 

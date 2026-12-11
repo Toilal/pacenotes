@@ -222,6 +222,7 @@ def mark(
             f"no criterion {', '.join(unknown)} in the issue "
             f"(criteria: {', '.join(present) or 'none'})"
         )
+    note = " ".join(note.split())
     if status != PENDING and not note:
         raise AcceptanceError(
             f"a {status} criterion says how: give its {NOTES[status]}"
