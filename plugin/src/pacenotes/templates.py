@@ -20,6 +20,7 @@ MARKER = re.compile(r"^<!-- pacenotes:template ([a-z]+) -->[ \t]*$", re.M)
 LANG = re.compile(
     r"^<!-- pacenotes:lang ([A-Za-z]+(?:[-_][A-Za-z0-9]+)*) -->[ \t]*$", re.M
 )
+LANG_CODE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]+)*")
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n+", re.S)
 
 EMOJIS = {
@@ -169,6 +170,10 @@ def asked(lang: str | None) -> str | None:
     if not lang:
         return None
     code = lang_code(lang)
+    if not LANG_CODE.fullmatch(code):
+        raise TemplateError(
+            f"{lang!r} is not a language's code, such as `fr` or `pt-BR`"
+        )
     locale(_base(code))
     return code
 

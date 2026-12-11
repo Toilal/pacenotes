@@ -519,6 +519,16 @@ def test_the_language_is_kept_as_given_whatever_words_it_borrows(repo: Path) -> 
         assert (language_of(body), f"### 🧩 {title}\n" in body) == (lang, True)
 
 
+@pytest.mark.parametrize("lang", ["fr_FR.UTF-8", "french", "fr-", "fr -->"])
+def test_lang_takes_a_language_code_only(
+    repo: Path, capsys: pytest.CaptureFixture[str], lang: str
+) -> None:
+    _own(repo, "bug.md", "<!-- pacenotes:template bug -->\n\nLe souci :\n")
+
+    assert main(["template", "bug", "--lang", lang]) == 1
+    assert "not a language's code" in capsys.readouterr().err
+
+
 def test_a_language_without_words_is_for_the_repository_to_say(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
