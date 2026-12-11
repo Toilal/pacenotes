@@ -336,6 +336,19 @@ def test_a_finding_tells_its_parts_apart_and_its_whole_title() -> None:
     assert "- **Consequence**: Two.\n" in body
 
 
+@pytest.mark.parametrize(
+    ("title", "shown"),
+    [
+        ("`` </details> `x`", "`` &lt;/details&gt; `x`"),
+        ("`` a `</details>` b ``", "`` a `</details>` b ``"),
+    ],
+)
+def test_a_findings_text_never_closes_the_panel(title: str, shown: str) -> None:
+    body = render(_reviewed([{**BUG, "title": title}]), REPO)
+
+    assert f"· Major · {shown}\n" in body
+
+
 def test_a_fixed_finding_gets_a_check_and_the_link_to_its_commit() -> None:
     review = _reviewed([{**BUG, "title": "`a<b` is off"}, WORSE, OLD])
     review.fix("F1", FIX, "fix: count the last", "tests/t.py::test_a")

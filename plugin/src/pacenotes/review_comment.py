@@ -32,7 +32,7 @@ STATE = re.compile(r"^<!-- pacenotes:review-state (.*) -->\s*$", re.M)
 LAYOUT = Path(__file__).with_suffix(".md")
 BLOCK = re.compile(r"^%% ([a-z_]+)\n", re.M)
 VALUE = re.compile(r"\$(?:\{([a-z_]+)\}|([a-z_]+))")
-CODE = re.compile(r"(`+)(.+?)\1")
+CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 
 
 def of_comment(body: str) -> Review:
