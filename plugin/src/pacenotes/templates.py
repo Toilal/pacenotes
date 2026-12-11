@@ -21,6 +21,7 @@ LANG = re.compile(
     r"^<!-- pacenotes:lang ([A-Za-z]+(?:[-_][A-Za-z0-9]+)*) -->[ \t]*$", re.M
 )
 LANG_CODE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]+)*")
+CODE_BLOCK = re.compile(r"^(```+|~~~+).*?^\1[ \t]*$", re.M | re.S)
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n+", re.S)
 
 EMOJIS = {
@@ -131,8 +132,9 @@ def _told(body: str) -> str:
     """The language an issue says it is in, above its first section, else the only
     one whose titles most of its sections have, else ''."""
     header, sections = parse(body.replace("\r\n", "\n"))
+    header = CODE_BLOCK.sub("", header)
     told = LANG.search(header)
-    if told and (sections or MARKER.match(header.lstrip())):
+    if told and (sections or MARKER.search(header)):
         return lang_code(told[1])
 
     def known(lang: str) -> int:
