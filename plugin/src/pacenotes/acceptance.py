@@ -87,12 +87,15 @@ class _Note:
     def belongs_to(self, criterion: Criterion, in_format: bool) -> bool:
         """Whether the line is that criterion's note, not a criterion of its own that
         starts with an emoji."""
+        pending = criterion.status == PENDING
+        if in_format and pending and self.shown and self.status == VERIFIED:
+            raise AcceptanceError(
+                f"{criterion.id} is not ticked, but has a proof under it, "
+                f"{self.shown!r}: tick it if it holds, else delete that line"
+            )
         if criterion.note:
             return False
-        if not self.shown:
-            return True
-        settled = criterion.status != PENDING
-        return in_format and (settled or proof.names_a_test(self.shown))
+        return not self.shown or not pending
 
     def under(self, criterion: Criterion) -> Criterion:
         shown = self.shown if self.status == criterion.status else ""

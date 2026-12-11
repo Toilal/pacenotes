@@ -88,10 +88,6 @@ def given(line: str) -> tuple[str, str] | None:
     return kind, text
 
 
-def names_a_test(line: str) -> bool:
-    return bool(LINK.search(line) or UNLINKED.search(line))
-
-
 def _only(hits: list[tuple[int, Hit]]) -> Hit | None:
     """The outermost of what was found, each with its depth, when there is only one."""
     least = min((depth for depth, _ in hits), default=0)

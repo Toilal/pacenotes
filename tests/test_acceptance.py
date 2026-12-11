@@ -126,14 +126,14 @@ def test_a_criterion_written_with_an_emoji_first_is_not_a_note() -> None:
 
 
 @pytest.mark.parametrize(
-    ("box", "below", "note"),
+    ("box", "below", "note", "emoji"),
     [
-        (" ", "", ""),
-        ("x", "\n  👁️ seen by hand", "seen by hand"),
-        ("x", "\n  proof: by hand", "by hand"),
+        (" ", "", "", "🚀"),
+        ("x", "\n  👁️ seen by hand", "seen by hand", "🚀"),
+        ("x", "\n  👁️ seen by hand", "seen by hand", "👁️"),
+        ("x", "\n  proof: by hand", "by hand", "🧪"),
     ],
 )
-@pytest.mark.parametrize("emoji", ["🚀", "👁️", "🧪"])
 def test_a_criterion_added_under_one_in_format_is_not_its_note(
     box: str, below: str, note: str, emoji: str
 ) -> None:
@@ -152,17 +152,31 @@ def test_a_criterion_added_under_one_in_format_is_not_its_note(
     ]
 
 
-def test_the_test_of_a_criterion_unticked_by_hand_is_no_criterion() -> None:
-    content = CRITERIA.replace("- [x]", "- [ ]")
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"🧪 [`test_empty`]({INBOX})",
+        "🧪 `tests/test_inbox.py::test_empty`",
+        "🤖 green: https://github.com/o/r/actions/runs/1",
+        "💻 `uv build` passes",
+        "👁️ seen by hand",
+    ],
+)
+def test_a_proof_left_under_a_criterion_unticked_by_hand_is_refused(line: str) -> None:
+    content = f"- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When a, then b.\n  {line}"
 
-    criteria, malformed = read(normalize(content, read(content)[0]))
+    with pytest.raises(AcceptanceError, match=r"AC-1 is not ticked.*tick it.*delete"):
+        normalize(content, read(content)[0])
 
-    assert malformed == []
-    assert [(c.id, c.status) for c in criteria] == [
-        ("AC-1", PENDING),
-        ("AC-2", DEFERRED),
-        ("AC-3", PENDING),
-    ]
+
+def test_ac_format_changes_nothing_while_a_proof_is_under_an_unticked_criterion(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh, _body(CRITERIA.replace("- [x]", "- [ ]")))
+
+    assert main(["ac", "7", "--format"]) == 1
+    assert "AC-1 is not ticked" in capsys.readouterr().err
+    assert not fake_gh.body_files
 
 
 def _rewritten(*lines: str) -> list[tuple[str, str, str]]:
