@@ -13,8 +13,8 @@ option first. What goes to git and GitHub is in the repository's language, witho
 personal data, credentials or internal names.
 
 Arguments: `$ARGUMENTS`: what the issue is about (by default, what the conversation is
-about), then `autonomy` to take the recommended
-answers and ask only about a decision that blocks.
+about), then `autonomy` to take the recommended answers and ask only about a decision
+that blocks.
 
 1. `pacenotes labels`: the labels and what each means. Any to create (`+`): the
    repository is not set up, offer the `issue-setup` skill first.

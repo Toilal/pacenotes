@@ -1,9 +1,9 @@
 # pacenotes
 
-A repository's GitHub issues as the database of its development: ten skills set a
-repository up, open an issue, refine it with you, pick the next one, build it in a
-worktree, review and fix it in a loop, prove its acceptance criteria and merge it; two
-of them chain the others. Install it from Claude Code:
+A repository's GitHub issues as the database of its development: eleven skills set a
+repository up, look for ideas with you, open an issue, refine it with you, pick the next
+one, build it in a worktree, review and fix it in a loop, prove its acceptance criteria
+and merge it; two of them chain the others. Install it from Claude Code:
 
 ```
 /plugin install pacenotes --marketplace Toilal/pacenotes
@@ -24,7 +24,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   pushes the current branch and opens or updates its pull request (`pr`), merges it,
   deletes its branch on origin and pulls the main checkout (`merge`).
 - The skills also have Claude run `gh` and `git` directly: commits, the CI's checks,
-  as each skill says.
+  as each skill says. `issue-ideate` has it search the web for comparable projects.
 - **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `show …`,
   `search …`, `template …` and `section …` to read; `set …`, `check …`,
   `section … --fill …`, `refinement …`, `ac …` and `review …`, which change one

@@ -1,0 +1,44 @@
+---
+name: issue-ideate
+description: "Find ideas for this repository with the user, from a theme, a problem or nothing, sort them, dig into the ones kept and open their issues. 'give me ideas', 'brainstorm with me', 'what could we add', 'I have a vague idea'."
+argument-hint: "[a theme, a problem or a vague idea]"
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)"]
+---
+
+# Find ideas
+
+The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
+option first.
+
+Arguments: `$ARGUMENTS`: the theme, problem or vague idea to start from; by default, the
+whole project.
+
+Nothing is written to GitHub before the user has chosen.
+
+1. **Frame**: read what the project is for and for whom (its `README.md`, docs and
+   `CLAUDE.md`), the code the theme touches, and `pacenotes next --limit 50`, the backlog.
+   Ask only what these do not say and the ideas depend on: who it is for, what hurts,
+   what is off the table.
+2. **Diverge**: look from each of these angles before judging any idea:
+   - what its users struggle with or work around;
+   - what the code almost does already;
+   - what comparable projects do, or fail at (a web search, with nothing private in it);
+   - what to simplify, merge or remove;
+   - one bold idea that changes what the project is.
+3. **Sort**: keep at most seven, each answering a real need that something shows: code,
+   an issue, a source. `pacenotes search WORDS` on each one kept: drop it if it is filed
+   or was turned down, and say so.
+4. **Show** them, the best first, one short block each: the idea in a sentence, who it
+   helps and with what, what shows the need, the effort (`XS` to `XL`), the main risk.
+   Say which you would take, and why.
+5. **Dig**: ask which to pursue; the user may also mix, turn round or reject them all,
+   which starts again from 2 with what they said. For each one kept, argue against it:
+   the strongest reason not to do it, a simpler way to the same end, the smallest version
+   that would prove it. Settle with the user what is in and what is out.
+6. **Open** the ones the user confirms, with the `issue-new` skill and `autonomy`: the
+   need, the idea, what was settled, what is still open. One too big for an issue becomes
+   several, the smallest useful version first.
+
+Give the issues opened and the ideas set aside, each with its reason, then offer the
+`issue-refine` skill on the first one.

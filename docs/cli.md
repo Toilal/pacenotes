@@ -200,6 +200,7 @@ it does the rest.
 | Skill | Runs | Hands off to |
 |---|---|---|
 | `issue-setup` | `setup`, `set`, `adopt` | |
+| `issue-ideate` | `next`, `search` | `issue-new`, `issue-refine` |
 | `issue-new` | `labels`, `search`, `template`, `new` | `issue-setup`, `issue-refine` |
 | `issue-next` | `next`, `labels` | `issue-setup`, `issue-ship`, `issue-refine`, `issue-autopilot` |
 | `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `refinement`, `check` | `issue-ship` |
