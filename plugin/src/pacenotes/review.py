@@ -200,7 +200,8 @@ class Review:
         """Settles a finding by the commit that fixes it, and no other."""
         finding = self.get([key])[0]
         for other in self.findings:
-            if other is not finding and other.commit == commit:
+            shared = other is finding or other.same_as == finding.id
+            if other.commit == commit and not shared:
                 raise ReviewError(
                     f"{commit[:7]} already fixes {other.id}: commit each fix on its "
                     f"own, or `--same-as {other.id}` when one change fixes both"
@@ -212,6 +213,11 @@ class Review:
         finding, other = self.get([key, as_key])
         if other is finding or other.status != FIXED:
             raise ReviewError(f"{other.id} is not another finding already fixed")
+        if other.same_as:
+            first = self.get([other.same_as])[0]
+            if first is finding:
+                raise ReviewError(f"{other.id} is fixed with {finding.id} already")
+            other = first
         self._fixed(finding, other.commit, other.note, test or other.test)
         finding.same_as = other.id
         return finding

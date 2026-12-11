@@ -255,6 +255,20 @@ def test_one_change_that_fixes_two_findings_says_so() -> None:
     assert [f.id for f in review.to_verify()] == ["F1", "F2"]
 
 
+def test_the_test_of_a_shared_fix_can_be_corrected() -> None:
+    review = _reviewed([BUG, WORSE, NIT])
+    review.fix("F1", FIX, test="t::a")
+    review.fix_same("F2", "F1")
+    review.fix_same("F3", "F2")
+
+    review.fix("F1", FIX, test="t::b")
+
+    assert review.findings[0].test == "t::b"
+    assert [f.same_as for f in review.findings] == ["", "F1", "F1"]
+    with pytest.raises(ReviewError, match="F2 is fixed with F1 already"):
+        review.fix_same("F1", "F2")
+
+
 # the comment
 
 
