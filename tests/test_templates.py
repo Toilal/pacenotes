@@ -494,3 +494,13 @@ def test_a_language_quoted_in_an_issue_on_no_template_is_not_its_own() -> None:
 
     assert said(quoted) == "not said"
     assert said(f"<!-- pacenotes:template bug -->\n{quoted}") == "Deutsch (de)"
+
+
+def test_the_language_goes_above_the_sections_wherever_the_kind_is(repo: Path) -> None:
+    own = (
+        "<!-- pacenotes:section context -->\n### Ici\n\n"
+        "<!-- pacenotes:template bug -->\n"
+    )
+    _own(repo, "bug.md", own)
+
+    assert body_for("bug", "fr", repo)[0] == f"<!-- pacenotes:lang fr -->\n{own}"
