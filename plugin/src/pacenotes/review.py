@@ -413,12 +413,11 @@ def _text(item: dict[str, Any], *keys: str) -> str:
 def _line(index: int, line: Any) -> int | None:
     if line in (None, ""):
         return None
-    try:
+    if isinstance(line, int) and not isinstance(line, bool):
+        return line
+    if isinstance(line, str) and line.strip().isdecimal():
         return int(line)
-    except (TypeError, ValueError):
-        raise ReviewError(
-            f"finding {index}: line {line!r} is not a whole number"
-        ) from None
+    raise ReviewError(f"finding {index}: line {line!r} is not a whole number")
 
 
 def _finding(index: int, item: dict[str, Any]) -> dict[str, Any]:
