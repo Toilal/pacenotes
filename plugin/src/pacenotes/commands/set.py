@@ -81,15 +81,13 @@ def relabel(
     remove = [x for x, g in groups.items() if g in given and x != wanted[g or ""]]
     if not add and not remove:
         return []
-    edit = ["issue", "edit", str(number)]
-    if add:
-        edit += ["--add-label", ",".join(add)]
-    if remove:
-        edit += ["--remove-label", ",".join(remove)]
-    try:
-        gh.run(edit, repo)
-    except gh.GhError as error:
-        raise gh.missing_label_hint(error) from None
+    # One edit would remove even when it fails to add.
+    for option, names in (("--add-label", add), ("--remove-label", remove)):
+        if names:
+            try:
+                gh.run(["issue", "edit", str(number), option, ",".join(names)], repo)
+            except gh.GhError as error:
+                raise gh.missing_label_hint(error) from None
     return [f"+{x}" for x in add] + [f"-{x}" for x in remove]
 
 
