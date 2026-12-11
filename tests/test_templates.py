@@ -491,10 +491,10 @@ def test_the_templates_of_another_repository_are_not_used(
 
 
 def test_a_language_quoted_in_an_issue_on_no_template_is_not_its_own() -> None:
-    quoted = "It crashes with:\n\n```\n<!-- pacenotes:lang de -->\n```\n"
+    top = "<!-- pacenotes:template bug -->\n<!-- pacenotes:lang de -->\n"
 
-    assert said(quoted) == "not said"
-    assert said(f"<!-- pacenotes:template bug -->\n{quoted}") == "Deutsch (de)"
+    assert said(f"It crashes with:\n\n```\n{top}```\n") == "not said"
+    assert said(f"\n{top}\nEs stürzt ab.\n") == "Deutsch (de)"
 
 
 def test_the_language_goes_above_the_sections_wherever_the_kind_is(repo: Path) -> None:
