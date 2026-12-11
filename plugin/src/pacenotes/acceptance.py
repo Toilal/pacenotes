@@ -84,22 +84,30 @@ class _Note:
         status = DEFERRED if given[0] == proof.LATER else VERIFIED
         return cls(status, given[1], line.strip())
 
-    def belongs_to(self, criterion: Criterion, in_format: bool) -> bool:
-        """Whether the line is that criterion's note, not a criterion of its own that
-        starts with an emoji."""
+    def under(self, criterion: Criterion) -> Criterion:
+        shown = self.shown if self.status == criterion.status else ""
+        return replace(criterion, note=self.text, shown=shown)
+
+    def added_to(
+        self, criterion: Criterion, noted: str, in_format: bool
+    ) -> Criterion | None:
+        """That criterion with this line as its note, whose first one goes with the
+        status `noted`; None for a criterion of its own that starts with an emoji."""
         pending = criterion.status == PENDING
         if in_format and pending and self.shown and self.status == VERIFIED:
             raise AcceptanceError(
                 f"{criterion.id} is not ticked, but has a proof under it, "
                 f"{self.shown!r}: tick it if it holds, else delete that line"
             )
-        if criterion.note:
-            return False
-        return not self.shown or not pending
-
-    def under(self, criterion: Criterion) -> Criterion:
-        shown = self.shown if self.status == criterion.status else ""
-        return replace(criterion, note=self.text, shown=shown)
+        if self.shown and pending:
+            return None
+        if not criterion.note or noted != criterion.status == self.status:
+            return self.under(criterion)
+        if self.shown:
+            return None
+        if self.status != noted:
+            return criterion
+        return replace(criterion, note=f"{criterion.note}, {self.text}", shown="")
 
 
 def _number(criterion_id: str) -> int:
@@ -177,26 +185,29 @@ def normalize(text: str, previous: list[Criterion]) -> str:
     another line gives it, its status and its note; the others are numbered after the
     highest id known."""
     written: list[Criterion] = []
-    in_format = False
+    in_format, noted = False, ""
     for line in text.replace("\r\n", "\n").splitlines():
         if not line.strip():
             continue
         item = ITEM.match(line)
         note = _Note.of(line)
+        with_note = None
+        if note and written:
+            with_note = note.added_to(written[-1], noted, in_format)
         if item and item.group(2) == item.group(4):
             status = DEFERRED if item.group(3) else PENDING
             if item.group(1) != " ":
                 status = VERIFIED
             written.append(Criterion(item.group(2), item.group(5).strip(), status))
-            in_format = True
-        elif note and written and note.belongs_to(written[-1], in_format):
-            written[-1] = note.under(written[-1])
+            in_format, noted = True, ""
+        elif note and with_note:
+            written[-1], noted = with_note, note.status
         else:
             match = LOOSE.match(line.strip())
             text_part = match.group(2).strip() if match else line.strip()
             given = match.group(1) if match else None
             written.append(Criterion(given or "", text_part))
-            in_format = False
+            in_format, noted = False, ""
     ids = [c.id for c in written if c.id]
     duplicates = sorted({i for i in ids if ids.count(i) > 1}, key=_number)
     if duplicates:
