@@ -30,6 +30,7 @@ $details
 🔁 <b>$t_pass $number</b> · $reviewer
 · ✅ $held · ↩️ $reopened
 · 🔴 $critical · 🟠 $major · 🟡 $minor
+→ ✅ $fixed · ⚪ $others
 </summary>
 
 🕐 $at UTC · $scope, `$start` → `$end`

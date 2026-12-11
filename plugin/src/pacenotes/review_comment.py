@@ -142,6 +142,7 @@ class _Comment:
         ]
         left = sorted((f for f in new if f.status == OPEN), key=_gravity)
         settled = [f for f in new if f.status != OPEN]
+        fixed = sum(f.status == FIXED for f in settled)
         return self.fill(
             "pass",
             details=self.fill("unfolded" if left else "folded"),
@@ -159,6 +160,8 @@ class _Comment:
             checked="\n".join(checked),
             findings="\n\n".join(map(self.finding, [*left, *settled])),
             nothing="" if new else self.words["nothing"],
+            fixed=fixed if new else "",
+            others=len(settled) - fixed if new else "",
             **self._count(new),
         )
 
