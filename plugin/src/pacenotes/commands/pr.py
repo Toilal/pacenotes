@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import description, gh, git
-from pacenotes.description import closes, with_closes
+from pacenotes.description import with_closes
 from pacenotes.schema import current_names, kind_of
 from pacenotes.sections import SectionError, read_fills
 from pacenotes.templates import PR, body_for, foreign_pr_template, repo_root
@@ -74,6 +74,8 @@ def _filled(
         if foreign:
             return current
         current = description.laid_on(template, current)
+    if contents:
+        description.whole(current, "the pull request's description")
     return description.fill(current, contents, template, bug)
 
 
@@ -111,16 +113,17 @@ def run(args: argparse.Namespace) -> int:
     current = str(found[0].get("body") or "") if found else ""
     body = current.replace("\r\n", "\n")
     contents = read_fills(args.fill or [])
+    for name, text in contents.items():
+        description.whole(text, f"--fill {name}")
     issue = {}
     if contents or not found:
         view = ["issue", "view", str(number), "--json", "title,labels"]
         issue = gh.run_json(view, args.repo)
     if args.body:
-        body = Path(args.body).read_text(encoding="utf-8")
+        body = description.whole(Path(args.body).read_text("utf-8"), "--body")
     elif contents or not found:
         body = _filled(body, contents, issue, root)
-    if not closes(body, number) or args.body:
-        body = with_closes(body, number)
+    body = with_closes(body, number)
     since = []
     if args.body or contents:
         body = description.signed(body, git.head(root))

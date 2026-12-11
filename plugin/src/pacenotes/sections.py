@@ -48,6 +48,15 @@ class SectionError(Exception):
     pass
 
 
+def read(section: str, text: str) -> Section:
+    """A section from what follows its anchor."""
+    chunk = SEPARATOR.sub("", text.rstrip())
+    heading, _, content = chunk.partition("\n")
+    if not heading.startswith("#"):
+        heading, content = "", chunk
+    return Section(section, heading, content.strip("\n"))
+
+
 def parse(body: str) -> tuple[str, list[Section]]:
     """What comes before the first anchor, and the sections."""
     anchors = list(ANCHOR.finditer(body))
@@ -56,11 +65,7 @@ def parse(body: str) -> tuple[str, list[Section]]:
     sections = []
     for index, anchor in enumerate(anchors):
         end = anchors[index + 1].start() if index + 1 < len(anchors) else len(body)
-        chunk = SEPARATOR.sub("", body[anchor.end() : end].rstrip())
-        heading, _, content = chunk.partition("\n")
-        if not heading.startswith("#"):
-            heading, content = "", chunk
-        sections.append(Section(anchor.group(1), heading, content.strip("\n")))
+        sections.append(read(anchor.group(1), body[anchor.end() : end]))
     return body[: anchors[0].start()], sections
 
 
