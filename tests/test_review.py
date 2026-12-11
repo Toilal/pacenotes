@@ -1437,6 +1437,19 @@ def test_a_checkout_without_the_change_has_nothing_to_review(
     assert fake_gh.body_files == []
 
 
+def test_a_review_made_elsewhere_needs_no_branch(
+    fake_gh: FakeGh, fake_git: FakeGit, tmp_path: Path
+) -> None:
+    _world(fake_gh, fake_git)
+    fake_git.on("branch", "--show-current", returns="\n")
+    report = tmp_path / "report.json"
+    report.write_text("[]")
+
+    assert main(["review", "7", "pass", str(report)]) == 0
+    [done] = of_comment(fake_gh.body_files[0]).passes
+    assert (done.head, done.branch) == (HEAD, "")
+
+
 # what it holds
 
 
