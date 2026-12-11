@@ -121,7 +121,8 @@ class Native:
 @dataclass
 class Opened:
     """The pass under way. `id`: what its brief and the answer to it are known by.
-    `verify`: the fixes to check, each with its commit."""
+    `verify`: the fixes to check, each with its commit. `fixed`: every finding its brief
+    gives as fixed."""
 
     id: str
     head: str
@@ -129,6 +130,7 @@ class Opened:
     start: str
     native: list[Native] = field(default_factory=list)
     verify: dict[str, str] = field(default_factory=dict)
+    fixed: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -203,6 +205,7 @@ class Review:
             start=start,
             native=native,
             verify=verify,
+            fixed=[f.id for f in self.findings if f.status == FIXED],
         )
         return self.opened
 
@@ -227,8 +230,8 @@ class Review:
             done.merged, done.ruled_out = _sorted_out(
                 data,
                 opened.native,
-                {f.id: f.status for f in self.findings},
-                {key.upper() for key in reopened},
+                {f.id for f in self.findings},
+                set(opened.fixed) - {key.upper() for key in reopened},
             )
         elif isinstance(data, dict) and "brief" in data:
             raise ReviewError(
@@ -482,7 +485,7 @@ def _by_id(data: dict[str, Any], key: str) -> dict[str, Any]:
 
 
 def _sorted_out(
-    data: Any, native: list[Native], known: dict[str, str], reopened: set[str]
+    data: Any, native: list[Native], known: set[str], holding: set[str]
 ) -> tuple[int, list[dict[str, str]]]:
     """What the reviewer says became of each native finding: how many are the defect of
     another, and those that do not hold. Each has one place in the answer."""
@@ -503,7 +506,7 @@ def _sorted_out(
         f"check and does not hold, give {i} a finding of its own if it was not, or "
         f"dismiss {i}"
         for i, found in same.items()
-        if known.get(str(found).upper()) == FIXED and str(found).upper() not in reopened
+        if str(found).upper() in holding
     ]
     ruled_out = []
     for found in native:
