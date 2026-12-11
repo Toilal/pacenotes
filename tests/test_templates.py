@@ -17,7 +17,7 @@ from pacenotes.templates import (
     render,
     split_frontmatter,
 )
-from tests.conftest import FakeGh
+from tests.conftest import FakeGh, FakeGit
 
 LANGUAGES = languages()
 
@@ -232,8 +232,60 @@ def test_setup_outside_a_repository_says_so(
 ) -> None:
     monkeypatch.setattr("pacenotes.commands.setup.repo_root", lambda start: None)
 
-    assert main(["setup"]) == 1
+    assert main(["setup", "--apply"]) == 1
     assert "not in a git repository" in capsys.readouterr().err
+    assert labelled.calls == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "git@github.com:O/b.git",
+        "https://github.com/o/b",
+        "https://github.com/o/b.git/",
+        "ssh://git@github.com/o/b.git",
+        "git@github-perso:o/b.git",
+    ],
+)
+def test_setup_takes_a_repository_the_checkout_has_as_a_remote(
+    repo: Path, labelled: FakeGh, fake_git: FakeGit, url: str
+) -> None:
+    remotes = f"origin\thttps://github.com/me/b.git (fetch)\nupstream\t{url} (fetch)\n"
+    fake_git.on("remote", "-v", returns=remotes)
+
+    assert main(["setup", "--apply", "--no-commit", "--repo", "o/b"]) == 0
+    assert (repo / ".github" / "ISSUE_TEMPLATE" / "bug.md").exists()
+
+
+def test_setup_changes_nothing_for_a_repository_of_another_checkout(
+    repo: Path,
+    labelled: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/a.git (fetch)\n")
+
+    assert main(["setup", "--apply", "--repo", "o/b"]) == 1
+
+    assert "no remote o/b" in capsys.readouterr().err
+    assert labelled.calls == []
+    assert not (repo / ".github").exists()
+
+
+def test_setup_writes_and_commits_the_templates_when_github_refuses(
+    repo: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_gh.on("label", "list", fails="gh: not logged in")
+    committed: list[str] = []
+    monkeypatch.setattr(
+        "pacenotes.git.commit",
+        lambda root, paths, message: committed.append(message) or True,
+    )
+
+    assert main(["setup", "--apply"]) == 1
+
+    assert (repo / ".github" / "ISSUE_TEMPLATE" / "bug.md").exists()
+    assert committed == ["chore: add pacenotes' issue templates"]
 
 
 def test_an_unknown_language_is_refused_even_with_the_repository_own_template(

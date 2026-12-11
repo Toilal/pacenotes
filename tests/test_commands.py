@@ -11,7 +11,7 @@ from pacenotes.cli import SIZE_CHOICES, TEMPLATE_KINDS, build_parser, main
 from pacenotes.commands.labels import plan
 from pacenotes.schema import KIND_LABELS, LABELS, SIZES
 from pacenotes.templates import KINDS as TEMPLATES
-from tests.conftest import FakeGh, issue
+from tests.conftest import FakeGh, FakeGit, issue
 
 ROOT = Path(__file__).parent.parent
 DOCS = [
@@ -95,6 +95,18 @@ def test_labels_says_what_each_label_means(
     assert lines[len(LABELS) + 1 :] == ["  area:ui: The screens", "  wip"]
 
 
+def test_labels_points_to_setup_on_the_repository_asked(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(*LABEL_LIST, returns=[])
+
+    assert main(["labels", "--repo", "o/b"]) == 0
+
+    out = capsys.readouterr().out
+    assert "`pacenotes setup --apply --repo o/b` creates" in out
+    assert "writes the issue templates" in out
+
+
 def test_labels_up_to_date_points_to_nothing(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -145,10 +157,14 @@ def test_the_docs_name_only_commands_and_options_there_are(path: Path) -> None:
 
 
 def test_setup_creates_and_updates_labels_with_force(
-    fake_gh: FakeGh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     (tmp_path / ".git").mkdir()
     monkeypatch.chdir(tmp_path)
+    fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
     existing = [e for e in _ours(P1={"description": "old"}) if e["name"] != "P2"]
     fake_gh.on(*LABEL_LIST, returns=existing)
     fake_gh.on("label", "create")

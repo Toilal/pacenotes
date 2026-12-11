@@ -16,13 +16,14 @@ work on the current branch's pull request (`pr`, `merge`).
 pacenotes setup [--lang LANG] [--apply [--adopt] [--force] [--no-commit]]
 ```
 
-Everything at once; without `--apply`, the plan of it all:
+Everything at once, from a checkout of the repository; without `--apply`, the plan of it
+all:
 
-- pacenotes' [labels](labels.md), as `labels` lists them;
-- its [templates](templates.md) in `LANG` (`en` by default), against the checkout's
+- pacenotes' [templates](templates.md) in `LANG` (`en` by default), against the checkout's
   `.github/ISSUE_TEMPLATE/`: `+` to write, `=` up to date, `~` differs (customized, or
   another language; overwritten with `--force` only). The templates written, and only
   them, are committed, unless `--no-commit`;
+- pacenotes' [labels](labels.md), as `labels` lists them;
 - the open issues, rewritten by `adopt --all` with `--adopt` only.
 
 ```
@@ -188,7 +189,7 @@ if any, has no `important` finding open nor a fix waiting to be reviewed again
 (`--force` to merge anyway; it says so): marks it ready, merges it with the method the repository allows that the base
 branch's last 30 commits use most (merge commits, squashed `(#N)` subjects, or a
 linear history: rebase), and stops when a rule holds it. Then checks the issue closed
-and removes its status, deletes the branch on origin (unless GitHub does) and pulls
+and removes its status, deletes the branch on origin (unless GitHub does, or it is a fork's) and pulls
 the main checkout when it is on the base branch. Run again on a merged pull request,
 it does the rest.
 

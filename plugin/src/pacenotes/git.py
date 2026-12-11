@@ -3,6 +3,7 @@ pull request's branch pushed from it."""
 
 from __future__ import annotations
 
+import re
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -10,6 +11,9 @@ from pathlib import Path
 
 class GitError(Exception):
     pass
+
+
+REMOTE = re.compile(r"[:/]([^/:\s]+/[^/\s]+?)(?:\.git)?/?\s")
 
 
 def run(args: Sequence[str], cwd: Path) -> str:
@@ -32,6 +36,11 @@ def main_checkout(cwd: Path) -> Path:
     """The repository's main working tree, whichever worktree `cwd` is in."""
     first = run(["worktree", "list", "--porcelain"], cwd).splitlines()[0]
     return Path(first.removeprefix("worktree "))
+
+
+def remotes(cwd: Path) -> set[str]:
+    """The `owner/name` of the checkout's remotes, lowercase."""
+    return {name.lower() for name in REMOTE.findall(run(["remote", "-v"], cwd))}
 
 
 def commit(root: Path, paths: Sequence[Path], message: str) -> bool:
