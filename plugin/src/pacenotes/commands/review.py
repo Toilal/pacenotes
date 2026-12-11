@@ -274,6 +274,10 @@ def run(args: argparse.Namespace) -> int:
             start = _start(review, base, head, root)
             review.open_pass(head, base, start, data, args.extra)
             print(_save(number, review, item, repo), file=sys.stderr)
+        elif args.extra:
+            raise ReviewError(
+                "--extra opens a pass: give it FILE, what the native review found"
+            )
         if review.opened is None:
             raise ReviewError(
                 f"no pass is under way: `pacenotes review {number}` says what comes "

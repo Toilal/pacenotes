@@ -1253,6 +1253,15 @@ def test_a_pass_starts_over_with_a_native_review_of_the_new_commit(
     assert reopened.head == HEAD
 
 
+def test_extra_needs_the_findings_of_the_native_review(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, _comment(_opened(Review(), [])))
+
+    assert main(["review", "7", "brief", "--extra"]) == 1
+    assert "--extra opens a pass" in capsys.readouterr().err
+
+
 # what it holds
 
 
