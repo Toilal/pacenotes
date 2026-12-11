@@ -160,7 +160,7 @@ reviewed which commits, the fixes it checked, what became of the native review's
 and each finding it found, whole, with how it was settled (a fixed one links to its
 commit). A panel stays unfolded while a finding in
 it is open; there too the open ones come first, the most serious first. The comment is in
-the language of the issue, its fixed words and its findings: `next:` and `brief` name that
+the language of the issue, its fixed words and its findings: `language:` and `brief` name that
 [language](templates.md#languages).
 A last line GitHub does not show holds the loop's state.
 
