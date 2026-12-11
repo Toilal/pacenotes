@@ -122,7 +122,8 @@ class _Comment:
             reopened=self._reopened(finding),
             fix=self._fix(finding) if fixed else "",
             same_as=finding.same_as,
-            test=finding.test_links or (f"`{finding.test}`" if finding.test else ""),
+            test=_markdown(finding.test_links)
+            or (f"`{finding.test}`" if finding.test else ""),
             closed="" if status in (OPEN, FIXED) else self.fill(status, note=note),
             reason=_markdown(finding.note) if status in REASONED else "",
         )
