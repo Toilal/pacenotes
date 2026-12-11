@@ -161,6 +161,31 @@ describe("Outbox", () => {
 
 
 @pytest.mark.parametrize(
+    "opening",
+    [
+        'test.describe("Outbox", () => {',
+        'test.describe.serial("Outbox", () => {',
+        'describe.each([1, 2])("Outbox %i", () => {',
+        'describe.skipIf(cond)("Outbox", () => {',
+        "describe.each`",
+        'describe "Outbox" do',
+    ],
+)
+def test_a_suite_ends_at_the_next_one_however_it_opens(opening: str) -> None:
+    source = f"""\
+test.describe("Inbox", () => {{
+  test("is empty", () => {{}})
+}})
+{opening}
+  test("is empty", () => {{}})
+  test("sends", () => {{}})
+}})
+"""
+    assert line_of(source, "Inbox::is empty") == 2
+    assert line_of(source, "Inbox::sends") == 0
+
+
+@pytest.mark.parametrize(
     ("source", "name", "line"),
     [
         (RUST, "tests::adds", 6),
