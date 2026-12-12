@@ -9,15 +9,12 @@ description = "Development skills for Claude Code that keep their state in a rep
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 authors = [{ name = "Toilal" }]
 keywords = ["claude", "claude-code", "github", "issues", "skills", "workflow"]
 classifiers = [
     "Environment :: Console",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
@@ -38,7 +35,6 @@ Issues = "https://github.com/Toilal/pacenotes/issues"
 lint = [
     "ruff",
     "mypy",
-    "vermin",
 ]
 test = [
     "pytest",
@@ -97,7 +93,7 @@ name = "cz_conventional_commits"
 
 [tool.ruff]
 line-length = 88
-target-version = "py39"
+target-version = "py312"
 # First-party for isort: the package lives in plugin/src.
 src = [".", "plugin/src"]
 
@@ -126,12 +122,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-# `X | None` annotations on Python 3.9, the `python3` macOS ships.
 required-imports = ["from __future__ import annotations"]
 
 [tool.mypy]
-# The oldest mypy checks for: vermin holds the code to 3.9, whose tests the CI runs.
-python_version = "3.10"
+python_version = "3.12"
 files = ["plugin/src"]
 strict = true
 

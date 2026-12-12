@@ -80,11 +80,20 @@ jobs:
       - name: Mypy
         run: uv run --no-sync mypy
 
-      # mypy checks for 3.10 at the oldest; the `python3` macOS ships is 3.9.
-      - name: Nothing newer than Python 3.9
+      - name: The script's lock matches its header
         run: |
-          uv run --no-sync vermin --target=3.9- --violations --no-tips plugin/src plugin/scripts
+          uv lock --script plugin/scripts/pacenotes --check
           uv run --no-sync pytest tests/test_tooling.py
+
+      # The skills run the script on machines with no Python recent enough, then offline.
+      - name: The script brings its own Python
+        env:
+          UV_PYTHON_PREFERENCE: only-managed
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/no-python
+        run: |
+          plugin/scripts/pacenotes --version
+          UV_OFFLINE=1 plugin/scripts/pacenotes --version
+          test -n "$(ls "$UV_PYTHON_INSTALL_DIR")"
 
   test:
     if: >-
@@ -100,7 +109,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest ]
-        python-version: [ "3.9", "3.10", "3.11", "3.12", "3.13", "3.14" ]
+        python-version: [ "3.12", "3.13", "3.14" ]
 
     steps:
       - name: Checkout
@@ -215,11 +224,13 @@ jobs:
       # and install on the oldest Python it claims.
       - name: Smoke-test the wheel
         run: |
-          uv venv --python 3.9 "$RUNNER_TEMP/smoke"
+          uv venv --python 3.12 "$RUNNER_TEMP/smoke"
           uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
-          expected="$(python3 plugin/scripts/pacenotes --version)"
+          expected="$(plugin/scripts/pacenotes --version)"
           test "$("$RUNNER_TEMP/smoke/bin/pacenotes" --version)" = "$expected"
           test "$("$RUNNER_TEMP/smoke/bin/python" -m pacenotes --version)" = "$expected"
+          UV_TOOL_DIR="$RUNNER_TEMP/tools" UV_TOOL_BIN_DIR="$RUNNER_TEMP/bin" uv tool install dist/*.whl
+          test "$("$RUNNER_TEMP/bin/pacenotes" --version)" = "$expected"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -328,11 +339,13 @@ jobs:
 
       - name: Smoke-test the wheel
         run: |
-          uv venv --python 3.9 "$RUNNER_TEMP/smoke"
+          uv venv --python 3.12 "$RUNNER_TEMP/smoke"
           uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
-          expected="$(python3 plugin/scripts/pacenotes --version)"
+          expected="$(plugin/scripts/pacenotes --version)"
           test "$("$RUNNER_TEMP/smoke/bin/pacenotes" --version)" = "$expected"
           test "$("$RUNNER_TEMP/smoke/bin/python" -m pacenotes --version)" = "$expected"
+          UV_TOOL_DIR="$RUNNER_TEMP/tools" UV_TOOL_BIN_DIR="$RUNNER_TEMP/bin" uv tool install dist/*.whl
+          test "$("$RUNNER_TEMP/bin/pacenotes" --version)" = "$expected"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

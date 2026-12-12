@@ -4,7 +4,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
 from typing import Any
@@ -459,7 +459,7 @@ def run(args: argparse.Namespace) -> int:
     if action == "pass":
         data = loads(Path(args.file).read_text(encoding="utf-8"))
         base, head = ("", "") if review.opened else _to_review(repo, root)
-        at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+        at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
         review.record(head, base, at, data)
     elif action == "fix":
         if args.same_as:

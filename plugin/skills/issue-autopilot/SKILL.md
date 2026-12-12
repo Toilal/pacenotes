@@ -2,12 +2,14 @@
 name: issue-autopilot
 description: "Run GitHub issues all the way without stopping: refine, implement, review, verify, merge, then the next one. 'autopilot #12', 'do #12 and #13 end to end', 'ship #12 in autonomy', 'clear the next 3 issues'."
 argument-hint: "<issue numbers, a description to open one from, or how many of the next ones>"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
 ---
 
 # Issues on autopilot
 
-The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first.
 

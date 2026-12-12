@@ -18,11 +18,11 @@ ROOT = Path(__file__).parent.parent
 PLUGIN = ROOT / "plugin"
 SKILLS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
 DESCRIPTION_LIMIT = 250
-CLI = "python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes"
+CLI = "uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes"
 
 by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 
-# Per skill, its `allowed-tools` rules without the `Bash(python3 …/pacenotes ` around
+# Per skill, its `allowed-tools` rules without the `Bash(uv run … /pacenotes ` around
 # them: one ending in `:*` matches its command line alone or followed by a space and
 # anything; one without `*` matches that exact command line and no other.
 PRE_APPROVED = {
@@ -74,10 +74,15 @@ DESCRIPTION = (
     "never its history, and copies neither the proofs, the findings nor the test "
     "results."
 )
+UV_MISSING = (
+    "With no uv (`uv: command not found`), show the user how to install it "
+    "(https://docs.astral.sh/uv/getting-started/installation/), and stop."
+)
 DELEGATES = "Its rules are in it, not here."
 CHECKOUT = "Run in the worktree of the issue's branch."
 SHARED = {
     ASKS: set(PRE_APPROVED),
+    UV_MISSING: set(PRE_APPROVED),
     WRITES: {
         "issue-new",
         "issue-refine",

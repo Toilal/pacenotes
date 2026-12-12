@@ -8,7 +8,6 @@ import re
 import warnings
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import TypeVar
 from urllib.parse import quote, unquote
 
 from pacenotes import git
@@ -41,7 +40,6 @@ BLOCK = re.compile(
 )
 COMMENT = re.compile(r"^([ \t]*)/\*.*?\*/[ \t]*", re.DOTALL | re.MULTILINE)
 
-Hit = TypeVar("Hit")
 Locate = Callable[[str, str], str]
 """The link to a test, from its file and its name, '' when it has none."""
 
@@ -89,7 +87,7 @@ def given(line: str) -> tuple[str, str] | None:
     return kind, text
 
 
-def _only(hits: list[tuple[int, Hit]]) -> Hit | None:
+def _only[Hit](hits: list[tuple[int, Hit]]) -> Hit | None:
     """The outermost of what was found, each with its depth, when there is only one."""
     least = min((depth for depth, _ in hits), default=0)
     outermost = [hit for depth, hit in hits if depth == least]

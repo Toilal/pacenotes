@@ -130,7 +130,9 @@ def _parts(body: str) -> list[Part]:
     anchors = _anchors(body)
     ends = [start for start, _ in anchors[1:]] + [len(body)]
     parts = [Part("", body[: anchors[0][0] if anchors else len(body)])]
-    parts += [Part(name, body[at:end]) for (at, name), end in zip(anchors, ends)]
+    parts += [
+        Part(name, body[at:end]) for (at, name), end in zip(anchors, ends, strict=False)
+    ]
     if all(part.id != CLOSES for part in parts):
         last = parts[-1]
         at = _closing_at(last.text)

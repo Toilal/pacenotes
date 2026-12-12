@@ -13,7 +13,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 
 ## What it runs, reads and stores
 
-- **Runs** `python3 scripts/pacenotes` (standard library only), which calls the GitHub
+- **Runs** `uv run -q --script scripts/pacenotes`, which calls the GitHub
   CLI `gh` with your login and `git` in your checkout: it reads the repository's
   settings, labels, issues and comments; when asked, creates or updates pacenotes'
   labels, renames those under an old name (or, when the new one is there already, gives it
@@ -33,5 +33,10 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `section … --fill …`, `ac …` and `review …`, which change one issue's labels,
   readiness boxes, sections, acceptance criteria, or the review comment of its pull
   request. `pr` and `merge` always ask.
-- **Stores** nothing on the machine: the state is the issues on GitHub.
-- No hook, no network request of its own beyond `gh`.
+- **Needs** [uv](https://docs.astral.sh/uv/getting-started/installation/): at the first
+  run, it downloads Python 3.12 or newer if the machine has none, and the libraries
+  the script's header and its lock file `scripts/pacenotes.lock` name, then keeps them
+  in its own folders (`uv cache dir`, `uv python dir`). The runs after it need no
+  network.
+- **Stores** nothing else on the machine: the state is the issues on GitHub.
+- No hook, no network request of its own beyond `gh` and uv's downloads.

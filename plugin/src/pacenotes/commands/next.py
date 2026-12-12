@@ -16,7 +16,9 @@ def _line(issue: Issue) -> str:
         f"size:{issue.size}" if issue.size else "-",
     )
     widths = (6, 8, 15, 14, 7)
-    cells = "  ".join(cell.ljust(width) for cell, width in zip(columns, widths))
+    cells = "  ".join(
+        cell.ljust(width) for cell, width in zip(columns, widths, strict=True)
+    )
     return f"  {cells}  {issue.title}"
 
 

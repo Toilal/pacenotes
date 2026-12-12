@@ -50,14 +50,15 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
   - `.claude-plugin/plugin.json` — the manifest.
   - `README.md` — what the plugin runs, reads and stores.
   - `skills/` — the twelve skills. Each tells how to run
-    `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
+    `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
     `allowed-tools` rules match. Only read-only commands and `set`, `check`,
     `section --fill`, `ac`, `review` (one issue each) are pre-approved,
     each named in `tests/test_skills.py`. Descriptions stay under 250
     characters, without `<` or `>`: Claude Code lists every plugin's skills within one
     budget.
-  - `scripts/pacenotes` — the entry point the skills run; puts `src/` on `sys.path`, so
-    the plugin runs without installing the package.
+  - `scripts/pacenotes` — the entry point the skills run, a uv script: its header
+    (PEP 723) asks for the Python and the libraries, `pacenotes.lock` locks them; it
+    puts `src/` on `sys.path`, so the plugin runs without installing the package.
   - `src/pacenotes/`
     - `schema.py` — pacenotes' labels, the database's schema.
     - `templates.py` — the templates of the issues, one structure per kind (`KINDS`),
@@ -93,7 +94,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
 ```sh
 uv sync                              # dev env (all groups)
 uv run pytest                        # tests
-uv run pre-commit run --all-files    # ruff check, ruff format, mypy, vermin
+uv run pre-commit run --all-files    # ruff check, ruff format, mypy, the script's lock
 claude plugin validate --strict --profile directory plugin   # the plugin
 claude plugin validate --strict .    # the marketplace
 ```
@@ -125,10 +126,12 @@ module is imported only when it runs.
 
 ## Constraints
 
-- **Standard library only** at runtime (`dependencies = []`): the skills run
-  `scripts/pacenotes` with the system `python3`, with no install step. Python ≥ 3.9:
-  every module starts with `from __future__ import annotations` (ruff adds it), and no
-  3.10+ API (`zip(strict=)`, `match`…); the CI runs the tests on 3.9.
+- **Few libraries, each justified, all locked**: the skills run `scripts/pacenotes`
+  through `uv run --script`, which brings the Python and the libraries its header asks
+  for, the same as `pyproject.toml`'s (`tests/test_script.py`), at the versions of
+  `pacenotes.lock` (`uv lock --script --check` in pre-commit and CI). Python ≥ 3.12:
+  every module starts with `from __future__ import annotations` (ruff adds it); the CI
+  runs the tests on 3.12.
 - **GitHub only through `gh.py`**: no token handling, no HTTP of our own.
 - **Tests never reach GitHub**: the autouse `no_real_gh` fixture refuses any program a
   test starts without `@pytest.mark.spawns`; the `fake_gh` and `fake_git` fixtures
@@ -149,5 +152,4 @@ module is imported only when it runs.
 - **The skills are generic**: they work in any repository, reading its `CLAUDE.md`,
   history and settings for its rules (language, commit convention, merge method,
   checks). Nothing specific to one project goes in them.
-- mypy is strict on `plugin/src/`; vermin holds `plugin/src/` and `plugin/scripts/` to
-  Python 3.9. ruff (line length 88) formats and lints everything.
+- mypy is strict on `plugin/src/`. ruff (line length 88) formats and lints everything.

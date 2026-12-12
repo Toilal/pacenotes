@@ -1,17 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run -q --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 from __future__ import annotations
 
 import sys
 from pathlib import Path
-
-# The skills run this with whatever `python3` the machine has: say so plainly rather
-# than fail on newer syntax.
-if sys.version_info < (3, 9):  # noqa: UP036
-    major, minor = sys.version_info[:2]
-    sys.stderr.write(
-        f"pacenotes needs Python 3.9 or newer; `python3` is {major}.{minor}\n"
-    )
-    sys.exit(1)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
