@@ -93,6 +93,11 @@ def test_a_commit_is_a_link_when_it_is_the_one_or_before_it(
         "Not in a code span: src/app.py:12.",
         "Linked already: [`src/app.py:3`](https://example.org).",
         "In a link: [see `src/app.py:3`](https://example.org).",
+        "By reference: [`src/app.py:3`][1] and [`src/app.py:4`][].",
+        "A shortcut: [`src/app.py:3`].\n\n[`src/app.py:3`]: https://example.org",
+        'With a title: [`src/app.py:3`](https://example.org "t").',
+        "Its destination in angles: [`src/app.py:3`](<https://example.org/a b>).",
+        "An image: ![`src/app.py:3`](https://example.org/a.png).",
         "In a block:\n\n```\n`src/app.py:3`\n```\n",
         "In a block:\n\n    `src/app.py:3`\n",
     ],
@@ -380,3 +385,18 @@ def test_link_run_again_changes_nothing(
         "#7: no link to add in the issue\n#7: no link to add in the review\n"
     )
     assert not [call for call in fake_gh.calls if "edit" in call or "PATCH" in call]
+
+
+@pytest.mark.spawns
+def test_brackets_in_code_or_escaped_open_no_link(
+    checkout: tuple[Path, str, str],
+) -> None:
+    links, first, _ = _links(checkout)
+    blob = f"{URL}/blob/{first}/src/app.py#L3"
+
+    assert links.text("`a[` then `src/app.py:3` then `]`", first) == (
+        f"`a[` then [`src/app.py:3`]({blob}) then `]`"
+    )
+    assert links.text("\\[ `src/app.py:3` \\]", first) == (
+        f"\\[ [`src/app.py:3`]({blob}) \\]"
+    )
