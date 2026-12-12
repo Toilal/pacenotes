@@ -85,8 +85,11 @@ def _next(
     if state == "closed":
         return {"skill": None, "why": "nothing, the issue is closed"}
     if waits:
-        closed = " and ".join(waits)
-        return {"skill": None, "why": f"nothing until {closed} is closed"}
+        verb = "is" if len(waits) == 1 else "are"
+        return {
+            "skill": None,
+            "why": f"nothing until {' and '.join(waits)} {verb} closed",
+        }
     if status == "blocked":
         return {"skill": None, "why": "nothing until it is unblocked"}
     if status not in ("ready", "doing"):
