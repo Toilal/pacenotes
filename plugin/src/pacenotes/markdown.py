@@ -136,6 +136,7 @@ class _Reader:
         self.empty_item = 0
         self.never_closed: list[str] = []
         self.indented: Span | None = None
+        self.bases: dict[int, tuple[int, int]] = {}
 
     def read(self) -> None:
         lines = re.findall(r"[^\n]*\n|[^\n]+", self.text)
@@ -177,6 +178,7 @@ class _Reader:
             self.containers += opened
             self.in_paragraph = False
             self._indented(starts[at] + line.start, starts[at] + len(line.text))
+            self.bases[at] = (line.column, line.at)
             return at + 1
         new_block = line.indent <= 3 and (
             FENCE.match(rest)
@@ -217,6 +219,7 @@ class _Reader:
         block = _Block(starts[at] + line.start, fenced["fence"] if fenced else "")
         if self._known_never_closed(block):
             return at + 1
+        bases = {at: (line.column, line.at)}
         if not fenced and "-->" in line.rest[2:]:
             end = block.start + line.rest.index("-->", 2) + 3
             self.spans.append(Span(block.start, end, False))
@@ -227,17 +230,22 @@ class _Reader:
                 if fenced:
                     end = starts[after - 1] + len(lines[after - 1].rstrip("\r\n"))
                     self.spans.append(Span(block.start, end, True))
+                    self.bases.update(bases)
                 return after
+            bases[after] = (inner.column, inner.at)
             if block.ends(inner):
                 end = starts[after] + len(inner.text)
                 if not fenced:
                     end = starts[after] + inner.text.index("-->") + 3
                 self.spans.append(Span(block.start, end, bool(fenced)))
+                if fenced:
+                    self.bases.update(bases)
                 return after + 1
         if self.containers:
             if fenced:
                 end = len(self.text.rstrip("\r\n"))
                 self.spans.append(Span(block.start, end, True))
+                self.bases.update(bases)
             return len(lines)
         self.never_closed.append(block.fence)
         return at + 1
@@ -362,3 +370,11 @@ def code_lines(text: str) -> list[bool]:
         found.append(any(b.start < end and at < b.end for b in blocks))
         at = end
     return found
+
+
+def code_bases(text: str) -> list[tuple[int, int] | None]:
+    """For each of its lines a code block holds, the column its containers leave it
+    at and the index there: what the code shows on it follows from them alone."""
+    reader = _Reader(text)
+    reader.read()
+    return [reader.bases.get(at) for at in range(len(text.splitlines()))]
