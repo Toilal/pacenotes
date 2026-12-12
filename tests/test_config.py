@@ -287,18 +287,63 @@ def test_a_file_that_is_not_yaml_is_named(
     assert "~/.pacenotes/config.yaml is not valid YAML" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        "language: fr # \xe9\n".encode("latin-1"),
+        b"language: 2024-02-30\n",
+        b"language: !!int abc\n",
+        b"language: !!bool maybe\n",
+        b"language: " + b"9" * 5000 + b"\n",
+        b"[" * 100_000,
+    ],
+)
+def test_a_file_that_is_not_yaml_pacenotes_reads_is_named(
+    home: Path, capsys: pytest.CaptureFixture[str], content: bytes
+) -> None:
+    path = home / ".pacenotes" / "config.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(content)
+
+    assert main(["config"]) == 1
+    assert "~/.pacenotes/config.yaml is not valid YAML" in capsys.readouterr().err
+
+
+def test_a_folder_where_the_file_goes_is_named(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / ".pacenotes" / "config.yaml").mkdir(parents=True)
+
+    assert main(["config"]) == 1
+    assert "~/.pacenotes/config.yaml is not a file" in capsys.readouterr().err
+
+
+def test_a_link_to_no_file_is_named(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / ".pacenotes").mkdir(parents=True)
+    (home / ".pacenotes" / "config.yaml").symlink_to(home / "gone.yaml")
+
+    assert main(["config"]) == 1
+    assert "~/.pacenotes/config.yaml links to no file" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("method", ["stat", "read_text"])
 def test_a_file_that_cannot_be_read_is_named(
-    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
 ) -> None:
     path = _personal(home, "review: {passes: 2}\n")
-    read = Path.read_text
+    real = getattr(Path, method)
 
-    def refused(self: Path, *args: Any, **kwargs: Any) -> str:
+    def refused(self: Path, *args: Any, **kwargs: Any) -> Any:
         if self == path:
             raise PermissionError(13, "Permission denied")
-        return read(self, *args, **kwargs)
+        return real(self, *args, **kwargs)
 
-    monkeypatch.setattr(Path, "read_text", refused)
+    monkeypatch.setattr(Path, method, refused)
 
     assert main(["config"]) == 1
     assert "~/.pacenotes/config.yaml cannot be read: Permission denied" in (

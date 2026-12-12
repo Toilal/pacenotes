@@ -4,6 +4,7 @@ to the closest: the closest wins, key by key. The gates are not in it."""
 from __future__ import annotations
 
 import os
+import stat
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -132,23 +133,38 @@ def _shown(path: Path) -> str:
         return str(path)
 
 
-def _read(path: Path, shown: str) -> dict[str, Any]:
+def _read(path: Path, shown: str) -> dict[str, Any] | None:
+    """The keys the file gives; None when there is no file."""
     from ruamel.yaml import YAML
-    from ruamel.yaml.error import YAMLError
 
     try:
-        text = path.read_text(encoding="utf-8")
+        mode = path.stat().st_mode
+    except FileNotFoundError:
+        if path.is_symlink():
+            raise ConfigError(f"{shown} links to no file") from None
+        return None
     except OSError as error:
-        raise ConfigError(f"{shown} cannot be read: {error.strerror}") from None
+        raise _unreadable(shown, error) from None
+    if not stat.S_ISREG(mode):
+        raise ConfigError(f"{shown} is not a file")
+    yaml = YAML(typ="safe", pure=True)
     try:
-        data = YAML(typ="safe", pure=True).load(text)
-    except (YAMLError, UnicodeDecodeError) as error:
+        data = yaml.load(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise _unreadable(shown, error) from None
+    except Exception as error:
+        # ruamel's constructors raise ValueError, KeyError or RecursionError, not
+        # only YAMLError, on some text they cannot build.
         raise ConfigError(f"{shown} is not valid YAML: {error}") from None
     if data is None:
         return {}
     if not isinstance(data, dict):
         raise ConfigError(f"{shown}: the file must be a mapping of keys")
     return data
+
+
+def _unreadable(shown: str, error: OSError) -> ConfigError:
+    return ConfigError(f"{shown} cannot be read: {error.strerror or error}")
 
 
 def _leaves(
@@ -194,9 +210,10 @@ def load(root: Path | None) -> Config:
     """The configuration in force for a checkout at `root`, or for none."""
     config = Config()
     for path, shown, of_repo in files(root):
-        if not path.is_file():
+        data = _read(path, shown)
+        if data is None:
             continue
-        for name, value in _leaves(_read(path, shown), shown, config.warnings):
+        for name, value in _leaves(data, shown, config.warnings):
             key = BY_NAME[name]
             _check(key, value, shown)
             if key.personal and of_repo:
