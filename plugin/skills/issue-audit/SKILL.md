@@ -1,6 +1,6 @@
 ---
 name: issue-audit
-description: "Audit this repository on technical axes (architecture, reliability, tests, security...) and functional ones (consistency, domain, UX); sort the findings with the user and open their issues. 'audit the project', 'what is fragile here'."
+description: "Audit this repository for what is fragile or wrong: architecture, reliability, maintainability, tests, dependencies, security, consistency, domain, UX; sort the findings with the user, open their issues. 'audit the project', 'tech debt review'."
 argument-hint: "[an axis or a folder]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---

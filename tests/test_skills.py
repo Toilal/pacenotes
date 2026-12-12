@@ -446,6 +446,19 @@ def test_issue_review_leaves_the_answer_to_its_reviewer() -> None:
     assert "pass FILE" not in body
 
 
+AUDIT_AXES = [
+    "architecture",
+    "reliability",
+    "maintainability",
+    "tests",
+    "dependencies",
+    "security",
+    "consistency",
+    "domain",
+    "ux",
+]
+
+
 def _audit() -> str:
     return " ".join(_body(PLUGIN / "skills" / "issue-audit" / "SKILL.md").split())
 
@@ -462,17 +475,16 @@ def test_the_audit_reads_every_axis_in_its_own_agent_unless_narrowed() -> None:
         " every axis or only the one given" in body
     )
     axes = re.findall(r"- ([a-z]+): ", body.split("**Read**", 1)[1])
-    assert axes[:9] == [
-        "architecture",
-        "reliability",
-        "maintainability",
-        "tests",
-        "dependencies",
-        "security",
-        "consistency",
-        "domain",
-        "ux",
-    ]
+    assert axes[:9] == AUDIT_AXES
+
+
+def test_the_audits_description_names_every_axis_and_tech_debt() -> None:
+    path = PLUGIN / "skills" / "issue-audit" / "SKILL.md"
+    description = json.loads(_frontmatter(path)["description"]).lower()
+
+    assert "tech debt review" in description
+    for axis in AUDIT_AXES:
+        assert axis in description
 
 
 def test_the_audits_functional_axes_judge_for_the_user() -> None:
