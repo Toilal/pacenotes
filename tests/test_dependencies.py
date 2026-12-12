@@ -157,3 +157,17 @@ def test_set_with_nothing_names_the_links_too(
     assert main(["set", "7"]) == 1
 
     assert "--blocked-by" in capsys.readouterr().err
+
+
+def test_show_waits_on_several_blockers_in_one_sentence(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", fails="not a git repository")
+    shown = _waiting(5, _blocker(2), _blocker(3), labels=("status:ready",))
+    fake_gh.on("issue", "view", returns={**shown, "state": "OPEN", "comments": []})
+
+    assert main(["show", "5"]) == 0
+
+    out = capsys.readouterr().out
+    assert "\nwaits on #2, #3\n" in out
+    assert out.endswith("next: nothing until #2 and #3 are closed\n")
