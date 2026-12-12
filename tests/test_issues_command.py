@@ -121,3 +121,15 @@ def test_as_many_issues_as_the_limit_may_leave_some_out(
 
     assert main(["issues", "--limit", "7"]) == 0
     assert capsys.readouterr().err == ""
+
+
+def test_the_in_short_text_is_given_as_written_without_its_links(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    blob = f"https://github.com/o/r/blob/{'a' * 40}/src/app.py#L3"
+    body = fill(template("feature", "en"), {"brief": f"Fix [`src/app.py:3`]({blob})."})
+    fake_gh.on("issue", "list", returns=[_item(7, body=body)])
+
+    assert main(["issues"]) == 0
+
+    assert capsys.readouterr().out == "#7 open · Issue 7\n  Fix `src/app.py:3`.\n"
