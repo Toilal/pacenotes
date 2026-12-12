@@ -18,6 +18,7 @@ from pacenotes.templates import (
     lang_comment,
     language_name,
     locale,
+    locale_for,
     marked,
     render,
     repo_language,
@@ -51,7 +52,7 @@ def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
     if re.search(rf"{re.escape(DECISIONS_MARKER)}[ \t]*\r?$", text, re.MULTILINE):
         return None
     newline = "\r\n" if "\r\n" in text else "\n"
-    line = f"{locale(lang.split('-')[0])['decisions']['claude_md']} {DECISIONS_MARKER}"
+    line = f"{locale(locale_for(lang))['decisions']['claude_md']} {DECISIONS_MARKER}"
     before = text.rstrip("\r\n") + newline * 2 if text.strip() else ""
     return path, before + line + newline
 

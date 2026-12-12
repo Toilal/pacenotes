@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes.commands.branch import words
-from pacenotes.templates import locale, repo_root
+from pacenotes.templates import locale, locale_for, repo_root
 
 FOLDER = Path(".pacenotes") / "decisions"
 MOST_WORDS = 100
@@ -152,7 +152,7 @@ def render(
     replaces: str,
     lang: str,
 ) -> str:
-    said = locale(lang.split("-")[0])["decisions"]
+    said = locale(locale_for(lang))["decisions"]
     meta = [f"issue: {issue}", f"date: {day.isoformat()}"]
     meta.append(f"paths: {json.dumps(paths, ensure_ascii=False)}")
     if replaces:

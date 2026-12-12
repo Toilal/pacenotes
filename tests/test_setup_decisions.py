@@ -130,3 +130,17 @@ def test_the_marker_named_in_a_sentence_is_no_line(labelled: Path) -> None:
     assert main(["setup", "--apply"]) == 0
 
     assert (labelled / "CLAUDE.md").read_text() == f"{text}\n{_line()}\n"
+
+
+def test_a_language_with_no_locale_gets_the_line_in_english(
+    labelled: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = labelled / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (folder / "feature.md").write_text(
+        "<!-- pacenotes:template feature -->\n<!-- pacenotes:lang eo -->\n"
+    )
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert (labelled / "CLAUDE.md").read_text() == f"{_line()}\n"

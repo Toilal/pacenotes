@@ -321,3 +321,18 @@ def test_the_same_title_twice_is_still_refused(
     assert _add(tmp_path, title="Другое решение") == 1
 
     assert "exists already" in capsys.readouterr().err
+
+
+def test_a_language_with_no_locale_writes_the_labels_in_english(
+    repo: Path, tmp_path: Path
+) -> None:
+    folder = repo / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (folder / "feature.md").write_text(
+        "<!-- pacenotes:template feature -->\n<!-- pacenotes:lang eo -->\n"
+    )
+
+    assert _add(tmp_path) == 0
+
+    text = (repo / ".pacenotes" / "decisions" / f"{NAME}.md").read_text()
+    assert "**Why**: a repository" in text
