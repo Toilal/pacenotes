@@ -881,6 +881,7 @@ def test_check_prints_the_task_of_whoever_checks_a_reopened_fix(
     assert "never change, stash, reset or check out anything there" in said
     assert "fails without" not in said
     assert "Your last message, in English (en):" in task
+    assert "The spec:\n`gh issue view 7` and `gh issue view 8`." in task
     assert json.dumps(host.comments, sort_keys=True) == before
     assert not [c for c in host.fake.calls if "PATCH" in c or "POST" in c]
 

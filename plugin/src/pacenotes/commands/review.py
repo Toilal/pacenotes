@@ -470,7 +470,11 @@ def _brief(
 
 
 def _check(
-    number: int, review: Review, item: dict[str, Any], key: str, rule_file: Path
+    numbers: list[int],
+    review: Review,
+    item: dict[str, Any],
+    key: str,
+    rule_file: Path,
 ) -> str:
     """The task of whoever checks a reopened finding's new fix before its commit."""
     finding = review.get([key])[0]
@@ -516,7 +520,7 @@ def _check(
         pass_=last.number,
         why=str(last.checked[finding.id]),
         rule=rule.strip(),
-        specs=f"`gh issue view {number}`",
+        specs=" and ".join(f"`gh issue view {n}`" for n in numbers),
         language=_language(item),
     )
 
@@ -527,7 +531,8 @@ def run(args: argparse.Namespace) -> int:
     found = review_place.pull_request(number, item, repo)
     review = review_place.load(item, found, repo)
     if action == "check":
-        print(_check(number, review, item, args.id, Path(args.rule)))
+        numbers = review_place.issues(number, found)
+        print(_check(numbers, review, item, args.id, Path(args.rule)))
         return 0
     if action == "brief":
         if args.file:
