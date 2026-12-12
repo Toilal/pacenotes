@@ -26,6 +26,7 @@ by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 # them: one ending in `:*` matches its command line alone or followed by a space and
 # anything; one without `*` matches that exact command line and no other.
 PRE_APPROVED = {
+    "issue-audit": ["next:*", "search:*", "config:*"],
     "issue-card": ["show:*"],
     "issue-ideate": ["next:*", "search:*", "config:*"],
     "issue-new": ["labels", "template:*", "search:*", "config:*"],
@@ -418,3 +419,57 @@ def test_issue_review_leaves_the_answer_to_its_reviewer() -> None:
     assert "That agent records its answer itself" in body
     assert "never copy, read nor complete it" in body
     assert "pass FILE" not in body
+
+
+def _audit() -> str:
+    return " ".join(_body(PLUGIN / "skills" / "issue-audit" / "SKILL.md").split())
+
+
+def test_the_audit_reads_every_axis_in_its_own_agent_unless_narrowed() -> None:
+    body = _audit()
+
+    assert "by default, the whole project on every axis" in body
+    assert "one axis, or a folder, to audit alone" in body
+    assert "one general-purpose agent per axis (`Agent` tool, never a fork)" in body
+    axes = re.findall(r"- ([a-z]+): ", body.split("**Read**", 1)[1])
+    assert axes[:6] == [
+        "architecture",
+        "reliability",
+        "maintainability",
+        "tests",
+        "dependencies",
+        "security",
+    ]
+
+
+def test_the_audits_agents_run_on_the_configured_model_or_the_sessions() -> None:
+    body = _audit()
+
+    assert "`pacenotes config audit` gives the model, the effort" in body
+    assert "with that model, and that effort unless it is `null`" in body
+    assert "A launch refused for its model: launch it again without one" in body
+    assert "say once that the audit runs on it" in body
+
+
+def test_the_audit_shows_the_new_findings_and_opens_only_those_kept() -> None:
+    body = _audit()
+    sort, show, choose, open_ = (
+        body.index(f"**{step}**") for step in ("Sort", "Show", "Choose", "Open")
+    )
+
+    assert sort < show < choose < open_
+    assert "drop it if an issue covers it or turned it down" in body[sort:show]
+    assert "`pacenotes config audit.findings`" in body[show:choose]
+    assert "the most critical first" in body[show:choose]
+    assert "Open** each one kept with the `issue-new` skill" in body
+
+
+def test_the_audit_changes_nothing_and_writes_nothing_before_the_user_chose() -> None:
+    body = _audit()
+
+    assert "it changes nothing in the project, neither its code nor its files" in body
+    assert "Nothing is written to GitHub before the user has chosen" in body
+    assert "no `autonomy` skips that choice" in body
+    assert "change nothing" in body.split("**Read**", 1)[1]
+    assert "Edit" not in body
+    assert "Write" not in body

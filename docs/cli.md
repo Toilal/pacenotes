@@ -356,6 +356,7 @@ on any error.
 |---|---|---|
 | `issue-setup` | `setup`, `set`, `adopt` | |
 | `issue-ideate` | `next`, `search`, `config` | `issue-new`, `issue-refine` |
+| `issue-audit` | `next`, `search`, `config` | `issue-new`, `issue-refine` |
 | `issue-new` | `labels`, `search`, `template`, `new`, `config` | `issue-setup`, `issue-card`, `issue-refine` |
 | `issue-card` | `show` | |
 | `issue-next` | `next`, `labels` | `issue-setup`, `issue-ship`, `issue-refine`, `issue-autopilot` |

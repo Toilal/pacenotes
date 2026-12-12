@@ -5,13 +5,16 @@ Guidance for Claude Code (and humans) working in this repository.
 ## What this is
 
 `pacenotes` makes a repository's GitHub issues the database of its development. It
-ships as a Claude Code plugin named `pacenotes` (twelve skills, also slash commands
+ships as a Claude Code plugin named `pacenotes` (thirteen skills, also slash commands
 `/pacenotes:…`) and as a Python CLI (PyPI `pacenotes`) the skills run:
 
 - `issue-setup`: set a repository up (labels, issue and pull request templates, open
   issues brought to them);
 - `issue-ideate`: find ideas with the user, sort them and dig into the ones kept, then
   open them through `issue-new`;
+- `issue-audit`: read the project for what is fragile, one agent per axis on the model
+  `audit.model` names, sort the findings with the user, open the ones kept through
+  `issue-new`;
 - `issue-new`: open an issue from its template, labelled;
 - `issue-card`: show an issue on one screen, alone, after `issue-new` or in
   `issue-refine`;
@@ -49,7 +52,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
   inside.
   - `.claude-plugin/plugin.json` — the manifest.
   - `README.md` — what the plugin runs, reads and stores.
-  - `skills/` — the twelve skills. Each tells how to run
+  - `skills/` — the thirteen skills. Each tells how to run
     `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
     `allowed-tools` rules match. Only read-only commands and `set`, `check`,
     `section --fill`, `ac`, `review` (one issue each) are pre-approved,

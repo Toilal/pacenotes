@@ -1,7 +1,7 @@
 # pacenotes
 
-A repository's GitHub issues as the database of its development: twelve skills set a
-repository up, look for ideas with you, open an issue, show it on one screen, refine it
+A repository's GitHub issues as the database of its development: thirteen skills set a
+repository up, look for ideas with you, audit what is fragile in it, open an issue, show it on one screen, refine it
 with you, pick the next one, build it in a worktree, review and fix it in a loop, prove
 its acceptance criteria and merge it; two of them chain the others. Install it from Claude Code:
 
@@ -29,7 +29,9 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 - The skills also have Claude run `gh` and `git` directly: commits, the CI's checks,
   as each skill says. When Claude Code's advisor is on, `issue-refine`, `issue-implement`
   and `issue-review` consult it once at the decision each names (unless
-  `advisor: false`); none turns it on. `issue-ideate` has it search the web for comparable projects.
+  `advisor: false`); none turns it on. `issue-ideate` has it search the web for comparable projects. `issue-audit` has it
+  launch one agent per axis, on the model `audit.model` names (`fable` unless set),
+  which reads the code and changes nothing.
 - **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `show …`,
   `search …`, `template …` and `section …` to read; `set …`, `check …`,
   `section … --fill …`, `ac …` and `review …`, which change one issue's labels,

@@ -47,6 +47,9 @@ review:
 | `language` | a language pacenotes has words for | the one of the repository's templates, else `en` |
 | `next.limit` | a number | 5 |
 | `ideate.ideas` | a number | 7 |
+| `audit.model` | `sonnet`, `opus`, `haiku`, `fable` | `fable` |
+| `audit.effort` | `low` to `max` | the session's |
+| `audit.findings` | a number | 10 |
 | `autonomy` | `true`, `false` | `false` |
 | `status_block` | `true`, `false` | `true` |
 | `advisor` | `true`, `false` | `true` |
@@ -61,6 +64,9 @@ review:
   `language: fr` does not turn an English repository's issues French.
 - `merge.worktree` is what `issue-merge` does with the worktree once merged;
   `ideate.ideas`, how many ideas `issue-ideate` keeps at most.
+- `audit` is how `issue-audit` reads the project: the model and effort of its agents,
+  one per axis, and how many findings it shows at most, the most critical first. A
+  model the session cannot run falls back to the session's, and the skill says so.
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever
   clones it that they are no longer asked.
