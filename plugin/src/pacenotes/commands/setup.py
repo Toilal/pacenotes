@@ -7,7 +7,6 @@ from pacenotes import git
 from pacenotes.commands import adopt, labels
 from pacenotes.templates import (
     KINDS,
-    MARKER,
     PR,
     PR_TEMPLATE,
     TEMPLATE_DIR,
@@ -18,6 +17,7 @@ from pacenotes.templates import (
     lang_comment,
     language_name,
     locale,
+    marked,
     render,
     repo_language,
     repo_root,
@@ -68,7 +68,7 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
     others = sorted(
         path.name
         for path in folder.glob("*.md")
-        if path not in wanted and not MARKER.search(glance(path))
+        if path not in wanted and not marked(glance(path))
     )
     if others:
         print(f"Other templates kept: {', '.join(others)}")

@@ -335,12 +335,11 @@ def body_for(
         source = str(own.relative_to(root))
         told = lang or _told(body) or _repo_told(root)
         header = parse(body)[0]
-        if told and not LANG.search(header):
+        if told and not markdown.outside_code(LANG, header):
             line = lang_comment(told)
-            if MARKER.search(header):
-                body = MARKER.sub(rf"\g<0>\n{line}", body, count=1)
-            else:
-                body = f"{line}\n{body}"
+            marker = markdown.outside_code(MARKER, header)
+            at = marker[0].end() if marker else 0
+            body = f"{body[:at]}\n{line}{body[at:]}" if marker else f"{line}\n{body}"
     else:
         lang = lang or repo_language(root)
         meta, body = split_frontmatter(render(kind, lang))
@@ -363,10 +362,16 @@ def repo_template(root: Path, kind: str) -> Path | None:
     of its pull request ones, carrying pacenotes' marker for it."""
     files = pr_templates(root) if kind == PR else (root / TEMPLATE_DIR).glob("*.md")
     for path in sorted(files):
-        found = MARKER.search(glance(path))
-        if found and found.group(1) == kind:
+        if marked(glance(path)) == kind:
             return path
     return None
+
+
+def marked(text: str) -> str:
+    """The kind pacenotes' marker gives the template, '' for none: one shown in code is
+    text."""
+    found = markdown.outside_code(MARKER, text)
+    return found[0][1] if found else ""
 
 
 def pr_templates(root: Path) -> list[Path]:
