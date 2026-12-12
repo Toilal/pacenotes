@@ -314,9 +314,11 @@ Other details of the actions:
   must follow in one sentence, then each case it decides with its test. The task gives
   the finding, why its last fix did not hold and the pass that said so, the rule and its
   cases, and the fix to read in `git status` and `git diff HEAD`; it asks whether the fix
-  holds and for the cases missing. It refuses a finding not open, one never fixed (the
-  next pass reads its first fix), a checkout with nothing changed since its last commit,
-  and a `FILE` empty or missing.
+  holds and for the cases missing, and tells it never to touch the checkout, which holds
+  the only copy of the fix. It refuses a finding not open, one never fixed (the next pass
+  reads its first fix), a checkout without the commit the pass that reopened it read, one
+  with nothing changed since its last commit (`FILE` itself does not count), and a
+  `FILE` empty, missing or not UTF-8.
 
 - **`brief FILE --commit SHA`** opens a pass and prints the task of its reviewer, who
   records its answer itself: the task ends with the file to write it to, in the system's
