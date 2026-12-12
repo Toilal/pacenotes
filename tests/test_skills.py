@@ -28,7 +28,7 @@ by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 PRE_APPROVED = {
     "issue-audit": ["next:*", "search:*", "config:*"],
     "issue-card": ["show:*"],
-    "issue-ideate": ["next:*", "search:*", "config:*"],
+    "issue-ideate": ["issues:*", "show:*", "search:*", "config:*"],
     "issue-new": ["labels", "template:*", "search:*", "config:*"],
     "issue-next": ["next:*", "labels"],
     "issue-refine": [
@@ -503,3 +503,18 @@ def test_the_audit_changes_nothing_and_writes_nothing_before_the_user_chose() ->
     assert "change nothing" in body.split("**Read**", 1)[1]
     assert "Edit" not in body
     assert "Write" not in body
+
+
+def test_ideas_start_from_the_issues_there_are() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "issue-ideate" / "SKILL.md").split())
+
+    frame, diverge = body.index("1. **Frame**"), body.index("2. **Diverge**")
+    assert "`pacenotes issues`" in body[frame:diverge]
+    assert "pacenotes next" not in body
+    assert (
+        "An idea an issue holds already, whatever its words, is no idea: look further."
+        in body
+    )
+    assert "one close to an issue is kept only for what it adds, and names it" in body
+    assert "Those dropped because an issue holds them are only counted" in body
+    assert "only adds to an open issue is offered as a change to that issue" in body
