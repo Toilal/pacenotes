@@ -236,8 +236,13 @@ def normalize(text: str, previous: list[Criterion]) -> str:
         item = ITEM.match(line)
         note = _Note.of(line)
         with_note = None
-        if note and written and not code:
+        if note and written:
             with_note = note.added_to(written[-1], noted, in_format)
+        if with_note and code:
+            raise AcceptanceError(
+                f"{line.strip()!r}: a code block cuts it from its criterion, "
+                f"{written[-1].id or written[-1].text!r}: write it right under it"
+            )
         if item and item.group(2) == item.group(4):
             status = DEFERRED if item.group(3) else PENDING
             if item.group(1) != " ":
