@@ -33,7 +33,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   launch one agent per axis, on the model `audit.model` names (`fable` unless set),
   which reads the code and changes nothing.
 - **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `show …`,
-  `search …`, `template …` and `section …` to read; `set …`, `check …`,
+  `search …`, `template …`, `branch …` and `section …` to read; `set …`, `check …`,
   `section … --fill …`, `ac …` and `review …`, which change one issue's labels,
   readiness boxes, sections, acceptance criteria, or the review comment of its pull
   request. `pr` and `merge` always ask.
