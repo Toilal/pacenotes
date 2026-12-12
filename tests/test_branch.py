@@ -328,3 +328,30 @@ def test_outside_a_checkout_the_new_name_is_given(
     fake_git.on("for-each-ref", fails="not a git repository")
 
     assert _named(capsys, "23") == "feat-23-fresh\n"
+
+
+def test_branches_whose_work_is_over_give_way_to_a_new_name(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _issue(fake_gh, "Again", "type:bug", pulls=(9,))
+    _pull(fake_gh, "CLOSED", "bug-23-first-try")
+    fake_git.on("for-each-ref", returns="refs/remotes/origin/bug-23-first-try\n")
+
+    assert main(["branch", "23"]) == 1
+    assert "(over: --new)" in capsys.readouterr().err
+
+    assert _named(capsys, "23", "--new") == "bug-23-again\n"
+
+
+@pytest.mark.parametrize("listed", ["bug-23-again", "worktree-bug-23-again"])
+def test_a_new_name_a_branch_has_already_is_refused(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], listed: str
+) -> None:
+    _issue(fake_gh, "Again", "type:bug")
+    fake_git.on("for-each-ref", returns=f"refs/heads/{listed}\n")
+
+    assert main(["branch", "23", "--new"]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "a branch is named bug-23-again already: other words" in err

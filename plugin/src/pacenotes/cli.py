@@ -218,6 +218,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="WORDS",
         help="the words that end the name (default: the first issue's title)",
     )
+    branch.add_argument(
+        "--new",
+        action="store_true",
+        help="a new name although branches are named for the issue, their work over",
+    )
 
     config = _add_command(
         sub,
