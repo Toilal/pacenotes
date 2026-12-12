@@ -15,6 +15,7 @@ from typing import Any
 from pacenotes import comments, gh, git, proof, review_place
 from pacenotes.commands.pr import repository
 from pacenotes.config import for_checkout
+from pacenotes.links import review_links
 from pacenotes.review import (
     CAP,
     CLEAN,
@@ -324,7 +325,8 @@ def _write(
     review: Review, item: dict[str, Any], pr: dict[str, Any], repo: str | None
 ) -> str:
     repo_url = str(item["url"]).rsplit("/issues/", 1)[0]
-    body = render(review, repo_url, language_of(str(item.get("body") or "")))
+    lang = language_of(str(item.get("body") or ""))
+    body = render(review, repo_url, lang, review_links(repo_url, repo, Path.cwd()))
     return comments.upsert(pr, MARKER, body, repo)
 
 

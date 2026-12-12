@@ -7,6 +7,7 @@ from typing import Any
 from pacenotes import acceptance, comments, gh, review_place, templates
 from pacenotes.commands.set import _group
 from pacenotes.issues import Issue
+from pacenotes.links import unlinked
 from pacenotes.review import CLEAN, Review, ReviewError, verdict
 from pacenotes.review_comment import MARKER, STATE
 from pacenotes.sections import (
@@ -31,7 +32,7 @@ def _state(section: Section) -> str:
 
 def _content(section: Section) -> str:
     if section.id != acceptance.ACCEPTANCE:
-        return without_hints(section.content)
+        return without_hints(unlinked(section.content))
     criteria, malformed = acceptance.read(section.content)
     lines = []
     for c in criteria:

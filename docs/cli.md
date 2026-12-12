@@ -200,6 +200,28 @@ A text with a code block or a comment never closed is refused, naming its file, 
 nothing is written: GitHub would show all that follows it as code. The same goes for
 `new --fill`.
 
+What `new` and `section --fill` write is [linked to the code](#links-to-the-code); `show`
+and `section ID` print it as it was written, without the links.
+
+### Links to the code
+
+A code span that is a reference to the code becomes a link, its text as written:
+`` `path/to/file.ext:12` `` or `` `:12-20` `` to these lines, `` `path/to/file.ext` `` to
+the file, `` `path/to/file.ext::test` `` to the test's line, `` `abc1234` `` to the
+commit. A path has a `/` or an extension. A link opens the file at one commit: in an
+issue, the checkout's `HEAD` when GitHub has it, else the default branch as last fetched;
+in the review, the commit the pass reviewed. A file not in that commit, a hash that is
+neither it nor one before it, a code block, a link already, a checkout of another
+repository or none: the text stays as written. Every section is linked but `acceptance`,
+whose proofs link their tests, and `readiness`.
+
+```
+pacenotes link NUMBER
+```
+
+Puts the links in what the issue and its review already say, and changes nothing else:
+prints the sections linked, and the review comment when it changed.
+
 ## Shipping
 
 They run in the checkout of the work's branch (a worktree).
@@ -251,7 +273,10 @@ the spec of each and at the level of the largest. The comment shows where the re
 stands and what is left to settle, the most serious first, then one folding panel per
 pass: who reviewed which commits, the fixes it checked, what became of the native
 review's findings, and each finding it found, whole, with how it was settled (a fixed
-one links to its commit). A panel stays unfolded while a finding in it is open; there
+one links to its commit). Its commits are links, each pass's as a comparison, and so are
+the places in the code its findings name: under each finding, the URL of its lines alone
+on a line, which GitHub shows as the code itself, at the commit reviewed. A panel stays
+unfolded while a finding in it is open; there
 too the open ones come first, the most serious first. The comment is in the language of
 the issue, its fixed words and its findings: `language:` and `brief` name that
 [language](templates.md#languages). A last line GitHub does not show holds the loop's

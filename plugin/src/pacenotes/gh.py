@@ -70,6 +70,14 @@ def repo_name(repo: str | None) -> str:
     return str(run_json(["repo", "view", "--json", "nameWithOwner"])["nameWithOwner"])
 
 
+def repo_url(repo: str | None) -> str:
+    """The repository's address on GitHub: the one given, else the current
+    directory's."""
+    return str(
+        run_json(["repo", "view", *([repo] if repo else []), "--json", "url"])["url"]
+    )
+
+
 def api(path: str, repo: str | None, *args: str) -> str:
     """A REST call on the repository, `path` relative to `repos/OWNER/NAME`, '' for
     the repository itself: GitHub answers 404 to a trailing slash."""

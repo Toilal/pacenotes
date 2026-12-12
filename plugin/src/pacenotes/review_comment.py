@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from string import Template
 
+from pacenotes.links import NONE, Links
 from pacenotes.review import (
     AGAIN,
     CLEAN,
@@ -62,9 +63,13 @@ def _gravity(finding: Finding) -> int:
     return CRITICALITIES.index(finding.criticality)
 
 
+def _code_link(text: str, url: str) -> str:
+    return f"[`{text}`]({url})" if url else f"`{text}`"
+
+
 class _Comment:
-    def __init__(self, review: Review, repo_url: str, lang: str) -> None:
-        self.review, self.repo_url = review, repo_url
+    def __init__(self, review: Review, repo_url: str, lang: str, links: Links) -> None:
+        self.review, self.repo_url, self.links = review, repo_url, links
         self.words: dict[str, str] = locale(locale_for(lang))["review"]
         pieces = BLOCK.split(LAYOUT.read_text(encoding="utf-8"))[1:]
         self.blocks = dict(zip(pieces[::2], pieces[1::2], strict=True))
@@ -91,11 +96,32 @@ class _Comment:
                 lines.append(Template(line).substitute(known))
         return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
 
+    def _head(self, number: int) -> str:
+        """The commit pass `number` reviewed, the last one for 0 or none yet."""
+        passes = self.review.passes
+        if 0 < number <= len(passes):
+            return passes[number - 1].head
+        return passes[-1].head if passes else ""
+
+    def _text(self, text: str, number: int = 0) -> str:
+        """A text to show, its references linked at the commit of that pass."""
+        return _markdown(self.links.text(text, self._head(number)))
+
+    def _place(self, file: str, line: int | None, number: int) -> tuple[str, str]:
+        """Where a finding is, linked, and the preview of those lines."""
+        where = file + (f":{line}" if line else "")
+        commit = self._head(number)
+        url = self.links.file(commit, file, line or 0) if file else ""
+        preview = self.links.preview(commit, file, line or 0) if file else ""
+        return (_code_link(where, url) if where else ""), preview
+
     def _reopened(self, finding: Finding) -> str:
         for done in reversed(self.review.passes):
             why = done.checked.get(finding.id)
             if finding.status == OPEN and why:
-                return self.fill("reopened_by", number=done.number, why=_markdown(why))
+                return self.fill(
+                    "reopened_by", number=done.number, why=self._text(why, done.number)
+                )
         return ""
 
     def _fix(self, finding: Finding) -> str:
@@ -111,24 +137,26 @@ class _Comment:
         fixed = status == FIXED
         mark = finding.criticality if status == OPEN else "settled"
         note = html.escape(finding.note, quote=False)
+        where, preview = self._place(finding.file, finding.line, finding.found)
         return self.fill(
             "finding",
             mark=self.marks["fixed" if fixed else mark],
             id=finding.id,
             criticality=self.words[finding.criticality],
-            title=_markdown(finding.title),
-            where=finding.where,
+            title=self._text(finding.title, finding.found),
+            where=where,
+            preview=preview,
             existing=self.words["existing"] if finding.pre_existing else "",
-            problem=_markdown(finding.problem),
-            scenario=_markdown(finding.scenario),
-            consequence=_markdown(finding.consequence),
+            problem=self._text(finding.problem, finding.found),
+            scenario=self._text(finding.scenario, finding.found),
+            consequence=self._text(finding.consequence, finding.found),
             reopened=self._reopened(finding),
             fix=self._fix(finding) if fixed else "",
             same_as=finding.same_as,
             test=_markdown(finding.test_links)
             or (f"`{finding.test}`" if finding.test else ""),
             closed="" if status in (OPEN, FIXED) else self.fill(status, note=note),
-            reason=_markdown(finding.note) if status in REASONED else "",
+            reason=self._text(finding.note) if status in REASONED else "",
         )
 
     def _count(self, findings: list[Finding]) -> dict[str, int]:
@@ -145,7 +173,7 @@ class _Comment:
         if done.native is not None:
             reviewer = f"{native} + {fresh}"
         checked = [
-            self.fill("reopened", id=key, why=_markdown(why))
+            self.fill("reopened", id=key, why=self._text(why, done.number))
             if why
             else self.fill("held", id=key)
             for key, why in done.checked.items()
@@ -160,7 +188,7 @@ class _Comment:
             reviewer=reviewer,
             scope=self.words["whole" if start == done.base else "fixes"],
             at=done.at,
-            start=start[:7],
+            range=self._range(start, done.head),
             native="" if done.native is None else done.native,
             kept=(done.native or 0) - done.merged - len(done.ruled_out),
             merged=done.merged,
@@ -172,14 +200,13 @@ class _Comment:
                     what=" · ".join(
                         [
                             *([f"`{found['where']}`"] if found["where"] else []),
-                            _markdown(found["title"]),
+                            self._text(found["title"], done.number),
                         ]
                     ),
-                    reason=_markdown(found["reason"]),
+                    reason=self._text(found["reason"], done.number),
                 )
                 for found in done.ruled_out
             ),
-            end=done.head[:7],
             held=len(done.checked) - len(reopened) if done.checked else "",
             reopened=len(reopened) if done.checked else "",
             if_checked=self.words["checked"] if checked else "",
@@ -190,6 +217,11 @@ class _Comment:
             others=len(settled) - fixed if new else "",
             **self._count(new),
         )
+
+    def _range(self, start: str, end: str) -> str:
+        shown = f"`{start[:7]}` → `{end[:7]}`"
+        url = self.links.compare(start, end)
+        return f"[{shown}]({url})" if url else shown
 
     def _verdict(self) -> str:
         step, words = self.review.next_step(), self.words
@@ -208,6 +240,7 @@ class _Comment:
         open_ = review.open()
         closed = [f for f in review.findings if f.status != OPEN]
         fixed = sum(f.status == FIXED for f in closed)
+        head = (review.opened or review.passes[-1]).head
         box = "open"
         if review.next_step() == CLEAN:
             box = "clean"
@@ -217,7 +250,7 @@ class _Comment:
             "comment",
             box=self.marks[box],
             verdict=self._verdict(),
-            head=(review.opened or review.passes[-1]).head[:7],
+            head=_code_link(head[:7], self.links.commit(head)),
             passes=len(review.passes),
             fixed=fixed,
             others=len(closed) - fixed,
@@ -226,10 +259,12 @@ class _Comment:
         )
 
 
-def render(review: Review, repo_url: str, lang: str = DEFAULT_LANG) -> str:
+def render(
+    review: Review, repo_url: str, lang: str = DEFAULT_LANG, links: Links = NONE
+) -> str:
     state = json.dumps(review.to_json(), ensure_ascii=False, separators=(",", ":"))
     state = state.replace("<", "\\u003c").replace(">", "\\u003e")
     return (
-        f"{MARKER}\n{_Comment(review, repo_url, lang).text()}\n\n"
+        f"{MARKER}\n{_Comment(review, repo_url, lang, links).text()}\n\n"
         f"<!-- pacenotes:review-state {state} -->\n"
     )

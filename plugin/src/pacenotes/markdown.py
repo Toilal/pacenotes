@@ -301,6 +301,18 @@ def _comments(text: str, start: int, end: int) -> list[Span]:
     return found
 
 
+def inline_code(text: str) -> list[Span]:
+    """Its code spans, outside its code blocks."""
+    reader = _Reader(text)
+    reader.read()
+    blocks = {(span.start, span.end) for span in reader.spans}
+    return [
+        span
+        for span in spans(text)
+        if span.code and (span.start, span.end) not in blocks
+    ]
+
+
 def left_open(text: str) -> bool:
     """Whether GitHub would take all that follows it for code or a comment."""
     reader = _Reader(text)
