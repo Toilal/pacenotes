@@ -31,7 +31,13 @@ from pacenotes.sections import (
     tick,
     without_hints,
 )
-from pacenotes.templates import KINDS, split_frontmatter
+from pacenotes.templates import (
+    KINDS,
+    body_for,
+    marked,
+    repo_template,
+    split_frontmatter,
+)
 from pacenotes.templates import render as template
 
 from .conftest import FakeGh, FakeGit, issue
@@ -368,3 +374,39 @@ def test_a_section_hiding_the_next_ones_in_a_block_left_open_is_not_written(
     assert "specs" in err
     assert not [c for c in fake_gh.calls if c[1] == "edit"]
     assert replace(body, "brief", "Short.").count("x = 1") == 1
+
+
+QUOTED = "```md\n<!-- pacenotes:template bug -->\n<!-- pacenotes:lang fr -->\n```\n"
+
+
+def test_a_marker_shown_in_a_repositorys_template_is_none(tmp_path: Path) -> None:
+    folder = tmp_path / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (folder / "a_question.md").write_text(f"Ask.\n\n{QUOTED}", encoding="utf-8")
+    (folder / "bug.md").write_text(
+        "<!-- pacenotes:template bug -->\n\n<!-- pacenotes:section brief -->\n### B\n",
+        encoding="utf-8",
+    )
+
+    assert marked(QUOTED) == ""
+    assert marked(f"{QUOTED}<!-- pacenotes:template tech -->") == "tech"
+    assert repo_template(tmp_path, "bug") == folder / "bug.md"
+
+
+def test_a_language_shown_in_a_repositorys_template_is_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    folder = tmp_path / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    own = (
+        f"{QUOTED}<!-- pacenotes:template bug -->\n\n"
+        "<!-- pacenotes:section brief -->\n### B\n"
+    )
+    (folder / "bug.md").write_text(own, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    body = body_for("bug", "en", tmp_path)[0]
+
+    assert body.startswith(QUOTED)
+    assert "<!-- pacenotes:template bug -->\n<!-- pacenotes:lang en -->\n" in body

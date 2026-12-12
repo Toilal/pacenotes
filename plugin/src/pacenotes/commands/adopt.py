@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from pacenotes import gh, markdown
+from pacenotes import gh
 from pacenotes.commands.labels import of_template
 from pacenotes.schema import (
     KIND_LABELS,
@@ -15,7 +15,7 @@ from pacenotes.schema import (
     kind_of,
 )
 from pacenotes.sections import fill, parse
-from pacenotes.templates import MARKER, body_for, said
+from pacenotes.templates import body_for, marked, said
 
 FIELDS = "number,title,labels,body"
 
@@ -51,7 +51,7 @@ def step(
         number, title = int(item["number"]), str(item["title"])
         body = str(item.get("body") or "").replace("\r\n", "\n")
         labels = [str(label["name"]) for label in item.get("labels", [])]
-        if markdown.outside_code(MARKER, body) or parse(body)[1]:
+        if marked(body) or parse(body)[1]:
             print(f"= #{number} already on a template: {title}")
             continue
         chosen = kind or kind_of(labels)
