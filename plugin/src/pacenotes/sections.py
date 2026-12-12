@@ -14,6 +14,9 @@ from pacenotes import markdown
 
 ANCHOR = re.compile(r"^<!-- pacenotes:section ([a-z_]+) -->[ \t]*\n?", re.M)
 HINT = re.compile(r"<!--(?! pacenotes:).*?-->", re.S)
+WRITTEN_ANCHOR = re.compile(
+    r"^---[ \t]*\n(?:[ \t]*\n)*<!-- pacenotes:section ([a-z_]+) -->", re.M
+)
 SEPARATOR = re.compile(r"\n*^---[ \t]*\s*\Z", re.M)
 CHECKBOX = re.compile(r"^\s*[-*] \[([ xX])\]", re.M)
 CHECK = re.compile(r"^(\s*[-*] \[)([ xX])(\] <!-- pacenotes:check ([a-z_]+) -->)", re.M)
@@ -87,31 +90,27 @@ def find(sections: list[Section], wanted: str) -> Section:
 
 def fill(body: str, contents: Mapping[str, str]) -> str:
     """The body with each named section's content replaced, its hint with it; refused
-    for a section that holds others of its template in a block left open."""
+    for a section that holds the next ones in a block left open."""
     prefix, sections = parse(body)
     for wanted, content in contents.items():
         section = find(sections, wanted)
-        hidden = _hidden(section, prefix, sections)
+        hidden = _hidden(section.content)
         if hidden:
             raise SectionError(
                 f"{wanted}: a code block opened in it is closed only further down, so "
                 f"GitHub shows the sections {', '.join(hidden)} as code: close it on "
-                f"the issue first"
+                f"the issue first, or, for an example quoting them, edit it there"
             )
         section.content = content.strip("\n")
     return render(prefix, sections)
 
 
-def _hidden(section: Section, prefix: str, sections: list[Section]) -> list[str]:
-    """The sections of the issue's template the section shows in code, which the issue
-    has nowhere else."""
-    from pacenotes.templates import KINDS, MARKER  # templates imports this module
-
-    kind = markdown.outside_code(MARKER, prefix)
-    expected = KINDS[kind[0][1]].sections if kind and kind[0][1] in KINDS else ()
-    present = {other.id for other in sections}
-    shown = [found[1] for found in ANCHOR.finditer(section.content)]
-    return [id_ for id_ in shown if id_ in expected and id_ not in present]
+def _hidden(content: str) -> list[str]:
+    """The sections a block left open in a section's content hides: what follows the
+    `---` line written between sections there is code, every anchor outside code
+    starting a section. Nothing tells them from an example quoting that line too,
+    which is refused with them rather than risk erasing a section."""
+    return [found[1] for found in WRITTEN_ANCHOR.finditer(content)]
 
 
 def replace(body: str, wanted: str, content: str) -> str:

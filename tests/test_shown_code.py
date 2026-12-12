@@ -23,6 +23,7 @@ from pacenotes.acceptance import (
 from pacenotes.cli import main
 from pacenotes.sections import (
     ANCHOR,
+    SectionError,
     checks,
     fill,
     find,
@@ -422,3 +423,54 @@ def test_the_blank_lines_of_indented_code_are_kept() -> None:
     written = replace(body, "acceptance", render(marked_))
     assert code in written
     assert markdown.code_lines(code) == [True] * 5
+
+
+def _filled(body: str, section: str = "context") -> str:
+    return fill(body, {section: "Fixed."})
+
+
+def test_a_block_left_open_hiding_the_issues_own_sections_is_not_filled() -> None:
+    custom = BODY.replace(
+        "<!-- pacenotes:section screens -->", "<!-- pacenotes:section risks -->"
+    )
+    for body in (BODY, custom, BODY.replace("<!-- pacenotes:template feature -->", "")):
+        for opened, closing in [
+            ("```", "```py\nx = 1\n```"),
+            ("```", "```\nx = 1\n```"),
+            ("```", "````\nx = 1\n````"),
+            ("~~~", "~~~\nx = 1\n~~~"),
+            ("```", f"Example:\n\n{_block(ANCHOR_SHOWN, 'four backticks')}"),
+        ]:
+            hiding = replace(body, "context", f"See:\n\n{opened}\nlog")
+            hiding = replace(hiding, "links", f"{closing}\n\nAnd more.")
+
+            with pytest.raises(SectionError, match=r"specs, (screens|risks), links"):
+                _filled(hiding)
+
+
+@pytest.mark.parametrize(
+    "quoted",
+    [
+        "<!-- pacenotes:section technical -->",
+        "<!-- pacenotes:section technical -->\n### Technical\n\nText.",
+        "<!-- pacenotes:section a -->\nA.\n<!-- pacenotes:section b -->\nB.",
+        "<!-- pacenotes:section a -->\n```py\ny = 2\n```",
+        "<!-- pacenotes:section links -->\n```\nx = 1",
+    ],
+)
+def test_a_section_quoting_anchors_in_a_closed_block_is_filled(quoted: str) -> None:
+    blocks = [_block(quoted, style) for style in ("four backticks", "tildes")]
+    if "```" not in quoted:
+        blocks.append(f"{_block(quoted)}\n\n```py\nx = 1\n```")
+    for block in blocks:
+        body = replace(BODY, "context", f"Example:\n\n{block}\n\nAfter.")
+
+        assert find(parse(_filled(body))[1], "context").content == "Fixed."
+
+
+def test_an_example_quoting_a_sections_separator_is_refused_on_the_safe_side() -> None:
+    block = _block("---\n\n<!-- pacenotes:section a -->")
+    body = replace(BODY, "context", f"Example:\n\n{block}")
+
+    with pytest.raises(SectionError, match="for an example quoting them, edit it"):
+        _filled(body)
