@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import gh
+from pacenotes import gh, git
 from pacenotes.cli import main
 from pacenotes.review import Review
 from pacenotes.review_comment import MARKER, of_comment, render
@@ -841,3 +841,113 @@ def test_show_sends_a_first_pass_under_way_to_the_review(
     assert main(["show", "7"]) == 0
 
     assert capsys.readouterr().out.endswith("\nnext: issue-review, pass 1 under way\n")
+
+
+def _reopened() -> Review:
+    review = _review([BUG])
+    review.fix("F1", "c" * 40, test="tests/test_a.py::test_last")
+    report = {"reopened": {"F1": "the first is skipped now."}, "findings": []}
+    review.record("e" * 40, BASE, "2026-12-11 10:00", report)
+    return review
+
+
+def _rule(tmp_path: Path, text: str = "Every item is counted once.\n- three") -> str:
+    path = tmp_path / "rule.md"
+    path.write_text(text)
+    return str(path)
+
+
+def test_check_prints_the_task_of_whoever_checks_a_reopened_fix(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    host.put("pull/9", _reopened())
+    fake_git.on("status", "--porcelain", returns=" M src/count.py\n?? tests/t.py\n")
+    before = json.dumps(host.comments, sort_keys=True)
+
+    assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path)]) == 0
+
+    task = capsys.readouterr().out
+    assert (
+        "The finding, F1 major: Off by one.\nThe last is skipped. Three. Two." in task
+    )
+    assert "pass 2 reopened it, because the first is skipped now." in task
+    assert "Every item is counted once.\n- three\n" in task
+    assert "`git status` and `git diff HEAD`, the new files it lists included" in task
+    assert "Your last message, in English (en):" in task
+    assert json.dumps(host.comments, sort_keys=True) == before
+    assert not [c for c in host.fake.calls if "PATCH" in c or "POST" in c]
+
+
+@pytest.mark.parametrize(
+    ("make", "changes", "rule", "said"),
+    [
+        (lambda: _review([BUG]), " M a.py\n", "r", "F1 was never fixed"),
+        (lambda: _fixed(_review([BUG])), " M a.py\n", "r", "only an open one"),
+        (_reopened, "", "r", "nothing is changed since the last commit"),
+        (_reopened, " M a.py\n", "  \n", "the rule's file is empty"),
+    ],
+)
+def test_check_refuses_what_it_cannot_check(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    make: Any,
+    changes: str,
+    rule: str,
+    said: str,
+) -> None:
+    host.put("pull/9", make())
+    fake_git.on("status", "--porcelain", returns=changes)
+
+    assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path, rule)]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert said in err
+
+
+def test_check_without_its_rule_file_says_so(
+    host: Host, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.put("pull/9", _reopened())
+
+    assert main(["review", "7", "check", "F1", "--rule", str(tmp_path / "no")]) == 1
+
+    assert "the rule's file cannot be read" in capsys.readouterr().err
+
+
+def test_check_gives_why_the_latest_fix_did_not_hold(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    review = _reopened()
+    review.fix("F1", "d" * 40, test="tests/test_a.py::test_last")
+    report = {"reopened": {"F1": "the last is counted twice now."}, "findings": []}
+    review.record("f" * 40, BASE, "2026-12-11 11:00", report)
+    host.put("pull/9", review)
+    fake_git.on("status", "--porcelain", returns=" M a.py\n")
+
+    assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path)]) == 0
+
+    assert "pass 3 reopened it, because the last is counted twice now." in (
+        capsys.readouterr().out
+    )
+
+
+@pytest.mark.spawns
+def test_a_new_file_alone_is_a_change_to_check(tmp_path: Path) -> None:
+    author = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
+    git.run(["init", "--quiet"], tmp_path)
+    (tmp_path / "a.py").write_text("a\n")
+    git.run(["add", "a.py"], tmp_path)
+    git.run([*author, "commit", "--quiet", "--no-verify", "-m", "a"], tmp_path)
+    assert not git.changed(tmp_path)
+
+    (tmp_path / "test_a.py").write_text("t\n")
+    assert git.changed(tmp_path)

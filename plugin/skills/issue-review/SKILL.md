@@ -58,14 +58,22 @@ neither the proofs, the findings nor the test results.
      copy, read nor complete it. Then `pacenotes review <N>`. Still under way: ask the
      agent to go on (`SendMessage`), or give the task to a fresh one.
 - **Settle** each finding:
-  - Critical or major: fix it with a test that fails without the fix.
+  - Critical or major, before its commit: write in one sentence the rule the code must
+    follow, from the cause and not from the finding's scenario; list every case it has
+    to decide, those that worked already included, each with a test; see each fail
+    without the fix, but those that worked, which pass with and without it. When the
+    rule comes from the issue and is what goes wrong: ask, never patch around it.
   - There before the change: fix it when it is the issue's own subject; otherwise open
     an issue with the `issue-new` skill, then
     `pacenotes review <N> file F2 --issue OTHER`.
   - Minor: fix it only when cheap and clearly right, else `pacenotes review <N> skip F3`:
     each fix is new code to review.
   - Reopened: its fix was the wrong one. Go back to the cause and change the design, by
-    removing code when that does it; never one more guard on top.
+    removing code when that does it; never one more guard on top. Before its commit,
+    the rule and its cases in a scratchpad file, then
+    `pacenotes review <N> check F1 --rule FILE` prints the task of a check: give it,
+    verbatim and alone, to a fresh general-purpose agent (`Agent` tool, never a fork).
+    Complete the fix with what it finds missing; it is no pass.
   - Out of the issue's scope: never fixed here. Dismiss it, quoting the issue, or file it.
   - One that does not hold, whatever its criticality:
     `pacenotes review <N> dismiss F1 --reason "the proof"`, a test run or the code that

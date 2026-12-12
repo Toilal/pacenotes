@@ -404,6 +404,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     skip.add_argument("ids", nargs="+", metavar="ID")
     skip.add_argument("--reason", help="why, if not obvious")
+    checked = actions.add_parser(
+        "check",
+        parents=[late_repo],
+        help="print the task of whoever checks a reopened finding's new fix, not "
+        "committed yet; writes nothing",
+    )
+    checked.add_argument("id", metavar="ID", help="F1…")
+    checked.add_argument(
+        "--rule",
+        metavar="FILE",
+        required=True,
+        help="the rule in one sentence, then each case with its test",
+    )
     actions.add_parser(
         "move",
         parents=[late_repo],
