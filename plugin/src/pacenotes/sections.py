@@ -86,11 +86,32 @@ def find(sections: list[Section], wanted: str) -> Section:
 
 
 def fill(body: str, contents: Mapping[str, str]) -> str:
-    """The body with each named section's content replaced, its hint with it."""
+    """The body with each named section's content replaced, its hint with it; refused
+    for a section that holds others of its template in a block left open."""
     prefix, sections = parse(body)
     for wanted, content in contents.items():
-        find(sections, wanted).content = content.strip("\n")
+        section = find(sections, wanted)
+        hidden = _hidden(section, prefix, sections)
+        if hidden:
+            raise SectionError(
+                f"{wanted}: a code block opened in it is closed only further down, so "
+                f"GitHub shows the sections {', '.join(hidden)} as code: close it on "
+                f"the issue first"
+            )
+        section.content = content.strip("\n")
     return render(prefix, sections)
+
+
+def _hidden(section: Section, prefix: str, sections: list[Section]) -> list[str]:
+    """The sections of the issue's template the section shows in code, which the issue
+    has nowhere else."""
+    from pacenotes.templates import KINDS, MARKER  # templates imports this module
+
+    kind = markdown.outside_code(MARKER, prefix)
+    expected = KINDS[kind[0][1]].sections if kind and kind[0][1] in KINDS else ()
+    present = {other.id for other in sections}
+    shown = [found[1] for found in ANCHOR.finditer(section.content)]
+    return [id_ for id_ in shown if id_ in expected and id_ not in present]
 
 
 def replace(body: str, wanted: str, content: str) -> str:
