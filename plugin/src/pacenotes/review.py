@@ -464,10 +464,12 @@ def _finding(where: str, item: dict[str, Any], wrong: list[str]) -> dict[str, An
         "pre_existing": severity == PRE_EXISTING or item.get("pre_existing") is True,
     }
     needed = ["title", "problem"]
-    if criticality != MINOR:
+    if criticality in CRITICALITIES and criticality != MINOR:
         needed += ["scenario", "consequence"]
     wrong += [
-        f"{where}.{name}: missing, a {criticality or 'finding'} one needs it"
+        f"{where}.{name}: missing, every finding has one"
+        if name in ("title", "problem")
+        else f"{where}.{name}: missing, a {criticality} finding has one"
         for name in needed
         if not finding[name]
     ]

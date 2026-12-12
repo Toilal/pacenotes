@@ -206,7 +206,7 @@ def test_a_report_names_the_fixes_that_do_not_hold() -> None:
         (
             [{**BUG, "scenario": " ", "consequence": None}],
             (
-                r"findings\[1\]\.scenario: missing, a major one needs it\n"
+                r"findings\[1\]\.scenario: missing, a major finding has one\n"
                 r"findings\[1\]\.consequence: missing"
             ),
         ),
@@ -1901,3 +1901,20 @@ def test_a_fresh_reviewer_gets_a_file_of_its_own(
     files = [re.findall(r"`(\S+\.json)`", told)[0] for told in (out, again)]
     assert files[0] != files[1]
     assert all(Path(file).parent == temporary for file in files)
+
+
+def test_a_finding_of_no_known_criticality_is_asked_only_for_that_and_its_title() -> (
+    None
+):
+    with pytest.raises(ReviewError) as refused:
+        parse_report([{"title": "t", "problem": "p", "criticality": "high"}])
+
+    assert str(refused.value).splitlines()[:-1] == [
+        "findings[1].criticality: 'high', not one of critical, major, minor"
+    ]
+    with pytest.raises(ReviewError) as refused:
+        parse_report([{**BUG, "title": "", "consequence": ""}])
+    assert str(refused.value).splitlines()[:-1] == [
+        "findings[1].title: missing, every finding has one",
+        "findings[1].consequence: missing, a major finding has one",
+    ]
