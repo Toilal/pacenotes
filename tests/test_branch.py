@@ -13,8 +13,9 @@ FIELDS = "number,title,labels,url,closedByPullRequestsReferences"
 
 
 @pytest.fixture(autouse=True)
-def branches(fake_git: FakeGit) -> FakeGit:
-    fake_git.on("for-each-ref", returns="develop\norigin/HEAD\norigin/develop\n")
+def checkout(fake_git: FakeGit) -> FakeGit:
+    fake_git.on("for-each-ref", returns="")
+    fake_git.on("ls-remote", returns="")
     return fake_git
 
 
@@ -191,7 +192,6 @@ def test_an_issue_whose_pull_request_is_done_gets_a_new_name(
 ) -> None:
     _issue(fake_gh, "Again", "type:bug", pulls=(9,))
     _pull(fake_gh, state, "bug-23-first-try")
-    fake_git.on("for-each-ref", returns="bug-23-first-try\norigin/bug-23-first-try\n")
 
     assert _named(capsys, "23") == "bug-23-again\n"
 
@@ -207,63 +207,6 @@ def test_an_open_pull_request_from_a_fork_is_refused(
     out, err = capsys.readouterr()
     assert out == ""
     assert "pull request #9 is on a fork's branch" in err
-
-
-@pytest.mark.parametrize(
-    "listed",
-    [
-        "feat-23-first-words\n",
-        "origin/feat-23-first-words\n",
-        "feat-23-first-words\norigin/feat-23-first-words\n",
-    ],
-)
-def test_an_issue_with_a_branch_already_goes_on_with_it(
-    fake_gh: FakeGh,
-    fake_git: FakeGit,
-    capsys: pytest.CaptureFixture[str],
-    listed: str,
-) -> None:
-    _issue(fake_gh, "Other words", "type:feature")
-    fake_git.on("for-each-ref", returns=f"develop\norigin/develop\n{listed}")
-
-    assert main(["branch", "23", "--desc", "other words"]) == 0
-
-    out, err = capsys.readouterr()
-    assert out == "feat-23-first-words\n"
-    assert "#23's branch already: its work goes on there" in err
-
-
-@pytest.mark.parametrize("named", ["feat-23", "worktree-feat-23-first-words"])
-def test_a_branch_with_no_words_or_a_worktrees_counts_as_the_issues(
-    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], named: str
-) -> None:
-    _issue(fake_gh, "Other words", "type:feature")
-    fake_git.on("for-each-ref", returns=f"{named}\n")
-
-    assert _named(capsys, "23") == f"{named}\n"
-
-
-def test_the_branches_of_other_issues_are_not_the_issues(
-    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _issue(fake_gh, "Fresh", "type:feature")
-    others = ["feat-123-x", "feat-230", "bug-23-x", "bug-40-support-23", "old-feat-23"]
-    fake_git.on("for-each-ref", returns="\n".join(others) + "\n")
-
-    assert _named(capsys, "23") == "feat-23-fresh\n"
-
-
-def test_several_branches_for_the_issue_are_refused(
-    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _issue(fake_gh, "Fresh", "type:feature")
-    fake_git.on("for-each-ref", returns="feat-23-one\norigin/feat-23-two\n")
-
-    assert main(["branch", "23"]) == 1
-
-    out, err = capsys.readouterr()
-    assert out == ""
-    assert "#23 has several branches already: feat-23-one, feat-23-two" in err
 
 
 def test_only_an_open_pull_request_linked_to_the_issue_is_read(
@@ -309,24 +252,6 @@ def test_of_two_open_pull_requests_the_newest_is_the_issues(
     assert capsys.readouterr().out == "feat-23-new\n"
 
 
-def test_a_worktrees_branch_renamed_already_counts_once(
-    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _issue(fake_gh, "Fresh", "type:feature")
-    fake_git.on("for-each-ref", returns="feat-23-x\nworktree-feat-23-x\n")
-
-    assert _named(capsys, "23") == "feat-23-x\n"
-
-
-def test_outside_a_checkout_the_name_is_a_new_one(
-    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _issue(fake_gh, "Fresh", "type:feature")
-    fake_git.on("for-each-ref", fails="not a git repository")
-
-    assert _named(capsys, "23") == "feat-23-fresh\n"
-
-
 def test_the_pull_requests_are_read_in_the_repository_given(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -336,3 +261,70 @@ def test_the_pull_requests_are_read_in_the_repository_given(
     assert main(["branch", "23", "--repo", "o/r"]) == 0
 
     assert all(call[-2:] == ["--repo", "o/r"] for call in fake_gh.calls)
+
+
+def test_no_branch_is_taken_for_the_issues_without_an_open_pull_request(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _issue(fake_gh, "Fresh", "type:feature")
+
+    assert main(["branch", "23"]) == 0
+
+    out, err = capsys.readouterr()
+    assert (out, err) == ("feat-23-fresh\n", "")
+    assert fake_git.calls == [
+        ["for-each-ref", "--format=%(refname)", "refs/heads/feat-23-fresh"],
+        ["for-each-ref", "--format=%(refname)", "refs/heads/worktree-feat-23-fresh"],
+        ["ls-remote", "--heads", "origin", "feat-23-fresh"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("git_args", "answer", "where"),
+    [
+        (
+            ("for-each-ref", "--format=%(refname)", "refs/heads/feat-23-fresh"),
+            "refs/heads/feat-23-fresh\n",
+            "here",
+        ),
+        (
+            (
+                "for-each-ref",
+                "--format=%(refname)",
+                "refs/heads/worktree-feat-23-fresh",
+            ),
+            "refs/heads/worktree-feat-23-fresh\n",
+            "here, as a worktree's",
+        ),
+        (
+            ("ls-remote", "--heads", "origin", "feat-23-fresh"),
+            "abc123\trefs/heads/feat-23-fresh\n",
+            "on origin",
+        ),
+    ],
+)
+def test_a_new_name_another_branch_has_is_refused(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    git_args: tuple[str, ...],
+    answer: str,
+    where: str,
+) -> None:
+    _issue(fake_gh, "Fresh", "type:feature")
+    fake_git.on(*git_args, returns=answer)
+
+    assert main(["branch", "23"]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert f"a branch is named feat-23-fresh already, {where}: whether its work" in err
+
+
+def test_outside_a_checkout_the_new_name_is_given(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _issue(fake_gh, "Fresh", "type:feature")
+    fake_git.on("for-each-ref", fails="not a git repository")
+
+    assert _named(capsys, "23") == "feat-23-fresh\n"

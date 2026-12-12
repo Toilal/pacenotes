@@ -1,5 +1,5 @@
-"""The name of an issue's branch and worktree: the branch its work already goes on, else
-`<kind>-<number>-<description>`."""
+"""The name of an issue's branch and worktree: the branch of its open pull request,
+where its work goes on, else `<kind>-<number>-<description>`."""
 
 from __future__ import annotations
 
@@ -53,38 +53,28 @@ def _linked(item: dict[str, Any], repo: str | None) -> list[dict[str, Any]]:
     ]
 
 
-def _started(prefix: str, number: int, done: set[str]) -> list[str]:
-    """The branches, here or on origin, named for the issue by pacenotes, but those of
-    its pull requests merged or closed: a worktree's, which Claude Code names with
-    `worktree-` before, counts when its branch has no other name."""
+def _taken(found: str) -> str:
+    """Where a branch has the name already, or '': here, as a worktree's that Claude
+    Code names with `worktree-` before, or on origin."""
+    here = Path.cwd()
     try:
-        listed = git.run(
-            [
-                "for-each-ref",
-                "--format=%(refname:short)",
-                "refs/heads",
-                "refs/remotes/origin",
-            ],
-            Path.cwd(),
-        )
+        for where, ref in (
+            ("here", f"refs/heads/{found}"),
+            ("here, as a worktree's", f"refs/heads/worktree-{found}"),
+        ):
+            if git.run(["for-each-ref", "--format=%(refname)", ref], here).strip():
+                return where
+        heads = git.run(["ls-remote", "--heads", "origin", found], here)
     except git.GitError:
-        return []
-    own = re.compile(rf"(worktree-)?{prefix}-{number}(-.*)?")
-    names = {line.removeprefix("origin/") for line in listed.splitlines()}
-    found = {n for n in names if own.fullmatch(n) and n not in done}
-    return sorted(
-        n
-        for n in found
-        if not (n.startswith("worktree-") and n.removeprefix("worktree-") in found)
-    )
+        return ""
+    return "on origin" if heads.strip() else ""
 
 
 def run(args: argparse.Namespace) -> int:
     first = args.numbers[0]
     fields = f"number,title,labels,url,{review_place.CLOSED_BY}"
     item = gh.run_json(["issue", "view", str(first), "--json", fields], args.repo)
-    pulls = _linked(item, args.repo)
-    opened = [p for p in pulls if p["state"] == "OPEN"]
+    opened = [p for p in _linked(item, args.repo) if p["state"] == "OPEN"]
     pull = max(opened, key=lambda p: int(p["number"]), default=None)
     if pull:
         if pull.get("isCrossRepository"):
@@ -106,17 +96,14 @@ def run(args: argparse.Namespace) -> int:
             f"pacenotes set {first} --kind feature|bug|tech\n"
         )
         return 1
-    done = {str(p.get("headRefName")) for p in pulls if p["state"] != "OPEN"}
-    started = _started(PREFIXES[issue.kind], first, done)
-    if len(started) > 1:
+    text = issue.title if args.desc is None else args.desc
+    found = name(PREFIXES[issue.kind], first, len(args.numbers) > 1, words(text))
+    where = _taken(found)
+    if where:
         sys.stderr.write(
-            f"pacenotes: #{first} has several branches already: {', '.join(started)}\n"
+            f"pacenotes: a branch is named {found} already, {where}: whether its work "
+            f"is #{first}'s is yours to tell, or give other words\n"
         )
         return 1
-    if started:
-        print(started[0])
-        sys.stderr.write(f"#{first}'s branch already: its work goes on there\n")
-        return 0
-    text = issue.title if args.desc is None else args.desc
-    print(name(PREFIXES[issue.kind], first, len(args.numbers) > 1, words(text)))
+    print(found)
     return 0

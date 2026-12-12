@@ -301,11 +301,15 @@ def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> Non
 
     assert (
         "2. **Worktree**: `pacenotes branch <N>` first, the first issue's number for "
-        "several. When it says the issue's work goes on a branch already, continue "
-        "there" in body
+        "several. When it says the work goes on the branch of the issue's open pull "
+        "request, continue there" in body
     )
     assert "then `git fetch` and `git pull --ff-only` when origin has it" in body
-    assert "A rename refused because `NAME` exists: it is the issue's branch" in body
+    assert (
+        "A name `pacenotes branch <N>` refuses as taken, or a worktree of that name "
+        "already: stop and say so, whether its work is this issue's is the user's to "
+        "tell." in body
+    )
     assert "git branch --list" not in body
 
 
