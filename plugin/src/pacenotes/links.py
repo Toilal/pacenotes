@@ -55,7 +55,7 @@ class Links:
     def preview(self, commit: str, path: str, line: int) -> str:
         """The link GitHub shows as the code itself: the line, with a few around."""
         source = self._source(commit, path.removeprefix("./"))
-        lines = len(source.splitlines()) if source is not None else 0
+        lines = _lines(source) if source is not None else 0
         if not 0 < line <= lines:
             return ""
         last = min(line + AROUND, lines)
@@ -112,6 +112,11 @@ class Links:
                 out += [text[at : span.start], f"[{code}]({url})"]
                 at = span.end
         return "".join([*out, text[at:]])
+
+
+def _lines(source: str) -> int:
+    """How many lines GitHub numbers in a file: it ends them at a newline alone."""
+    return source.count("\n") + (not source.endswith("\n") and bool(source))
 
 
 def _bracketed(text: str) -> list[tuple[int, int]]:

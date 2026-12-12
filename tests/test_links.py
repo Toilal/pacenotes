@@ -461,3 +461,27 @@ def test_link_without_a_checkout_writes_nothing(
 
     assert "no link without a checkout" in capsys.readouterr().err
     assert [call[:2] for call in fake_gh.calls] == [["issue", "view"]]
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize(
+    ("content", "line", "expected"),
+    [
+        ("a\n\x0c\nb\n", 3, "#L1-L3"),
+        ("a\n\x0c\nb\n", 4, ""),
+        ("a\u2028b\nc\n", 2, "#L1-L2"),
+        ("a\u2028b\nc\n", 3, ""),
+        ("a\nb", 2, "#L1-L2"),
+        ("a\nb", 3, ""),
+    ],
+)
+def test_a_preview_counts_the_lines_as_github_does(
+    tmp_path: Path, content: str, line: int, expected: str
+) -> None:
+    git.run(["init", "--quiet"], tmp_path)
+    (tmp_path / "a.txt").write_text(content, newline="")
+    commit = _commit(tmp_path, "a")
+
+    found = Links(URL, tmp_path).preview(commit, "a.txt", line)
+
+    assert found == (f"{URL}/blob/{commit}/a.txt{expected}" if expected else "")
