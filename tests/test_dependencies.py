@@ -171,3 +171,14 @@ def test_show_waits_on_several_blockers_in_one_sentence(
     out = capsys.readouterr().out
     assert "\nwaits on #2, #3\n" in out
     assert out.endswith("next: nothing until #2 and #3 are closed\n")
+
+
+def test_search_json_gives_what_an_issue_waits_on(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "list", returns=[{**_waiting(5, _blocker(2)), "state": "OPEN"}])
+
+    assert main(["search", "trips", "--json"]) == 0
+
+    assert "blockedBy" in fake_gh.calls[0][fake_gh.calls[0].index("--json") + 1]
+    assert json.loads(capsys.readouterr().out)[0]["waits_on"] == ["#2"]
