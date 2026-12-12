@@ -471,3 +471,32 @@ def test_a_command_that_reads_no_configuration_loads_no_yaml(
     )
 
     assert done.stdout.splitlines()[-1] == "False"
+
+
+def _accepts_null(node: dict[str, Any], defs: dict[str, Any]) -> bool:
+    if "$ref" in node:
+        node = defs[node["$ref"].rsplit("/", 1)[1]]
+    types = node.get("type", [])
+    return None in node.get("enum", []) or "null" in (
+        types if isinstance(types, list) else [types]
+    )
+
+
+def _one_ofs(node: Any) -> Iterator[list[dict[str, Any]]]:
+    if isinstance(node, dict):
+        if "oneOf" in node:
+            yield node["oneOf"]
+        for child in node.values():
+            yield from _one_ofs(child)
+    elif isinstance(node, list):
+        for child in node:
+            yield from _one_ofs(child)
+
+
+def test_the_schema_takes_null_where_the_files_may_give_it() -> None:
+    schema = json.loads(SCHEMA.read_text())
+    one_ofs = list(_one_ofs(schema))
+
+    assert one_ofs
+    for branches in one_ofs:
+        assert sum(_accepts_null(b, schema["definitions"]) for b in branches) == 1
