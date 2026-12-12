@@ -47,10 +47,13 @@ def every_label(repo: str | None) -> list[dict[str, Any]]:
 
 
 def read(
-    written: Iterable[str], existing: Iterable[Mapping[str, Any]]
+    written: Iterable[str],
+    existing: Iterable[Mapping[str, Any]],
+    renamed: Mapping[str, str],
 ) -> list[LabelMap]:
     """The mappings, each `OLD` by the name the repository gives it; refused, naming
-    the mapping, before anything changes."""
+    the mapping, before anything changes. `renamed`: pacenotes' labels the repository
+    has under another name, by that name in lower case, which `setup` renames."""
     names = {str(label["name"]).lower(): str(label["name"]) for label in existing}
     mappings: list[LabelMap] = []
     for text in written:
@@ -62,6 +65,11 @@ def read(
             raise MappingError(f"--map {text!r}: {new} is not one of pacenotes' labels")
         if old.lower() not in names:
             raise MappingError(f"--map {text!r}: the repository has no label {old}")
+        if old.lower() in renamed:
+            raise MappingError(
+                f"--map {text!r}: {old} is pacenotes' {renamed[old.lower()]}, "
+                f"which setup gives its name"
+            )
         mapping = LabelMap(names[old.lower()], new)
         if any(m.old == mapping.old and m.group == mapping.group for m in mappings):
             raise MappingError(
@@ -87,16 +95,20 @@ def _carrying(old: str, repo: str | None) -> list[tuple[int, list[str]]]:
 
 
 def step(
-    mappings: list[LabelMap], repo: str | None, apply: bool
+    mappings: list[LabelMap],
+    repo: str | None,
+    apply: bool,
+    renamed: Mapping[str, str],
 ) -> dict[int, list[str]]:
     """Shows, per mapping, the issues it labels and those it leaves, and labels them
     with `apply`. A mapping leaves an issue that has a label of that group already,
-    one an earlier mapping gave included. Returns the labels each issue gets."""
+    one an earlier mapping gave included, and one `setup` renames counted by its new
+    name, so the plan says what `--apply` does. Returns the labels each issue gets."""
     given: dict[int, list[str]] = {}
     for mapping in mappings:
         labelled, left = [], 0
         for number, labels in _carrying(mapping.old, repo):
-            has = [*labels, *given.get(number, [])]
+            has = [renamed.get(x.lower(), x) for x in [*labels, *given.get(number, [])]]
             if any(name in OURS and group(name) == mapping.group for name in has):
                 left += 1
                 continue

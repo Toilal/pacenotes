@@ -89,9 +89,13 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
 
 def run(args: argparse.Namespace) -> int:
     root = _checkout(args.repo)
-    mappings = []
+    mappings: list[label_map.LabelMap] = []
+    renamed: dict[str, str] = {}
     if args.map:
-        mappings = label_map.read(args.map, label_map.every_label(args.repo))
+        existing = label_map.every_label(args.repo)
+        found = labels.plan(existing)
+        renamed = {old.lower(): x.name for old, x in [*found.rename, *found.merge]}
+        mappings = label_map.read(args.map, existing, renamed)
     lang = asked(args.lang)
     if lang:
         locale(lang.split("-")[0])
@@ -103,7 +107,7 @@ def run(args: argparse.Namespace) -> int:
     given: dict[int, list[str]] = {}
     if mappings:
         print("\nThe repository's labels mapped")
-        given = label_map.step(mappings, args.repo, args.apply)
+        given = label_map.step(mappings, args.repo, args.apply, renamed)
         pending += len(given)
     if not args.apply or args.adopt:
         print("\nOpen issues")

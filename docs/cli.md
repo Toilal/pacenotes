@@ -35,7 +35,8 @@ all:
   keep theirs. A GitHub default label read as a kind can be mapped too:
   `--map enhancement=type:tech` makes those issues technical tasks. A mapping without
   `=`, an `OLD` the repository lacks, a `NEW` that is not pacenotes', or one `OLD`
-  mapped twice in a group, is refused before anything changes;
+  mapped twice in a group, is refused before anything changes, and so is an `OLD` that is
+  one of pacenotes' labels under an old name, which `setup` renames;
 - the open issues, rewritten by `adopt --all` with `--adopt` only, after the mappings:
   an issue a mapping gives its kind is rewritten in the same run.
 
