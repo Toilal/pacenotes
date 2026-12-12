@@ -34,9 +34,9 @@ def run(args: argparse.Namespace) -> int:
         print(f"#{number}: no link to add in the issue")
     pr = review_place.pull_request(number, item, repo)
     place = pr if pr is not None and review_place.kept_in(pr) else item
-    review = review_place.kept_in(place)
-    if review is None:
+    if review_place.kept_in(place) is None:
         return 0
+    review = review_place.load(item, pr, repo)
     lang = language_of(body)
     text = render(review, repo_url, lang, review_links(repo_url, repo, cwd))
     existing = comments.own(place, MARKER) or {}

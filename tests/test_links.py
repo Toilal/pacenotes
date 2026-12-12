@@ -400,3 +400,31 @@ def test_brackets_in_code_or_escaped_open_no_link(
     assert links.text("\\[ `src/app.py:3` \\]", first) == (
         f"\\[ [`src/app.py:3`]({blob}) \\]"
     )
+
+
+@pytest.mark.spawns
+def test_link_reads_the_review_with_the_passes_configured(
+    checkout: tuple[Path, str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root, first, second = checkout
+    monkeypatch.chdir(root)
+    (root / ".pacenotes").mkdir()
+    (root / ".pacenotes" / "config.yaml").write_text("review:\n  passes: 1\n")
+    review = _review(second, first)
+    review.max_passes = 1
+    review.fix("F1", second, "fix", "tests/test_app.py::test_a")
+    links = Links(URL, root)
+    posted = render(review, URL, links=links)
+    comment = {"body": posted, "viewerDidAuthor": True, "url": f"{URL}/issues/7#c-5"}
+    body = template("feature", "en")
+    fake_gh.on("issue", "view", returns=_posted_issue(body, [comment]))
+    fake_gh.on("pr", "list", returns=[])
+    fake_gh.on("api", returns="{}")
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
+
+    assert main(["link", "7"]) == 0
+
+    assert capsys.readouterr().out.endswith("#7: no link to add in the review\n")
