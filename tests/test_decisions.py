@@ -293,3 +293,31 @@ def test_they_are_listed_by_date_then_name(
         "3-c",
         "1-a",
     ]
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("Хранить решения в репозитории", "Другое решение"),
+        ("決定はリポジトリに置く", "別の決定"),
+    ],
+)
+def test_titles_without_ascii_words_get_names_of_their_own(
+    repo: Path, tmp_path: Path, first: str, second: str
+) -> None:
+    assert _add(tmp_path, title=first) == 0
+    assert _add(tmp_path, title=second) == 0
+
+    names = sorted(p.stem for p in (repo / ".pacenotes" / "decisions").iterdir())
+    assert len(names) == 2
+    assert all(name.startswith("21-") for name in names)
+
+
+def test_the_same_title_twice_is_still_refused(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _add(tmp_path, title="Другое решение") == 0
+
+    assert _add(tmp_path, title="Другое решение") == 1
+
+    assert "exists already" in capsys.readouterr().err

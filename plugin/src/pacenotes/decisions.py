@@ -3,6 +3,7 @@ versioned with the code they are about."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -116,9 +117,13 @@ def in_force(decisions: list[Decision]) -> list[Decision]:
 
 
 def file_name(issue: int, title: str) -> str:
-    """`<issue>-` then the title's words, cut between two words to fit."""
+    """`<issue>-` then the title's words, cut between two words to fit; a title with
+    no word in ASCII letters or digits, as in Russian or Japanese, by a hash of it."""
+    found = words(title)
+    if not found:
+        return f"{issue}-{hashlib.sha1(title.encode()).hexdigest()[:8]}"
     name = str(issue)
-    for word in words(title):
+    for word in found:
         if len(name) + 1 + len(word) > LONGEST_NAME:
             break
         name += f"-{word}"
