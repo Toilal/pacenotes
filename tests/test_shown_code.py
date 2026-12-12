@@ -12,6 +12,7 @@ from pacenotes import markdown
 from pacenotes.acceptance import (
     DEFERRED,
     VERIFIED,
+    AcceptanceError,
     Criterion,
     blocking,
     mark,
@@ -335,3 +336,14 @@ def test_indented_code_kept_with_the_criteria_stays_code(
         )
         == 1
     )
+
+
+def test_a_proof_cut_from_its_criterion_by_code_is_refused() -> None:
+    criterion = "- [x] <!-- pacenotes:ac AC-1 --> **AC-1** When a, then b."
+    text = f"{criterion}\n\n{_block('code')}\n  proof: tests pass"
+
+    with pytest.raises(
+        AcceptanceError, match="a code block cuts it from its criterion"
+    ):
+        normalize(text, [])
+    assert normalize(f"{criterion}\n  proof: tests pass", []).endswith("tests pass")
