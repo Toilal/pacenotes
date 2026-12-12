@@ -37,7 +37,9 @@ class Key:
 
 
 def _one_of(*values: Any) -> Callable[[Any], bool]:
-    return lambda value: value in values
+    return lambda value: any(
+        type(value) is type(allowed) and value == allowed for allowed in values
+    )
 
 
 def _number(low: int, high: int | None = None) -> Callable[[Any], bool]:
