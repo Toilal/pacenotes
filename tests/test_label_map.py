@@ -229,3 +229,33 @@ def test_a_label_holding_an_equals_sign_is_mapped(repository: FakeGh) -> None:
     assert main(argv) == 0
 
     assert _added(repository) == [("8", "status:refine")]
+
+
+P1 = {"name": "P1", "color": "b60205", "description": "Priority: now"}
+WITHOUT_HIGH = [label for label in OURS if label["name"] != "priority:high"]
+
+
+@pytest.mark.usefixtures("checkout")
+def test_a_label_setup_renames_counts_by_its_new_name_in_the_plan(
+    repository: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _labels(repository, [*WITHOUT_HIGH, P1, {"name": "urgent"}])
+    _carrying(repository, "urgent", (4, ["P1", "urgent"]))
+
+    assert main(["setup", "--map", "urgent=priority:medium"]) == 0
+
+    out = capsys.readouterr().out
+    assert "+ urgent → priority:medium: 0 open issue(s) get it, 1 keep" in out
+
+
+@pytest.mark.usefixtures("checkout")
+def test_a_label_setup_renames_cannot_be_mapped(
+    repository: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _labels(repository, [*WITHOUT_HIGH, P1])
+
+    assert main(["setup", "--apply", "--map", "P1=size:M"]) == 1
+
+    assert "P1 is pacenotes' priority:high, which setup gives its name" in (
+        capsys.readouterr().err
+    )
