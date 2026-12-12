@@ -3,35 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 
-from pacenotes import gh
-from pacenotes.issues import Issue
+from pacenotes.host import Host
 
 
-def run(args: argparse.Namespace) -> int:
-    found = gh.run_json(
-        [
-            "issue",
-            "list",
-            "--state",
-            "all",
-            "--search",
-            " ".join(args.words),
-            "--limit",
-            str(args.limit),
-            "--json",
-            "number,title,state,labels,url,blockedBy",
-        ],
-        args.repo,
-    )
-    rows = []
-    for item in found:
-        issue = Issue.from_gh(item)
-        rows.append(
-            {
-                **issue.as_json(),
-                "state": str(item.get("state", "")).lower(),
-            }
-        )
+def run(args: argparse.Namespace, host: Host) -> int:
+    found = host.issues(closed=True, words=" ".join(args.words), limit=args.limit)
+    rows = [{**issue.as_json(), "state": issue.state} for issue in found]
     if args.json:
         print(json.dumps(rows, ensure_ascii=False))
         return 0

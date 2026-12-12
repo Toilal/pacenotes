@@ -14,7 +14,9 @@ from pacenotes.cli import (
     build_parser,
     main,
 )
-from pacenotes.commands.labels import plan
+from pacenotes.commands.labels import Plan
+from pacenotes.commands.labels import plan as plan_labels
+from pacenotes.github import label_of
 from pacenotes.schema import KIND_LABELS, LABELS, PRIORITIES, SIZES
 from pacenotes.templates import KINDS as TEMPLATES
 from tests.conftest import FakeGh, FakeGit, issue
@@ -27,6 +29,10 @@ DOCS = [
 ]
 LIST = ("issue", "list")
 LABEL_LIST = ("label", "list")
+
+
+def plan(existing: list[dict[str, str]]) -> Plan:
+    return plan_labels([label_of(label) for label in existing])
 
 
 def _ours(**changes: dict[str, str]) -> list[dict[str, str]]:
@@ -156,7 +162,7 @@ def test_labels_changes_nothing_without_apply(
     assert main(["labels"]) == 0
 
     assert fake_gh.calls == [
-        ["label", "list", "--limit", "500", "--json", "name,color,description"]
+        ["label", "list", "--limit", "10000", "--json", "name,color,description"]
     ]
     out = capsys.readouterr().out
     assert "+ priority:medium: Priority: next" in out

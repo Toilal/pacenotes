@@ -3,9 +3,9 @@ from __future__ import annotations
 import argparse
 import json
 
-from pacenotes import gh
 from pacenotes.config import for_checkout
-from pacenotes.issues import FIELDS, Issue, held, ranked, with_status
+from pacenotes.host import Host
+from pacenotes.issues import Issue, held, ranked, with_status
 
 
 def _line(issue: Issue) -> str:
@@ -24,12 +24,8 @@ def _line(issue: Issue) -> str:
     return f"  {cells}  {issue.title}{waits}"
 
 
-def run(args: argparse.Namespace) -> int:
-    items = gh.run_json(
-        ["issue", "list", "--state", "open", "--limit", "500", "--json", FIELDS],
-        args.repo,
-    )
-    issues = [Issue.from_gh(item) for item in items]
+def run(args: argparse.Namespace, host: Host) -> int:
+    issues = host.issues()
     limit = (
         args.limit
         if args.limit is not None

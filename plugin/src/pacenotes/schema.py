@@ -3,9 +3,8 @@ is (one per issue template), how urgent and how big, and where it stands."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any
 
 
 @dataclass(frozen=True)
@@ -52,19 +51,18 @@ LABELS = (
 OLD_NAMES = {"P1": "priority:high", "P2": "priority:medium", "P3": "priority:low"}
 
 
-def current_name(label: Mapping[str, Any]) -> str:
-    """The name of a label as GitHub gives it, or the one that replaces it. Only its
+def current_name(label: Label) -> str:
+    """The name of a label as its host gives it, or the one that replaces it. Only its
     description tells pacenotes' `P1` from one of the repository's own."""
-    name = str(label["name"])
     described = {ours.name: ours.description for ours in LABELS}
-    new = OLD_NAMES.get(name, name)
-    return new if label.get("description") == described.get(new) else name
+    new = OLD_NAMES.get(label.name, label.name)
+    return new if label.description == described.get(new) else label.name
 
 
-def current_names(labels: Iterable[Mapping[str, Any]]) -> list[str]:
+def current_names(labels: Iterable[Label]) -> list[str]:
     """The labels of an issue by their current names, an old one left out when the
     issue has a priority under its current name."""
-    found = [(str(label["name"]), current_name(label)) for label in labels]
+    found = [(label.name, current_name(label)) for label in labels]
     prioritized = any(name in PRIORITY_LABELS for name, _ in found)
     return [new for name, new in found if name == new or not prioritized]
 

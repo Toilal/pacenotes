@@ -88,7 +88,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       marked, and what keeps an issue from being merged.
     - `links.py` — the references to the code a text writes in code spans, as links
       to the commit they are about, and back to what was written.
-    - `proof.py` — a proof as GitHub shows it: the emoji of its kind, its tests as
+    - `proof.py` — a proof as its host shows it: the emoji of its kind, its tests as
       links, and back to what was given.
     - `review.py` — a branch's review: its passes, its findings and how each was
       settled, what the loop does next.
@@ -98,10 +98,15 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       issue, and the issue for one not moved yet.
     - `comments.py` — the comments pacenotes keeps on a pull request, one per kind and
       author, found by their anchor and updated in place.
-    - `issues.py` — an issue read through its labels, and the order to take them in.
+    - `issues.py` — an issue and its comments as pacenotes reads them, its labels
+      decoded, and the order to take them in.
     - `decisions.py` — the decisions taken on the issues, one file each in
       `.pacenotes/decisions/`: read, written, those in force, those about a file.
-    - `gh.py` — the one way to GitHub: the `gh` CLI, with the user's login.
+    - `host.py` — the port to the git host: what pacenotes asks of it, in its own
+      words; the commands are given an adapter and never ask which host it is.
+    - `github.py` — GitHub, the first adapter: the only code that knows `gh`'s
+      arguments, its JSON fields and GitHub's links.
+    - `gh.py` — how the adapter runs the `gh` CLI, with the user's login.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.
     - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
@@ -151,10 +156,16 @@ module is imported only when it runs.
   `pacenotes.lock` (`uv lock --script --check` in pre-commit and CI). Python ≥ 3.12:
   every module starts with `from __future__ import annotations` (ruff adds it); the CI
   runs the tests on 3.12.
-- **GitHub only through `gh.py`**: no token handling, no HTTP of our own.
+- **The host only through its adapter**: outside `github.py` and `gh.py`, no `gh`
+  command, JSON field nor link format of GitHub (`tests/test_host.py`); the pull
+  requests' modules it lists still call `gh.py` until they go through the port. No
+  token handling, no HTTP of our own. A link pacenotes wrote is read back by its own
+  rule: into the repository, at a full commit.
 - **Tests never reach GitHub**: the autouse `no_real_gh` fixture refuses any program a
   test starts without `@pytest.mark.spawns`; the `fake_gh` and `fake_git` fixtures
-  answer `gh` and `git` calls and record them.
+  answer `gh` and `git` calls and record them. The tests of the commands go through
+  the GitHub adapter answered by `fake_gh`; those of the port, in
+  `tests/test_host.py`, are written once against it and run against each adapter.
 - **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,
   `<!-- pacenotes:check ID -->`, `<!-- pacenotes:ac AC-n -->` (and the criteria
   format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->`,

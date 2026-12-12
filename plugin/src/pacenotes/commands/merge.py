@@ -14,6 +14,7 @@ from pacenotes.commands.pr import pull_request, repository
 from pacenotes.commands.set import relabel
 from pacenotes.config import for_checkout
 from pacenotes.description import closes, commit_message
+from pacenotes.host import Host
 from pacenotes.review import ReviewError, verdict
 from pacenotes.templates import blank_description
 
@@ -53,11 +54,10 @@ def method(settings: dict[str, Any], base: str, root: Path) -> str:
     return max(allowed, key=lambda name: used[name])
 
 
-def _issue_closed(number: int, repo: str | None) -> bool:
+def _issue_closed(host: Host, number: int) -> bool:
     for delay in (0, *CLOSE_WAIT):
         time.sleep(delay)
-        state = gh.run_json(["issue", "view", str(number), "--json", "state"], repo)
-        if str(state["state"]).upper() == "CLOSED":
+        if host.issue(number).state == "closed":
             return True
     return False
 
@@ -96,7 +96,7 @@ def _merge(
         gh.run([*merge, "--body-file", path], repo)
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     root = Path.cwd()
     pr = pull_request(args.pr, args.repo)
     number, url, state = int(pr["number"]), str(pr["url"]), str(pr["state"]).upper()
@@ -108,9 +108,7 @@ def run(args: argparse.Namespace) -> int:
             f"PR #{number} does not close #{args.number}: "
             f"`pacenotes pr {args.number}` adds `Closes #{args.number}`"
         )
-    issue = gh.run_json(
-        ["issue", "view", str(args.number), "--json", "body,comments"], args.repo
-    )
+    issue = host.issue(args.number, comments=True)
     reviewed = review_place.load(issue, pr, args.repo)
     unclean = reviewed.blocking()
     if unclean and state != "MERGED" and not args.force:
@@ -120,7 +118,7 @@ def run(args: argparse.Namespace) -> int:
             f"merge anyway)"
         )
     print(f"#{args.number} review: {verdict(reviewed).replace('**', '')}")
-    present, criteria, malformed = of_issue(str(issue.get("body") or ""))
+    present, criteria, malformed = of_issue(issue.body)
     held = blocking(present, criteria, malformed)
     if held and state != "MERGED" and not args.force:
         raise AcceptanceError(
@@ -155,8 +153,8 @@ def run(args: argparse.Namespace) -> int:
         print(f"PR #{number} merged ({chosen}): {url}")
     else:
         print(f"PR #{number} already merged: {url}")
-    if _issue_closed(args.number, args.repo):
-        changes = relabel(args.number, args.repo, status="none")
+    if _issue_closed(host, args.number):
+        changes = relabel(host, args.number, status="none")
         print(f"#{args.number} closed{', ' + ' '.join(changes) if changes else ''}")
     else:
         print(

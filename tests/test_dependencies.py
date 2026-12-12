@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 
 from pacenotes.cli import main
-from pacenotes.issues import Issue, held, ranked, waits_on
+from pacenotes.github import issue_of
+from pacenotes.issues import held, ranked
 from tests.conftest import FakeGh, FakeGit, issue
 
 
@@ -39,8 +40,8 @@ def test_an_issue_waits_on_its_open_blockers_alone() -> None:
         _blocker(9, repo="other/place"),
     )
 
-    assert waits_on(item) == ("#2", "other/place#9")
-    assert waits_on(issue(5)) == ()
+    assert issue_of(item).waits_on == ("#2", "other/place#9")
+    assert issue_of(issue(5)).waits_on == ()
 
 
 @pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
@@ -77,7 +78,7 @@ def test_next_holds_an_issue_while_its_blocker_is_open(
 
 
 def test_an_issue_being_built_stays_with_those_being_built() -> None:
-    doing = Issue.from_gh(_waiting(5, _blocker(2), labels=("status:doing",)))
+    doing = issue_of(_waiting(5, _blocker(2), labels=("status:doing",)))
 
     assert ranked([doing]) == []
     assert held([doing]) == []

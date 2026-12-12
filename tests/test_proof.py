@@ -8,6 +8,7 @@ from urllib.parse import quote
 import pytest
 
 from pacenotes import git
+from pacenotes.github import GitHubAddresses
 from pacenotes.proof import (
     CI,
     COMMAND,
@@ -38,10 +39,24 @@ RUN = "https://github.com/o/r/actions/runs/123"
     ],
 )
 def test_the_kind_of_a_proof_is_told_from_its_text(text: str, kind: str) -> None:
-    line = shown(text)
+    line = shown(text, is_run=GitHubAddresses("").is_run)
 
     assert line.startswith(f"{kind} ")
     assert given(line) == (kind, text if kind != TEST else text.strip("`"))
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        f"https://code.example/o/r/-/blob/{'a' * 40}/tests/test_a.py#L3-5",
+        f"https://code.example/o/r/src/{'a' * 40}/tests/test_a.py#lines-3",
+        f"https://code.example/o/r/src/{'a' * 40}/tests/test_a.py",
+    ],
+)
+def test_a_test_linked_at_a_full_commit_reads_back_whatever_its_host(
+    link: str,
+) -> None:
+    assert given(f"{TEST} [`test_b`]({link})") == (TEST, "tests/test_a.py::test_b")
 
 
 @pytest.mark.parametrize(
@@ -271,7 +286,9 @@ def test_a_test_is_found_in_a_file_that_is_not_utf_8(tmp_path: Path) -> None:
     git.run(["add", "test_a.py"], tmp_path)
     git.run([*author, "commit", "--quiet", "--no-verify", "-m", "t"], tmp_path)
 
-    link = at_commit("https://github.com/o/r", git.head(tmp_path), tmp_path)
+    link = at_commit(
+        GitHubAddresses("https://github.com/o/r"), git.head(tmp_path), tmp_path
+    )
 
     assert link("test_a.py", "test_b").endswith("/test_a.py#L2")
 

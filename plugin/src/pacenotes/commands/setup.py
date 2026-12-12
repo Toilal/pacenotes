@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pacenotes import git, label_map
 from pacenotes.commands import adopt, labels
+from pacenotes.host import Host
 from pacenotes.templates import (
     KINDS,
     PR,
@@ -126,12 +127,12 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
     return len(to_write) + (1 if told else 0)
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     root = _checkout(args.repo)
     mappings: list[label_map.LabelMap] = []
     renamed: dict[str, str] = {}
     if args.map:
-        existing = label_map.every_label(args.repo)
+        existing = host.labels()
         found = labels.plan(existing)
         renamed = {old.lower(): x.name for old, x in [*found.rename, *found.merge]}
         mappings = label_map.read(args.map, existing, renamed)
@@ -142,15 +143,15 @@ def run(args: argparse.Namespace) -> int:
     print(f"Templates, in {language_name(lang)}")
     pending = _templates(root, lang, args.apply, args.force, args.commit)
     print("\nLabels")
-    pending += labels.step(args.repo, args.apply)
+    pending += labels.step(host, args.apply)
     given: dict[int, list[str]] = {}
     if mappings:
         print("\nThe repository's labels mapped")
-        given = label_map.step(mappings, args.repo, args.apply, renamed)
+        given = label_map.step(mappings, host, args.apply, renamed)
         pending += len(given)
     if not args.apply or args.adopt:
         print("\nOpen issues")
-        pending += adopt.step(args.repo, args.lang, None, [], args.apply, given)
+        pending += adopt.step(host, args.repo, args.lang, None, [], args.apply, given)
     if not args.apply and pending:
         mapped = ", give the issues the labels mapped" if mappings else ""
         print(

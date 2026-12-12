@@ -7,7 +7,8 @@ from typing import Any
 
 from pacenotes import description, gh, git
 from pacenotes.description import with_closes
-from pacenotes.schema import current_names, kind_of
+from pacenotes.host import Host
+from pacenotes.issues import Issue
 from pacenotes.sections import SectionError, read_fills
 from pacenotes.templates import (
     PR,
@@ -59,12 +60,12 @@ def pull_request(number: int | None, repo: str | None) -> dict[str, Any]:
 
 
 def _filled(
-    current: str, contents: dict[str, str], issue: dict[str, Any], root: Path
+    current: str, contents: dict[str, str], issue: Issue | None, root: Path
 ) -> str:
     """The description with these sections, on the template in use when it says nothing
     yet."""
     foreign = foreign_pr_template(repo_root(root))
-    bug = kind_of(current_names(issue.get("labels", []))) == "bug"
+    bug = issue is not None and issue.kind == "bug"
     template = "" if foreign else body_for(PR, None, root)[0]
     if not description.sections(current):
         if foreign and contents:
@@ -118,7 +119,7 @@ def _standing(body: str, base: str, root: Path) -> str:
     return "\n".join([*lines, *([f"empty: {empty}"] if empty else [])])
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     root = Path.cwd()
     if args.body and args.fill:
         raise SectionError("--body gives the whole description, --fill some sections")
@@ -140,10 +141,7 @@ def run(args: argparse.Namespace) -> int:
     contents = read_fills(args.fill or [], whole=False)
     for name, text in contents.items():
         description.whole(text, f"--fill {name}")
-    issue = {}
-    if contents or not found:
-        view = ["issue", "view", str(number), "--json", "title,labels"]
-        issue = gh.run_json(view, args.repo)
+    issue = host.issue(number) if contents or not found else None
 
     def written(current: str) -> str:
         body = current.replace("\r\n", "\n") if given is None else given
@@ -173,7 +171,7 @@ def run(args: argparse.Namespace) -> int:
             print(f"PR #{found[0]['number']} pushed{tail}: {found[0]['url']}")
         else:
             create = ["pr", "create", "--draft", "--base", default, "--head", branch]
-            title = args.title or str(issue["title"])
+            title = args.title or (issue.title if issue else "")
             made = gh.run([*create, "--title", title, "--body-file", path], args.repo)
             url = made.strip().splitlines()[-1]
             opened = url.rstrip("/").rsplit("/", 1)[-1]

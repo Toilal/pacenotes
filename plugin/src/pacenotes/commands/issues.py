@@ -8,12 +8,10 @@ import json
 import sys
 from typing import Any
 
-from pacenotes import gh
+from pacenotes.host import Host
 from pacenotes.issues import Issue
 from pacenotes.links import unlinked
 from pacenotes.sections import parse, without_hints
-
-CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
 
 
 def _brief(body: str, repo_url: str) -> str:
@@ -22,12 +20,8 @@ def _brief(body: str, repo_url: str) -> str:
     return " ".join(without_hints(unlinked(brief, repo_url)).split())
 
 
-def _row(item: dict[str, Any]) -> dict[str, Any]:
-    issue = Issue.from_gh(item)
-    if str(item.get("state")).upper() == "OPEN":
-        state = issue.status or "open"
-    else:
-        state = CLOSED_AS.get(str(item.get("stateReason") or "").upper(), "done")
+def _row(issue: Issue, home: str) -> dict[str, Any]:
+    state = (issue.status or "open") if issue.state == "open" else issue.closed_as
     return {
         "number": issue.number,
         "title": issue.title,
@@ -35,9 +29,7 @@ def _row(item: dict[str, Any]) -> dict[str, Any]:
         "kind": issue.kind,
         "priority": issue.priority,
         "size": issue.size,
-        "brief": _brief(
-            str(item.get("body") or ""), issue.url.rsplit("/issues/", 1)[0]
-        ),
+        "brief": _brief(issue.body, home),
         "url": issue.url,
     }
 
@@ -54,26 +46,13 @@ def _text(row: dict[str, Any]) -> str:
     return f"{line}\n  {row['brief']}" if row["brief"] else line
 
 
-def run(args: argparse.Namespace) -> int:
-    fields = "number,title,state,stateReason,labels,body,closedAt,url"
-    items = gh.run_json(
-        [
-            "issue",
-            "list",
-            "--state",
-            "all",
-            "--limit",
-            str(args.limit),
-            "--json",
-            fields,
-        ],
-        args.repo,
-    )
-    opened = [i for i in items if str(i.get("state")).upper() == "OPEN"]
-    closed = [i for i in items if str(i.get("state")).upper() != "OPEN"]
-    opened.sort(key=lambda i: int(i["number"]), reverse=True)
-    closed.sort(key=lambda i: str(i.get("closedAt") or ""), reverse=True)
-    rows = [_row(item) for item in [*opened, *closed]]
+def run(args: argparse.Namespace, host: Host) -> int:
+    items = host.issues(closed=True, limit=args.limit)
+    opened = [i for i in items if i.state == "open"]
+    closed = [i for i in items if i.state != "open"]
+    opened.sort(key=lambda i: i.number, reverse=True)
+    closed.sort(key=lambda i: i.closed_at, reverse=True)
+    rows = [_row(item, host.links(item.url).home) for item in [*opened, *closed]]
     if len(items) >= args.limit:
         sys.stderr.write(
             f"pacenotes: {len(items)} issues read, there may be more: "

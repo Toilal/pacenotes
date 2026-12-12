@@ -498,8 +498,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     from pacenotes.acceptance import AcceptanceError
     from pacenotes.config import ConfigError
     from pacenotes.decisions import DecisionError
-    from pacenotes.gh import GhError
     from pacenotes.git import GitError
+    from pacenotes.github import GitHub
+    from pacenotes.host import HostError
     from pacenotes.label_map import MappingError
     from pacenotes.review import ReviewError
     from pacenotes.sections import SectionError
@@ -507,13 +508,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     module = importlib.import_module(f"pacenotes.commands.{args.command}")
     try:
-        return int(module.run(args))
+        return int(module.run(args, GitHub(getattr(args, "repo", None))))
     except (
         AcceptanceError,
         ConfigError,
         DecisionError,
-        GhError,
         GitError,
+        HostError,
         MappingError,
         ReviewError,
         SectionError,

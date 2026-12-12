@@ -6,25 +6,25 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import comments, gh, git, review_place
-from pacenotes.commands.review import FIELDS
+from pacenotes import comments, git, review_place
+from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, for_issue, review_links
 from pacenotes.review_comment import MARKER, render
 from pacenotes.sections import fill, parse
 from pacenotes.templates import language_of
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, cwd = args.number, args.repo, Path.cwd()
-    item = dict(gh.run_json(["issue", "view", str(number), "--json", FIELDS], repo))
-    repo_url = str(item["url"]).rsplit("/issues/", 1)[0]
-    body = str(item.get("body") or "").replace("\r\n", "\n")
+    item = host.issue(number, comments=True)
+    addresses = host.links(item.url)
+    body = item.body
     _, sections = parse(body)
-    links, commit = for_issue(repo_url, repo, cwd)
+    links, commit = for_issue(addresses, host, repo, cwd)
     if not commit:
         raise git.GitError(
             f"no link without a checkout of {repo or 'the repository'} and a commit "
-            f"GitHub has: run it there, after `git fetch`"
+            f"{host.name} has: run it there, after `git fetch`"
         )
     changed = {
         section.id: linked
@@ -33,7 +33,7 @@ def run(args: argparse.Namespace) -> int:
         and (linked := links.text(section.content, commit)) != section.content
     }
     if changed:
-        gh.edit_body(number, fill(body, changed), repo)
+        host.edit_body(number, fill(body, changed))
         print(f"#{number}: links in {', '.join(changed)}")
     else:
         print(f"#{number}: no link to add in the issue")
@@ -43,10 +43,10 @@ def run(args: argparse.Namespace) -> int:
         return 0
     review = review_place.load(item, pr, repo)
     lang = language_of(body)
-    text = render(review, repo_url, lang, review_links(repo_url, repo, cwd))
-    existing = comments.own(place, MARKER) or {}
-    if str(existing.get("body", "")).rstrip("\n") == text.rstrip("\n"):
+    text = render(review, addresses.home, lang, review_links(addresses, repo, cwd))
+    existing = comments.own(review_place.comments_of(place), MARKER)
+    if existing and existing.body.rstrip("\n") == text.rstrip("\n"):
         print(f"#{number}: no link to add in the review")
         return 0
-    print(f"#{number}: review comment {comments.upsert(place, MARKER, text, repo)}")
+    print(f"#{number}: review comment {review_place.write(place, MARKER, text, repo)}")
     return 0

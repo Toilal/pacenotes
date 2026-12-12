@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pacenotes.github import issue_of
 from pacenotes.issues import Issue, ranked, with_status
 from tests.conftest import issue
 
@@ -9,11 +10,11 @@ def _numbers(issues: list[Issue]) -> list[int]:
 
 
 def _issues(*items: dict[str, object]) -> list[Issue]:
-    return [Issue.from_gh(item) for item in items]
+    return [issue_of(item) for item in items]
 
 
 def test_an_issue_reads_its_status_priority_kind_and_size_from_its_labels() -> None:
-    found = Issue.from_gh(
+    found = issue_of(
         issue(3, "area:ui", "size:M", "bug", "priority:medium", "status:ready")
     )
 
@@ -26,7 +27,7 @@ def test_an_issue_reads_its_status_priority_kind_and_size_from_its_labels() -> N
 
 
 def test_an_issue_without_labels_has_none_of_them() -> None:
-    found = Issue.from_gh(issue(3))
+    found = issue_of(issue(3))
 
     assert (found.status, found.priority, found.kind, found.size) == (
         None,
@@ -67,9 +68,9 @@ def test_sizes_rank_from_the_smallest_to_the_largest_then_unsized() -> None:
 
 
 def test_an_issue_without_a_type_reads_its_kind_from_github_defaults() -> None:
-    assert Issue.from_gh(issue(1, "enhancement")).kind == "feature"
-    assert Issue.from_gh(issue(2, "type:tech", "bug")).kind == "tech"
-    assert Issue.from_gh(issue(3, "question")).kind is None
+    assert issue_of(issue(1, "enhancement")).kind == "feature"
+    assert issue_of(issue(2, "type:tech", "bug")).kind == "tech"
+    assert issue_of(issue(3, "question")).kind is None
 
 
 def test_then_priority_then_bugs_then_size_then_age() -> None:
@@ -100,7 +101,7 @@ def test_issues_being_built_or_blocked_are_not_to_take() -> None:
 def _with_old(description: str, *labels: str) -> Issue:
     item = issue(1, *labels)
     item["labels"].append({"name": "P1", "description": description})
-    return Issue.from_gh(item)
+    return issue_of(item)
 
 
 def test_a_priority_under_its_old_name_is_read() -> None:

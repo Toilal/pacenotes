@@ -11,6 +11,7 @@ import pytest
 
 from pacenotes import gh, git
 from pacenotes.cli import main
+from pacenotes.github import issue_of
 from pacenotes.review import Review
 from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.review_place import load, pull_request
@@ -236,7 +237,7 @@ def test_the_review_is_on_the_branchs_pull_request_else_the_newest(
     else:
         fake_git.on("branch", "--show-current", returns=f"{branch}\n")
 
-    found = pull_request(7, host._issue("7"), None)
+    found = pull_request(7, issue_of(host._issue("7")), None)
 
     assert (found and found["number"]) == expected
 
@@ -248,7 +249,7 @@ def test_a_branchs_pull_request_for_something_else_is_not_the_issues(
     host.unlinked = {9}
     host.bodies = {9: "Closes #70"}
 
-    found = pull_request(7, host._issue("7"), None)
+    found = pull_request(7, issue_of(host._issue("7")), None)
 
     assert found
     assert found["number"] == 12
@@ -258,7 +259,7 @@ def test_a_pull_request_linked_by_hand_is_the_branchs(host: Host) -> None:
     host.pulls[12] = {"state": "OPEN", "mergedAt": None}
     host.bodies = {9: "What and why."}
 
-    found = pull_request(7, host._issue("7"), None)
+    found = pull_request(7, issue_of(host._issue("7")), None)
 
     assert found
     assert found["number"] == 9
@@ -295,7 +296,7 @@ def test_of_several_for_one_branch_the_open_one_comes_first(
     }
     host.heads.update({14: "trips", 15: "trips"})
 
-    found = pull_request(7, host._issue("7"), None)
+    found = pull_request(7, issue_of(host._issue("7")), None)
 
     assert found
     assert found["number"] == expected
@@ -346,7 +347,7 @@ def test_a_release_open_from_the_default_branch_is_its_pull_request(
     host.pulls = {20: {"state": "OPEN", "mergedAt": None}, 21: host.pulls[9]}
     fake_git.on("branch", "--show-current", returns="develop\n")
 
-    found = pull_request(7, host._issue("7"), None)
+    found = pull_request(7, issue_of(host._issue("7")), None)
 
     assert found
     assert found["number"] == 20
@@ -402,7 +403,7 @@ def test_a_pull_request_of_another_repository_is_not_the_issues(host: Host) -> N
 
     host.pulls = {}
 
-    assert pull_request(7, item, None) is None
+    assert pull_request(7, issue_of(item), None) is None
 
 
 def test_without_a_pull_request_nothing_is_written(
@@ -582,7 +583,7 @@ def test_only_the_users_own_review_is_read(host: Host) -> None:
     host.put("issues/7", _review([BUG]), mine=False)
     host.put("pull/9", _review([BUG]), mine=False)
 
-    item = host._issue("7")
+    item = issue_of(host._issue("7"))
     assert load(item, pull_request(7, item, None), None) == Review()
 
 

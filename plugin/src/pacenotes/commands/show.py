@@ -4,8 +4,9 @@ import argparse
 import json
 from typing import Any
 
-from pacenotes import acceptance, comments, gh, review_place, templates
+from pacenotes import acceptance, comments, review_place, templates
 from pacenotes.commands.set import _group
+from pacenotes.host import Host, HostError
 from pacenotes.issues import Issue
 from pacenotes.links import unlinked
 from pacenotes.review import CLEAN, Review, ReviewError, verdict
@@ -16,10 +17,6 @@ from pacenotes.sections import (
     checks,
     parse,
     without_hints,
-)
-
-FIELDS = (
-    f"number,title,state,url,labels,body,comments,blockedBy,{review_place.CLOSED_BY}"
 )
 
 
@@ -46,29 +43,29 @@ def _lf(text: object) -> str:
     return str(text or "").replace("\r\n", "\n")
 
 
-def _comments(item: dict[str, Any]) -> list[dict[str, Any]]:
-    review = comments.own(item, MARKER)
+def _comments(item: Issue) -> list[dict[str, Any]]:
+    review = comments.own(item.comments, MARKER)
     return [
         {
-            "author": str((comment.get("author") or {}).get("login", "")),
-            "created_at": str(comment.get("createdAt", ""))[:10],
-            "body": without_hints(STATE.sub("", _lf(comment.get("body")))),
-            "url": str(comment.get("url", "")),
+            "author": comment.author,
+            "created_at": comment.created_at[:10],
+            "body": without_hints(STATE.sub("", _lf(comment.body))),
+            "url": comment.url,
         }
-        for comment in item.get("comments", [])
+        for comment in item.comments
         if comment is not review
     ]
 
 
-def _reviewed(item: dict[str, Any], repo: str | None) -> tuple[str, str, Review | None]:
+def _reviewed(item: Issue, repo: str | None) -> tuple[str, str, Review | None]:
     """The link of the issue's pull request, where its review stands and the review,
     or why it cannot be read and no review: the issue is shown all the same."""
     url = ""
     try:
-        pr = review_place.pull_request(int(item["number"]), item, repo)
+        pr = review_place.pull_request(item.number, item, repo)
         url = str(pr["url"]) if pr else ""
         review = review_place.load(item, pr, repo)
-    except (gh.GhError, ReviewError) as error:
+    except (HostError, ReviewError) as error:
         return url, f"cannot be read, {error}", None
     if not (pr or review.passes or review.opened):
         return "", "", review
@@ -110,18 +107,17 @@ def _next(
     return {"skill": "issue-merge", "why": "reviewed clean and accepted"}
 
 
-def read(number: int, repo: str | None) -> dict[str, Any]:
+def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
     """The issue as pacenotes reads it: its labels decoded, its sections without
     their hints, its readiness, its pull request and where its review stands, its
     comments."""
-    item = gh.run_json(["issue", "view", str(number), "--json", FIELDS], repo)
-    issue = Issue.from_gh(item)
-    body = _lf(item.get("body"))
+    issue = host.issue(number, comments=True)
+    body = issue.body
     prefix, sections = parse(body)
     boxes = checks(body)
     present, criteria, malformed = acceptance.of_issue(body)
-    pr, reviewed, review = _reviewed(item, repo)
-    state = str(item.get("state", "")).lower()
+    pr, reviewed, review = _reviewed(issue, repo)
+    state = issue.state
     return {
         "number": issue.number,
         "title": issue.title,
@@ -147,12 +143,12 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
                 "id": section.id,
                 "heading": section.heading,
                 "state": _state(section),
-                "content": _content(section, issue.url.rsplit("/issues/", 1)[0]),
+                "content": _content(section, host.links(issue.url).home),
             }
             for section in sections
         ],
         "body": "" if sections else without_hints(prefix),
-        "comments": _comments(item),
+        "comments": _comments(issue),
         "next": _next(
             state,
             issue.status,
@@ -217,8 +213,8 @@ def _text(found: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def run(args: argparse.Namespace) -> int:
-    found = read(args.number, args.repo)
+def run(args: argparse.Namespace, host: Host) -> int:
+    found = read(host, args.number, args.repo)
     if args.comments == "none":
         found["comments"] = []
     print(json.dumps(found, ensure_ascii=False) if args.json else _text(found))

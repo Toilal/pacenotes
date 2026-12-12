@@ -12,9 +12,11 @@ from pathlib import Path
 from string import Template
 from typing import Any
 
-from pacenotes import comments, gh, git, proof, review_place
+from pacenotes import git, proof, review_place
 from pacenotes.commands.pr import repository
 from pacenotes.config import for_checkout
+from pacenotes.host import Host, HostError
+from pacenotes.issues import Issue
 from pacenotes.links import review_links
 from pacenotes.review import (
     CAP,
@@ -37,7 +39,6 @@ from pacenotes.review_comment import MARKER, render
 from pacenotes.schema import SIZE_PREFIX
 from pacenotes.templates import language_of, said
 
-FIELDS = f"body,comments,labels,url,{review_place.CLOSED_BY}"
 NATIVE_OPTIONS = "--include-nits --include-pre-existing"
 OR_DISMISS = "or dismiss ID --reason PROOF"
 _LEFT = "the review on the issue is left there, the one on {} is another review"
@@ -126,12 +127,8 @@ recorded, or why it is not.
 )
 
 
-def _issue(number: int, repo: str | None) -> dict[str, Any]:
-    return dict(gh.run_json(["issue", "view", str(number), "--json", FIELDS], repo))
-
-
-def _language(item: dict[str, Any]) -> str:
-    return said(str(item.get("body") or ""), "the language the issue is in")
+def _language(item: Issue) -> str:
+    return said(item.body, "the language the issue is in")
 
 
 def _range(repo: str | None, root: Path) -> tuple[str, str]:
@@ -161,8 +158,8 @@ def _settle_hint(finding: Finding) -> str:
     return f"{finding.id} ({finding.grade}): {hint}"
 
 
-def _size(item: dict[str, Any]) -> str | None:
-    names = [str(label.get("name", "")) for label in item.get("labels", [])]
+def _size(item: Issue) -> str | None:
+    names = [label.name for label in item.host_labels]
     sizes = [n.removeprefix(SIZE_PREFIX) for n in names if n.startswith(SIZE_PREFIX)]
     return sizes[0] if sizes else None
 
@@ -174,14 +171,15 @@ def _when(review: Review) -> str:
 def _level(
     number: int,
     review: Review,
-    item: dict[str, Any],
+    item: Issue,
     pr: dict[str, Any] | None,
     repo: str | None,
+    host: Host,
 ) -> str:
     """The native review's effort, as configured for the largest issue it is for, at
     pass 1 or after."""
     others = review_place.issues(number, pr)[1:]
-    sizes = [_size(item), *(_size(_issue(other, repo)) for other in others)]
+    sizes = [_size(item), *(_size(host.issue(other)) for other in others)]
     return for_checkout(repo).level(_when(review), sizes)
 
 
@@ -208,9 +206,10 @@ def _start(review: Review, base: str, head: str, root: Path) -> str:
 def _steps(
     number: int,
     review: Review,
-    item: dict[str, Any],
+    item: Issue,
     pr: dict[str, Any] | None,
     repo: str | None,
+    host: Host,
     extra: str = "",
 ) -> str:
     root = Path.cwd()
@@ -223,7 +222,7 @@ def _steps(
         )
     start = _start(review, base, head, root)
     cli = f"pacenotes review {number}"
-    level = _level(number, review, item, pr, repo)
+    level = _level(number, review, item, pr, repo, host)
     options = "" if review.passes else f"{NATIVE_OPTIONS} "
     return f"""
   1. the native review: the `code-review` skill, args "{level} \
@@ -247,24 +246,26 @@ def _moved(opened: Opened) -> bool:
 def _steps_if_told(
     number: int,
     review: Review,
-    item: dict[str, Any],
+    item: Issue,
     pr: dict[str, Any] | None,
     repo: str | None,
+    host: Host,
     extra: str = "",
 ) -> str:
     """The steps of a pass that may not be needed, or why they cannot be told."""
     try:
-        return _steps(number, review, item, pr, repo, extra)
-    except (gh.GhError, git.GitError) as error:
+        return _steps(number, review, item, pr, repo, host, extra)
+    except (HostError, git.GitError) as error:
         return f" `pacenotes review {number}` gives it once this is solved: {error}"
 
 
 def _next(
     number: int,
     review: Review,
-    item: dict[str, Any],
+    item: Issue,
     pr: dict[str, Any] | None,
     repo: str | None,
+    host: Host,
 ) -> str:
     step = review.next_step()
     cli = f"pacenotes review {number}"
@@ -283,11 +284,11 @@ def _next(
         return (
             f"{told}. To start it over on `{git.head(Path.cwd())[:7]}`, where the "
             f"branch is now:"
-            f"{_steps_if_told(number, review, item, pr, repo)}"
+            f"{_steps_if_told(number, review, item, pr, repo, host)}"
         )
     if step == CAP:
         ids = " ".join(f.id for f in review.to_verify())
-        steps = _steps_if_told(number, review, item, pr, repo, " --extra")
+        steps = _steps_if_told(number, review, item, pr, repo, host, " --extra")
         return (
             f"the user decides on the fixes not reviewed again, {ids}: "
             f"`{cli} dismiss ID --reason WHY`, `pacenotes merge {number} --force`, or "
@@ -295,19 +296,20 @@ def _next(
         )
     return (
         f"pass {len(review.passes) + 1} of {review.max_passes} at most:"
-        f"{_steps(number, review, item, pr, repo)}"
+        f"{_steps(number, review, item, pr, repo, host)}"
     )
 
 
 def _print(
     number: int,
     review: Review,
-    item: dict[str, Any],
+    item: Issue,
     pr: dict[str, Any] | None,
     repo: str | None,
+    host: Host,
 ) -> None:
     print(f"#{number} review: {verdict(review).replace('**', '')}")
-    print(f"language: {said(str(item.get('body') or ''))}")
+    print(f"language: {said(item.body)}")
     if pr:
         print(f"pull request: {pr['url']}")
     for f in review.findings:
@@ -319,24 +321,25 @@ def _print(
             f"on, or has the branch's own close the issue"
         )
         return
-    print(f"next: {_next(number, review, item, pr, repo)}")
+    print(f"next: {_next(number, review, item, pr, repo, host)}")
 
 
 def _write(
-    review: Review, item: dict[str, Any], pr: dict[str, Any], repo: str | None
+    review: Review, item: Issue, pr: dict[str, Any], repo: str | None, host: Host
 ) -> str:
-    repo_url = str(item["url"]).rsplit("/issues/", 1)[0]
-    lang = language_of(str(item.get("body") or ""))
-    body = render(review, repo_url, lang, review_links(repo_url, repo, Path.cwd()))
-    return comments.upsert(pr, MARKER, body, repo)
+    addresses = host.links(item.url)
+    links = review_links(addresses, repo, Path.cwd())
+    body = render(review, addresses.home, language_of(item.body), links)
+    return review_place.write(pr, MARKER, body, repo)
 
 
 def _saved(
     number: int,
     review: Review,
-    item: dict[str, Any],
+    item: Issue,
     pr: dict[str, Any],
     repo: str | None,
+    host: Host,
 ) -> str:
     """Writes the review on the pull request, the issue's taken there first: a move that
     fails leaves the action undone, to run again."""
@@ -345,12 +348,10 @@ def _saved(
         left = f"\n#{number}: {_LEFT.format(pr['url'])}"
     else:
         pr = review_place.move(item, pr, repo)
-    return f"#{number}: review comment {_write(review, item, pr, repo)}{left}"
+    return f"#{number}: review comment {_write(review, item, pr, repo, host)}{left}"
 
 
-def _move(
-    number: int, item: dict[str, Any], pr: dict[str, Any], repo: str | None
-) -> None:
+def _move(number: int, item: Issue, pr: dict[str, Any], repo: str | None) -> None:
     if review_place.kept_in(item) is None:
         print(f"#{number}: no review on the issue, nothing to move")
         return
@@ -446,7 +447,7 @@ def _told(*texts: str) -> str:
 def _brief(
     numbers: list[int],
     review: Review,
-    item: dict[str, Any],
+    item: Issue,
     opened: Opened,
     repo: str | None,
 ) -> str:
@@ -501,7 +502,7 @@ def _brief(
 def _check(
     numbers: list[int],
     review: Review,
-    item: dict[str, Any],
+    item: Issue,
     key: str,
     rule_file: Path,
 ) -> str:
@@ -554,9 +555,9 @@ def _check(
     )
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, action = args.number, args.repo, args.action
-    item = _issue(number, repo)
+    item = host.issue(number, comments=True)
     found = review_place.pull_request(number, item, repo)
     review = review_place.load(item, found, repo)
     if action == "check":
@@ -589,7 +590,7 @@ def run(args: argparse.Namespace) -> int:
             start = _start(review, base, head, root)
             branch = git.branch(root)
             review.open_pass(head, base, start, data, branch=branch, extra=args.extra)
-            print(_saved(number, review, item, pr, repo), file=sys.stderr)
+            print(_saved(number, review, item, pr, repo, host), file=sys.stderr)
         elif args.extra or args.commit:
             raise ReviewError(
                 f"--{'extra' if args.extra else 'commit'} opens a pass: give it FILE, "
@@ -622,7 +623,7 @@ def run(args: argparse.Namespace) -> int:
                 )
             )
         else:
-            _print(number, review, item, found, repo)
+            _print(number, review, item, found, repo, host)
         return 0
     pr = review_place.needed(number, found)
     if action == "move":
@@ -639,15 +640,14 @@ def run(args: argparse.Namespace) -> int:
             fixed = review.fix_same(args.id, args.same_as, args.test or "")
         else:
             commit = git.resolve(args.commit, root)
-            if not gh.has_commit(commit, repo):
+            if not host.has_commit(commit):
                 raise ReviewError(
-                    f"{commit[:7]} is not on GitHub yet, its link would be dead: "
+                    f"{commit[:7]} is not on {host.name} yet, its link would be dead: "
                     f"`pacenotes pr {number}` pushes it"
                 )
             subject = git.subject(commit, root)
             fixed = review.fix(args.id, commit, subject, args.test or "")
-        repo_url = str(item["url"]).rsplit("/issues/", 1)[0]
-        locate = proof.at_commit(repo_url, fixed.commit, root)
+        locate = proof.at_commit(host.links(item.url), fixed.commit, root)
         fixed.test_links = proof.linked_tests(fixed.test, locate)
     elif action == "dismiss":
         review.settle(args.ids, DISMISSED, note=args.reason)
@@ -655,9 +655,9 @@ def run(args: argparse.Namespace) -> int:
         review.settle(args.ids, FILED, note=f"#{args.issue}")
     elif action == "skip":
         review.settle(args.ids, SKIPPED, note=args.reason or "")
-    print(_saved(number, review, item, pr, repo))
+    print(_saved(number, review, item, pr, repo, host))
     try:
-        _print(number, review, item, pr, repo)
-    except (gh.GhError, git.GitError) as error:
+        _print(number, review, item, pr, repo, host)
+    except (HostError, git.GitError) as error:
         print(f"next: `pacenotes review {number}`, once this is solved: {error}")
     return 0

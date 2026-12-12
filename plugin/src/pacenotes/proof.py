@@ -1,5 +1,5 @@
-"""A proof as GitHub shows it, an emoji for its kind and its tests as links, and back to
-what was given."""
+"""A proof as its host shows it, an emoji for its kind and its tests as links, and
+back to what was given."""
 
 from __future__ import annotations
 
@@ -8,9 +8,10 @@ import re
 import warnings
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from urllib.parse import quote, unquote
+from urllib.parse import unquote
 
 from pacenotes import git
+from pacenotes.host import Addresses
 
 TEST, CI, COMMAND, SEEN, LATER = "🧪", "🤖", "💻", "👁️", "🚀"
 SHOWN = re.compile("^(🧪|🤖|💻|👁️?|🚀) (.*)$")
@@ -19,9 +20,9 @@ NAMED = re.compile(
     rf"(?P<before>^|,\s*)(?:`(?P<quoted_file>{FILE})::(?P<quoted>[^`]+)`"
     rf"|(?P<file>{FILE})::(?P<name>(?:\[[^\]]*\]|(?!,\s|,{FILE}::|\s*`)[^`])+))"
 )
-LINK = re.compile(r"\[`([^`]+)`\]\(\S+?/blob/[0-9a-f]{40}/([^)#\s]+)(?:#L\d+)?\)")
+# A test pacenotes linked: to its file at a full commit, at its line.
+LINK = re.compile(r"\[`([^`]+)`\]\(\S+?/[0-9a-f]{40}/([^)#\s]+)(?:#[^)\s]*)?\)")
 UNLINKED = re.compile(r"`([^\s:`]+\.\w+::[^`]+)`")
-RUN = re.compile(r"https://\S+/actions/runs/\d+")
 CODE = re.compile(r"`[^`]+`")
 PARAMETERS = re.compile(r"(?<=\w)\[.*\]$")
 MODIFIERS = r"^\s*(?:[\w@.()]+\s+)*"
@@ -62,11 +63,18 @@ def linked_tests(text: str, locate: Locate) -> str:
     return line if count else ""
 
 
-def shown(text: str, locate: Locate = nowhere) -> str:
+def never(text: str) -> bool:
+    return False
+
+
+def shown(
+    text: str, locate: Locate = nowhere, is_run: Callable[[str], bool] = never
+) -> str:
+    """`is_run`: whether the text names a check run of the host."""
     tests = linked_tests(text, locate)
     if tests:
         return f"{TEST} {tests}"
-    if RUN.search(text):
+    if is_run(text):
         return f"{CI} {text}"
     return f"{COMMAND if CODE.search(text) else SEEN} {text}"
 
@@ -154,7 +162,7 @@ def line_of(source: str, name: str) -> int:
     return _line_in_python(tree, names)
 
 
-def at_commit(repo_url: str, commit: str, root: Path) -> Locate:
+def at_commit(addresses: Addresses, commit: str, root: Path) -> Locate:
     """Links to the tests as they are in that commit of the checkout."""
 
     def locate(path: str, name: str) -> str:
@@ -162,8 +170,6 @@ def at_commit(repo_url: str, commit: str, root: Path) -> Locate:
         source = git.file_at(commit, path, root)
         if source is None:
             return ""
-        line = line_of(source, name)
-        anchor = f"#L{line}" if line else ""
-        return f"{repo_url}/blob/{commit}/{quote(path)}{anchor}"
+        return addresses.file(commit, path, line_of(source, name))
 
     return locate

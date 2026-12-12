@@ -6,13 +6,14 @@ import sys
 from typing import Any
 
 from pacenotes.config import BY_NAME, KEYS, for_checkout
+from pacenotes.host import Host
 
 
 def _shown(value: Any) -> str:
     return json.dumps(value) if not isinstance(value, str) else value
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     config = for_checkout(args.repo)
     names = [
         key.name

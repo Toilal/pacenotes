@@ -4,9 +4,8 @@ import argparse
 import functools
 import json
 from pathlib import Path
-from typing import Any
 
-from pacenotes import gh, git, proof
+from pacenotes import git, proof
 from pacenotes.acceptance import (
     ACCEPTANCE,
     DEFERRED,
@@ -22,7 +21,8 @@ from pacenotes.acceptance import (
     shown,
     summary,
 )
-from pacenotes.schema import current_names
+from pacenotes.host import Addresses, Host
+from pacenotes.issues import Issue
 from pacenotes.sections import find, parse, replace, without_hints
 from pacenotes.templates import repo_root, said, sections_of
 
@@ -31,31 +31,33 @@ class NotPushedError(AcceptanceError):
     pass
 
 
-def _locate(number: int, item: dict[str, Any], repo: str | None) -> proof.Locate:
-    """Links to the tests of this checkout's commit, which must be on GitHub."""
+def _locate(
+    host: Host, issue: Issue, addresses: Addresses, repo: str | None
+) -> proof.Locate:
+    """Links to the tests of this checkout's commit, which must be on the host."""
     root = repo_root(Path.cwd())
     if root is None or (repo and not git.is_checkout_of(repo, root)):
         return proof.nowhere
     commit = git.head(root)
-    at = proof.at_commit(str(item["url"]).rsplit("/issues/", 1)[0], commit, root)
+    at = proof.at_commit(addresses, commit, root)
 
     @functools.cache
     def pushed() -> bool:
-        return gh.has_commit(commit, repo)
+        return host.has_commit(commit)
 
     def locate(path: str, name: str) -> str:
         url = at(path, name)
         if url and not pushed():
             raise NotPushedError(
-                f"{commit[:7]} is not on GitHub yet, the link to {name} would be dead: "
-                f"`pacenotes pr {number}` pushes it"
+                f"{commit[:7]} is not on {host.name} yet, the link to {name} would be "
+                f"dead: `pacenotes pr {issue.number}` pushes it"
             )
         return url
 
     return locate
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     marks = {
         VERIFIED: args.proof,
         DEFERRED: args.defer,
@@ -72,12 +74,10 @@ def run(args: argparse.Namespace) -> int:
         raise AcceptanceError(
             "--format rewrites the section alone: mark criteria after"
         )
-    item = gh.run_json(
-        ["issue", "view", str(args.number), "--json", "body,url,labels"], args.repo
-    )
-    body = str(item["body"] or "").replace("\r\n", "\n")
-    names = current_names(item.get("labels") or [])
-    template = sections_of(body, names, Path.cwd(), args.repo)
+    issue = host.issue(args.number)
+    addresses = host.links(issue.url)
+    body = issue.body
+    template = sections_of(body, issue.labels, Path.cwd(), args.repo)
     present, criteria, malformed = of_issue(body)
     if not present:
         raise AcceptanceError(
@@ -90,14 +90,13 @@ def run(args: argparse.Namespace) -> int:
         by_hand = malformed
         criteria, malformed = read(normalize(content, criteria))
         try:
-            criteria = shown(criteria, _locate(args.number, item, args.repo))
+            locate = _locate(host, issue, addresses, args.repo)
+            criteria = shown(criteria, locate, addresses.is_run)
         except NotPushedError:
             if not by_hand:
                 raise
-        gh.edit_body(
-            args.number,
-            replace(body, ACCEPTANCE, render(criteria), template),
-            args.repo,
+        host.edit_body(
+            args.number, replace(body, ACCEPTANCE, render(criteria), template)
         )
     if args.ids and malformed:
         raise AcceptanceError(
@@ -106,14 +105,12 @@ def run(args: argparse.Namespace) -> int:
         )
     if args.ids:
         [(status, note)] = given.items()
-        locate: proof.Locate = proof.nowhere
+        found: proof.Locate = proof.nowhere
         if status == VERIFIED:
-            locate = _locate(args.number, item, args.repo)
-        criteria = mark(criteria, args.ids, status, note, locate)
-        gh.edit_body(
-            args.number,
-            replace(body, ACCEPTANCE, render(criteria), template),
-            args.repo,
+            found = _locate(host, issue, addresses, args.repo)
+        criteria = mark(criteria, args.ids, status, note, found, addresses.is_run)
+        host.edit_body(
+            args.number, replace(body, ACCEPTANCE, render(criteria), template)
         )
     if args.json:
         print(

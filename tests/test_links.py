@@ -11,6 +11,7 @@ import pytest
 
 from pacenotes import git
 from pacenotes.cli import main
+from pacenotes.github import GitHub, GitHubAddresses
 from pacenotes.links import Links, for_issue, unlinked
 from pacenotes.review import Review
 from pacenotes.review_comment import render
@@ -45,7 +46,7 @@ def checkout(tmp_path: Path) -> tuple[Path, str, str]:
 
 def _links(checkout: tuple[Path, str, str]) -> tuple[Links, str, str]:
     root, first, second = checkout
-    return Links(URL, root), first, second
+    return Links(GitHubAddresses(URL), root), first, second
 
 
 @pytest.mark.spawns
@@ -111,7 +112,10 @@ def test_what_is_no_reference_at_the_commit_stays_as_written(
 
 
 def test_without_a_checkout_nothing_is_linked() -> None:
-    assert Links(URL, None).text("`src/app.py:3`", "a" * 40) == "`src/app.py:3`"
+    assert (
+        Links(GitHubAddresses(URL), None).text("`src/app.py:3`", "a" * 40)
+        == "`src/app.py:3`"
+    )
 
 
 def test_reading_leaves_other_links_and_code_as_they_are() -> None:
@@ -350,9 +354,9 @@ def test_a_commit_github_lacks_gives_the_default_branch_or_no_link(
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     fake_gh.on("api", fails="HTTP 404: Not Found")
 
-    assert for_issue(URL, None, root)[1] == ""
+    assert for_issue(GitHubAddresses(URL), GitHub(None), None, root)[1] == ""
     git.run(["update-ref", "refs/remotes/origin/HEAD", first], root)
-    links, commit = for_issue(URL, None, root)
+    links, commit = for_issue(GitHubAddresses(URL), GitHub(None), None, root)
     assert commit == first
     assert links.text("`src/app.py:3`", commit).endswith(
         f"/blob/{first}/src/app.py#L3)"
@@ -368,7 +372,7 @@ def test_link_run_again_changes_nothing(
 ) -> None:
     root, first, second = checkout
     monkeypatch.chdir(root)
-    links = Links(URL, root)
+    links = Links(GitHubAddresses(URL), root)
     body = fill(
         template("feature", "en"),
         {"specs": links.text("Read `src/app.py:3`.", second)},
@@ -417,7 +421,7 @@ def test_link_reads_the_review_with_the_passes_configured(
     review = _review(second, first)
     review.max_passes = 1
     review.fix("F1", second, "fix", "tests/test_app.py::test_a")
-    links = Links(URL, root)
+    links = Links(GitHubAddresses(URL), root)
     posted = render(review, URL, links=links)
     comment = {"body": posted, "viewerDidAuthor": True, "url": f"{URL}/issues/7#c-5"}
     body = template("feature", "en")
@@ -482,6 +486,6 @@ def test_a_preview_counts_the_lines_as_github_does(
     (tmp_path / "a.txt").write_text(content, newline="")
     commit = _commit(tmp_path, "a")
 
-    found = Links(URL, tmp_path).preview(commit, "a.txt", line)
+    found = Links(GitHubAddresses(URL), tmp_path).preview(commit, "a.txt", line)
 
     assert found == (f"{URL}/blob/{commit}/a.txt{expected}" if expected else "")

@@ -6,10 +6,9 @@ from __future__ import annotations
 import pytest
 
 from pacenotes.cli import main
+from pacenotes.github import VIEW_FIELDS as FIELDS
 
 from .conftest import FakeGh, FakeGit
-
-FIELDS = "number,title,labels,url,closedByPullRequestsReferences"
 
 
 @pytest.fixture(autouse=True)

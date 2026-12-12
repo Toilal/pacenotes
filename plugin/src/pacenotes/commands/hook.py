@@ -6,9 +6,10 @@ import os
 import sys
 
 from pacenotes import status_block
+from pacenotes.host import Host
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     """A hook never breaks the session it runs in: any error prints nothing. Its JSON
     is ASCII, whatever the encoding of stdout."""
     try:

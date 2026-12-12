@@ -12,10 +12,12 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
+from pacenotes.host import HostError
+
 MIN_GH = "2.94"
 
 
-class GhError(Exception):
+class GhError(HostError):
     pass
 
 

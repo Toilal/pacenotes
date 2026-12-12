@@ -429,6 +429,30 @@ def test_ac_links_a_test_to_its_line_in_the_commit(
     assert of_issue(body)[1][2].note == proof
 
 
+RUN = "https://github.com/o/r/actions/runs/1"
+
+
+def test_ac_shows_a_check_run_given_as_a_proof_as_one(
+    checkout: FakeGit, fake_gh: FakeGh
+) -> None:
+    assert main(["ac", "7", "AC-3", "--proof", f"green: {RUN}"]) == 0
+
+    assert (
+        f"**AC-3** When offline, then it retries.\n  🤖 green: {RUN}\n"
+        in (fake_gh.body_files[0])
+    )
+
+
+def test_format_shows_a_check_run_left_as_a_proof_as_one(
+    checkout: FakeGit, fake_gh: FakeGh
+) -> None:
+    _view(fake_gh, _body(LABELLED.replace("tests/test_inbox.py::test_empty", RUN)))
+
+    assert main(["ac", "7", "--format"]) == 0
+
+    assert f"  🤖 {RUN}\n" in fake_gh.body_files[0]
+
+
 def test_ac_keeps_the_links_of_the_proofs_already_there(
     checkout: FakeGit, fake_gh: FakeGh
 ) -> None:

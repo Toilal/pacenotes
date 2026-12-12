@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pacenotes import decisions
 from pacenotes.decisions import FOLDER, DecisionError
+from pacenotes.host import Host
 from pacenotes.templates import repo_language
 
 ADD_ONLY = ("issue", "title", "why", "ruled_out", "replaces")
@@ -43,7 +44,7 @@ def _add(args: argparse.Namespace) -> int:
     return 0
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     if args.words[:1] == ["add"]:
         return _add(args)
     given = [o for o in ADD_ONLY if getattr(args, o) is not None]

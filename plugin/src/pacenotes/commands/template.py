@@ -4,6 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from pacenotes.host import Host
 from pacenotes.templates import (
     PR,
     body_for,
@@ -14,7 +15,7 @@ from pacenotes.templates import (
 )
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     root = repo_root(Path.cwd())
     foreign = foreign_pr_template(root) if args.kind == PR else None
     if foreign and root:

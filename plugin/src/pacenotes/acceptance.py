@@ -3,7 +3,7 @@ acceptance section, one line each:
 
     - [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When …, then ….
     - [x] <!-- pacenotes:ac AC-2 --> **AC-2** When …, then ….
-      🧪 [`test_empty`](https://github.com/…/tests/test_inbox.py#L12)
+      🧪 [`test_empty`](the link to tests/test_inbox.py at its line)
     - [ ] <!-- pacenotes:ac AC-3 deferred --> **AC-3** When …, then ….
       🚀 prod, a day after, the error rate under 1%
 
@@ -15,7 +15,7 @@ criterion."""
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 
 from pacenotes import markdown, proof
@@ -328,6 +328,7 @@ def mark(
     status: str,
     note: str = "",
     locate: proof.Locate = proof.nowhere,
+    is_run: Callable[[str], bool] = proof.never,
 ) -> list[Criterion]:
     present = [c.id for c in criteria]
     unknown = [i for i in ids if i not in present]
@@ -347,22 +348,25 @@ def mark(
     return [
         new if new.id in ids else c
         for c, new in zip(
-            criteria, shown(marked, locate) if note else marked, strict=True
+            criteria, shown(marked, locate, is_run) if note else marked, strict=True
         )
     ]
 
 
 def shown(
-    criteria: list[Criterion], locate: proof.Locate = proof.nowhere
+    criteria: list[Criterion],
+    locate: proof.Locate = proof.nowhere,
+    is_run: Callable[[str], bool] = proof.never,
 ) -> list[Criterion]:
-    """The criteria with their notes as GitHub shows them; those that are stay so."""
+    """The criteria with their notes as the host shows them; those that are stay
+    so."""
 
     def line(criterion: Criterion) -> str:
         if criterion.shown or not criterion.note:
             return criterion.shown
         if criterion.status == DEFERRED:
             return proof.shown_later(criterion.note)
-        return proof.shown(criterion.note, locate)
+        return proof.shown(criterion.note, locate, is_run)
 
     return [replace(c, shown=line(c)) for c in criteria]
 

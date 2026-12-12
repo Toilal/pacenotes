@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,33 +12,48 @@ from pacenotes.schema import (
     SIZE_PREFIX,
     SIZES,
     STATUS_PREFIX,
+    Label,
     current_names,
     kind_of,
 )
 
-FIELDS = "number,title,labels,createdAt,url,blockedBy"
 TO_TAKE = (None, "refine", "ready")
 
 
 @dataclass(frozen=True)
+class Comment:
+    author: str
+    created_at: str
+    body: str
+    url: str
+    own: bool
+
+
+@dataclass(frozen=True)
 class Issue:
+    """An issue as pacenotes reads it from its host. `waits_on`: its open blockers,
+    `#N` in its repository and `owner/repo#N` in another; `blockers`: those of its
+    repository, open or closed; `closed_by`: the change requests of its repository
+    that close it; `closed_as`: `done`, `turned down` or `duplicate` once closed."""
+
     number: int
     title: str
-    labels: tuple[str, ...]
+    host_labels: tuple[Label, ...]
     created_at: str
     url: str
     waits_on: tuple[str, ...] = ()
+    body: str = ""
+    state: str = "open"
+    closed_as: str = ""
+    closed_at: str = ""
+    blockers: tuple[int, ...] = ()
+    closed_by: tuple[int, ...] = ()
+    comments: tuple[Comment, ...] = ()
 
-    @classmethod
-    def from_gh(cls, item: Mapping[str, Any]) -> Issue:
-        return cls(
-            number=int(item["number"]),
-            title=str(item["title"]),
-            labels=tuple(current_names(item.get("labels", []))),
-            created_at=str(item.get("createdAt", "")),
-            url=str(item.get("url", "")),
-            waits_on=waits_on(item),
-        )
+    @property
+    def labels(self) -> tuple[str, ...]:
+        """Its labels by their current names."""
+        return tuple(current_names(self.host_labels))
 
     def _first(self, prefix: str, among: Iterable[str]) -> str | None:
         wanted = {f"{prefix}{value}": value for value in among}
@@ -72,25 +87,6 @@ class Issue:
             "url": self.url,
             "waits_on": list(self.waits_on),
         }
-
-
-def repository(url: str) -> str:
-    parts = url.split("/")
-    return "/".join(parts[3:5]) if len(parts) > 4 else ""
-
-
-def waits_on(item: Mapping[str, Any]) -> tuple[str, ...]:
-    """The issue's open blockers, `#N` in its repository and `owner/repo#N` in
-    another; a closed blocker no longer holds it."""
-    own = repository(str(item.get("url", "")))
-    names = []
-    for blocker in (item.get("blockedBy") or {}).get("nodes") or []:
-        if str(blocker.get("state", "")).upper() != "OPEN":
-            continue
-        where = repository(str(blocker.get("url", "")))
-        prefix = "" if not where or where == own else where
-        names.append(f"{prefix}#{blocker['number']}")
-    return tuple(names)
 
 
 def _rank_of(value: str | None, order: tuple[str, ...]) -> int:

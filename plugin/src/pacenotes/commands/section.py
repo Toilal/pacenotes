@@ -3,10 +3,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import gh
 from pacenotes.acceptance import prepared
+from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, link_sections, unlinked
-from pacenotes.schema import current_names
 from pacenotes.sections import SectionError, fill, find, parse, read_fills
 from pacenotes.templates import sections_of
 
@@ -18,12 +17,10 @@ def _state(section_empty: bool, checked: tuple[int, int]) -> str:
     return "empty" if section_empty else "filled"
 
 
-def run(args: argparse.Namespace) -> int:
-    item = gh.run_json(
-        ["issue", "view", str(args.number), "--json", "body,labels,url"], args.repo
-    )
-    body = str(item["body"] or "").replace("\r\n", "\n")
-    repo_url = str(item.get("url", "")).rsplit("/issues/", 1)[0]
+def run(args: argparse.Namespace, host: Host) -> int:
+    issue = host.issue(args.number)
+    body = issue.body
+    addresses = host.links(issue.url)
     _, sections = parse(body)
     if not sections:
         raise SectionError(
@@ -33,13 +30,13 @@ def run(args: argparse.Namespace) -> int:
     if args.fill:
         contents = link_sections(
             prepared(body, read_fills(args.fill)),
-            lambda: repo_url,
+            lambda: addresses,
+            host,
             args.repo,
             Path.cwd(),
         )
-        labels = current_names(item.get("labels") or [])
-        template = sections_of(body, labels, Path.cwd(), args.repo)
-        gh.edit_body(args.number, fill(body, contents, template), args.repo)
+        template = sections_of(body, issue.labels, Path.cwd(), args.repo)
+        host.edit_body(args.number, fill(body, contents, template))
         names = ", ".join(pair.partition("=")[0] for pair in args.fill)
         print(f"#{args.number}: {names} updated")
         return 0
@@ -51,5 +48,7 @@ def run(args: argparse.Namespace) -> int:
             )
         return 0
     content = find(sections, args.id).content
-    print(content if args.id in UNLINKED_SECTIONS else unlinked(content, repo_url))
+    print(
+        content if args.id in UNLINKED_SECTIONS else unlinked(content, addresses.home)
+    )
     return 0

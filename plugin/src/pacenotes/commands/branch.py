@@ -10,8 +10,9 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from pacenotes import gh, git, review_place
+from pacenotes import git
 from pacenotes.commands import pr
+from pacenotes.host import Host
 from pacenotes.issues import Issue
 
 PREFIXES = {"feature": "feat", "bug": "bug", "tech": "tech"}
@@ -43,14 +44,9 @@ def name(prefix: str, number: int, batch: bool, description: list[str]) -> str:
     return found
 
 
-def _linked(item: dict[str, Any], repo: str | None) -> list[dict[str, Any]]:
+def _linked(item: Issue, repo: str | None) -> list[dict[str, Any]]:
     """The pull requests of this repository that close the issue."""
-    home = str(item["url"]).rsplit("/issues/", 1)[0] + "/pull/"
-    return [
-        pr.pull_request(int(reference["number"]), repo)
-        for reference in item.get(review_place.CLOSED_BY) or []
-        if str(reference["url"]).startswith(home)
-    ]
+    return [pr.pull_request(number, repo) for number in item.closed_by]
 
 
 def _unsettled(number: int) -> list[str]:
@@ -74,11 +70,10 @@ def _unsettled(number: int) -> list[str]:
     return sorted(n for n in names if own.fullmatch(n))
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, host: Host) -> int:
     first = args.numbers[0]
-    fields = f"number,title,labels,url,{review_place.CLOSED_BY}"
-    item = gh.run_json(["issue", "view", str(first), "--json", fields], args.repo)
-    opened = [p for p in _linked(item, args.repo) if p["state"] == "OPEN"]
+    issue = host.issue(first)
+    opened = [p for p in _linked(issue, args.repo) if p["state"] == "OPEN"]
     pull = max(opened, key=lambda p: int(p["number"]), default=None)
     if pull:
         if pull.get("isCrossRepository"):
@@ -93,7 +88,6 @@ def run(args: argparse.Namespace) -> int:
             "its work goes on there\n"
         )
         return 0
-    issue = Issue.from_gh(item)
     if issue.kind not in PREFIXES:
         sys.stderr.write(
             f"pacenotes: #{first} has no kind label: "

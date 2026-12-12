@@ -36,13 +36,11 @@ def _carrying(fake_gh: FakeGh, label: str, *issues: tuple[int, list[str]]) -> No
 
 
 def _labels(fake_gh: FakeGh, labels: list[dict[str, str]]) -> None:
-    lines = "".join(json.dumps(label) + "\n" for label in labels)
-    fake_gh.on("api", "repos/o/r/labels?per_page=100", returns=lines)
+    fake_gh.on("label", "list", returns=labels)
 
 
 @pytest.fixture
 def repository(fake_gh: FakeGh) -> FakeGh:
-    fake_gh.on("label", "list", returns=[*OURS, *OWN])
     _labels(fake_gh, [*OURS, *OWN])
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     fake_gh.on("issue", "edit")
@@ -191,7 +189,7 @@ def test_a_mapping_that_cannot_hold_is_refused_before_any_change(
     assert main(["setup", "--apply", "--adopt", *maps]) == 1
 
     assert told in capsys.readouterr().err
-    assert [call[0] for call in repository.calls if call[0] != "repo"] == ["api"]
+    assert [call[0] for call in repository.calls if call[0] != "repo"] == ["label"]
     assert not (tmp_path / ".github").exists()
 
 
@@ -216,8 +214,8 @@ def test_a_label_past_the_first_hundreds_is_mapped(repository: FakeGh) -> None:
 
     assert main(["setup", "--map", "legacy=type:bug"]) == 0
 
-    listed = next(call for call in repository.calls if "labels?" in call[1])
-    assert "--paginate" in listed
+    listed = next(call for call in repository.calls if call[:2] == ["label", "list"])
+    assert int(listed[listed.index("--limit") + 1]) > len(many)
 
 
 @pytest.mark.usefixtures("checkout")
