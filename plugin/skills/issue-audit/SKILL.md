@@ -26,8 +26,9 @@ nor its files. Nothing is written to GitHub before the user has chosen, and no
 1. **Frame**: read what the project is for and for whom (its `README.md`, docs and
    `CLAUDE.md`), how it is laid out, and `pacenotes next --limit 50`, the backlog.
 2. **Read**: `pacenotes config audit` gives the model, the effort and how many findings
-   to show. Launch, together, one general-purpose agent per axis (`Agent` tool, never a
-   fork), with that model, and that effort unless it is `null`:
+   to show. Launch, together, one general-purpose agent per axis to audit (`Agent` tool,
+   never a fork), every axis or only the one given, with that model, and that effort
+   unless it is `null`:
    - architecture: how the parts depend on each other, what one cannot change without
      another;
    - reliability: errors swallowed or unhandled, races, inputs not checked, what fails
