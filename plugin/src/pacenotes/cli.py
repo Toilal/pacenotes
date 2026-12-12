@@ -204,6 +204,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.add_argument("--json", action="store_true", help="print JSON")
 
+    branch = _add_command(
+        sub,
+        "branch",
+        "The name of the branch and the worktree of issues: changes nothing.",
+        repo,
+    )
+    branch.add_argument(
+        "numbers", type=int, nargs="+", metavar="NUMBER", help="the issues"
+    )
+    branch.add_argument(
+        "--desc",
+        metavar="WORDS",
+        help="the words that end the name (default: the first issue's title)",
+    )
+
     config = _add_command(
         sub,
         "config",

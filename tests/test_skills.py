@@ -41,7 +41,7 @@ PRE_APPROVED = {
         "config:*",
     ],
     "issue-autopilot": ["next:*", "show:*"],
-    "issue-implement": ["show:*", "set:*", "config:*"],
+    "issue-implement": ["show:*", "set:*", "branch:*", "config:*"],
     "issue-merge": ["config:*"],
     "issue-review": ["review:*", "show:*", "config:*"],
     "issue-setup": [],
