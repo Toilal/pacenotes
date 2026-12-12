@@ -10,15 +10,16 @@ from typing import Any
 
 from pacenotes import gh
 from pacenotes.issues import Issue
+from pacenotes.links import unlinked
 from pacenotes.sections import parse, without_hints
 
 CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
 
 
-def _brief(body: str) -> str:
+def _brief(body: str, repo_url: str) -> str:
     _, sections = parse(body.replace("\r\n", "\n"))
     brief = next((s.content for s in sections if s.id == "brief"), "")
-    return " ".join(without_hints(brief).split())
+    return " ".join(without_hints(unlinked(brief, repo_url)).split())
 
 
 def _row(item: dict[str, Any]) -> dict[str, Any]:
@@ -34,7 +35,9 @@ def _row(item: dict[str, Any]) -> dict[str, Any]:
         "kind": issue.kind,
         "priority": issue.priority,
         "size": issue.size,
-        "brief": _brief(str(item.get("body") or "")),
+        "brief": _brief(
+            str(item.get("body") or ""), issue.url.rsplit("/issues/", 1)[0]
+        ),
         "url": issue.url,
     }
 
