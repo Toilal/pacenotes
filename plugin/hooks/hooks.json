@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v uv >/dev/null 2>&1 || exit 0; uv run -q --script \"${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes\" hook session-start",
+            "command": "command -v uv >/dev/null 2>&1 || exit 0; uv run -q --script \"${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes\" hook session-start || exit 0",
             "timeout": 10
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v uv >/dev/null 2>&1 || exit 0; uv run -q --script \"${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes\" hook stop",
+            "command": "command -v uv >/dev/null 2>&1 || exit 0; uv run -q --script \"${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes\" hook stop || exit 0",
             "timeout": 10
           }
         ]
