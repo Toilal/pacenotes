@@ -118,3 +118,21 @@ def test_the_name_stops_at_the_word_that_would_take_it_past_64_characters(
     _issue(fake_gh, "Some title", "type:feature")
 
     assert _named(capsys, "23", "--desc", desc) == f"{expected}\n"
+
+
+@pytest.mark.parametrize(
+    ("desc", "expected"),
+    [
+        ("l\u2019\u00e9tat", "feat-23-l-etat"),
+        ("review\u2013loop", "feat-23-review-loop"),
+        ("Cœur ÆSIR Straße", "feat-23-coeur-aesir-strasse"),
+        ("Привет мир", "feat-23"),
+        ("crème brûlée", "feat-23-creme-brulee"),
+    ],
+)
+def test_a_character_that_is_not_an_accent_separates_the_words(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], desc: str, expected: str
+) -> None:
+    _issue(fake_gh, "Some title", "type:feature")
+
+    assert _named(capsys, "23", "--desc", desc) == f"{expected}\n"
