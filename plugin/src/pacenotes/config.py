@@ -160,6 +160,10 @@ def _leaves(
         if name in BY_NAME:
             yield name, value
         elif name in BY_SIZE and not isinstance(value, dict):
+            every_size = Key(
+                name, None, f"{LEVELS_ALLOWED}, or one for each size", _one_of(*LEVELS)
+            )
+            _check(every_size, value, shown)
             for size in SIZES:
                 yield f"{name}.{size}", value
         elif name in GROUPS and value is None:
@@ -175,7 +179,7 @@ def _leaves(
 def _check(key: Key, value: Any, shown: str) -> None:
     if value is None or key.valid(value):
         return
-    if value == "ultra" and key.allowed == LEVELS_ALLOWED:
+    if value == "ultra" and key.valid("max"):
         raise ConfigError(
             f"{shown}: {key.name}: ultra is not allowed: it is billed apart, and only "
             f"the user starts it; allowed: {key.allowed}"

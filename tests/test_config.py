@@ -242,6 +242,16 @@ def test_a_personal_file_sets_autonomy(home: Path) -> None:
         ),
         ("language: xx\n", "language", "a language pacenotes has words for"),
         ("review: {native: 3}\n", "review.native", "a mapping"),
+        (
+            "review: {native: {first: [low, high]}}\n",
+            "review.native.first",
+            "low, medium, high, xhigh, max, or one for each size",
+        ),
+        (
+            "review: {native: {next: deep}}\n",
+            "review.native.next",
+            "low, medium, high, xhigh, max, or one for each size",
+        ),
     ],
 )
 def test_a_value_not_allowed_names_the_file_the_key_and_what_is_allowed(
