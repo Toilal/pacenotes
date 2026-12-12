@@ -74,7 +74,7 @@ class Issue:
         }
 
 
-def _repository(url: str) -> str:
+def repository(url: str) -> str:
     parts = url.split("/")
     return "/".join(parts[3:5]) if len(parts) > 4 else ""
 
@@ -82,12 +82,12 @@ def _repository(url: str) -> str:
 def waits_on(item: Mapping[str, Any]) -> tuple[str, ...]:
     """The issue's open blockers, `#N` in its repository and `owner/repo#N` in
     another; a closed blocker no longer holds it."""
-    own = _repository(str(item.get("url", "")))
+    own = repository(str(item.get("url", "")))
     names = []
     for blocker in (item.get("blockedBy") or {}).get("nodes") or []:
         if str(blocker.get("state", "")).upper() != "OPEN":
             continue
-        where = _repository(str(blocker.get("url", "")))
+        where = repository(str(blocker.get("url", "")))
         prefix = "" if not where or where == own else where
         names.append(f"{prefix}#{blocker['number']}")
     return tuple(names)

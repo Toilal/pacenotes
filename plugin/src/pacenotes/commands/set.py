@@ -4,6 +4,7 @@ import argparse
 
 from pacenotes import gh
 from pacenotes.acceptance import of_issue
+from pacenotes.issues import repository
 from pacenotes.schema import (
     KIND_LABELS,
     PRIORITY_LABELS,
@@ -100,11 +101,19 @@ def describe(number: int, changes: list[str]) -> str:
 def relink(
     number: int, repo: str | None, add: list[int], remove: list[int]
 ) -> list[str]:
-    """Adds and removes the issue's *blocked by* links, GitHub's own."""
+    """Adds the *blocked by* links the issue lacks and removes those it has, GitHub's
+    own, and returns the changes."""
+    item = gh.run_json(["issue", "view", str(number), "--json", "url,blockedBy"], repo)
+    own = repository(str(item.get("url", "")))
+    linked = {
+        int(blocker["number"])
+        for blocker in (item.get("blockedBy") or {}).get("nodes") or []
+        if repository(str(blocker.get("url", ""))) == own
+    }
     changes = []
     for option, sign, numbers in (
-        ("--add-blocked-by", "+", add),
-        ("--remove-blocked-by", "-", remove),
+        ("--add-blocked-by", "+", [n for n in dict.fromkeys(add) if n not in linked]),
+        ("--remove-blocked-by", "-", [n for n in dict.fromkeys(remove) if n in linked]),
     ):
         if numbers:
             joined = ",".join(map(str, numbers))
@@ -127,8 +136,9 @@ def run(args: argparse.Namespace) -> int:
             status=args.status,
             force=args.force,
         )
-    changes += relink(
-        args.number, args.repo, args.blocked_by or [], args.not_blocked_by or []
-    )
+    if linked:
+        changes += relink(
+            args.number, args.repo, args.blocked_by or [], args.not_blocked_by or []
+        )
     print(describe(args.number, changes))
     return 0
