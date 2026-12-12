@@ -35,8 +35,11 @@ class Decision:
     text: str
 
     def covers(self, path: str) -> bool:
-        """Whether it is about that file, itself or a folder holding it."""
-        return any(path == own or path.startswith(f"{own}/") for own in self.paths)
+        """Whether it is about that file, itself or a folder holding it, the
+        repository's top, stored as `.`, holding every one."""
+        return any(
+            own in (".", path) or path.startswith(f"{own}/") for own in self.paths
+        )
 
     def says(self, wanted: list[str]) -> bool:
         """Whether each word is in its title or its text, ignoring case."""

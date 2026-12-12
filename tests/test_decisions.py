@@ -337,3 +337,28 @@ def test_a_language_with_no_locale_writes_the_labels_in_english(
 
     text = (repo / ".pacenotes" / "decisions" / f"{NAME}.md").read_text()
     assert "**Why**: a repository" in text
+
+
+@pytest.mark.parametrize(
+    ("given", "shown"),
+    [
+        (["--path", "src/lib/a.py"], ["21", "40"]),
+        (["--path", "docs/b.md"], ["40"]),
+        (["--path", "."], ["40"]),
+        ([], ["21", "40"]),
+    ],
+)
+def test_a_decision_on_the_top_covers_every_file(
+    repo: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    given: list[str],
+    shown: list[str],
+) -> None:
+    _add(tmp_path, "--path", "src/lib")
+    _add(tmp_path, "--path", ".", title="Nothing is stored outside git", issue="40")
+    capsys.readouterr()
+
+    assert main(["decisions", *given, "--json"]) == 0
+
+    assert [str(d["issue"]) for d in json.loads(capsys.readouterr().out)] == shown
