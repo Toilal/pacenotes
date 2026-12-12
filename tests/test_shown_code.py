@@ -557,13 +557,23 @@ def test_a_block_left_open_hiding_sections_of_the_template_is_not_filled(
         _filled(body)
 
 
-def test_an_example_quoting_a_separator_and_anchors_is_refused_on_the_safe_side() -> (
-    None
-):
+def test_an_example_quoting_a_rule_and_an_anchor_of_the_issue_is_filled() -> None:
     block = _block("---\n\n<!-- pacenotes:section acceptance -->\n---\n")
     body = replace(BODY, "context", f"Example:\n\n{block}")
+    body = replace(body, "acceptance", f"{block}\n\n{REAL}")
 
-    with pytest.raises(SectionError, match="the sections acceptance in code"):
+    assert find(parse(fill(body, {"context": "Fixed."}))[1], "context").content == (
+        "Fixed."
+    )
+    marked_ = mark(of_issue(body)[1], ["AC-1"], DEFERRED, "on the next release")
+    assert "AC-1 deferred" in replace(body, "acceptance", render(marked_), FEATURE)
+
+
+def test_an_example_quoting_a_rule_and_an_anchor_the_issue_lacks_is_refused() -> None:
+    block = _block("---\n\n<!-- pacenotes:section risks -->\n---\n")
+    body = replace(BODY, "context", f"Example:\n\n{block}")
+
+    with pytest.raises(SectionError, match="the sections risks in code"):
         fill(body, {"context": "Fixed."})
 
 
