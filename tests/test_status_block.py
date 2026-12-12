@@ -21,6 +21,14 @@ BLOCK = "In progress: nothing\nNext: merge #48\nWaiting on you: nothing"
 INTERACTIVE: dict[str, str] = {}
 
 
+@pytest.fixture(autouse=True)
+def interactive_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The hooks run as in a session a person drives, whatever the CI running the
+    tests sets."""
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
+
+
 def _repository(root: Path, how: str = "config") -> Path:
     (root / ".git").mkdir(parents=True)
     if how == "config":
@@ -90,8 +98,6 @@ def test_the_instruction_is_given_at_session_start_in_a_pacenotes_repository(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any, how: str
 ) -> None:
     root = _repository(tmp_path / "repo", how)
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
 
     code, out = _hook(
         "session-start", json.dumps({"cwd": str(root)}), monkeypatch, capsys
@@ -140,8 +146,6 @@ def test_a_turn_with_tools_ending_without_the_block_is_asked_for_it_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
     event = _stop_event(tmp_path)
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
 
     code, out = _hook("stop", json.dumps(event), monkeypatch, capsys)
 
@@ -392,8 +396,6 @@ def test_the_hooks_answer_whatever_the_encoding_of_stdout(
     raw = io.BytesIO()
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
     monkeypatch.setattr("sys.stdout", io.TextIOWrapper(raw, encoding="cp1252"))
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
 
     assert main(["hook", event]) == 0
     sys.stdout.flush()
