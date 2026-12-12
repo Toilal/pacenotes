@@ -22,10 +22,9 @@ whole project.
 Nothing is written to GitHub before the user has chosen.
 
 1. **Frame**: read what the project is for and for whom (its `README.md`, docs and
-   `CLAUDE.md`), the code the theme touches, and `pacenotes issues`: every issue, open
-   and closed, where it stands and what it is about; `pacenotes show OTHER --comments
-   none` on those the theme touches. Ask only what these do not say and the ideas depend
-   on: who it is for, what hurts, what is off the table.
+   `CLAUDE.md`), the code the theme touches, `pacenotes issues`, and `pacenotes show
+   OTHER --comments none` on the issues the theme touches. Ask only what these do not
+   say and the ideas depend on: who it is for, what hurts, what is off the table.
 2. **Diverge**: start from the issues: what they leave out taken together, what those
    done make possible. An idea an issue holds already, whatever its words, is no idea:
    look further. Then look from each of these angles before judging any idea:
