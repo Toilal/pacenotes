@@ -119,9 +119,13 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
         print(
             f"Pull request template kept: {foreign.relative_to(root)} (not pacenotes')"
         )
-    told = _decisions_line(root, lang)
-    shown = (told[0] if told else _claude_md(root)).relative_to(root)
-    print(f"{'+' if told else '='} {shown} (where the decisions are)")
+    shown = _claude_md(root).relative_to(root)
+    try:
+        told = _decisions_line(root, lang)
+        print(f"{'+' if told else '='} {shown} (where the decisions are)")
+    except TemplateError as error:
+        told = None
+        print(f"~ {shown} (where the decisions are: {error}, left as it is)")
     written = list(to_write)
     message = TOLD
     if to_write:

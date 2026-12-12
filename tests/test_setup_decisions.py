@@ -236,3 +236,16 @@ def test_claude_md_is_committed_only_when_the_commit_holds_the_line_alone(
     if case == "ignored":
         written = root / ".claude" / "CLAUDE.md"
     assert written.read_text().rstrip("\n").endswith(MARKER)
+
+
+def test_a_claude_md_not_in_utf_8_is_left_and_setup_goes_on(
+    labelled: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (labelled / "CLAUDE.md").write_bytes("# Règles\n".encode("latin-1"))
+
+    assert main(["setup", "--apply"]) == 0
+
+    out = capsys.readouterr().out
+    assert "CLAUDE.md is not UTF-8: convert it first, left as it is" in out
+    assert (labelled / "CLAUDE.md").read_bytes() == "# Règles\n".encode("latin-1")
+    assert any(c[:2] == ["label", "create"] for c in fake_gh.calls)
