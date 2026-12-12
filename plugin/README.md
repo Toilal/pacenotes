@@ -33,7 +33,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `section … --fill …`, `ac …` and `review …`, which change one issue's labels,
   readiness boxes, sections, acceptance criteria, or the review comment of its pull
   request. `pr` and `merge` always ask.
-- **Needs** [uv](https://docs.astral.sh/uv/getting-started/installation/): at the first
+- **Needs** [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17 or newer (`uv self update`): at the first
   run, it downloads Python 3.12 or newer if the machine has none, and the libraries
   the script's header and its lock file `scripts/pacenotes.lock` name, then keeps them
   in its own folders (`uv cache dir`, `uv python dir`). The runs after it need no
