@@ -31,6 +31,11 @@ in; copy them into your repository to customize them
 Claude picks them from plain requests too: *"what should I work on next?"*, *"open an
 issue for this bug"*, *"autopilot #12 and #13"*.
 
+In a repository set up with pacenotes, each turn where Claude worked ends with three
+lines, in your language: what is still running, what comes next, and what it waits for
+from you ([docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md)
+turns them off).
+
 ## Install
 
 From Claude Code:

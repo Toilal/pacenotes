@@ -87,5 +87,6 @@
     "merged": "与其他合并",
     "ruled_out": "被审查者驳回",
     "reviewing": "进行中的轮次"
-  }
+  },
+  "status": {"in_progress": "进行中", "next": "下一步", "waiting": "等你处理", "nothing": "无"}
 }

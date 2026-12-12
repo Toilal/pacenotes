@@ -87,5 +87,6 @@
     "merged": "samengevoegd met een andere",
     "ruled_out": "Afgewezen door de reviewer",
     "reviewing": "Ronde bezig"
-  }
+  },
+  "status": {"in_progress": "Bezig", "next": "Volgende", "waiting": "Wacht op jou", "nothing": "niets"}
 }

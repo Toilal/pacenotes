@@ -56,6 +56,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     each named in `tests/test_skills.py`. Descriptions stay under 250
     characters, without `<` or `>`: Claude Code lists every plugin's skills within one
     budget.
+  - `hooks/hooks.json` — the hooks: `pacenotes hook session-start|stop` ask for the
+    status block that ends a working turn (`status_block.py`).
   - `scripts/pacenotes` — the entry point the skills run, a uv script: its header
     (PEP 723) asks for the Python and the libraries, `pacenotes.lock` locks them; it
     puts `src/` on `sys.path`, so the plugin runs without installing the package.
@@ -70,6 +72,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       alone.
     - `config.py` — the configuration: up to three YAML files merged key by key, each
       value checked; `config.schema.json` its schema (`docs/configuration.md`).
+    - `status_block.py` — the three lines that end a working turn in a pacenotes
+      repository: their labels in every locale, the instruction, whether a turn
+      ended with them.
     - `markdown.py` — where a text holds code and comments, as GitHub's parser reads it.
     - `description.py` — a pull request's description: its sections, the lines that
       close issues after them, the commit it was written at.

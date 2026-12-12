@@ -43,7 +43,15 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   repository
   ([docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md)).
 - **Stores** nothing else on the machine: the state is the issues on GitHub.
-- No hook, no network request of its own beyond `gh` and uv's downloads.
+- **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
+  `.pacenotes/config.yaml`, or an issue template carrying pacenotes' marker): at session
+  start, `pacenotes hook session-start` asks Claude to end each turn that called tools
+  with three lines, what is still running, what comes next and what it waits for from
+  you; at each stop, `pacenotes hook stop` reads the end of the session's transcript and,
+  when that turn called tools and its last message lacks those lines, asks for them
+  once. Neither runs `gh` nor stores anything; `status_block: false` turns them off,
+  and without uv they do nothing.
+- No network request of its own beyond `gh` and uv's downloads.
 
 ## In Claude Code's sandbox
 

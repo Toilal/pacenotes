@@ -87,5 +87,6 @@
     "merged": "połączone z innym",
     "ruled_out": "Odrzucone przez recenzenta",
     "reviewing": "Przebieg w toku"
-  }
+  },
+  "status": {"in_progress": "W toku", "next": "Dalej", "waiting": "Czeka na ciebie", "nothing": "nic"}
 }

@@ -87,5 +87,6 @@
     "merged": "unido a outro",
     "ruled_out": "Descartados pelo revisor",
     "reviewing": "Passagem em andamento"
-  }
+  },
+  "status": {"in_progress": "Em andamento", "next": "A seguir", "waiting": "Aguardando você", "nothing": "nada"}
 }

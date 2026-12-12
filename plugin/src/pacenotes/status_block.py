@@ -1,0 +1,192 @@
+"""The status block that ends a working turn in a pacenotes repository: three lines,
+what is still running, what comes next and what the user is expected to do, in the
+language Claude talks to the user in.
+
+Claude Code's hooks ask for it: at session start, the instruction; at a stop, once, when
+a turn that called tools ends without it. Both let the session go on untouched in a
+session that is not interactive, outside a pacenotes repository, when the configuration
+turns it off, and on any error."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+from pacenotes import config
+from pacenotes.templates import (
+    DEFAULT_LANG,
+    TEMPLATE_DIR,
+    glance,
+    languages,
+    locale,
+    marked,
+    repo_root,
+)
+
+PARTS = ("in_progress", "next", "waiting")
+TAIL_BYTES = 8 * 1024 * 1024
+_EMPHASIS = str.maketrans("", "", "*_`")
+_COLON = re.compile("[:\uff1a]")
+
+
+def labels() -> dict[str, tuple[str, ...]]:
+    """Each locale's three labels, then its word for nothing."""
+    return {
+        lang: tuple(locale(lang)["status"][part] for part in (*PARTS, "nothing"))
+        for lang in languages()
+    }
+
+
+def _block(words: tuple[str, ...]) -> str:
+    in_progress, next_, waiting, nothing = words
+    return (
+        f"{in_progress}: <what is still running, or {nothing}>\n"
+        f"{next_}: <the next step>\n"
+        f"{waiting}: <what you expect from the user, or {nothing}>"
+    )
+
+
+def _languages() -> str:
+    return "\n".join(
+        f"- {lang}: {' / '.join(words)}"
+        for lang, words in labels().items()
+        if lang != DEFAULT_LANG
+    )
+
+
+def _format() -> str:
+    return (
+        f"{_block(labels()[DEFAULT_LANG])}\n"
+        "Write it in the language you talk to the user in: its three labels and its "
+        "word for nothing are, by language code,\n"
+        f"{_languages()}\n"
+        "and any other language takes the English ones."
+    )
+
+
+def instruction() -> str:
+    return (
+        "In this session, when a turn calls tools, end its last message (the one that "
+        "hands control back to the user) with the status block, on its last three "
+        f"lines:\n{_format()}\n"
+        "A turn without any tool call needs no block."
+    )
+
+
+def reason() -> str:
+    return (
+        "End your message with the status block, on its last three lines:\n"
+        f"{_format()}\n"
+        "Add only this block, without repeating the rest of your message."
+    )
+
+
+def _matches(line: str, label: str) -> bool:
+    cleaned = line.translate(_EMPHASIS).strip().lstrip("-•>").strip()
+    parts = _COLON.split(cleaned, maxsplit=1)
+    if len(parts) != 2:
+        return False
+    name, value = parts
+    return " ".join(name.split()).casefold() == label.casefold() and bool(value.strip())
+
+
+def has_block(message: str) -> bool:
+    """Whether the message's last three non-empty lines are the block, in the labels of
+    one locale."""
+    lines = [line for line in message.splitlines() if line.strip()][-3:]
+    return len(lines) == len(PARTS) and any(
+        all(map(_matches, lines, words[: len(PARTS)])) for words in labels().values()
+    )
+
+
+def interactive(env: Mapping[str, str]) -> bool:
+    return not env.get("CI") and not env.get("CLAUDE_CODE_ENTRYPOINT", "").startswith(
+        "sdk-"
+    )
+
+
+def asked_in(cwd: object) -> bool:
+    """Whether the block is asked for in a session at `cwd`: a checkout set up with
+    pacenotes, whose configuration does not turn it off."""
+    start = Path(cwd if isinstance(cwd, str) and cwd else os.getcwd()).absolute()
+    root = repo_root(start)
+    if root is None:
+        return False
+    templates = sorted((root / TEMPLATE_DIR).glob("*.md"))
+    set_up = (root / config.REPO_FILE).is_file() or any(
+        marked(glance(path)) for path in templates
+    )
+    return set_up and bool(config.load(root).get("status_block"))
+
+
+def _reversed_entries(transcript: Path) -> Iterator[dict[str, Any]]:
+    with transcript.open("rb") as handle:
+        handle.seek(max(0, handle.seek(0, os.SEEK_END) - TAIL_BYTES))
+        lines = handle.read().splitlines()
+    for raw in reversed(lines):
+        try:
+            entry = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(entry, dict):
+            yield entry
+
+
+def _marker(entry: dict[str, Any]) -> bool | None:
+    """True: a tool call of the current turn. False: the prompt that opened it. None:
+    neither: a tool's result, an injected message, a subagent's entry."""
+    if entry.get("isSidechain"):
+        return None
+    kind = entry.get("type")
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    blocks = (
+        [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+    )
+    if kind == "assistant":
+        return True if any(b.get("type") == "tool_use" for b in blocks) else None
+    if kind != "user" or entry.get("isMeta"):
+        return None
+    if any(b.get("type") == "tool_result" for b in blocks):
+        return None
+    return False
+
+
+def turn_used_tools(transcript: Path) -> bool:
+    """Whether the current turn, the end of the transcript, called a tool."""
+    for entry in _reversed_entries(transcript):
+        marker = _marker(entry)
+        if marker is not None:
+            return marker
+    return False
+
+
+def session_start(event: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
+    """The SessionStart hook's output: the instruction, or nothing."""
+    if not interactive(env) or not asked_in(event.get("cwd")):
+        return {}
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "SessionStart",
+            "additionalContext": instruction(),
+        }
+    }
+
+
+def stop(event: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
+    """The Stop hook's output: a block asking for the status block, or nothing."""
+    if not interactive(env) or event.get("stop_hook_active"):
+        return {}
+    message = event.get("last_assistant_message")
+    if not isinstance(message, str) or not message.strip() or has_block(message):
+        return {}
+    transcript = event.get("transcript_path")
+    if not isinstance(transcript, str) or not transcript:
+        return {}
+    if not asked_in(event.get("cwd")) or not turn_used_tools(Path(transcript)):
+        return {}
+    return {"decision": "block", "reason": reason()}

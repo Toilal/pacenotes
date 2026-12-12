@@ -87,5 +87,6 @@
     "merged": "他と統合",
     "ruled_out": "レビュアーが却下",
     "reviewing": "実行中のパス"
-  }
+  },
+  "status": {"in_progress": "進行中", "next": "次", "waiting": "あなたへの依頼", "nothing": "なし"}
 }

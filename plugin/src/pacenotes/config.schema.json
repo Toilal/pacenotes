@@ -219,6 +219,14 @@
       ],
       "default": false,
       "description": "Whether the skills take the recommended answers without asking, as with the autonomy argument. Read only from the personal files."
+    },
+    "status_block": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": true,
+      "description": "Whether Claude ends each working turn with the status block (in progress, next, waiting on you), in a repository set up with pacenotes."
     }
   },
   "additionalProperties": false,
