@@ -300,10 +300,13 @@ def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> Non
     body = " ".join(_body(PLUGIN / "skills" / "issue-implement" / "SKILL.md").split())
 
     assert (
-        "Work already started continues on its branch, found by "
-        "`git branch --list '*-<N>' '*-<N>-*'` before any new name" in body
+        "2. **Worktree**: `pacenotes branch <N>` first, the first issue's number for "
+        "several. When it says the issue's work goes on a branch already, continue "
+        "there" in body
     )
-    assert "`git switch NAME`, then `git branch -D worktree-NAME`" in body
+    assert "then `git fetch` and `git pull --ff-only` when origin has it" in body
+    assert "A rename refused because `NAME` exists: it is the issue's branch" in body
+    assert "git branch --list" not in body
 
 
 def test_autopilot_leaves_an_issue_only_when_there_is_nothing_to_run() -> None:
