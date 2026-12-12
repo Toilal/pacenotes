@@ -37,8 +37,8 @@ the user to.
    real data or services from there.
 3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and
    `CONTRIBUTING.md`:
-   - **The advisor**, size `M` or more: the approach, before the first change, submitted
-     with the one set aside.
+   - **The advisor**, size `M` or more (none counts as `M`): the approach, before the
+     first change, submitted with the one set aside.
    - Each change comes with its tests and its docs. For a bug, the failing test first; a
      race is made deterministic.
    - Mutation-check what pins the change: break the code, see the test fail, restore it
