@@ -32,7 +32,8 @@ Say which ones, then take them one after the other. The `next:` line of
 - `issue-refine`: it, then `issue-ship` if it is now ready. If it is not, a decision is
   the user's: leave it, go on to the next one;
 - any other skill, a step of a ready issue: `issue-ship`;
-- no skill: leave it, go on to the next one.
+- `nothing`, closed or blocked: leave it, go on to the next one;
+- `cannot tell`: stop the series, and say why.
 
 A run that stops before its merge stops the series: the next issues may build on it.
 
