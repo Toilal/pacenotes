@@ -295,14 +295,28 @@ def _code(text: str) -> list[Span]:
     return [span for span in spans(text) if span.code]
 
 
-def _in(at: int, code: list[Span]) -> bool:
-    return any(span.start <= at < span.end for span in code)
+def _holding(at: int, code: list[Span]) -> Span | None:
+    return next((span for span in code if span.start <= at < span.end), None)
 
 
 def outside_code(pattern: re.Pattern[str], text: str) -> list[re.Match[str]]:
-    """The pattern's matches that do not start in code: what code shows is text."""
+    """The pattern's matches outside code: one whose first character that is not blank
+    is in code is text, and the search goes on after that code."""
     code = _code(text)
-    return [found for found in pattern.finditer(text) if not _in(found.start(), code)]
+    found: list[re.Match[str]] = []
+    at = 0
+    while at <= len(text) and (match := pattern.search(text, at)):
+        shown = match[0]
+        first = match.start()
+        if shown.strip():
+            first += len(shown) - len(shown.lstrip())
+        holder = _holding(first, code)
+        if holder:
+            at = holder.end
+            continue
+        found.append(match)
+        at = max(match.end(), match.start() + 1)
+    return found
 
 
 def sub_outside_code(
@@ -310,15 +324,13 @@ def sub_outside_code(
     put: str | Callable[[re.Match[str]], str],
     text: str,
 ) -> str:
-    """The text with the pattern's matches that do not start in code replaced."""
-    code = _code(text)
-
-    def replaced(found: re.Match[str]) -> str:
-        if _in(found.start(), code):
-            return found[0]
-        return put if isinstance(put, str) else put(found)
-
-    return pattern.sub(replaced, text)
+    """The text with the pattern's matches outside code replaced, `put` taken as it
+    is."""
+    out, at = [], 0
+    for found in outside_code(pattern, text):
+        out += [text[at : found.start()], put if isinstance(put, str) else put(found)]
+        at = found.end()
+    return "".join([*out, text[at:]])
 
 
 def without_code(text: str) -> str:

@@ -274,3 +274,34 @@ def test_an_issue_without_code_is_read_as_before(kind: str) -> None:
     assert outside == [m.span() for m in ANCHOR.finditer(body)]
     assert re.sub(r"<!--(?! pacenotes:).*?-->", "", body).count("hint") == 0
     assert "hint" not in without_hints(body)
+
+
+INDENTED_BOXES = "\n".join(
+    [
+        "Example:",
+        "",
+        "    - [x] a box shown",
+        "    - [ ] <!-- pacenotes:check context --> a box shown",
+        "",
+        "- [ ] <!-- pacenotes:check context --> The context.",
+    ]
+)
+
+
+def test_a_box_shown_in_indented_code_is_no_box() -> None:
+    body = replace(BODY, "readiness", INDENTED_BOXES)
+
+    assert find(parse(body)[1], "readiness").checked == (0, 1)
+    assert checks(body) == [("context", False)]
+    ticked = tick(body, ["context"])
+    assert "    - [ ] <!-- pacenotes:check context --> a box shown" in ticked
+    assert "- [x] <!-- pacenotes:check context --> The context." in ticked
+
+
+@pytest.mark.parametrize(
+    "shown", ["Use `<!--` to open one.", "```\n<!--\n```", "    <!--"]
+)
+def test_a_hint_after_an_opening_shown_in_code_is_still_a_hint(shown: str) -> None:
+    text = f"{shown}\n\n<!-- a hint -->\nText."
+
+    assert without_hints(text) == f"{shown}\n\nText."
