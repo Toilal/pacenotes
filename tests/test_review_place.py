@@ -14,6 +14,7 @@ from pacenotes.cli import main
 from pacenotes.review import Review
 from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.review_place import load, pull_request
+from pacenotes.sections import fill
 from pacenotes.templates import render as template
 
 from .conftest import FakeGh, FakeGit
@@ -46,6 +47,9 @@ class Host:
         self.bodies: dict[int, str] = {}
         self.posted = 100
         self.lost = False
+        self.status: str | None = None
+        self.state = "OPEN"
+        self.acceptance = ""
 
     def put(self, place: str, review: Review, mine: bool = True) -> None:
         self._post(place, render(review, REPO), mine)
@@ -102,12 +106,13 @@ class Host:
         return {
             "number": int(number),
             "title": "Trips",
-            "state": "OPEN",
+            "state": self.state,
             "labels": [
                 {"name": f"size:{size}"} for size in [self.sizes[int(number)]] if size
-            ],
+            ]
+            + [{"name": f"status:{s}"} for s in [self.status] if s],
             "url": f"{REPO}/issues/{number}",
-            "body": template("bug", "en"),
+            "body": fill(template("bug", "en"), {"acceptance": self.acceptance}),
             "comments": self.comments[f"issues/{number}"],
             "closedByPullRequestsReferences": refs,
         }
@@ -749,3 +754,90 @@ def test_a_state_that_cannot_be_read_is_said(
 
     assert main(["merge", "7"]) == 1
     assert "the state of the review comment cannot be read" in capsys.readouterr().err
+
+
+PENDING = "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When it runs, then it ends."
+VERIFIED = "- [x] <!-- pacenotes:ac AC-1 --> **AC-1** When it runs, then it ends."
+NIT = {**BUG, "criticality": "minor", "title": "Typo"}
+
+
+def _fixed(review: Review) -> Review:
+    review.fix("F1", "c" * 40, test="t::a")
+    return review
+
+
+@pytest.mark.parametrize(
+    ("state", "status", "review", "criteria", "said"),
+    [
+        ("CLOSED", "doing", None, VERIFIED, "nothing, the issue is closed"),
+        ("OPEN", "blocked", None, VERIFIED, "nothing until it is unblocked"),
+        ("OPEN", "refine", None, VERIFIED, "issue-refine, not specified yet"),
+        ("OPEN", None, None, VERIFIED, "issue-refine, not specified yet"),
+        ("OPEN", "ready", [[]], VERIFIED, "issue-implement, ready to build"),
+        ("OPEN", "doing", None, VERIFIED, "issue-implement, not reviewed yet"),
+        ("OPEN", "doing", [[BUG]], VERIFIED, "issue-review, F1 open"),
+        ("OPEN", "doing", [[NIT]], VERIFIED, "issue-review, F1 to settle"),
+        (
+            "OPEN",
+            "doing",
+            "fixed",
+            VERIFIED,
+            "issue-review, F1 fixed, not reviewed again",
+        ),
+        ("OPEN", "doing", [[]], PENDING, "issue-verify, AC-1 pending"),
+        ("OPEN", "doing", [[]], "", "issue-verify, no acceptance criteria"),
+        ("OPEN", "doing", [[]], VERIFIED, "issue-merge, reviewed clean and accepted"),
+    ],
+)
+def test_show_ends_with_the_step_of_the_first_case_that_holds(
+    host: Host,
+    capsys: pytest.CaptureFixture[str],
+    state: str,
+    status: str | None,
+    review: Any,
+    criteria: str,
+    said: str,
+) -> None:
+    host.state, host.status, host.acceptance = state, status, criteria
+    if review == "fixed":
+        host.put("pull/9", _fixed(_review([BUG])))
+    elif review is not None:
+        host.put("pull/9", _review(*review))
+
+    assert main(["show", "7", "--comments", "none"]) == 0
+    assert capsys.readouterr().out.endswith(f"\nnext: {said}\n")
+
+    assert main(["show", "7", "--json"]) == 0
+    skill, _, why = (
+        said.partition(", ") if said.startswith("issue-") else ("", "", said)
+    )
+    assert json.loads(capsys.readouterr().out)["next"] == {
+        "skill": skill or None,
+        "why": why,
+    }
+
+
+def test_show_cannot_tell_the_step_when_the_review_cannot_be_read(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.status, host.acceptance = "doing", VERIFIED
+    host._post("pull/9", f"{MARKER}\n## Review")
+
+    assert main(["show", "7"]) == 0
+
+    out = capsys.readouterr().out
+    assert out.startswith("#7 Trips (open)")
+    assert out.endswith("\nnext: cannot tell, the review cannot be read\n")
+
+
+def test_show_sends_a_first_pass_under_way_to_the_review(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.status, host.acceptance = "doing", VERIFIED
+    review = Review()
+    review.open_pass(HEAD, BASE, BASE, [], branch="trips")
+    host.put("pull/9", review)
+
+    assert main(["show", "7"]) == 0
+
+    assert capsys.readouterr().out.endswith("\nnext: issue-review, pass 1 under way\n")
