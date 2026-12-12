@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -380,3 +381,20 @@ def test_a_failing_uv_never_blocks_the_stop(tmp_path: Path, command: str) -> Non
     )
 
     assert (done.returncode, done.stdout) == (0, "")
+
+
+@pytest.mark.parametrize("event", ["session-start", "stop"])
+def test_the_hooks_answer_whatever_the_encoding_of_stdout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
+) -> None:
+    payload = _stop_event(tmp_path)
+    raw = io.BytesIO()
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
+    monkeypatch.setattr("sys.stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
+
+    assert main(["hook", event]) == 0
+    sys.stdout.flush()
+    answer = json.loads(raw.getvalue().decode("cp1252"))
+    assert "進行中" in json.dumps(answer, ensure_ascii=False)
