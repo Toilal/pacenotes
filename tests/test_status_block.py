@@ -315,7 +315,7 @@ def _hook_commands() -> list[str]:
 def test_the_hooks_run_the_plugins_script() -> None:
     assert _hook_commands() == [
         "command -v uv >/dev/null 2>&1 || exit 0; uv run -q --script "
-        f'"${{CLAUDE_PLUGIN_ROOT}}/scripts/pacenotes" hook {event}'
+        f'"${{CLAUDE_PLUGIN_ROOT}}/scripts/pacenotes" hook {event} || exit 0'
         for event in ("session-start", "stop")
     ]
 
@@ -360,3 +360,23 @@ def test_the_session_start_hook_runs_through_uv(tmp_path: Path) -> None:
         "status block"
         in json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
     )
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("command", _hook_commands())
+def test_a_failing_uv_never_blocks_the_stop(tmp_path: Path, command: str) -> None:
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    uv = folder / "uv"
+    uv.write_text("#!/bin/sh\necho 'error: No interpreter found' >&2\nexit 2\n")
+    uv.chmod(0o755)
+    done = subprocess.run(
+        ["/bin/sh", "-c", command],
+        input="{}",
+        capture_output=True,
+        text=True,
+        env={"PATH": str(folder), "CLAUDE_PLUGIN_ROOT": str(ROOT / "plugin")},
+        check=False,
+    )
+
+    assert (done.returncode, done.stdout) == (0, "")
