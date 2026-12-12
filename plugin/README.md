@@ -48,10 +48,12 @@ temporary folder, and asks before it reaches a new host. uv writes to its cache 
 run, to take a lock, and downloads what is missing at the first one. To run the skills
 in the sandbox:
 
-1. Let the first pacenotes command run outside the sandbox when Claude Code asks: uv
-   downloads what it needs. The runs after it need no network of their own.
-2. Add uv's cache, the folder `uv cache dir` prints, to `sandbox.filesystem.allowWrite`
-   in your Claude Code settings (on Linux, the folder must exist first):
+1. When a pacenotes command fails in the sandbox, Claude runs it again outside it, and
+   Claude Code asks you first. Allow it once: uv downloads what it needs, and the runs
+   after it need no network of their own.
+2. So that the next commands run in the sandbox, add uv's cache, the folder
+   `uv cache dir` prints, to `sandbox.filesystem.allowWrite` in your Claude Code
+   settings (on Linux, the folder must exist first):
 
 ```json
 {

@@ -80,9 +80,9 @@ UV_MISSING = (
 )
 SANDBOX_ANCHOR = "in-claude-codes-sandbox"
 UV_SANDBOXED = (
-    "uv failing on its folders or its downloads, as in Claude Code's sandbox: show the "
-    "user https://github.com/Toilal/pacenotes/blob/main/plugin/README.md"
-    f"#{SANDBOX_ANCHOR}, and stop."
+    "uv failing on its folders or its downloads, as in Claude Code's sandbox: run the "
+    "command again outside the sandbox, which the user is asked about, and point them "
+    f"to https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#{SANDBOX_ANCHOR}."
 )
 DELEGATES = "Its rules are in it, not here."
 CHECKOUT = "Run in the worktree of the issue's branch."
@@ -323,4 +323,9 @@ def test_the_plugin_says_what_uv_needs_in_claude_codes_sandbox() -> None:
 
     assert '"allowWrite": ["~/.cache/uv"]' in section
     assert "`uv cache dir`" in section
-    assert "outside the sandbox" in section
+    assert "Claude runs it again outside it" in " ".join(section.split())
+
+
+def test_the_skills_let_claude_code_ask_to_run_uv_outside_the_sandbox() -> None:
+    assert "again outside the sandbox, which the user is asked about" in UV_SANDBOXED
+    assert "stop" not in UV_SANDBOXED
