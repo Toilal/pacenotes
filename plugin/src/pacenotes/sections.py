@@ -112,14 +112,14 @@ def fill(body: str, contents: Mapping[str, str], template: Collection[str] = ())
 def _hidden(content: str, template: Collection[str], present: set[str]) -> list[str]:
     """The sections a block left open in a section's content hides, as far as anything
     tells them from an example quoting them: the anchors it shows in code of sections
-    of the issue's template the issue has nowhere else, and those right after the
+    the issue has nowhere else, of its template or right after the
     line written before each section, `---` or any other rule."""
     written = {found[2] for found in WRITTEN_ANCHOR.finditer(content)}
     shown = [found[1] for found in ANCHOR.finditer(content)]
     return [
         id_
         for id_ in dict.fromkeys(shown)
-        if id_ in written or (id_ in template and id_ not in present)
+        if id_ not in present and (id_ in written or id_ in template)
     ]
 
 
