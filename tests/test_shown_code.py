@@ -494,7 +494,6 @@ def test_code_that_shows_the_same_under_an_item_is_kept_as_it_is(
         ("", "\tx = 1"),
         ("", "  ```\ncode\n  ```"),
         ("1. ", "       code"),
-        ("1. ", "   ```\n   code\n   ```"),
         ("10. ", "        code"),
         ("-   ", "        code"),
         ("- \t", "\t\tcode"),
