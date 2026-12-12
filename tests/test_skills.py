@@ -284,6 +284,14 @@ def test_the_skills_that_ask_for_the_advisor_say_when(path: Path) -> None:
         assert body.index(ADVISOR) < body.index(moment)
 
 
+def test_autopilot_leaves_an_issue_only_when_there_is_nothing_to_run() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "issue-autopilot" / "SKILL.md").split())
+
+    assert "- `nothing`, closed or blocked: leave it, go on to the next one;" in body
+    assert "- `cannot tell`: stop the series, and say why." in body
+    assert "no skill: leave it" not in body
+
+
 @by_name
 def test_no_skill_turns_the_advisor_on(path: Path) -> None:
     assert "/advisor" not in _body(path)
