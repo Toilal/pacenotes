@@ -40,7 +40,7 @@ From Claude Code:
 ```
 
 It needs the [GitHub CLI](https://cli.github.com) 2.73 or newer, logged in
-(`gh auth login`), and [uv](https://docs.astral.sh/uv/getting-started/installation/),
+(`gh auth login`), and [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17 or newer,
 which runs its Python code: at the first run, uv downloads Python 3.12 or newer if the
 machine has none, and the libraries the plugin asks for, and keeps them in its own
 folders (`uv cache dir`, `uv python dir`); the runs after it need no network. Then, in
