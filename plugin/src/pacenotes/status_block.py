@@ -141,7 +141,8 @@ def _reversed_entries(transcript: Path) -> Iterator[dict[str, Any]]:
 
 def _marker(entry: dict[str, Any]) -> bool | None:
     """True: a tool call of the current turn. False: the prompt that opened it. None:
-    neither: a tool's result, an injected message, a subagent's entry."""
+    neither: a tool's result, an injected message, a compaction's summary, a
+    subagent's entry."""
     if entry.get("isSidechain"):
         return None
     kind = entry.get("type")
@@ -152,7 +153,7 @@ def _marker(entry: dict[str, Any]) -> bool | None:
     )
     if kind == "assistant":
         return True if any(b.get("type") == "tool_use" for b in blocks) else None
-    if kind != "user" or entry.get("isMeta"):
+    if kind != "user" or entry.get("isMeta") or entry.get("isCompactSummary"):
         return None
     if any(b.get("type") == "tool_result" for b in blocks):
         return None

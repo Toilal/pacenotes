@@ -201,6 +201,7 @@ def test_a_turn_without_tools_stops(tmp_path: Path) -> None:
     [
         {**_prompt("skill text"), "isMeta": True},
         {**_prompt("subagent prompt"), "isSidechain": True},
+        {**_prompt("This session is being continued"), "isCompactSummary": True},
         _tool_result(),
     ],
 )
