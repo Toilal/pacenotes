@@ -265,6 +265,25 @@ def test_a_file_that_is_not_yaml_is_named(
     assert "~/.pacenotes/config.yaml is not valid YAML" in capsys.readouterr().err
 
 
+def test_a_file_that_cannot_be_read_is_named(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _personal(home, "review: {passes: 2}\n")
+    read = Path.read_text
+
+    def refused(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == path:
+            raise PermissionError(13, "Permission denied")
+        return read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", refused)
+
+    assert main(["config"]) == 1
+    assert "~/.pacenotes/config.yaml cannot be read: Permission denied" in (
+        capsys.readouterr().err
+    )
+
+
 def test_ultra_is_left_to_the_user(home: Path) -> None:
     _personal(home, "review: {native: {first: ultra}}\n")
 
