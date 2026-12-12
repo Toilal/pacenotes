@@ -68,6 +68,7 @@ def test_the_plan_counts_the_issues_a_mapping_labels_and_changes_nothing(
 
     out = capsys.readouterr().out
     assert "+ Roadmap → type:feature: 1 open issue(s) get it, 1 keep the type" in out
+    assert "write the templates, give the issues the labels mapped, and" in out
     assert _added(repository) == []
     assert not any(
         call[0] == "label" and call[1] != "list" for call in repository.calls
