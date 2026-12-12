@@ -206,3 +206,32 @@ def test_set_changes_only_the_links_that_differ(
 
     assert main(["set", "7", "--blocked-by", "2"]) == 0
     assert capsys.readouterr().out == "#7: nothing to change\n"
+
+
+def test_set_failing_on_a_link_says_what_it_changed_already(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(
+        "issue", "view", returns={**_waiting(7, labels=("priority:low",)), "body": ""}
+    )
+    fake_gh.on("issue", "edit")
+    fake_gh.on("issue", "edit", "7", "--add-blocked-by", fails="issue #99 not found")
+
+    assert main(["set", "7", "--priority", "high", "--blocked-by", "99"]) == 1
+
+    assert (
+        capsys.readouterr()
+        .err.rstrip()
+        .endswith("issue #99 not found (done on #7: +priority:high -priority:low)")
+    )
+
+
+def test_set_failing_before_any_change_says_the_error_alone(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _links(fake_gh)
+    fake_gh.on("issue", "edit", "7", "--add-blocked-by", fails="issue #99 not found")
+
+    assert main(["set", "7", "--blocked-by", "99"]) == 1
+
+    assert capsys.readouterr().err.rstrip().endswith("issue #99 not found")
