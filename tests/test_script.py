@@ -47,8 +47,10 @@ def test_the_script_runs_through_uv_by_its_own_path() -> None:
 
 
 @pytest.fixture
-def plugin(tmp_path: Path) -> Path:
-    """A copy of the plugin's script and code, as a link to a checkout would serve."""
+def plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A copy of the plugin's script and code, as a link to a checkout would serve,
+    whose environment uv keeps in a cache of its own."""
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "uv-cache"))
     copy = tmp_path / "plugin"
     (copy / "scripts").mkdir(parents=True)
     for name in ("pacenotes", "pacenotes.lock"):
