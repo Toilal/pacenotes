@@ -3,6 +3,7 @@ pull request's branch pushed from it."""
 
 from __future__ import annotations
 
+import contextlib
 import re
 import subprocess
 from collections.abc import Sequence
@@ -93,9 +94,14 @@ def dirty(cwd: Path) -> bool:
     return bool(run(["status", "--porcelain", "--untracked-files=no"], cwd).strip())
 
 
-def changed(cwd: Path) -> bool:
-    """Anything not committed: a tracked file changed, or a new one."""
-    return bool(run(["status", "--porcelain"], cwd).strip())
+def changed(cwd: Path, leaving: Path | None = None) -> bool:
+    """Anything not committed, a tracked file changed or a new one, but `leaving`."""
+    status = run(["status", "--porcelain", "-z", "--untracked-files=all"], cwd)
+    paths = {entry[3:] for entry in status.split("\0") if len(entry) > 3}
+    if leaving is not None:
+        with contextlib.suppress(ValueError):
+            paths.discard(leaving.resolve().relative_to(cwd.resolve()).as_posix())
+    return bool(paths)
 
 
 def is_ancestor(commit: str, cwd: Path) -> bool:
