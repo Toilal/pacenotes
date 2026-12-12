@@ -80,9 +80,9 @@ UV_MISSING = (
 )
 SANDBOX_ANCHOR = "in-claude-codes-sandbox"
 UV_SANDBOXED = (
-    "uv failing on its folders or its downloads, as in Claude Code's sandbox: run the "
-    "command again outside the sandbox, which the user is asked about, and point them "
-    f"to https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#{SANDBOX_ANCHOR}."
+    "uv failing on its folders or its downloads, as in Claude Code's sandbox: show the "
+    "user https://github.com/Toilal/pacenotes/blob/main/plugin/README.md"
+    f"#{SANDBOX_ANCHOR}, and stop."
 )
 DELEGATES = "Its rules are in it, not here."
 CHECKOUT = "Run in the worktree of the issue's branch."
@@ -312,7 +312,7 @@ def test_the_author_of_a_review_goes_back_to_the_cause() -> None:
     assert "Out of the issue's scope: never fixed here" in text
 
 
-def test_the_plugin_says_what_uv_needs_in_claude_codes_sandbox() -> None:
+def _sandbox_section() -> str:
     readme = (PLUGIN / "README.md").read_text()
     headings = {
         re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-"): h
@@ -320,12 +320,18 @@ def test_the_plugin_says_what_uv_needs_in_claude_codes_sandbox() -> None:
     }
     assert SANDBOX_ANCHOR in headings
     section = readme.split(f"## {headings[SANDBOX_ANCHOR]}", 1)[1].split("\n## ")[0]
+    return " ".join(section.split())
 
-    assert '"allowWrite": ["~/.cache/uv"]' in section
+
+def test_the_plugin_says_what_uv_needs_in_claude_codes_sandbox() -> None:
+    section = _sandbox_section()
+
+    assert '"allowWrite": ["~/.cache/uv", "~/.local/share/uv/python"]' in section
     assert "`uv cache dir`" in section
-    assert "Claude runs it again outside it" in " ".join(section.split())
+    assert "`uv python dir`" in section
 
 
-def test_the_skills_let_claude_code_ask_to_run_uv_outside_the_sandbox() -> None:
-    assert "again outside the sandbox, which the user is asked about" in UV_SANDBOXED
-    assert "stop" not in UV_SANDBOXED
+def test_nothing_has_pacenotes_leave_the_sandbox() -> None:
+    for text in (UV_SANDBOXED, _sandbox_section()):
+        assert "outside the sandbox" not in text
+        assert "outside it" not in text

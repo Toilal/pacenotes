@@ -9,9 +9,9 @@ argument-hint: "<issue number> [autonomy]"
 The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.
-uv failing on its folders or its downloads, as in Claude Code's sandbox: run the command
-again outside the sandbox, which the user is asked about, and point them to
-https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox.
+uv failing on its folders or its downloads, as in Claude Code's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
+and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first. What goes to git and GitHub is in the repository's language, without
 personal data, credentials or internal names.
