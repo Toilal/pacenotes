@@ -24,6 +24,13 @@ Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommend
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 Run in the worktree of the issue's branch.
+When Claude Code's advisor is available and `pacenotes config advisor` does not print
+`false`, consult it once at the moment named below: write in a few lines what you
+submit, call it, then say in one line what its advice changed, or that it changed
+nothing. It is neither a gate nor a reviewer: no finding is dismissed nor criterion
+marked on its word, and where it goes against the issue or a test, say so and keep to
+the issue, or ask. Without it, go on and say nothing of it; never turn it on, nor ask
+the user to.
 
 You are the **author**: you fix. The **reviewer** is someone else at every pass, so never
 review your own fixes, nor grade, translate, reword, filter or drop a finding.
@@ -65,6 +72,8 @@ neither the proofs, the findings nor the test results.
     rules it out.
   - Ask when a fix needs what the issue does not (a dependency, a stored field, a public
     option), or when the finding contradicts the issue (`pacenotes show <N>`).
+- **The advisor**, any size: the fix of a critical or major finding, ready, before its
+  commit, submitted with the rule it follows and the cases it decides.
 - **Fix** one finding a commit, whose subject says what the fix changes: run the
   formatters, linters and tests, commit, `pacenotes pr <N>` to push, then
   `pacenotes review <N> fix F1 --commit SHA --test "tests/test_x.py::test_y"`. Only when

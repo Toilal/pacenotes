@@ -588,3 +588,15 @@ def test_the_schema_takes_null_where_the_files_may_give_it() -> None:
     assert one_ofs
     for branches in one_ofs:
         assert sum(_accepts_null(b, schema["definitions"]) for b in branches) == 1
+
+
+@pytest.mark.parametrize(("written", "shown"), [(None, "true"), ("false", "false")])
+def test_the_advisor_is_asked_for_unless_a_file_says_false(
+    home: Path, capsys: pytest.CaptureFixture[str], written: str | None, shown: str
+) -> None:
+    if written:
+        _personal(home, f"advisor: {written}\n")
+
+    assert main(["config", "advisor"]) == 0
+
+    assert capsys.readouterr().out == f"{shown}\n"

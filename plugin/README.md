@@ -27,7 +27,9 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   says in a hidden comment the commit it was written at (`pr`), merges it,
   deletes its branch on origin and pulls the main checkout (`merge`).
 - The skills also have Claude run `gh` and `git` directly: commits, the CI's checks,
-  as each skill says. `issue-ideate` has it search the web for comparable projects.
+  as each skill says. When Claude Code's advisor is on, `issue-refine`, `issue-implement`
+  and `issue-review` consult it once at the decision each names (unless
+  `advisor: false`); none turns it on. `issue-ideate` has it search the web for comparable projects.
 - **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `show …`,
   `search …`, `template …` and `section …` to read; `set …`, `check …`,
   `section … --fill …`, `ac …` and `review …`, which change one issue's labels,

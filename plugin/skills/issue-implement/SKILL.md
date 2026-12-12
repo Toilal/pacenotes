@@ -20,6 +20,13 @@ personal data, credentials or internal names.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
+When Claude Code's advisor is available and `pacenotes config advisor` does not print
+`false`, consult it once at the moment named below: write in a few lines what you
+submit, call it, then say in one line what its advice changed, or that it changed
+nothing. It is neither a gate nor a reviewer: no finding is dismissed nor criterion
+marked on its word, and where it goes against the issue or a test, say so and keep to
+the issue, or ask. Without it, go on and say nothing of it; never turn it on, nor ask
+the user to.
 
 1. **Start**: `pacenotes show <N> --comments none` is the spec. Neither
    `status:ready` nor `status:doing`: stop, the `issue-refine` skill comes first. Then
@@ -30,6 +37,8 @@ answers and ask only about a decision that blocks.
    real data or services from there.
 3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and
    `CONTRIBUTING.md`:
+   - **The advisor**, size `M` or more: the approach, before the first change, submitted
+     with the one set aside.
    - Each change comes with its tests and its docs. For a bug, the failing test first; a
      race is made deterministic.
    - Mutation-check what pins the change: break the code, see the test fail, restore it

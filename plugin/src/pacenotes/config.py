@@ -81,6 +81,7 @@ KEYS: tuple[Key, ...] = (
     Key("ideate.ideas", 7, "a number from 1", _number(1)),
     Key("autonomy", False, "true, false", _one_of(True, False), personal=True),
     Key("status_block", True, "true, false", _one_of(True, False)),
+    Key("advisor", True, "true, false", _one_of(True, False)),
 )
 BY_NAME = {key.name: key for key in KEYS}
 BY_SIZE = ("review.native.first", "review.native.next")

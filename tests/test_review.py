@@ -4,6 +4,7 @@ how each is settled, what comes next, and the merge it holds."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import sys
@@ -13,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import review_comment
+from pacenotes import config, review_comment
 from pacenotes.cli import main
 from pacenotes.commands import review as review_command
 from pacenotes.review import (
@@ -1918,3 +1919,30 @@ def test_a_finding_of_no_known_criticality_is_asked_only_for_that_and_its_title(
         "findings[1].title: missing, every finding has one",
         "findings[1].consequence: missing, a major finding has one",
     ]
+
+
+def test_the_reviewers_task_is_the_same_with_and_without_the_advisor(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    review = _fixed_once()
+    review.passes[0].head = "e" * 40
+    _world(fake_gh, fake_git, _comment(review))
+    native = tmp_path / "native.json"
+    native.write_text(json.dumps(FOUND[:2]))
+    assert main(["review", "7", "brief", str(native), *AT]) == 0
+    with_it = capsys.readouterr().out
+
+    _world(fake_gh, fake_git, _comment(of_comment(fake_gh.body_files[0])))
+    home = Path(os.environ["HOME"], ".pacenotes")
+    home.mkdir(parents=True)
+    (home / "config.yaml").write_text("advisor: false\n")
+    monkeypatch.setattr(config, "_loaded", {})
+    assert main(["review", "7", "brief"]) == 0
+
+    answered = r"pacenotes-review-7-\S+?\.json"
+    without = capsys.readouterr().out
+    assert re.sub(answered, "FILE", without) == re.sub(answered, "FILE", with_it)

@@ -227,6 +227,14 @@
       ],
       "default": true,
       "description": "Whether Claude ends each working turn with the status block (in progress, next, waiting on you), in a repository set up with pacenotes."
+    },
+    "advisor": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": true,
+      "description": "Whether the skills ask for Claude Code's advisor, when it is on, at the decisions that matter: the spec, the approach, the fix of a serious finding."
     }
   },
   "additionalProperties": false,
