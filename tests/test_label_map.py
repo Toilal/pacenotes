@@ -30,9 +30,15 @@ def _carrying(fake_gh: FakeGh, label: str, *issues: tuple[int, list[str]]) -> No
     fake_gh.on("api", path, returns="".join(f"{line}\n" for line in lines))
 
 
+def _labels(fake_gh: FakeGh, labels: list[dict[str, str]]) -> None:
+    lines = "".join(json.dumps(label) + "\n" for label in labels)
+    fake_gh.on("api", "repos/o/r/labels?per_page=100", returns=lines)
+
+
 @pytest.fixture
 def repository(fake_gh: FakeGh) -> FakeGh:
     fake_gh.on("label", "list", returns=[*OURS, *OWN])
+    _labels(fake_gh, [*OURS, *OWN])
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     fake_gh.on("issue", "edit")
     fake_gh.on("issue", "list", returns=[])
@@ -179,7 +185,7 @@ def test_a_mapping_that_cannot_hold_is_refused_before_any_change(
     assert main(["setup", "--apply", "--adopt", *maps]) == 1
 
     assert told in capsys.readouterr().err
-    assert [call[:2] for call in repository.calls] == [["label", "list"]]
+    assert [call[0] for call in repository.calls if call[0] != "repo"] == ["api"]
     assert not (tmp_path / ".github").exists()
 
 
@@ -189,8 +195,20 @@ def test_pull_requests_carrying_the_label_are_left_out(repository: FakeGh) -> No
 
     assert main(["setup", "--map", "Roadmap=type:feature"]) == 0
 
-    listed = next(call for call in repository.calls if call[0] == "api")
+    listed = next(call for call in repository.calls if "issues?" in call[1])
     assert listed[listed.index("--jq") + 1].startswith(
         ".[] | select(.pull_request == null) |"
     )
+    assert "--paginate" in listed
+
+
+@pytest.mark.usefixtures("checkout")
+def test_a_label_past_the_first_hundreds_is_mapped(repository: FakeGh) -> None:
+    many = [{"name": f"area-{n}"} for n in range(600)]
+    _labels(repository, [*OURS, *many, {"name": "legacy"}])
+    _carrying(repository, "legacy", (5, ["legacy"]))
+
+    assert main(["setup", "--map", "legacy=type:bug"]) == 0
+
+    listed = next(call for call in repository.calls if "labels?" in call[1])
     assert "--paginate" in listed
