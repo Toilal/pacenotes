@@ -109,8 +109,10 @@ def run(args: argparse.Namespace) -> int:
         print("\nOpen issues")
         pending += adopt.step(args.repo, args.lang, None, [], args.apply, given)
     if not args.apply and pending:
+        mapped = ", give the issues the labels mapped" if mappings else ""
         print(
-            "\nRun again with --apply to create the labels and write the templates, "
-            "and --adopt to rewrite the open issues (+) on their template too."
+            f"\nRun again with --apply to create the labels and write the templates"
+            f"{mapped}, and --adopt to rewrite the open issues (+) on their template "
+            f"too."
         )
     return 0
