@@ -147,6 +147,7 @@ def test_a_preview_takes_the_line_with_two_around(
     assert links.preview(first, "src/app.py", 30).endswith("#L28-L30")
     assert links.preview(first, "src/nope.py", 3) == ""
     assert links.preview(first, "src/app.py", 0) == ""
+    assert links.preview(first, "src/app.py", 31) == ""
 
 
 def _review(head: str, base: str) -> Review:
