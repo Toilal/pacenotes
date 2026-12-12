@@ -311,6 +311,7 @@ def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> Non
         in body
     )
     assert "Told it does: continue on it as on a pull request's branch." in body
+    assert "Told it is over: name it as below, with `--new`." in body
     assert "refused, as the name is taken: stop and say so." in body
     assert "git branch --list" not in body
 

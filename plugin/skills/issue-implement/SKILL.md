@@ -39,14 +39,14 @@ the user to.
    has it (stop on a refusal: the two have diverged); checked out anywhere else: say so
    instead of reusing it. When it refuses because branches are named for the issue
    without an open pull request: stop and say so, whether their work goes on is the
-   user's to tell. Told it does: continue on it as on a pull request's branch. Otherwise
-   its name is the one the repository's `CLAUDE.md` or `CONTRIBUTING.md` writes as a
-   rule, else `pacenotes branch <N> --desc WORDS`, `WORDS` a few in the repository's
-   language (`pacenotes branch <N> OTHER` for several issues on one branch);
-   `EnterWorktree` under that name, then `git branch -m NAME`: Claude Code puts
-   `worktree-` before it; refused, as the name is taken: stop and say so. Set it up as
-   the repository's docs say. Never run the application against real data or services
-   from there.
+   user's to tell. Told it does: continue on it as on a pull request's branch. Told it
+   is over: name it as below, with `--new`. Otherwise its name is the one the
+   repository's `CLAUDE.md` or `CONTRIBUTING.md` writes as a rule, else `pacenotes
+   branch <N> --desc WORDS`, `WORDS` a few in the repository's language (`pacenotes
+   branch <N> OTHER` for several issues on one branch); `EnterWorktree` under that name,
+   then `git branch -m NAME`: Claude Code puts `worktree-` before it; refused, as the
+   name is taken: stop and say so. Set it up as the repository's docs say. Never run the
+   application against real data or services from there.
 3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and
    `CONTRIBUTING.md`:
    - **The advisor**, size `M` or more (none counts as `M`): the approach, before the

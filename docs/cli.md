@@ -88,7 +88,7 @@ clean (a finding open, a minor one included, a pass under way, fixes not reviewe
 `"next": {"skill": ..., "why": ...}`, `skill` `null` when there is none to run.
 
 ```
-pacenotes branch NUMBER… [--desc WORDS]
+pacenotes branch NUMBER… [--desc WORDS] [--new]
 ```
 
 The name of the branch and the worktree of an issue, and nothing changed. An issue with
@@ -102,7 +102,8 @@ without accents (`œ`, `æ`, `ß`… spelled `oe`, `ae`, `ss`), any other charac
 ASCII letter or a digit separating them; the name stops at 64 characters, between two
 words, down to the prefix and the number alone. With no open pull request, branches
 named for the issue here or on origin as last fetched, in any kind and as a worktree's
-too, are refused: whether their work goes on is the user's to tell. An issue with no
+too, are refused: whether their work goes on is the user's to tell; `--new` names a
+new one when it is over, unless a branch has that name already. An issue with no
 kind label is refused, with the command that gives it one.
 
 ```

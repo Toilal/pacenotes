@@ -101,12 +101,17 @@ def run(args: argparse.Namespace) -> int:
         )
         return 1
     unsettled = _unsettled(first)
-    if unsettled:
+    if unsettled and not args.new:
         sys.stderr.write(
             f"pacenotes: #{first} has no open pull request, but branches named for it: "
-            f"{', '.join(unsettled)}; whether their work goes on is yours to tell\n"
+            f"{', '.join(unsettled)}; whether their work goes on is yours to tell "
+            "(over: --new)\n"
         )
         return 1
     text = issue.title if args.desc is None else args.desc
-    print(name(PREFIXES[issue.kind], first, len(args.numbers) > 1, words(text)))
+    found = name(PREFIXES[issue.kind], first, len(args.numbers) > 1, words(text))
+    if found in unsettled or f"worktree-{found}" in unsettled:
+        sys.stderr.write(f"pacenotes: a branch is named {found} already: other words\n")
+        return 1
+    print(found)
     return 0
