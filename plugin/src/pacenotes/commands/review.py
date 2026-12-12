@@ -470,7 +470,7 @@ def _brief(
 
 
 def _check(
-    number: int, review: Review, item: dict[str, Any], key: str, rule: str
+    number: int, review: Review, item: dict[str, Any], key: str, rule_file: Path
 ) -> str:
     """The task of whoever checks a reopened finding's new fix before its commit."""
     finding = review.get([key])[0]
@@ -484,6 +484,10 @@ def _check(
             f"{finding.id} was never fixed: there is no fix that did not hold to "
             f"check, the next pass reads its first one"
         )
+    try:
+        rule = rule_file.read_text(encoding="utf-8")
+    except OSError as error:
+        raise ReviewError(f"the rule's file cannot be read: {error}") from None
     root = Path.cwd()
     last = reopened[-1]
     if not git.is_ancestor(last.head, root):
@@ -491,7 +495,7 @@ def _check(
             f"this checkout does not hold `{last.head[:7]}`, which pass {last.number} "
             f"read: run it in the worktree of the issue's branch"
         )
-    if not git.changed(root):
+    if not git.changed(root, leaving=rule_file):
         raise ReviewError(
             "nothing is changed since the last commit: the fix to check is the one not "
             "committed yet"
@@ -523,11 +527,7 @@ def run(args: argparse.Namespace) -> int:
     found = review_place.pull_request(number, item, repo)
     review = review_place.load(item, found, repo)
     if action == "check":
-        try:
-            rule = Path(args.rule).read_text(encoding="utf-8")
-        except OSError as error:
-            raise ReviewError(f"the rule's file cannot be read: {error}") from None
-        print(_check(number, review, item, args.id, rule))
+        print(_check(number, review, item, args.id, Path(args.rule)))
         return 0
     if action == "brief":
         if args.file:

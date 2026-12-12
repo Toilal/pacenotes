@@ -947,7 +947,7 @@ def test_check_gives_why_the_latest_fix_did_not_hold(
 
 
 @pytest.mark.spawns
-def test_a_new_file_alone_is_a_change_to_check(tmp_path: Path) -> None:
+def test_a_new_file_alone_is_a_change_to_check_but_the_rule(tmp_path: Path) -> None:
     author = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
     git.run(["init", "--quiet"], tmp_path)
     (tmp_path / "a.py").write_text("a\n")
@@ -955,8 +955,15 @@ def test_a_new_file_alone_is_a_change_to_check(tmp_path: Path) -> None:
     git.run([*author, "commit", "--quiet", "--no-verify", "-m", "a"], tmp_path)
     assert not git.changed(tmp_path)
 
-    (tmp_path / "test_a.py").write_text("t\n")
+    (tmp_path / "notes").mkdir()
+    rule = tmp_path / "notes" / "rule.md"
+    rule.write_text("r\n")
     assert git.changed(tmp_path)
+    assert not git.changed(tmp_path, leaving=rule)
+    assert git.changed(tmp_path, leaving=tmp_path.parent / "elsewhere.md")
+
+    (tmp_path / "test_a.py").write_text("t\n")
+    assert git.changed(tmp_path, leaving=rule)
 
 
 def test_check_refuses_a_checkout_without_the_commit_reviewed(
@@ -974,3 +981,20 @@ def test_check_refuses_a_checkout_without_the_commit_reviewed(
     out, err = capsys.readouterr()
     assert out == ""
     assert "does not hold `eeeeeee`, which pass 2 read" in err
+
+
+def test_check_takes_the_rule_file_for_no_change(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    host.put("pull/9", _reopened())
+    monkeypatch.chdir(tmp_path)
+    fake_git.on("merge-base", "--is-ancestor")
+    fake_git.on("status", "--porcelain", returns="?? rule.md\0")
+
+    assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path)]) == 1
+
+    assert "nothing is changed since the last commit" in capsys.readouterr().err
