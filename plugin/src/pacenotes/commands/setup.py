@@ -3,8 +3,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import gh, git
-from pacenotes.commands import adopt, labels, mapping
+from pacenotes import gh, git, label_map
+from pacenotes.commands import adopt, labels
 from pacenotes.templates import (
     KINDS,
     PR,
@@ -94,7 +94,7 @@ def run(args: argparse.Namespace) -> int:
         existing = gh.run_json(
             ["label", "list", "--limit", "500", "--json", "name"], args.repo
         )
-        mappings = mapping.read(args.map, existing)
+        mappings = label_map.read(args.map, existing)
     lang = asked(args.lang)
     if lang:
         locale(lang.split("-")[0])
@@ -106,7 +106,7 @@ def run(args: argparse.Namespace) -> int:
     given: dict[int, list[str]] = {}
     if mappings:
         print("\nThe repository's labels mapped")
-        given = mapping.step(mappings, args.repo, args.apply)
+        given = label_map.step(mappings, args.repo, args.apply)
         pending += len(given)
     if not args.apply or args.adopt:
         print("\nOpen issues")

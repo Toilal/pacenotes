@@ -75,6 +75,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `status_block.py` — the three lines that end a working turn in a pacenotes
       repository: their labels in every locale, the instruction, whether a turn
       ended with them.
+    - `label_map.py` — `setup --map`: one of pacenotes' labels given to the open
+      issues carrying one of the repository's own.
     - `markdown.py` — where a text holds code and comments, as GitHub's parser reads it.
     - `description.py` — a pull request's description: its sections, the lines that
       close issues after them, the commit it was written at.
