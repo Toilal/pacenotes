@@ -228,6 +228,8 @@ def test_a_personal_file_sets_autonomy(home: Path) -> None:
         ("merge: {method: fast}\n", "merge.method", "auto, squash, rebase, merge"),
         ("next: {limit: 0}\n", "next.limit", "a number from 1"),
         ("autonomy: yes\n", "autonomy", "true, false"),
+        ("autonomy: 1\n", "autonomy", "true, false"),
+        ("autonomy: 0.0\n", "autonomy", "true, false"),
         (
             "review: {native: {next: {M: deep}}}\n",
             "review.native.next.M",
