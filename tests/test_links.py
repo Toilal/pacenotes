@@ -428,3 +428,17 @@ def test_link_reads_the_review_with_the_passes_configured(
     assert main(["link", "7"]) == 0
 
     assert capsys.readouterr().out.endswith("#7: no link to add in the review\n")
+
+
+@pytest.mark.spawns
+def test_a_reason_stays_linked_at_the_pass_it_was_given_after(
+    checkout: tuple[Path, str, str],
+) -> None:
+    links, first, second = _links(checkout)
+    review = _review(first, first)
+    review.settle(["F1"], "dismissed", note="`src/app.py:3` rules it out.")
+    review.record(second, first, "2026-12-12 11:00", [])
+
+    text = render(review, URL, links=links)
+
+    assert f"[`src/app.py:3`]({URL}/blob/{first}/src/app.py#L3) rules it out." in text

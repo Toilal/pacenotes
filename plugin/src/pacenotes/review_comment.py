@@ -156,7 +156,11 @@ class _Comment:
             test=_markdown(finding.test_links)
             or (f"`{finding.test}`" if finding.test else ""),
             closed="" if status in (OPEN, FIXED) else self.fill(status, note=note),
-            reason=self._text(finding.note) if status in REASONED else "",
+            reason=(
+                self._text(finding.note, finding.settled_after)
+                if status in REASONED
+                else ""
+            ),
         )
 
     def _count(self, findings: list[Finding]) -> dict[str, int]:
