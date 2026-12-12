@@ -91,21 +91,19 @@ clean (a finding open, a minor one included, a pass under way, fixes not reviewe
 pacenotes branch NUMBER… [--desc WORDS]
 ```
 
-The name of the branch and the worktree of an issue, and nothing changed. An issue whose
-work has started goes on with its branch, and stderr says so: the branch of the newest
-open pull request that closes it, whatever its name (one from a fork is refused), else
-the one here or on origin named for it as below, with or without the `worktree-` Claude
-Code puts before it, but those of its pull requests merged or closed (several are
-refused). A batch is found from its first issue; a branch named by the repository's own
-rule, from its pull request.
-Otherwise: `<kind>-<number>-<description>`, the kind `feat`, `bug` or `tech`
-(`feat-23-review-two-steps`). Several numbers: the first one, then `batch`
-(`feat-23-batch-review-loop`); only the first issue is read. The description is the
-words of `--desc`, else of the first issue's title, lowercase and without accents
-(`œ`, `æ`, `ß`… spelled `oe`, `ae`, `ss`), any other character than an ASCII letter or
-a digit separating them; the name stops at 64
-characters, between two words, down to the prefix and the number alone. An issue with
-no kind label is refused, with the command that gives it one.
+The name of the branch and the worktree of an issue, and nothing changed. An issue with
+an open pull request goes on with its branch, whatever its name, and stderr says so (one
+from a fork is refused); no other branch is read for whether its work is done. A batch
+is found from its first issue. Otherwise: `<kind>-<number>-<description>`, the kind
+`feat`, `bug` or `tech` (`feat-23-review-two-steps`). Several numbers: the first one,
+then `batch` (`feat-23-batch-review-loop`); only the first issue is read. The
+description is the words of `--desc`, else of the first issue's title, lowercase and
+without accents (`œ`, `æ`, `ß`… spelled `oe`, `ae`, `ss`), any other character than an
+ASCII letter or a digit separating them; the name stops at 64 characters, between two
+words, down to the prefix and the number alone. A new name another branch has already,
+here (as a worktree's too) or on origin, is refused: whether its work is the issue's is
+the user's to tell. An issue with no kind label is refused, with the command that gives
+it one.
 
 ```
 pacenotes search WORDS… [--limit N] [--json]

@@ -32,18 +32,19 @@ the user to.
    `status:ready` nor `status:doing`: stop, the `issue-refine` skill comes first. Then
    `pacenotes set <N> --status doing`.
 2. **Worktree**: `pacenotes branch <N>` first, the first issue's number for several.
-   When it says the issue's work goes on a branch already, continue there: in its
-   worktree under `.claude/worktrees/` (`git worktree list`; `EnterWorktree` with its
-   path), else `EnterWorktree` under its name, `git switch NAME` and `git branch -D
-   worktree-NAME`; then `git fetch` and `git pull --ff-only` when origin has it (stop on
-   a refusal: the two have diverged); checked out anywhere else: say so instead of
-   reusing it. Otherwise its name is the one the repository's `CLAUDE.md` or
-   `CONTRIBUTING.md` writes as a rule, else `pacenotes branch <N> --desc WORDS`, `WORDS`
-   a few in the repository's language (`pacenotes branch <N> OTHER` for several issues
-   on one branch); `EnterWorktree` under that name, then `git branch -m NAME`: Claude
-   Code puts `worktree-` before it. A rename refused because `NAME` exists: it is the
-   issue's branch, continue there as above. Set it up as the repository's docs say.
-   Never run the application against real data or services from there.
+   When it says the work goes on the branch of the issue's open pull request, continue
+   there: in its worktree under `.claude/worktrees/` (`git worktree list`;
+   `EnterWorktree` with its path), else `EnterWorktree` under its name, `git switch
+   NAME` and `git branch -D worktree-NAME`; then `git fetch` and `git pull --ff-only`
+   when origin has it (stop on a refusal: the two have diverged); checked out anywhere
+   else: say so instead of reusing it. Otherwise its name is the one the repository's
+   `CLAUDE.md` or `CONTRIBUTING.md` writes as a rule, else `pacenotes branch <N> --desc
+   WORDS`, `WORDS` a few in the repository's language (`pacenotes branch <N> OTHER` for
+   several issues on one branch); `EnterWorktree` under that name, then `git branch -m
+   NAME`: Claude Code puts `worktree-` before it. A name `pacenotes branch <N>` refuses
+   as taken, or a worktree of that name already: stop and say so, whether its work is
+   this issue's is the user's to tell. Set it up as the repository's docs say. Never run
+   the application against real data or services from there.
 3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and
    `CONTRIBUTING.md`:
    - **The advisor**, size `M` or more (none counts as `M`): the approach, before the
