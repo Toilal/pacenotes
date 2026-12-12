@@ -33,11 +33,14 @@ the user to.
    `pacenotes set <N> --status doing`.
 2. **Worktree**: its name is the one the repository's `CLAUDE.md` or `CONTRIBUTING.md`
    writes as a rule, else `pacenotes branch <N> --desc WORDS`, `WORDS` a few in the
-   repository's language (`pacenotes branch <N> OTHER` for several issues on one branch).
-   `EnterWorktree` under that name, then `git branch -m NAME`: Claude Code puts
+   repository's language (`pacenotes branch <N> OTHER` for several issues on one
+   branch). `EnterWorktree` under that name, then `git branch -m NAME`: Claude Code puts
    `worktree-` before it. Set it up as the repository's docs say. Work already started
-   continues in its worktree; its branch checked out anywhere else: say so instead of
-   reusing it. Never run the application against real data or services from there.
+   continues on its branch, found by `git branch --list '*-<N>' '*-<N>-*'` before any
+   new name: in its worktree under `.claude/worktrees/` (`EnterWorktree` with its path),
+   else in a new one (`EnterWorktree` under its name, `git switch NAME`, then `git
+   branch -D worktree-NAME`); checked out anywhere else: say so instead of reusing it.
+   Never run the application against real data or services from there.
 3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and
    `CONTRIBUTING.md`:
    - **The advisor**, size `M` or more (none counts as `M`): the approach, before the

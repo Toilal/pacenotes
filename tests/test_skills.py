@@ -296,6 +296,16 @@ def test_resuming_an_issue_follows_the_next_line_of_show_alone(name: str) -> Non
     assert "pacenotes ac" not in body
 
 
+def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "issue-implement" / "SKILL.md").split())
+
+    assert (
+        "Work already started continues on its branch, found by "
+        "`git branch --list '*-<N>' '*-<N>-*'` before any new name" in body
+    )
+    assert "`git switch NAME`, then `git branch -D worktree-NAME`" in body
+
+
 def test_autopilot_leaves_an_issue_only_when_there_is_nothing_to_run() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "issue-autopilot" / "SKILL.md").split())
 
