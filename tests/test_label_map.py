@@ -13,7 +13,12 @@ OURS = [
     {"name": label.name, "color": label.color, "description": label.description}
     for label in LABELS
 ]
-OWN = [{"name": "Roadmap"}, {"name": "infra"}, {"name": "enhancement"}]
+OWN = [
+    {"name": "Roadmap"},
+    {"name": "infra"},
+    {"name": "enhancement"},
+    {"name": "needs=triage"},
+]
 
 
 @pytest.fixture
@@ -212,3 +217,14 @@ def test_a_label_past_the_first_hundreds_is_mapped(repository: FakeGh) -> None:
 
     listed = next(call for call in repository.calls if "labels?" in call[1])
     assert "--paginate" in listed
+
+
+@pytest.mark.usefixtures("checkout")
+def test_a_label_holding_an_equals_sign_is_mapped(repository: FakeGh) -> None:
+    _carrying(repository, "needs%3Dtriage", (8, ["needs=triage"]))
+    repository.on("label", "create")
+
+    argv = ["setup", "--apply", "--no-commit", "--map", "needs=triage=status:refine"]
+    assert main(argv) == 0
+
+    assert _added(repository) == [("8", "status:refine")]
