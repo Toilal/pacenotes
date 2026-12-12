@@ -40,3 +40,23 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   network.
 - **Stores** nothing else on the machine: the state is the issues on GitHub.
 - No hook, no network request of its own beyond `gh` and uv's downloads.
+
+## In Claude Code's sandbox
+
+Claude Code's sandbox lets a command write only in the working directory and its
+temporary folder, and asks before it reaches a new host. uv writes to its cache at every
+run, to take a lock, and downloads what is missing at the first one. To run the skills
+in the sandbox:
+
+1. Let the first pacenotes command run outside the sandbox when Claude Code asks: uv
+   downloads what it needs. The runs after it need no network of their own.
+2. Add uv's cache, the folder `uv cache dir` prints, to `sandbox.filesystem.allowWrite`
+   in your Claude Code settings (on Linux, the folder must exist first):
+
+```json
+{
+  "sandbox": {
+    "filesystem": { "allowWrite": ["~/.cache/uv"] }
+  }
+}
+```
