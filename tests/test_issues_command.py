@@ -50,12 +50,12 @@ def test_the_open_issues_come_first_then_the_closed_ones_latest_first(
 
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
-        "#9 · open · feature · Issue 9",
-        "#3 · ready · bug · priority:high · size:S · Issue 3",
-        "#2 · turned down · Issue 2",
-        "#4 · duplicate · Issue 4",
-        "#1 · done · Issue 1",
-        "#5 · done · Issue 5",
+        "#9 open · feature · Issue 9",
+        "#3 ready · bug · priority:high · size:S · Issue 3",
+        "#2 turned down · Issue 2",
+        "#4 duplicate · Issue 4",
+        "#1 done · Issue 1",
+        "#5 done · Issue 5",
     ]
 
 
@@ -73,7 +73,7 @@ def test_an_issue_on_no_template_or_with_no_text_has_its_line_alone(
 
     assert main(["issues"]) == 0
 
-    assert capsys.readouterr().out == "#8 · open · Issue 8\n#7 · open · Issue 7\n"
+    assert capsys.readouterr().out == "#8 open · Issue 8\n#7 open · Issue 7\n"
 
 
 def test_the_in_short_text_is_given_without_its_hints(
@@ -84,9 +84,7 @@ def test_the_in_short_text_is_given_without_its_hints(
 
     assert main(["issues"]) == 0
 
-    assert (
-        capsys.readouterr().out == "#7 · open · Issue 7\n  First line. Second line.\n"
-    )
+    assert capsys.readouterr().out == "#7 open · Issue 7\n  First line. Second line.\n"
 
 
 @pytest.mark.usefixtures("listed")
