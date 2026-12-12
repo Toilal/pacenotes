@@ -91,8 +91,14 @@ clean (a finding open, a minor one included, a pass under way, fixes not reviewe
 pacenotes branch NUMBER… [--desc WORDS]
 ```
 
-The name of the branch and the worktree of an issue, and nothing changed:
-`<kind>-<number>-<description>`, the kind `feat`, `bug` or `tech`
+The name of the branch and the worktree of an issue, and nothing changed. An issue whose
+work has started goes on with its branch, and stderr says so: the branch of the newest
+open pull request that closes it, whatever its name (one from a fork is refused), else
+the one here or on origin named for it as below, with or without the `worktree-` Claude
+Code puts before it, but those of its pull requests merged or closed (several are
+refused). A batch is found from its first issue; a branch named by the repository's own
+rule, from its pull request.
+Otherwise: `<kind>-<number>-<description>`, the kind `feat`, `bug` or `tech`
 (`feat-23-review-two-steps`). Several numbers: the first one, then `batch`
 (`feat-23-batch-review-loop`); only the first issue is read. The description is the
 words of `--desc`, else of the first issue's title, lowercase and without accents
