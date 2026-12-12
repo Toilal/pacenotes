@@ -864,6 +864,7 @@ def test_check_prints_the_task_of_whoever_checks_a_reopened_fix(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     host.put("pull/9", _reopened())
+    fake_git.on("merge-base", "--is-ancestor", "e" * 40, "HEAD")
     fake_git.on("status", "--porcelain", returns=" M src/count.py\n?? tests/t.py\n")
     before = json.dumps(host.comments, sort_keys=True)
 
@@ -904,6 +905,7 @@ def test_check_refuses_what_it_cannot_check(
     said: str,
 ) -> None:
     host.put("pull/9", make())
+    fake_git.on("merge-base", "--is-ancestor")
     fake_git.on("status", "--porcelain", returns=changes)
 
     assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path, rule)]) == 1
@@ -934,6 +936,7 @@ def test_check_gives_why_the_latest_fix_did_not_hold(
     report = {"reopened": {"F1": "the last is counted twice now."}, "findings": []}
     review.record("f" * 40, BASE, "2026-12-11 11:00", report)
     host.put("pull/9", review)
+    fake_git.on("merge-base", "--is-ancestor")
     fake_git.on("status", "--porcelain", returns=" M a.py\n")
 
     assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path)]) == 0
@@ -954,3 +957,20 @@ def test_a_new_file_alone_is_a_change_to_check(tmp_path: Path) -> None:
 
     (tmp_path / "test_a.py").write_text("t\n")
     assert git.changed(tmp_path)
+
+
+def test_check_refuses_a_checkout_without_the_commit_reviewed(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    host.put("pull/9", _reopened())
+    fake_git.on("merge-base", "--is-ancestor", fails="not an ancestor")
+    fake_git.on("status", "--porcelain", returns=" M a.py\n")
+
+    assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path)]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "does not hold `eeeeeee`, which pass 2 read" in err

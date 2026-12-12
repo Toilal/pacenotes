@@ -485,6 +485,12 @@ def _check(
             f"check, the next pass reads its first one"
         )
     root = Path.cwd()
+    last = reopened[-1]
+    if not git.is_ancestor(last.head, root):
+        raise ReviewError(
+            f"this checkout does not hold `{last.head[:7]}`, which pass {last.number} "
+            f"read: run it in the worktree of the issue's branch"
+        )
     if not git.changed(root):
         raise ReviewError(
             "nothing is changed since the last commit: the fix to check is the one not "
@@ -495,7 +501,6 @@ def _check(
             "the rule's file is empty: the rule in one sentence, then each case with "
             "its test"
         )
-    last = reopened[-1]
     return CHECK.substitute(
         root=root,
         branch=git.branch(root),
