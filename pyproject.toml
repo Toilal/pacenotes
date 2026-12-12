@@ -94,6 +94,8 @@ name = "cz_conventional_commits"
 [tool.ruff]
 line-length = 88
 target-version = "py312"
+# The script the skills run has no extension.
+extend-include = ["plugin/scripts/pacenotes"]
 # First-party for isort: the package lives in plugin/src.
 src = [".", "plugin/src"]
 

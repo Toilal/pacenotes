@@ -12,13 +12,13 @@ repos:
         name: ruff check
         entry: uv run ruff check --fix
         language: system
-        types_or: [python, pyi]
+        files: \.pyi?$|^plugin/scripts/pacenotes$
         require_serial: true
       - id: ruff-format
         name: ruff format
         entry: uv run ruff format
         language: system
-        types_or: [python, pyi]
+        files: \.pyi?$|^plugin/scripts/pacenotes$
         require_serial: true
       - id: mypy
         name: mypy
