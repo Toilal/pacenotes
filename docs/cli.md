@@ -25,12 +25,16 @@ all:
   lacking only its language comment, `=` up to date, `~` differs (customized, or another
   language; overwritten with `--force` only). A pull request template that is not
   pacenotes' is kept, even with `--force`.
-  The templates written, and only them, are committed, unless `--no-commit`;
+  The templates written are committed, unless `--no-commit`, and nothing else but the
+  line below;
 - one line in the repository's `CLAUDE.md` (the root's, else `.claude/CLAUDE.md`, else a
   new one at the root), in `LANG`: where the [decisions](#decisions) are, and to ask
   before going against one. `+` to add, `=` there already: a line that ends with its
-  invisible marker `<!-- pacenotes:decisions -->`, even reworded. `--apply` appends it after a blank line,
-  the rest of the file unchanged, and commits it with the templates;
+  invisible marker `<!-- pacenotes:decisions -->`, even reworded. `--apply` appends it
+  after a blank line, the rest of the file unchanged, and commits it with the templates
+  when that commit holds the line alone: the file, or its target through a link, in the
+  repository, with no change of yours not committed, and not ignored by git; otherwise
+  it is left for you to commit. A `CLAUDE.md` not in UTF-8 is left as it is;
 - pacenotes' [labels](labels.md), as `labels` lists them;
 - with `--map OLD=NEW` (repeatable), pacenotes' label `NEW` given to the open issues
   that carry the repository's `OLD` (its case aside), pull requests aside. They keep
