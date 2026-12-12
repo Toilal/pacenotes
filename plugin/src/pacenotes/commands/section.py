@@ -23,6 +23,7 @@ def run(args: argparse.Namespace) -> int:
         ["issue", "view", str(args.number), "--json", "body,labels,url"], args.repo
     )
     body = str(item["body"] or "").replace("\r\n", "\n")
+    repo_url = str(item.get("url", "")).rsplit("/issues/", 1)[0]
     _, sections = parse(body)
     if not sections:
         raise SectionError(
@@ -30,7 +31,6 @@ def run(args: argparse.Namespace) -> int:
             f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"
         )
     if args.fill:
-        repo_url = str(item.get("url", "")).rsplit("/issues/", 1)[0]
         contents = link_sections(
             prepared(body, read_fills(args.fill)),
             lambda: repo_url,
@@ -51,5 +51,5 @@ def run(args: argparse.Namespace) -> int:
             )
         return 0
     content = find(sections, args.id).content
-    print(content if args.id in UNLINKED_SECTIONS else unlinked(content))
+    print(content if args.id in UNLINKED_SECTIONS else unlinked(content, repo_url))
     return 0

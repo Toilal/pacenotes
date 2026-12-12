@@ -19,10 +19,9 @@ REFERENCE = re.compile(
 HASH = re.compile(r"[0-9a-f]{7,40}")
 TICKS = re.compile(r"^(`+) ?(.*?) ?\1$", re.S)
 IN_LINK = re.compile(r"\[(?:[^\[\]`]|`[^`]*`)*\]\([^)\s]*\)")
-LINKED = re.compile(
-    r"\[(?P<code>(?P<tick>`+)[^`]+(?P=tick))\]"
-    r"\(https?://[^)\s]+/(?:blob/[0-9a-f]{40}/[^)\s]*|commit/[0-9a-f]{7,40}"
-    r"|compare/[0-9a-f]{7,40}\.\.\.[0-9a-f]{7,40})\)"
+LINKED = (
+    r"\[(?P<code>(?P<tick>`+) ?(?P<written>[^`]+?) ?(?P=tick))\]"
+    r"\({}/(?:blob/[0-9a-f]{{40}}/[^)\s]*|commit/[0-9a-f]{{40}})\)"
 )
 AROUND = 2
 UNLINKED_SECTIONS = ("acceptance", "readiness")
@@ -118,9 +117,22 @@ class Links:
 NONE = Links("", None)
 
 
-def unlinked(text: str) -> str:
-    """The text as it was written, its references without their links."""
-    return markdown.sub_outside_code(LINKED, lambda found: found["code"], text)
+def is_reference(text: str) -> bool:
+    return bool(HASH.fullmatch(text) or REFERENCE.fullmatch(text))
+
+
+def unlinked(text: str, repo_url: str) -> str:
+    """The text as it was written, without the links pacenotes put on its references:
+    to this repository's code, on a code span that is a reference. Any other link is
+    the author's."""
+    if not repo_url:
+        return text
+    pattern = re.compile(LINKED.format(re.escape(repo_url)))
+
+    def written(found: re.Match[str]) -> str:
+        return found["code"] if is_reference(found["written"]) else found[0]
+
+    return markdown.sub_outside_code(pattern, written, text)
 
 
 def names_code(text: str) -> bool:
@@ -128,7 +140,7 @@ def names_code(text: str) -> bool:
     looked for."""
     for span in markdown.inline_code(text):
         inner = TICKS.match(text[span.start : span.end])
-        if inner and (HASH.fullmatch(inner[2]) or REFERENCE.fullmatch(inner[2])):
+        if inner and is_reference(inner[2]):
             return True
     return False
 
