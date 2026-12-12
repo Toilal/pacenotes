@@ -348,3 +348,10 @@ def test_nothing_has_pacenotes_leave_the_sandbox() -> None:
     for text in (UV_SANDBOXED, _sandbox_section()):
         assert "outside the sandbox" not in text
         assert "outside it" not in text
+
+
+def test_issue_next_leaves_its_default_limit_to_the_configuration() -> None:
+    body = _body(PLUGIN / "skills" / "issue-next" / "SKILL.md")
+
+    assert not re.search(r"pacenotes next --limit \d", body)
+    assert "pacenotes next`, with `--limit N` only when a count is given" in body
