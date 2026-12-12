@@ -151,6 +151,18 @@ def test_a_level_for_every_size_replaces_the_one_for_some(
     assert {loaded.get(f"review.native.first.{s}") for s in SIZES} == {"max"}
 
 
+def test_a_checkout_at_home_reads_the_personal_file_once(home: Path) -> None:
+    _personal(home, "review: {passes: 5}\nautonomy: true\n")
+    _claudes(home, "review: {passes: 3}\n")
+
+    loaded = load(home)
+
+    assert loaded.get("review.passes") == 3
+    assert loaded.source("review.passes") == "~/.claude/pacenotes.yaml"
+    assert loaded.get("autonomy") is True
+    assert loaded.ignored == {}
+
+
 def test_claude_codes_folder_is_the_one_its_variable_names(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

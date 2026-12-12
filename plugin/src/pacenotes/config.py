@@ -119,7 +119,8 @@ def files(root: Path | None) -> list[tuple[Path, str, bool]]:
         (home / ".pacenotes" / "config.yaml", "~/.pacenotes/config.yaml", False),
         (claude / "pacenotes.yaml", str(_shown(claude / "pacenotes.yaml")), False),
     ]
-    if root is not None:
+    personal = {path.resolve() for path, _, _ in found}
+    if root is not None and (root / REPO_FILE).resolve() not in personal:
         found.append((root / REPO_FILE, str(REPO_FILE), True))
     return found
 
