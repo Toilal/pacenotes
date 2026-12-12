@@ -55,9 +55,10 @@ class Links:
     def preview(self, commit: str, path: str, line: int) -> str:
         """The link GitHub shows as the code itself: the line, with a few around."""
         source = self._source(commit, path.removeprefix("./"))
-        if source is None or not line:
+        lines = len(source.splitlines()) if source is not None else 0
+        if not 0 < line <= lines:
             return ""
-        last = min(line + AROUND, max(source.count("\n"), line))
+        last = min(line + AROUND, lines)
         return self.file(commit, path, max(line - AROUND, 1), last)
 
     def commit(self, sha: str) -> str:
