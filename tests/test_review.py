@@ -117,16 +117,26 @@ def test_a_report_without_its_findings_records_nothing(report: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    "answer", [{}, {"reopen": {"F1": "Still there."}}, {"reopened": None}]
+    ("answer", "error"),
+    [
+        ({}, r"reopened: missing, \{\} when every fix"),
+        ({"reopen": {"F1": "Still there."}}, r"reopened: missing, \{\} when every fix"),
+        ({"reopened": None}, r"reopened: missing, \{\} when every fix"),
+        ({"reopened": []}, "reopened: maps a finding"),
+        ({"reopened": False}, "reopened: maps a finding"),
+        ({"reopened": ""}, "reopened: maps a finding"),
+    ],
 )
-def test_an_answer_without_what_it_reopens_records_nothing(answer: Any) -> None:
+def test_an_answer_without_what_it_reopens_records_nothing(
+    answer: Any, error: str
+) -> None:
     review = _fixed_once()
     _opened(review, [])
     assert review.opened
     before = review.to_json()
 
     told = {"findings": [], **answer, "brief": review.opened.id}
-    with pytest.raises(ReviewError, match=r"reopened: missing, \{\} when every fix"):
+    with pytest.raises(ReviewError, match=error):
         review.record("", "", "now", told)
     assert review.to_json() == before
 
