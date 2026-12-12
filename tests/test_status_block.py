@@ -398,3 +398,14 @@ def test_the_hooks_answer_whatever_the_encoding_of_stdout(
     sys.stdout.flush()
     answer = json.loads(raw.getvalue().decode("cp1252"))
     assert "進行中" in json.dumps(answer, ensure_ascii=False)
+
+
+def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None:
+    event = _stop_event(tmp_path)
+    Path(event["cwd"], ".pacenotes", "config.yaml").write_text("status_block: true\n")
+    home = Path(os.environ["HOME"], ".pacenotes")
+    home.mkdir(parents=True)
+    (home / "config.yaml").write_text("status_block: false\n")
+
+    assert status_block.stop(event, INTERACTIVE) == {}
+    assert status_block.session_start(event, INTERACTIVE) == {}

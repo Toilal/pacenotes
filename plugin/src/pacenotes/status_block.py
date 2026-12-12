@@ -111,7 +111,8 @@ def interactive(env: Mapping[str, str]) -> bool:
 
 def asked_in(cwd: object) -> bool:
     """Whether the block is asked for in a session at `cwd`: a checkout set up with
-    pacenotes, whose configuration does not turn it off."""
+    pacenotes, where neither the configuration in force nor the personal files alone
+    turn it off, so a repository never turns it on for whoever turned it off."""
     start = Path(cwd if isinstance(cwd, str) and cwd else os.getcwd()).absolute()
     root = repo_root(start)
     if root is None:
@@ -120,7 +121,9 @@ def asked_in(cwd: object) -> bool:
     set_up = (root / config.REPO_FILE).is_file() or any(
         marked(glance(path)) for path in templates
     )
-    return set_up and bool(config.load(root).get("status_block"))
+    return set_up and all(
+        config.load(files).get("status_block") for files in (None, root)
+    )
 
 
 def _reversed_entries(transcript: Path) -> Iterator[dict[str, Any]]:
