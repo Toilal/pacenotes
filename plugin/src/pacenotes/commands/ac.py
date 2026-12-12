@@ -22,8 +22,9 @@ from pacenotes.acceptance import (
     shown,
     summary,
 )
+from pacenotes.schema import current_names
 from pacenotes.sections import find, parse, replace, without_hints
-from pacenotes.templates import repo_root, said
+from pacenotes.templates import repo_root, said, sections_of
 
 
 class NotPushedError(AcceptanceError):
@@ -72,9 +73,11 @@ def run(args: argparse.Namespace) -> int:
             "--format rewrites the section alone: mark criteria after"
         )
     item = gh.run_json(
-        ["issue", "view", str(args.number), "--json", "body,url"], args.repo
+        ["issue", "view", str(args.number), "--json", "body,url,labels"], args.repo
     )
     body = str(item["body"] or "").replace("\r\n", "\n")
+    names = current_names(item.get("labels") or [])
+    template = sections_of(body, names, Path.cwd(), args.repo)
     present, criteria, malformed = of_issue(body)
     if not present:
         raise AcceptanceError(
@@ -92,7 +95,9 @@ def run(args: argparse.Namespace) -> int:
             if not by_hand:
                 raise
         gh.edit_body(
-            args.number, replace(body, ACCEPTANCE, render(criteria)), args.repo
+            args.number,
+            replace(body, ACCEPTANCE, render(criteria), template),
+            args.repo,
         )
     if args.ids and malformed:
         raise AcceptanceError(
@@ -106,7 +111,9 @@ def run(args: argparse.Namespace) -> int:
             locate = _locate(args.number, item, args.repo)
         criteria = mark(criteria, args.ids, status, note, locate)
         gh.edit_body(
-            args.number, replace(body, ACCEPTANCE, render(criteria)), args.repo
+            args.number,
+            replace(body, ACCEPTANCE, render(criteria), template),
+            args.repo,
         )
     if args.json:
         print(

@@ -6,7 +6,7 @@ anchor, a box or a hint in it is none."""
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,9 +14,6 @@ from pacenotes import markdown
 
 ANCHOR = re.compile(r"^<!-- pacenotes:section ([a-z_]+) -->[ \t]*\n?", re.M)
 HINT = re.compile(r"<!--(?! pacenotes:).*?-->", re.S)
-WRITTEN_ANCHOR = re.compile(
-    r"^---[ \t]*\n(?:[ \t]*\n)*<!-- pacenotes:section ([a-z_]+) -->", re.M
-)
 SEPARATOR = re.compile(r"\n*^---[ \t]*\s*\Z", re.M)
 CHECKBOX = re.compile(r"^\s*[-*] \[([ xX])\]", re.M)
 CHECK = re.compile(r"^(\s*[-*] \[)([ xX])(\] <!-- pacenotes:check ([a-z_]+) -->)", re.M)
@@ -88,33 +85,30 @@ def find(sections: list[Section], wanted: str) -> Section:
     raise SectionError(f"no section {wanted!r} in this issue (sections: {present})")
 
 
-def fill(body: str, contents: Mapping[str, str]) -> str:
+def fill(body: str, contents: Mapping[str, str], template: Collection[str] = ()) -> str:
     """The body with each named section's content replaced, its hint with it; refused
-    for a section that holds the next ones in a block left open."""
+    for a section that shows in code sections of the issue's `template` the issue has
+    nowhere else: a block left open in it hides them, and would erase them."""
     prefix, sections = parse(body)
+    present = {section.id for section in sections}
     for wanted, content in contents.items():
         section = find(sections, wanted)
-        hidden = _hidden(section.content)
+        shown = [found[1] for found in ANCHOR.finditer(section.content)]
+        hidden = [id_ for id_ in shown if id_ in template and id_ not in present]
         if hidden:
             raise SectionError(
                 f"{wanted}: a code block opened in it is closed only further down, so "
                 f"GitHub shows the sections {', '.join(hidden)} as code: close it on "
-                f"the issue first, or, for an example quoting them, edit it there"
+                f"the issue first"
             )
         section.content = content.strip("\n")
     return render(prefix, sections)
 
 
-def _hidden(content: str) -> list[str]:
-    """The sections a block left open in a section's content hides: what follows the
-    `---` line written between sections there is code, every anchor outside code
-    starting a section. Nothing tells them from an example quoting that line too,
-    which is refused with them rather than risk erasing a section."""
-    return [found[1] for found in WRITTEN_ANCHOR.finditer(content)]
-
-
-def replace(body: str, wanted: str, content: str) -> str:
-    return fill(body, {wanted: content})
+def replace(
+    body: str, wanted: str, content: str, template: Collection[str] = ()
+) -> str:
+    return fill(body, {wanted: content}, template)
 
 
 def read_fills(pairs: Iterable[str], whole: bool = True) -> dict[str, str]:
