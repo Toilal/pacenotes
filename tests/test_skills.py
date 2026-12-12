@@ -430,7 +430,10 @@ def test_the_audit_reads_every_axis_in_its_own_agent_unless_narrowed() -> None:
 
     assert "by default, the whole project on every axis" in body
     assert "one axis, or a folder, to audit alone" in body
-    assert "one general-purpose agent per axis (`Agent` tool, never a fork)" in body
+    assert (
+        "one general-purpose agent per axis to audit (`Agent` tool, never a fork),"
+        " every axis or only the one given" in body
+    )
     axes = re.findall(r"- ([a-z]+): ", body.split("**Read**", 1)[1])
     assert axes[:6] == [
         "architecture",
