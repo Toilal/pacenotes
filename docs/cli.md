@@ -241,8 +241,8 @@ later, and that the code does not explain: most issues have none.
 
 Alone, `decisions` prints one line per decision in force, by date: its file, its date,
 its issue and its title. `WORDS` keeps those holding each word in their title or text,
-ignoring case; `--path` those about that file, a decision on a folder covering the files
-in it. `--all` lists those replaced too, `--json` gives each with its `name`, `date`,
+ignoring case; `--path` those about one of the files given, a decision on a folder
+covering the files in it and one on the repository's top (`.`) every file. `--all` lists those replaced too, `--json` gives each with its `name`, `date`,
 `issue`, `title`, `paths`, `replaces` and `text`. They are read in the checkout where it
 runs, at the top of its repository: a worktree reads those of its branch. A file that
 cannot be read is named on stderr, and the rest listed; without the folder, it says
