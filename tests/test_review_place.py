@@ -955,23 +955,62 @@ def test_check_gives_why_the_latest_fix_did_not_hold(
 
 
 @pytest.mark.spawns
-def test_a_new_file_alone_is_a_change_to_check_but_the_rule(tmp_path: Path) -> None:
-    author = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
-    git.run(["init", "--quiet"], tmp_path)
-    (tmp_path / "a.py").write_text("a\n")
-    git.run(["add", "a.py"], tmp_path)
-    git.run([*author, "commit", "--quiet", "--no-verify", "-m", "a"], tmp_path)
+def test_a_new_file_alone_is_a_change_to_check(tmp_path: Path) -> None:
+    _committed(tmp_path)
     assert not git.changed(tmp_path)
 
-    (tmp_path / "notes").mkdir()
-    rule = tmp_path / "notes" / "rule.md"
-    rule.write_text("r\n")
-    assert git.changed(tmp_path)
-    assert not git.changed(tmp_path, leaving=rule)
-    assert git.changed(tmp_path, leaving=tmp_path.parent / "elsewhere.md")
-
     (tmp_path / "test_a.py").write_text("t\n")
-    assert git.changed(tmp_path, leaving=rule)
+    assert git.changed(tmp_path)
+
+
+def _committed(root: Path) -> None:
+    author = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
+    git.run(["init", "--quiet"], root)
+    (root / "src").mkdir()
+    (root / "src" / "a.py").write_text("a\n")
+    git.run(["add", "src"], root)
+    git.run([*author, "commit", "--quiet", "--no-verify", "-m", "a"], root)
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize(
+    ("here", "rule", "other", "is_changed"),
+    [
+        (".", "rule.md", None, False),
+        ("src", "src/notes/rule.md", None, False),
+        ("src", "docs/rule.md", None, False),
+        ("src", "../outside/rule.md", None, False),
+        ("src", "../outside/rule.md", "src/a.py", True),
+        ("src", "src/notes/rule.md", "docs/b.md", True),
+        (".", "src/a.py", None, False),
+        ("src", "src/a.py", "src/b.py", True),
+    ],
+)
+def test_the_rule_file_is_no_change_from_wherever_check_runs(
+    tmp_path: Path, here: str, rule: str, other: str | None, is_changed: bool
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _committed(root)
+    path = root / rule
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("the rule\n")
+    if other is not None:
+        (root / other).parent.mkdir(parents=True, exist_ok=True)
+        (root / other).write_text("changed\n")
+
+    assert git.changed(root / here, leaving=path) is is_changed
+
+
+@pytest.mark.spawns
+def test_a_rule_file_linked_from_outside_is_no_change(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _committed(root)
+    (tmp_path / "rule.md").write_text("the rule\n")
+    (root / "rule.md").symlink_to(tmp_path / "rule.md")
+
+    assert not git.changed(root / "src", leaving=root / "rule.md")
 
 
 def test_check_refuses_a_checkout_without_the_commit_reviewed(
@@ -1002,6 +1041,7 @@ def test_check_takes_the_rule_file_for_no_change(
     monkeypatch.chdir(tmp_path)
     fake_git.on("merge-base", "--is-ancestor")
     fake_git.on("status", "--porcelain", returns="?? rule.md\0")
+    fake_git.on("rev-parse", "--show-toplevel", returns=f"{tmp_path}\n")
 
     assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path)]) == 1
 

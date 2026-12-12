@@ -95,12 +95,17 @@ def dirty(cwd: Path) -> bool:
 
 
 def changed(cwd: Path, leaving: Path | None = None) -> bool:
-    """Anything not committed, a tracked file changed or a new one, but `leaving`."""
+    """Anything not committed, a tracked file changed or a new one, but `leaving`.
+
+    `git status` names paths from the repository's top, wherever it runs.
+    """
     status = run(["status", "--porcelain", "-z", "--untracked-files=all"], cwd)
     paths = {entry[3:] for entry in status.split("\0") if len(entry) > 3}
     if leaving is not None:
+        top = Path(run(["rev-parse", "--show-toplevel"], cwd).strip()).resolve()
         with contextlib.suppress(ValueError):
-            paths.discard(leaving.resolve().relative_to(cwd.resolve()).as_posix())
+            named = leaving.parent.resolve() / leaving.name
+            paths.discard(named.relative_to(top).as_posix())
     return bool(paths)
 
 
