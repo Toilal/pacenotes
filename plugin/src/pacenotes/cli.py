@@ -74,6 +74,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --apply, rewrite the open issues on their template",
     )
     setup.add_argument(
+        "--map",
+        action="append",
+        metavar="OLD=NEW",
+        help="give pacenotes' label NEW to the open issues carrying the repository's "
+        "OLD, which they keep (repeatable)",
+    )
+    setup.add_argument(
         "--force", action="store_true", help="overwrite templates that differ"
     )
     setup.add_argument(
@@ -381,6 +388,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 2
     from pacenotes.acceptance import AcceptanceError
+    from pacenotes.commands.mapping import MappingError
     from pacenotes.config import ConfigError
     from pacenotes.gh import GhError
     from pacenotes.git import GitError
@@ -396,6 +404,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ConfigError,
         GhError,
         GitError,
+        MappingError,
         ReviewError,
         SectionError,
         TemplateError,

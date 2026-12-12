@@ -42,15 +42,18 @@ def step(
     kind: str | None,
     numbers: list[int],
     apply: bool,
+    given: Mapping[int, list[str]] | None = None,
 ) -> int:
     """Shows the issues to rewrite on a template and, with `apply`, rewrites them: the
-    template of their kind, their text kept, quoted, in its context. Returns how many
-    are to rewrite."""
+    template of their kind, their text kept, quoted, in its context. `given`: the
+    labels a mapping gives each issue, in a plan that has not given them yet. Returns
+    how many are to rewrite."""
     todo = 0
     for item in _issues(repo, numbers):
         number, title = int(item["number"]), str(item["title"])
         body = str(item.get("body") or "").replace("\r\n", "\n")
         labels = [str(label["name"]) for label in item.get("labels", [])]
+        labels += [x for x in (given or {}).get(number, []) if x not in labels]
         if marked(body) or parse(body)[1]:
             print(f"= #{number} already on a template: {title}")
             continue

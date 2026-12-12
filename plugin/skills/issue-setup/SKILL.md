@@ -20,13 +20,18 @@ templates of the issues and of the pull requests, committed, and with `--adopt` 
 issues rewritten on theirs, their text kept.
 
 ```
-pacenotes setup --lang LANG                          # shows the plan, changes nothing
-pacenotes setup --lang LANG --apply [--adopt]        # does it
+pacenotes setup --lang LANG [--map OLD=NEW]…                    # shows the plan, changes nothing
+pacenotes setup --lang LANG [--map OLD=NEW]… --apply [--adopt]   # does it
 ```
 
 1. **Language**: `$ARGUMENTS`, else that of the repository's issues and docs, among `en`,
    `fr`, `de`, `es`, `it`, `pt`, `nl`, `pl`, `ru`, `uk`, `tr`, `ja`, `zh`, `ko`.
 2. Run the plan and show its output as it is.
+   - **The repository's own labels**, listed after pacenotes' ones: propose a mapping
+     for each whose name or description tells a kind, a priority, a size or a status
+     (`--map "roadmap=type:feature"`, `--map "priority: medium=priority:medium"`). Ask
+     the user which to keep, one question with them all; then run the plan again with
+     the mappings kept, and show it.
 3. Ask: apply and adopt the open issues (when the plan lists some), apply without them
    (recommended when they are many or carefully written), or cancel.
 4. Apply, and show the output.
