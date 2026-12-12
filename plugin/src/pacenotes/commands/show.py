@@ -30,9 +30,9 @@ def _state(section: Section) -> str:
     return "empty" if section.empty else "filled"
 
 
-def _content(section: Section) -> str:
+def _content(section: Section, repo_url: str) -> str:
     if section.id != acceptance.ACCEPTANCE:
-        return without_hints(unlinked(section.content))
+        return without_hints(unlinked(section.content, repo_url))
     criteria, malformed = acceptance.read(section.content)
     lines = []
     for c in criteria:
@@ -147,7 +147,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
                 "id": section.id,
                 "heading": section.heading,
                 "state": _state(section),
-                "content": _content(section),
+                "content": _content(section, issue.url.rsplit("/issues/", 1)[0]),
             }
             for section in sections
         ],

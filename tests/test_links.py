@@ -67,7 +67,7 @@ def test_a_reference_in_a_code_span_is_a_link_at_the_commit(
     text = links.text(f"See `{written}` there.", commit)
 
     assert text == f"See [`{written}`]({URL}/blob/{commit}/{anchor}) there."
-    assert unlinked(text) == f"See `{written}` there."
+    assert unlinked(text, URL) == f"See `{written}` there."
 
 
 @pytest.mark.spawns
@@ -78,7 +78,7 @@ def test_a_commit_is_a_link_when_it_is_the_one_or_before_it(
 
     shown = links.text(f"Since `{first[:7]}`.", second)
     assert shown == f"Since [`{first[:7]}`]({URL}/commit/{first}).", shown
-    assert unlinked(shown) == f"Since `{first[:7]}`."
+    assert unlinked(shown, URL) == f"Since `{first[:7]}`."
     assert links.text(f"Since `{second[:7]}`.", first) == f"Since `{second[:7]}`."
     assert links.text("Since `deadbeef`.", second) == "Since `deadbeef`."
 
@@ -110,16 +110,22 @@ def test_without_a_checkout_nothing_is_linked() -> None:
 
 
 def test_reading_leaves_other_links_and_code_as_they_are() -> None:
-    blob = f"{URL}/blob/{'a' * 40}/src/app.py#L3"
+    sha = "a" * 40
+    ours = f"{URL}/blob/{sha}/src/app.py#L3"
     text = (
-        f"[`src/app.py:3`]({blob}), [docs](https://example.org), "
-        f"[`x`](https://example.org)\n\n```\n[`y`]({blob})\n```\n"
+        f"[`src/app.py:3`]({ours}), [`src/app.py`]({URL}/commit/{sha}), "
+        f"[`x.py`](https://github.com/other/lib/blob/{sha}/x.py#L3), "
+        f"[`not a ref`]({ours}), [docs](https://example.org)"
+        f"\n\n```\n[`src/app.py:3`]({ours})\n```\n"
     )
 
-    assert unlinked(text) == (
-        "`src/app.py:3`, [docs](https://example.org), [`x`](https://example.org)"
-        f"\n\n```\n[`y`]({blob})\n```\n"
+    assert unlinked(text, URL) == (
+        f"`src/app.py:3`, `src/app.py`, "
+        f"[`x.py`](https://github.com/other/lib/blob/{sha}/x.py#L3), "
+        f"[`not a ref`]({ours}), [docs](https://example.org)"
+        f"\n\n```\n[`src/app.py:3`]({ours})\n```\n"
     )
+    assert unlinked(text, "") == text
 
 
 @pytest.mark.spawns
