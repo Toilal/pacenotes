@@ -31,6 +31,11 @@ in; copy them into your repository to customize them
 Claude picks them from plain requests too: *"what should I work on next?"*, *"open an
 issue for this bug"*, *"autopilot #12 and #13"*.
 
+With Claude Code's advisor on (`/advisor`), the skills consult it at the three decisions
+that cost the most when wrong: the spec, the approach, the fix of a serious finding. Each
+call reads the whole conversation again, uncached, so it costs more late in a long
+autopilot; `advisor: false` in the configuration stops the skills asking for it.
+
 In a repository set up with pacenotes, each turn where Claude worked ends with three
 lines, in your language: what is still running, what comes next, and what it waits for
 from you ([docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md)

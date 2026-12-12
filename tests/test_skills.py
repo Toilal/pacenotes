@@ -88,6 +88,25 @@ UV_SANDBOXED = (
 CONFIGURED_AUTONOMY = (
     "`pacenotes config autonomy` printing `true` counts as `autonomy` given."
 )
+ADVISOR = (
+    "When Claude Code's advisor is available and `pacenotes config advisor` does not "
+    "print `false`, consult it once at the moment named below: write in a few lines "
+    "what you submit, call it, then say in one line what its advice changed, or that "
+    "it changed nothing. It is neither a gate nor a reviewer: no finding is dismissed "
+    "nor criterion marked on its word, and where it goes against the issue or a test, "
+    "say so and keep to the issue, or ask. Without it, go on and say nothing of it; "
+    "never turn it on, nor ask the user to."
+)
+# When each skill that asks for the advisor does, after the paragraph they share.
+ADVISOR_MOMENTS = {
+    "issue-refine": "**The advisor**, size `M` or more: the points settled, before "
+    "they are written, submitted with what was left out.",
+    "issue-implement": "**The advisor**, size `M` or more: the approach, before the "
+    "first change, submitted with the one set aside.",
+    "issue-review": "**The advisor**, any size: the fix of a critical or major "
+    "finding, ready, before its commit, submitted with the rule it follows and the "
+    "cases it decides.",
+}
 DELEGATES = "Its rules are in it, not here."
 CHECKOUT = "Run in the worktree of the issue's branch."
 SHARED = {
@@ -122,6 +141,7 @@ SHARED = {
         "issue-merge",
     },
     DESCRIPTION: {"issue-review", "issue-merge"},
+    ADVISOR: set(ADVISOR_MOMENTS),
     DELEGATES: {"issue-autopilot", "issue-ship"},
     CHECKOUT: {"issue-review", "issue-verify", "issue-merge"},
 }
@@ -251,6 +271,21 @@ def test_a_skill_shows_each_command_it_pre_approves(path: Path) -> None:
     shown = {line.split()[1] for line in _shown(path)}
 
     assert {rule.split(":")[0] for rule in _pre_approved(path)} <= shown
+
+
+@by_name
+def test_the_skills_that_ask_for_the_advisor_say_when(path: Path) -> None:
+    body = " ".join(_body(path).split())
+    moment = ADVISOR_MOMENTS.get(path.parent.name)
+
+    assert (moment in body) if moment else ("**The advisor**" not in body)
+    if moment:
+        assert body.index(ADVISOR) < body.index(moment)
+
+
+@by_name
+def test_no_skill_turns_the_advisor_on(path: Path) -> None:
+    assert "/advisor" not in _body(path)
 
 
 @pytest.mark.parametrize("sentence", SHARED)

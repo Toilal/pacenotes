@@ -49,6 +49,7 @@ review:
 | `ideate.ideas` | a number | 7 |
 | `autonomy` | `true`, `false` | `false` |
 | `status_block` | `true`, `false` | `true` |
+| `advisor` | `true`, `false` | `true` |
 
 - `review.native.first` is the level of Claude Code's native review at pass 1, taken for
   the largest issue the branch closes (one with no size counts as `M`);
@@ -63,6 +64,11 @@ review:
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever
   clones it that they are no longer asked.
+- `advisor` is whether the skills ask for Claude Code's advisor (`/advisor`), when it is
+  on, at the three decisions that cost the most when wrong: `issue-refine` before
+  writing the issue and `issue-implement` before the first change (size `M` or more),
+  `issue-review` before committing the fix of a critical or major finding. `false`
+  stops them asking; Claude may still consult it by itself. No key turns the advisor on.
 - `status_block` is whether Claude ends each turn that called tools with three lines,
   in the language it talks to you in: what is still running, what comes next, what it
   waits for from you (`In progress:`, `Next:`, `Waiting on you:`). The plugin's hooks
