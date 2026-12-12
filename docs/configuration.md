@@ -48,6 +48,7 @@ review:
 | `next.limit` | a number | 5 |
 | `ideate.ideas` | a number | 7 |
 | `autonomy` | `true`, `false` | `false` |
+| `status_block` | `true`, `false` | `true` |
 
 - `review.native.first` is the level of Claude Code's native review at pass 1, taken for
   the largest issue the branch closes (one with no size counts as `M`);
@@ -62,6 +63,11 @@ review:
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever
   clones it that they are no longer asked.
+- `status_block` is whether Claude ends each turn that called tools with three lines,
+  in the language it talks to you in: what is still running, what comes next, what it
+  waits for from you (`In progress:`, `Next:`, `Waiting on you:`). The plugin's hooks
+  ask for it in a repository set up with pacenotes; `false` there, or in a personal
+  file, turns them off.
 
 Nothing sets the gates: no key skips a proof, lets an open finding through, or turns
 `--force` on. Nor the anchors and the names of the labels, the format of the issues.

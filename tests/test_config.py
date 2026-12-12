@@ -513,7 +513,7 @@ def test_every_key_is_in_the_schema_and_the_docs() -> None:
 
     assert sorted(_schema_keys(schema, schema["definitions"], "")) == sorted(BY_NAME)
     keys = DOCS.read_text().split("## Keys", 1)[1].split("\n## ", 1)[0]
-    documented = set(re.findall(r"^\| `([a-z.]+)`", keys, flags=re.M))
+    documented = set(re.findall(r"^\| `([a-z._]+)`", keys, flags=re.M))
     by_size = {name.rsplit(".", 1)[0] for name in BY_NAME if name[-1].isupper()}
     assert documented == {n for n in BY_NAME if n[-1].islower()} | by_size
 

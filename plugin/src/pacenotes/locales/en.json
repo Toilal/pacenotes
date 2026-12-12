@@ -87,5 +87,6 @@
     "merged": "merged with another",
     "ruled_out": "Dismissed by the reviewer",
     "reviewing": "Pass under way"
-  }
+  },
+  "status": {"in_progress": "In progress", "next": "Next", "waiting": "Waiting on you", "nothing": "nothing"}
 }

@@ -307,6 +307,30 @@ each key's value and source. The files, the keys and what each changes are in
 [configuration.md](configuration.md). A value not allowed, or a file that is not YAML,
 stops every command that reads the configuration, naming the file and the key.
 
+## Hooks
+
+```
+pacenotes hook session-start|stop
+```
+
+What one of Claude Code's hooks answers, from the JSON it gives on stdin; the plugin's
+`hooks/hooks.json` runs it. In a repository set up with pacenotes (its
+`.pacenotes/config.yaml`, or an issue template carrying pacenotes' marker),
+`session-start` gives Claude the status block to end each turn that called tools with,
+its three last lines in the language it talks to you in:
+
+```
+In progress: <what is still running, or nothing>
+Next: <the next step>
+Waiting on you: <what is expected from you, or nothing>
+```
+
+`stop` asks for it once, when the turn called tools and its last message does not end
+with it, in the labels of one language (case, emphasis, list markers and the spacing
+around the colon aside). Both answer nothing in a session that is not interactive (`CI`,
+the SDK), outside such a repository, with `status_block: false` in the configuration, or
+on any error.
+
 ## In Claude Code
 
 | Skill | Runs | Hands off to |

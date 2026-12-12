@@ -340,6 +340,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="take a review still on the issue to its pull request",
     )
 
+    hook = _add_command(
+        sub,
+        "hook",
+        "What one of Claude Code's hooks answers, from its JSON input on stdin: the "
+        "status block that ends a working turn in a pacenotes repository.",
+    )
+    hook.add_argument("event", choices=("session-start", "stop"), help="the hook")
+
     merge = _add_command(
         sub,
         "merge",

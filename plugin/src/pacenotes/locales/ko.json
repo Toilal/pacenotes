@@ -87,5 +87,6 @@
     "merged": "다른 것과 병합",
     "ruled_out": "리뷰어가 기각",
     "reviewing": "진행 중인 패스"
-  }
+  },
+  "status": {"in_progress": "진행 중", "next": "다음", "waiting": "요청 사항", "nothing": "없음"}
 }

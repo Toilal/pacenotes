@@ -87,5 +87,6 @@
     "merged": "fusionné avec un autre",
     "ruled_out": "Écartés par le relecteur",
     "reviewing": "Passe en cours"
-  }
+  },
+  "status": {"in_progress": "En cours", "next": "Suite", "waiting": "Attendu de toi", "nothing": "rien"}
 }

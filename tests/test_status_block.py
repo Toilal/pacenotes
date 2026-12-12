@@ -1,0 +1,362 @@
+from __future__ import annotations
+
+import io
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes import status_block
+from pacenotes.cli import main
+from pacenotes.status_block import has_block, labels
+
+ROOT = Path(__file__).resolve().parents[1]
+HOOKS = ROOT / "plugin" / "hooks" / "hooks.json"
+BLOCK = "In progress: nothing\nNext: merge #48\nWaiting on you: nothing"
+INTERACTIVE: dict[str, str] = {}
+
+
+def _repository(root: Path, how: str = "config") -> Path:
+    (root / ".git").mkdir(parents=True)
+    if how == "config":
+        (root / ".pacenotes").mkdir()
+        (root / ".pacenotes" / "config.yaml").write_text("next:\n  limit: 3\n")
+    elif how == "template":
+        folder = root / ".github" / "ISSUE_TEMPLATE"
+        folder.mkdir(parents=True)
+        (folder / "bug.md").write_text("<!-- pacenotes:template bug -->\n\nText.\n")
+    return root
+
+
+def _transcript(path: Path, *entries: dict[str, Any]) -> str:
+    path.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
+    return str(path)
+
+
+def _prompt(text: str = "fix it") -> dict[str, Any]:
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+def _tool_use() -> dict[str, Any]:
+    return {
+        "type": "assistant",
+        "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {}}]},
+    }
+
+
+def _tool_result() -> dict[str, Any]:
+    return {
+        "type": "user",
+        "message": {"content": [{"type": "tool_result", "content": "ok"}]},
+    }
+
+
+def _text(text: str = "Done.") -> dict[str, Any]:
+    return {
+        "type": "assistant",
+        "message": {"content": [{"type": "text", "text": text}]},
+    }
+
+
+def _stop_event(tmp_path: Path, message: str = "Done.", **more: Any) -> dict[str, Any]:
+    root = _repository(tmp_path / "repo")
+    transcript = _transcript(
+        tmp_path / "t.jsonl", _prompt(), _tool_use(), _tool_result(), _text(message)
+    )
+    return {
+        "cwd": str(root),
+        "transcript_path": transcript,
+        "last_assistant_message": message,
+        "stop_hook_active": False,
+        **more,
+    }
+
+
+def _hook(
+    event: str, payload: str, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> tuple[int, str]:
+    monkeypatch.setattr("sys.stdin", io.StringIO(payload))
+    code = main(["hook", event])
+    return code, capsys.readouterr().out
+
+
+@pytest.mark.parametrize("how", ["config", "template"])
+def test_the_instruction_is_given_at_session_start_in_a_pacenotes_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any, how: str
+) -> None:
+    root = _repository(tmp_path / "repo", how)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
+
+    code, out = _hook(
+        "session-start", json.dumps({"cwd": str(root)}), monkeypatch, capsys
+    )
+
+    told = json.loads(out)["hookSpecificOutput"]
+    assert (code, told["hookEventName"]) == (0, "SessionStart")
+    assert (
+        "In progress: <what is still running, or nothing>" in told["additionalContext"]
+    )
+    for lang, words in labels().items():
+        if lang != "en":
+            assert f"- {lang}: {' / '.join(words)}" in told["additionalContext"]
+    assert "- fr: En cours / Suite / Attendu de toi / rien" in told["additionalContext"]
+
+
+@pytest.mark.parametrize(
+    ("how", "env"),
+    [
+        ("none", {}),
+        ("shown in code", {}),
+        ("config", {"CI": "true"}),
+        ("config", {"CLAUDE_CODE_ENTRYPOINT": "sdk-py"}),
+    ],
+)
+def test_no_instruction_outside_a_pacenotes_repository_or_an_interactive_session(
+    tmp_path: Path, how: str, env: dict[str, str]
+) -> None:
+    root = _repository(tmp_path / "repo", "none" if how == "shown in code" else how)
+    if how == "shown in code":
+        folder = root / ".github" / "ISSUE_TEMPLATE"
+        folder.mkdir(parents=True)
+        (folder / "bug.md").write_text("```\n<!-- pacenotes:template bug -->\n```\n")
+
+    assert status_block.session_start({"cwd": str(root)}, env) == {}
+
+
+def test_a_folder_in_no_checkout_is_no_pacenotes_repository(tmp_path: Path) -> None:
+    (tmp_path / "loose" / ".pacenotes").mkdir(parents=True)
+    (tmp_path / "loose" / ".pacenotes" / "config.yaml").write_text("{}\n")
+
+    assert status_block.session_start({"cwd": str(tmp_path / "loose")}, {}) == {}
+
+
+def test_a_turn_with_tools_ending_without_the_block_is_asked_for_it_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    event = _stop_event(tmp_path)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
+
+    code, out = _hook("stop", json.dumps(event), monkeypatch, capsys)
+
+    answer = json.loads(out)
+    assert (code, answer["decision"]) == (0, "block")
+    assert "Add only this block" in answer["reason"]
+    assert "- fr: En cours / Suite / Attendu de toi / rien" in answer["reason"]
+    again = {**event, "stop_hook_active": True}
+    assert status_block.stop(again, INTERACTIVE) == {}
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        BLOCK,
+        "En cours : rien\nSuite : le merge\nAttendu de toi : rien",
+        "**En cours** : rien\n- *Suite*:la review\n> `Attendu de toi` :   ta réponse",
+        "IN PROGRESS: tests\nnext : merge\n  Waiting   on you: nothing\n\n",
+        "進行中\uff1aなし\n次\uff1aマージ\nあなたへの依頼\uff1aなし",
+        "• In progress: x\n• Next: y\n• Waiting on you: z",
+    ],
+)
+def test_a_turn_ending_with_the_block_stops(tmp_path: Path, ending: str) -> None:
+    message = f"Report.\n\n{ending}"
+
+    assert has_block(message)
+    assert status_block.stop(_stop_event(tmp_path, message), INTERACTIVE) == {}
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        "En cours : rien\nNext: merge\nAttendu de toi : rien",
+        "Next: merge\nIn progress: nothing\nWaiting on you: nothing",
+        "In progress:\nNext: merge\nWaiting on you: nothing",
+        "In progress: nothing\nNext: merge",
+        "In progress: nothing\nNext: merge\nWaiting on you: nothing\nThanks.",
+        "In progress nothing\nNext merge\nWaiting on you nothing",
+    ],
+)
+def test_a_block_out_of_shape_is_asked_for_again(tmp_path: Path, ending: str) -> None:
+    message = f"Report.\n\n{ending}"
+
+    assert not has_block(message)
+    assert status_block.stop(_stop_event(tmp_path, message), INTERACTIVE)["decision"]
+
+
+def test_a_turn_without_tools_stops(tmp_path: Path) -> None:
+    event = _stop_event(tmp_path)
+    _transcript(Path(event["transcript_path"]), _tool_use(), _prompt(), _text())
+
+    assert status_block.stop(event, INTERACTIVE) == {}
+
+
+@pytest.mark.parametrize(
+    "injected",
+    [
+        {**_prompt("skill text"), "isMeta": True},
+        {**_prompt("subagent prompt"), "isSidechain": True},
+        _tool_result(),
+    ],
+)
+def test_what_opens_no_turn_leaves_its_tool_calls_counted(
+    tmp_path: Path, injected: dict[str, Any]
+) -> None:
+    event = _stop_event(tmp_path)
+    _transcript(
+        Path(event["transcript_path"]), _prompt(), _tool_use(), injected, _text()
+    )
+
+    assert status_block.stop(event, INTERACTIVE)["decision"] == "block"
+
+
+def test_a_subagents_tool_calls_are_not_the_turns(tmp_path: Path) -> None:
+    event = _stop_event(tmp_path)
+    subagent = {**_tool_use(), "isSidechain": True}
+    _transcript(Path(event["transcript_path"]), _prompt(), subagent, _text())
+
+    assert status_block.stop(event, INTERACTIVE) == {}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"stop_hook_active": True},
+        {"cwd": "outside"},
+        {"env": {"CI": "1"}},
+        {"env": {"CLAUDE_CODE_ENTRYPOINT": "sdk-ts"}},
+        {"last_assistant_message": "  "},
+    ],
+)
+def test_the_stop_goes_through_when_not_asked(
+    tmp_path: Path, change: dict[str, Any]
+) -> None:
+    event = _stop_event(tmp_path)
+    env = change.pop("env", INTERACTIVE)
+    if change.get("cwd") == "outside":
+        (tmp_path / "outside").mkdir()
+        change["cwd"] = str(tmp_path / "outside")
+
+    assert status_block.stop({**event, **change}, env) == {}
+
+
+@pytest.mark.parametrize("where", ["repository", "personal"])
+def test_the_configuration_turns_both_hooks_off(tmp_path: Path, where: str) -> None:
+    event = _stop_event(tmp_path)
+    if where == "repository":
+        Path(event["cwd"], ".pacenotes", "config.yaml").write_text(
+            "status_block: false\n"
+        )
+    else:
+        home = Path(os.environ["HOME"], ".pacenotes")
+        home.mkdir(parents=True)
+        (home / "config.yaml").write_text("status_block: false\n")
+
+    assert status_block.stop(event, INTERACTIVE) == {}
+    assert status_block.session_start(event, INTERACTIVE) == {}
+
+
+@pytest.mark.parametrize("event", ["session-start", "stop"])
+@pytest.mark.parametrize(
+    "payload", ["", "not json", "[]", '{"cwd": 3, "transcript_path": "/nowhere"}']
+)
+def test_an_input_that_cannot_be_read_prints_nothing(
+    event: str, payload: str, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    assert _hook(event, payload, monkeypatch, capsys) == (0, "")
+
+
+@pytest.mark.parametrize("problem", ["missing", "unreadable", "invalid config"])
+def test_a_transcript_or_configuration_that_cannot_be_read_prints_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: Any,
+    problem: str,
+) -> None:
+    event = _stop_event(tmp_path)
+    if problem == "missing":
+        event["transcript_path"] = str(tmp_path / "gone.jsonl")
+    elif problem == "unreadable":
+        Path(event["transcript_path"]).unlink()
+        Path(event["transcript_path"]).mkdir()
+    else:
+        Path(event["cwd"], ".pacenotes", "config.yaml").write_text("status_block: 3\n")
+
+    assert _hook("stop", json.dumps(event), monkeypatch, capsys) == (0, "")
+
+
+def test_the_transcript_is_read_from_its_tail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(status_block, "TAIL_BYTES", 400)
+    event = _stop_event(tmp_path)
+    filler = [_text("x" * 100) for _ in range(20)]
+    _transcript(
+        Path(event["transcript_path"]), _prompt(), *filler, _tool_use(), _text()
+    )
+
+    assert status_block.stop(event, INTERACTIVE)["decision"] == "block"
+
+
+def _hook_commands() -> list[str]:
+    hooks = json.loads(HOOKS.read_text())["hooks"]
+    return [
+        hook["command"]
+        for event in ("SessionStart", "Stop")
+        for group in hooks[event]
+        for hook in group["hooks"]
+    ]
+
+
+def test_the_hooks_run_the_plugins_script() -> None:
+    assert _hook_commands() == [
+        "command -v uv >/dev/null 2>&1 || exit 0; uv run -q --script "
+        f'"${{CLAUDE_PLUGIN_ROOT}}/scripts/pacenotes" hook {event}'
+        for event in ("session-start", "stop")
+    ]
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("command", _hook_commands())
+def test_without_uv_the_hooks_print_nothing(tmp_path: Path, command: str) -> None:
+    root = _repository(tmp_path / "repo")
+    done = subprocess.run(
+        ["/bin/sh", "-c", command],
+        input=json.dumps({"cwd": str(root)}),
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": str(tmp_path / "empty"),
+            "CLAUDE_PLUGIN_ROOT": str(ROOT / "plugin"),
+        },
+        check=False,
+    )
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv")
+def test_the_session_start_hook_runs_through_uv(tmp_path: Path) -> None:
+    root = _repository(tmp_path / "repo")
+    env = {**os.environ, "CLAUDE_PLUGIN_ROOT": str(ROOT / "plugin")}
+    env.pop("CI", None)
+    env.pop("CLAUDE_CODE_ENTRYPOINT", None)
+    done = subprocess.run(
+        ["/bin/sh", "-c", _hook_commands()[0]],
+        input=json.dumps({"cwd": str(root)}),
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+        cwd=root,
+    )
+
+    assert (
+        "status block"
+        in json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
+    )
