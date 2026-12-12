@@ -78,11 +78,18 @@ UV_MISSING = (
     "With no uv (`uv: command not found`), show the user how to install it "
     "(https://docs.astral.sh/uv/getting-started/installation/), and stop."
 )
+SANDBOX_ANCHOR = "in-claude-codes-sandbox"
+UV_SANDBOXED = (
+    "uv failing on its folders or its downloads, as in Claude Code's sandbox: show the "
+    "user https://github.com/Toilal/pacenotes/blob/main/plugin/README.md"
+    f"#{SANDBOX_ANCHOR}, and stop."
+)
 DELEGATES = "Its rules are in it, not here."
 CHECKOUT = "Run in the worktree of the issue's branch."
 SHARED = {
     ASKS: set(PRE_APPROVED),
     UV_MISSING: set(PRE_APPROVED),
+    UV_SANDBOXED: set(PRE_APPROVED),
     WRITES: {
         "issue-new",
         "issue-refine",
@@ -303,3 +310,17 @@ def test_the_author_of_a_review_goes_back_to_the_cause() -> None:
 
     assert "Reopened: its fix was the wrong one. Go back to the cause" in text
     assert "Out of the issue's scope: never fixed here" in text
+
+
+def test_the_plugin_says_what_uv_needs_in_claude_codes_sandbox() -> None:
+    readme = (PLUGIN / "README.md").read_text()
+    headings = {
+        re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-"): h
+        for h in re.findall(r"^## (.+)$", readme, flags=re.M)
+    }
+    assert SANDBOX_ANCHOR in headings
+    section = readme.split(f"## {headings[SANDBOX_ANCHOR]}", 1)[1].split("\n## ")[0]
+
+    assert '"allowWrite": ["~/.cache/uv"]' in section
+    assert "`uv cache dir`" in section
+    assert "outside the sandbox" in section
