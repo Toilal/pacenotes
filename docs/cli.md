@@ -67,20 +67,26 @@ pacenotes next [--limit N] [--json]
 ```
 
 The open issues to take, best first (`next.limit`, 5 by default), then those being built and those
-blocked. `--json` prints `{"next": [...], "doing": [...], "blocked": [...]}`, each
-issue with its `number`, `title`, `status`, `priority`, `kind`, `size` and `url`.
+blocked. An issue blocked by an open one on GitHub (*blocked by*) is never among those to
+take: it is listed with the blocked ones, followed by what it waits on (`waits on #2`),
+until its blockers are closed. `--json` prints
+`{"next": [...], "doing": [...], "blocked": [...]}`, each issue with its `number`,
+`title`, `status`, `priority`, `kind`, `size`, `url` and `waits_on`, its open blockers
+(`#2`, `owner/repo#9` for another repository's).
 
 ```
 pacenotes show NUMBER [--comments {all,none}] [--json]
 ```
 
 An issue in one read: its kind, priority, size, status and other labels, its language,
-its readiness boxes, the pull request that closes it and where its review stands, its
+the open issues it waits on (`waits on #2`), its readiness boxes, the pull request that
+closes it and where its review stands, its
 sections without their hints (the empty ones only named), and its comments unless
 `--comments none`. An issue on no template is printed as it is.
 
 It ends with `next:`, the skill to run now and why, from the first case that holds: the
-issue closed or `status:blocked`, nothing; neither `status:ready` nor `status:doing`,
+issue closed, nothing; an open blocker, nothing until it is closed; `status:blocked`,
+nothing; neither `status:ready` nor `status:doing`,
 `issue-refine`; `status:ready` or no review pass yet, `issue-implement`; the review not
 clean (a finding open, a minor one included, a pass under way, fixes not reviewed again),
 `issue-review`; the acceptance holding the merge back, `issue-verify`; otherwise
@@ -137,17 +143,22 @@ template of the [pull requests](templates.md#the-pull-request).
 
 ```
 pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {high,medium,low}]
-              [--size {XS,S,M,L,XL}] [--label LABEL]… [--fill ID=FILE]… [--json]
+              [--size {XS,S,M,L,XL}] [--label LABEL]… [--fill ID=FILE]…
+              [--blocked-by NUMBER…] [--json]
 ```
 
 Opens an issue from that template, the sections named filled with the files'
-content, with the template's labels and those given. Prints its number and link. With
+content, with the template's labels and those given, blocked by the issues given. Prints its number and link. With
 `--repo`, the checkout's own templates are used only when one of its remotes is that
 repository, as for `adopt`.
 
 ```
 pacenotes set NUMBER [--kind KIND] [--priority PRIORITY] [--size S] [--status STATUS] [--force]
+              [--blocked-by NUMBER…] [--not-blocked-by NUMBER…]
 ```
+
+`--blocked-by` links the issue as blocked by those given, on GitHub, `--not-blocked-by`
+removes the links; the changes are printed with the labels' (`+blocked-by:#2`).
 
 Sets labels, each replacing the issue's other label of its group (`--kind feature`
 sets `type:feature`). `--status ready` waits for every readiness box ticked and for

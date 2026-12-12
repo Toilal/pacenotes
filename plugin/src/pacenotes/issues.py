@@ -16,7 +16,7 @@ from pacenotes.schema import (
     kind_of,
 )
 
-FIELDS = "number,title,labels,createdAt,url"
+FIELDS = "number,title,labels,createdAt,url,blockedBy"
 TO_TAKE = (None, "refine", "ready")
 
 
@@ -27,6 +27,7 @@ class Issue:
     labels: tuple[str, ...]
     created_at: str
     url: str
+    waits_on: tuple[str, ...] = ()
 
     @classmethod
     def from_gh(cls, item: Mapping[str, Any]) -> Issue:
@@ -36,6 +37,7 @@ class Issue:
             labels=tuple(current_names(item.get("labels", []))),
             created_at=str(item.get("createdAt", "")),
             url=str(item.get("url", "")),
+            waits_on=waits_on(item),
         )
 
     def _first(self, prefix: str, among: Iterable[str]) -> str | None:
@@ -68,7 +70,27 @@ class Issue:
             "kind": self.kind,
             "size": self.size,
             "url": self.url,
+            "waits_on": list(self.waits_on),
         }
+
+
+def _repository(url: str) -> str:
+    parts = url.split("/")
+    return "/".join(parts[3:5]) if len(parts) > 4 else ""
+
+
+def waits_on(item: Mapping[str, Any]) -> tuple[str, ...]:
+    """The issue's open blockers, `#N` in its repository and `owner/repo#N` in
+    another; a closed blocker no longer holds it."""
+    own = _repository(str(item.get("url", "")))
+    names = []
+    for blocker in (item.get("blockedBy") or {}).get("nodes") or []:
+        if str(blocker.get("state", "")).upper() != "OPEN":
+            continue
+        where = _repository(str(blocker.get("url", "")))
+        prefix = "" if not where or where == own else where
+        names.append(f"{prefix}#{blocker['number']}")
+    return tuple(names)
 
 
 def _rank_of(value: str | None, order: tuple[str, ...]) -> int:
@@ -78,9 +100,9 @@ def _rank_of(value: str | None, order: tuple[str, ...]) -> int:
 def ranked(issues: Iterable[Issue]) -> list[Issue]:
     """The issues to take next, best first: refined ones before those still to refine,
     then by priority, bugs first, the smaller first, the oldest first. Those being
-    built or blocked are left out."""
+    built, blocked or waiting on another issue are left out."""
     return sorted(
-        (issue for issue in issues if issue.status in TO_TAKE),
+        (issue for issue in issues if issue.status in TO_TAKE and not issue.waits_on),
         key=lambda issue: (
             issue.status != "ready",
             _rank_of(issue.priority, PRIORITIES),
@@ -89,6 +111,18 @@ def ranked(issues: Iterable[Issue]) -> list[Issue]:
             issue.created_at,
             issue.number,
         ),
+    )
+
+
+def held(issues: Iterable[Issue]) -> list[Issue]:
+    """The issues that cannot be taken: blocked, or waiting on another issue."""
+    return sorted(
+        (
+            issue
+            for issue in issues
+            if issue.status == "blocked" or (issue.waits_on and issue.status in TO_TAKE)
+        ),
+        key=lambda issue: issue.number,
     )
 
 

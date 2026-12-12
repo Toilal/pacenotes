@@ -48,8 +48,13 @@ issue-new ──► status:refine ──issue-refine──► status:ready ─�
 - `status:ready`: refined in its description, and validated.
 - `status:doing`: a worktree and a draft pull request are on it.
 - A merged pull request closes the issue (`Closes #N`), and its status is removed.
+- `status:blocked` is for what is outside the issues (an answer, a third party). An
+  issue that needs another one first is linked to it on GitHub (*blocked by*:
+  `pacenotes set N --blocked-by OTHER`) and waits, whatever its status, until that one
+  is closed.
 
 ## The order of `pacenotes next`
 
 `ready` before `refine`; then `priority:high`, `medium`, `low`, none; bugs first; `size:XS`, `S`, `M`, `L`, `XL`,
-none; the oldest first. `doing` and `blocked` issues are listed apart.
+none; the oldest first. `doing` and `blocked` issues are listed apart, with those
+blocked by an open issue.

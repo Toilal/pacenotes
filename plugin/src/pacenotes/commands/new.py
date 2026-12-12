@@ -29,6 +29,8 @@ def run(args: argparse.Namespace) -> int:
         create = ["issue", "create", "--title", args.title, "--body-file", path]
         if unique:
             create += ["--label", ",".join(unique)]
+        if args.blocked_by:
+            create += ["--blocked-by", ",".join(map(str, args.blocked_by))]
         try:
             url = gh.run(create, args.repo).strip().splitlines()[-1]
         except gh.GhError as error:

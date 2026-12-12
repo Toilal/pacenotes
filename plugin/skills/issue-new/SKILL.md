@@ -39,7 +39,9 @@ that blocks.
 5. Write what is known, and nothing invented, one scratchpad file a section; leave out
    `readiness` and the sections with nothing to say. `acceptance` holds one criterion a
    line, "When …, then …", checkable, and nothing else. What is open goes to
-   `questions`, or to `context` in a bug, with the recommended answer.
+   `questions`, or to `context` in a bug, with the recommended answer. An open issue it
+   needs first, as its text or the code shows: `--blocked-by OTHER` in step 6, and tell
+   the user which.
 6. Open it:
 
 ```

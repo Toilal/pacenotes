@@ -1,0 +1,159 @@
+"""An issue that waits on another one, through GitHub's *blocked by* links: left out of
+what to take until its blockers are closed."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes.cli import main
+from pacenotes.issues import Issue, held, ranked, waits_on
+from tests.conftest import FakeGh, FakeGit, issue
+
+
+def _blocker(number: int, state: str = "OPEN", repo: str = "o/r") -> dict[str, Any]:
+    return {
+        "number": number,
+        "state": state,
+        "title": f"Issue {number}",
+        "url": f"https://github.com/{repo}/issues/{number}",
+    }
+
+
+def _waiting(
+    number: int, *blockers: dict[str, Any], labels: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    found = issue(number, *labels)
+    found["blockedBy"] = {"nodes": list(blockers), "totalCount": len(blockers)}
+    return found
+
+
+def test_an_issue_waits_on_its_open_blockers_alone() -> None:
+    item = _waiting(
+        5,
+        _blocker(2),
+        _blocker(3, "CLOSED"),
+        _blocker(9, repo="other/place"),
+    )
+
+    assert waits_on(item) == ("#2", "other/place#9")
+    assert waits_on(issue(5)) == ()
+
+
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
+def test_next_holds_an_issue_while_its_blocker_is_open(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], state: str
+) -> None:
+    fake_gh.on(
+        "issue",
+        "list",
+        returns=[
+            _waiting(5, _blocker(2, state), labels=("status:ready", "priority:high")),
+            issue(2, "priority:low"),
+        ],
+    )
+
+    assert main(["next"]) == 0
+    out = capsys.readouterr().out
+    taken, _, blocked = out.partition("Blocked:")
+    if state == "OPEN":
+        assert "#5" not in taken
+        assert "Issue 5 (waits on #2)" in blocked
+    else:
+        assert taken.splitlines()[1].split()[0] == "#5"
+        assert not blocked
+
+    assert main(["next", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    to_take = [i["number"] for i in found["next"]]
+    held = {i["number"]: i["waits_on"] for i in found["blocked"]}
+    if state == "OPEN":
+        assert (to_take, held) == ([2], {5: ["#2"]})
+    else:
+        assert (to_take, held) == ([5, 2], {})
+
+
+def test_an_issue_being_built_stays_with_those_being_built() -> None:
+    doing = Issue.from_gh(_waiting(5, _blocker(2), labels=("status:doing",)))
+
+    assert ranked([doing]) == []
+    assert held([doing]) == []
+
+
+def test_next_asks_github_for_the_links(fake_gh: FakeGh) -> None:
+    fake_gh.on("issue", "list", returns=[])
+
+    assert main(["next"]) == 0
+
+    assert "blockedBy" in fake_gh.calls[0][fake_gh.calls[0].index("--json") + 1]
+
+
+def test_show_names_the_open_blockers_and_runs_nothing_until_they_close(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", fails="not a git repository")
+    shown = _waiting(5, _blocker(2), _blocker(3, "CLOSED"), labels=("status:ready",))
+    fake_gh.on("issue", "view", returns={**shown, "state": "OPEN", "comments": []})
+
+    assert main(["show", "5"]) == 0
+    out = capsys.readouterr().out
+    assert "\nwaits on #2\n" in out
+    assert out.endswith("next: nothing until #2 is closed\n")
+
+    assert main(["show", "5", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert found["waits_on"] == ["#2"]
+    assert found["next"] == {"skill": None, "why": "nothing until #2 is closed"}
+
+
+def test_new_opens_the_issue_blocked_by_those_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_gh: FakeGh
+) -> None:
+    (tmp_path / ".git").mkdir()
+    monkeypatch.chdir(tmp_path)
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/12\n")
+
+    assert main(["new", "feature", "--title", "T", "--blocked-by", "2", "3"]) == 0
+
+    create = fake_gh.calls[-1]
+    assert create[create.index("--blocked-by") + 1] == "2,3"
+
+
+def test_set_adds_and_removes_links_alone(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--blocked-by", "2", "3", "--not-blocked-by", "4"]) == 0
+
+    assert fake_gh.calls == [
+        ["issue", "edit", "7", "--add-blocked-by", "2,3"],
+        ["issue", "edit", "7", "--remove-blocked-by", "4"],
+    ]
+    assert capsys.readouterr().out == (
+        "#7: +blocked-by:#2 +blocked-by:#3 -blocked-by:#4\n"
+    )
+
+
+def test_set_changes_labels_and_links_together(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "view", returns={**issue(7, "priority:low"), "body": ""})
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--priority", "high", "--blocked-by", "2"]) == 0
+
+    assert capsys.readouterr().out == (
+        "#7: +priority:high -priority:low +blocked-by:#2\n"
+    )
+
+
+def test_set_with_nothing_names_the_links_too(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["set", "7"]) == 1
+
+    assert "--blocked-by" in capsys.readouterr().err

@@ -141,10 +141,20 @@ def build_parser() -> argparse.ArgumentParser:
     new.add_argument(
         "--label", action="append", help="another label, an area… (repeatable)"
     )
+    new.add_argument(
+        "--blocked-by",
+        type=int,
+        nargs="+",
+        metavar="NUMBER",
+        help="the issues it waits on",
+    )
     new.add_argument("--json", action="store_true", help="print JSON")
 
     set_ = _add_command(
-        sub, "set", "Set an issue's kind, priority, size or status.", repo
+        sub,
+        "set",
+        "Set an issue's kind, priority, size, status or the issues it waits on.",
+        repo,
     )
     set_.add_argument("number", type=int, help="the issue's number")
     set_.add_argument("--kind", choices=TEMPLATE_KINDS)
@@ -155,6 +165,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--force",
         action="store_true",
         help="set ready even with readiness boxes unticked",
+    )
+    set_.add_argument(
+        "--blocked-by",
+        type=int,
+        nargs="+",
+        metavar="NUMBER",
+        help="issues it waits on, linked on GitHub",
+    )
+    set_.add_argument(
+        "--not-blocked-by",
+        type=int,
+        nargs="+",
+        metavar="NUMBER",
+        help="issues it no longer waits on",
     )
 
     check = _add_command(sub, "check", "Tick an issue's readiness boxes.", repo)

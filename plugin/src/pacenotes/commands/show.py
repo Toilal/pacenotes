@@ -17,7 +17,9 @@ from pacenotes.sections import (
     without_hints,
 )
 
-FIELDS = f"number,title,state,url,labels,body,comments,{review_place.CLOSED_BY}"
+FIELDS = (
+    f"number,title,state,url,labels,body,comments,blockedBy,{review_place.CLOSED_BY}"
+)
 
 
 def _state(section: Section) -> str:
@@ -73,11 +75,18 @@ def _reviewed(item: dict[str, Any], repo: str | None) -> tuple[str, str, Review 
 
 
 def _next(
-    state: str, status: str | None, review: Review | None, held: str
+    state: str,
+    status: str | None,
+    review: Review | None,
+    held: str,
+    waits: tuple[str, ...] = (),
 ) -> dict[str, str | None]:
     """The skill to run now, from the first case that holds, and why."""
     if state == "closed":
         return {"skill": None, "why": "nothing, the issue is closed"}
+    if waits:
+        closed = " and ".join(waits)
+        return {"skill": None, "why": f"nothing until {closed} is closed"}
     if status == "blocked":
         return {"skill": None, "why": "nothing until it is unblocked"}
     if status not in ("ready", "doing"):
@@ -118,6 +127,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
         "priority": issue.priority,
         "size": issue.size,
         "status": issue.status,
+        "waits_on": list(issue.waits_on),
         "labels": [label for label in issue.labels if _group(label) is None],
         "template": bool(sections),
         "language": templates.said(body) if sections else "",
@@ -144,6 +154,7 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
             issue.status,
             review,
             acceptance.blocking(present, criteria, malformed),
+            issue.waits_on,
         ),
     }
 
@@ -161,6 +172,8 @@ def _text(found: dict[str, Any]) -> str:
         found["url"],
         " · ".join(fact for fact in facts if fact),
     ]
+    if found["waits_on"]:
+        lines.append(f"waits on {', '.join(found['waits_on'])}")
     if found["language"]:
         lines.append(f"language: {found['language']}")
     readiness = found["readiness"]

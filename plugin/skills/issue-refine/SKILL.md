@@ -57,6 +57,8 @@ the user to.
    - Labels wrong or missing: `pacenotes set <N> --kind feature --priority medium --size M`,
      from what `pacenotes labels` says each means. The size is the largest of the
      change's scope, uncertainty and risk; `XL`: offer to split it.
+   - An open issue it needs first, as its text or the code shows:
+     `pacenotes set <N> --blocked-by OTHER`, and tell the user which.
 4. **Show** its card: the `issue-card` skill (`Skill` tool), with args `<N>`.
 5. **Validate**: one question per decision, each standing on its own; with none, one
    question on the issue as a whole. The answers (the recommended ones taken under

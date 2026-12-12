@@ -5,7 +5,7 @@ import json
 
 from pacenotes import gh
 from pacenotes.config import for_checkout
-from pacenotes.issues import FIELDS, Issue, ranked, with_status
+from pacenotes.issues import FIELDS, Issue, held, ranked, with_status
 
 
 def _line(issue: Issue) -> str:
@@ -20,7 +20,8 @@ def _line(issue: Issue) -> str:
     cells = "  ".join(
         cell.ljust(width) for cell, width in zip(columns, widths, strict=True)
     )
-    return f"  {cells}  {issue.title}"
+    waits = f" (waits on {', '.join(issue.waits_on)})" if issue.waits_on else ""
+    return f"  {cells}  {issue.title}{waits}"
 
 
 def run(args: argparse.Namespace) -> int:
@@ -36,7 +37,7 @@ def run(args: argparse.Namespace) -> int:
     )
     best = ranked(issues)[: max(limit, 0)]
     doing = with_status(issues, "doing")
-    blocked = with_status(issues, "blocked")
+    blocked = held(issues)
     if args.json:
         print(
             json.dumps(
