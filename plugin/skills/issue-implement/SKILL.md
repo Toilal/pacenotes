@@ -20,13 +20,13 @@ personal data, credentials or internal names.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-When Claude Code's advisor is available and `pacenotes config advisor` does not print
-`false`, consult it at each moment named below, once each time: write in a few lines
-what you submit, call it, then say in one line what its advice changed, or that it
-changed nothing. It is neither a gate nor a reviewer: no finding is dismissed nor
-criterion marked on its word, and where it goes against the issue or a test, say so and
-keep to the issue, or ask. Without it, go on and say nothing of it; never turn it on,
-nor ask the user to.
+When Claude Code's advisor is available and `pacenotes config advisor` prints `true`,
+consult it at each moment named below, once each time: write in a few lines what you
+submit, call it, then say in one line what its advice changed, or that it changed
+nothing. It is neither a gate nor a reviewer: no finding is dismissed nor criterion
+marked on its word, and where it goes against the issue or a test, say so and keep to
+the issue, or ask. Without it, go on and say nothing of it; never turn it on, nor ask
+the user to.
 
 1. **Start**: `pacenotes show <N> --comments none` is the spec. Neither
    `status:ready` nor `status:doing`: stop, the `issue-refine` skill comes first. Then
