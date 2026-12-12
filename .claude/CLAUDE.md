@@ -144,7 +144,8 @@ in CI): python-semantic-release derives versions and the changelog from them.
 ## Adding a command
 
 Declare it in `cli.build_parser()` with `_add_command`, and write
-`commands/<name>.py` with `run(args: argparse.Namespace) -> int`. Document it in
+`commands/<name>.py` with `run(args: argparse.Namespace, host: Host) -> int`: `cli.py`
+gives it the host's adapter, through which alone it reaches the host. Document it in
 `docs/cli.md`. `cli.py` imports nothing of the package but `__version__`: a command's
 module is imported only when it runs.
 
