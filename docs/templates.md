@@ -96,7 +96,9 @@ it reads as a checklist; the anchor keeps its id whatever the words.
 - Written: `new` and `section --fill acceptance=FILE` take one criterion a line
   (`When …, then …`; `AC-n` prefixes, list marks and boxes optional), number them
   after the highest id known and write them in format; a criterion rewritten with the
-  same words keeps its id and status.
+  same words keeps its id and status. A code block among them is kept as it is, where
+  it is; one that would show something else under a criterion's item is refused: indent
+  it under the criterion above, as under `- `, or fence it at the margin.
 - Read: `pacenotes ac NUMBER` lists them and where each stands, and reports the lines
   out of format (written by hand on GitHub): `pacenotes ac NUMBER --format` puts them
   in format.
