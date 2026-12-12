@@ -1,7 +1,7 @@
 # pacenotes
 
 A repository's GitHub issues as the database of its development: thirteen skills set a
-repository up, look for ideas with you, audit what is fragile in it, open an issue, show it on one screen, refine it
+repository up, look for ideas with you, audit what is fragile or inconsistent in it, open an issue, show it on one screen, refine it
 with you, pick the next one, build it in a worktree, review and fix it in a loop, prove
 its acceptance criteria and merge it; two of them chain the others. Install it from Claude Code:
 

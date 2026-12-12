@@ -12,9 +12,9 @@ ships as a Claude Code plugin named `pacenotes` (thirteen skills, also slash com
   issues brought to them);
 - `issue-ideate`: find ideas with the user, sort them and dig into the ones kept, then
   open them through `issue-new`;
-- `issue-audit`: read the project for what is fragile, one agent per axis on the model
-  `audit.model` names, sort the findings with the user, open the ones kept through
-  `issue-new`;
+- `issue-audit`: read the project for what is fragile or wrong, technically and
+  functionally, one agent per axis on the model `audit.model` names, sort the findings
+  with the user, open the ones kept through `issue-new`;
 - `issue-new`: open an issue from its template, labelled;
 - `issue-card`: show an issue on one screen, alone, after `issue-new` or in
   `issue-refine`;

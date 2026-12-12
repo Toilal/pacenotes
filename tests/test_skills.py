@@ -462,14 +462,33 @@ def test_the_audit_reads_every_axis_in_its_own_agent_unless_narrowed() -> None:
         " every axis or only the one given" in body
     )
     axes = re.findall(r"- ([a-z]+): ", body.split("**Read**", 1)[1])
-    assert axes[:6] == [
+    assert axes[:9] == [
         "architecture",
         "reliability",
         "maintainability",
         "tests",
         "dependencies",
         "security",
+        "consistency",
+        "domain",
+        "ux",
     ]
+
+
+def test_the_audits_functional_axes_judge_for_the_user() -> None:
+    body = _audit()
+    read = body.split("**Read**", 1)[1].split("**Sort**", 1)[0]
+
+    assert "Screens and a CLI (its output, messages and options) are an interface" in (
+        read
+    )
+    assert "a project with neither skips this axis, and says so" in read
+    assert (
+        "read the code, the docs and the templates, run nothing of the application"
+        in read
+    )
+    assert "a user misled into a wrong action" in read
+    assert "it costs time to whoever maintains or uses the project" in read
 
 
 def test_the_audits_agents_run_on_the_configured_model_or_the_sessions() -> None:

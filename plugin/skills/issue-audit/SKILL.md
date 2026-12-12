@@ -1,6 +1,6 @@
 ---
 name: issue-audit
-description: "Audit this repository for what is fragile: architecture, reliability, maintainability, tests, dependencies, security; sort the findings with the user and open their issues. 'audit the project', 'what is fragile here', 'tech debt review'."
+description: "Audit this repository on technical axes (architecture, reliability, tests, security...) and functional ones (consistency, domain, UX); sort the findings with the user and open their issues. 'audit the project', 'what is fragile here'."
 argument-hint: "[an axis or a folder]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
@@ -37,16 +37,25 @@ nor its files. Nothing is written to GitHub before the user has chosen, and no
    - maintainability: duplication, code the rest bypasses, names and docs that mislead;
    - tests: behaviours nothing pins, tests that pass whatever the code does;
    - dependencies: unmaintained, unpinned or vulnerable ones, more than the need;
-   - security: secrets, injections, permissions, what an outside input can reach.
+   - security: secrets, injections, permissions, what an outside input can reach;
+   - consistency: one concept that behaves differently from one feature to another, a
+     rule applied in one place and not in another, a path left incomplete (created but
+     never deleted), docs that contradict the behaviour;
+   - domain: states the model allows that make no sense, domain concepts duplicated or
+     confused, names that drift from the domain's vocabulary;
+   - ux: labels and messages that disagree, missing states (empty, loading, error),
+     errors that do not say what to do, dead ends, accessibility. Screens and a CLI (its
+     output, messages and options) are an interface; a project with neither skips this
+     axis, and says so.
 
    Each agent gets the frame, its axis, the folder when one is given, and this task: read
-   the code, change nothing, and return each finding with what is fragile, where (file
-   and line), what it costs or when it fails, the remedy in a sentence, and its
-   criticality:
+   the code, the docs and the templates, run nothing of the application, change nothing,
+   and return each finding with what is fragile or wrong, where (file and line), what it
+   costs or when it fails, the remedy in a sentence, and its criticality:
    - `critical`: data can be lost or damaged, a security hole, the main use can break;
-   - `major`: a failure or a wrong result waiting for an ordinary use, or a part that
-     cannot change without breaking another;
-   - `minor`: it costs time to whoever maintains the project and breaks nothing.
+   - `major`: a failure or a wrong result waiting for an ordinary use, a user misled
+     into a wrong action, or a part that cannot change without breaking another;
+   - `minor`: it costs time to whoever maintains or uses the project and breaks nothing.
 
    Nothing the code shows: no finding. What the project chose on purpose, as its docs
    say, is no finding either. A launch refused for its model: launch it again without
@@ -55,9 +64,9 @@ nor its files. Nothing is written to GitHub before the user has chosen, and no
    `pacenotes search WORDS` on each: drop it if an issue covers it or turned it down, and
    say so.
 4. **Show** at most as many as `pacenotes config audit.findings` prints, the most
-   critical first, one short block each: what is fragile and where, what it costs, the
-   remedy, its criticality. Count the others in one line. Say which you would open
-   first, and why.
+   critical first, one short block each: what is fragile or wrong and where, what it
+   costs, the remedy, its criticality. Count the others in one line. Say which you would
+   open first, and why.
 5. **Choose**: ask which to open; the user keeps, drops or merges them, or asks for the
    others.
 6. **Open** each one kept with the `issue-new` skill and `autonomy`: the finding, where

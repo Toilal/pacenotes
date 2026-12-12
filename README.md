@@ -12,7 +12,7 @@ was reviewed. Thirteen skills read and write them:
 |---|---|
 | `/pacenotes:issue-setup` | sets a repository up: the labels, the issue and pull request templates in your language, the open issues brought to them |
 | `/pacenotes:issue-ideate` | looks for ideas with you, from a theme, a problem or nothing, digs into the ones you keep and opens their issues |
-| `/pacenotes:issue-audit` | reads the project for what is fragile (architecture, reliability, maintainability, tests, dependencies, security), one agent per axis on a top-tier model, and opens an issue for each finding you keep |
+| `/pacenotes:issue-audit` | reads the project for what is fragile or wrong, on technical axes (architecture, reliability, maintainability, tests, dependencies, security) and functional ones (consistency between features, the domain model, the interface), one agent per axis on a top-tier model, and opens an issue for each finding you keep |
 | `/pacenotes:issue-new` | opens an issue from a bug, an idea or the conversation, labelled, with a spec body |
 | `/pacenotes:issue-card` | shows an issue on one screen: why, what changes, what stays, the criteria, what is left to decide |
 | `/pacenotes:issue-refine` | reads the code, settles what the issue leaves open, writes it into its description and has you validate it |
