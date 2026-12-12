@@ -2,7 +2,7 @@
 name: issue-ideate
 description: "Find ideas for this repository with the user, from a theme, a problem or nothing, sort them, dig into the ones kept and open their issues. 'give me ideas', 'brainstorm with me', 'what could we add', 'I have a vague idea'."
 argument-hint: "[a theme, a problem or a vague idea]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Find ideas
@@ -31,7 +31,7 @@ Nothing is written to GitHub before the user has chosen.
    - what comparable projects do, or fail at (a web search, with nothing private in it);
    - what to simplify, merge or remove;
    - one bold idea that changes what the project is.
-3. **Sort**: keep at most seven, each answering a real need that something shows: code,
+3. **Sort**: keep at most `pacenotes config ideate.ideas`, each answering a real need that something shows: code,
    an issue, a source. `pacenotes search WORDS` on each one kept: drop it if it is filed
    or was turned down, and say so.
 4. **Show** them, the best first, one short block each: the idea in a sentence, who it

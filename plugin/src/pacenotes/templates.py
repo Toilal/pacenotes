@@ -217,8 +217,11 @@ def content(path: Path) -> str:
 
 
 def repo_language(root: Path | None) -> str:
-    """The language of the repository's own templates, else English."""
-    return _repo_told(root) or DEFAULT_LANG
+    """The language of the repository's own templates, else the configured one, else
+    English."""
+    from pacenotes.config import at
+
+    return _repo_told(root) or at(root).get("language") or DEFAULT_LANG
 
 
 def _repo_told(root: Path | None) -> str:

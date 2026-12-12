@@ -1,0 +1,276 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/Toilal/pacenotes/main/plugin/src/pacenotes/config.schema.json",
+  "title": "pacenotes configuration",
+  "description": "What pacenotes does by default: ~/.pacenotes/config.yaml, pacenotes.yaml in Claude Code's folder, .pacenotes/config.yaml in the repository; the closest wins, key by key, and null goes back to the default.",
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "review": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "native": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Claude Code's native review, run at each pass.",
+          "properties": {
+            "first": {
+              "description": "The level of pass 1, for the largest issue reviewed (an issue with no size counts as M).",
+              "oneOf": [
+                {
+                  "$ref": "#/definitions/level"
+                },
+                {
+                  "type": "object",
+                  "description": "One level for each size of issue; the sizes not given keep their default.",
+                  "properties": {
+                    "XS": {
+                      "$ref": "#/definitions/level",
+                      "default": "medium"
+                    },
+                    "S": {
+                      "$ref": "#/definitions/level",
+                      "default": "medium"
+                    },
+                    "M": {
+                      "$ref": "#/definitions/level",
+                      "default": "high"
+                    },
+                    "L": {
+                      "$ref": "#/definitions/level",
+                      "default": "high"
+                    },
+                    "XL": {
+                      "$ref": "#/definitions/level",
+                      "default": "high"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "next": {
+              "description": "The level of the passes after the first.",
+              "oneOf": [
+                {
+                  "$ref": "#/definitions/level"
+                },
+                {
+                  "type": "object",
+                  "description": "One level for each size of issue; the sizes not given keep their default.",
+                  "properties": {
+                    "XS": {
+                      "$ref": "#/definitions/level",
+                      "default": "medium"
+                    },
+                    "S": {
+                      "$ref": "#/definitions/level",
+                      "default": "medium"
+                    },
+                    "M": {
+                      "$ref": "#/definitions/level",
+                      "default": "medium"
+                    },
+                    "L": {
+                      "$ref": "#/definitions/level",
+                      "default": "medium"
+                    },
+                    "XL": {
+                      "$ref": "#/definitions/level",
+                      "default": "medium"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "analysis": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The agent with a fresh context who sorts the native findings.",
+          "properties": {
+            "first": {
+              "$ref": "#/definitions/agent",
+              "description": "At pass 1."
+            },
+            "next": {
+              "$ref": "#/definitions/agent",
+              "description": "At the passes after the first."
+            }
+          },
+          "additionalProperties": false
+        },
+        "passes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 10,
+          "default": 5,
+          "description": "How many passes the loop runs before the user decides."
+        }
+      },
+      "additionalProperties": false
+    },
+    "merge": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "method": {
+          "enum": [
+            "auto",
+            "squash",
+            "rebase",
+            "merge",
+            null
+          ],
+          "default": "auto",
+          "description": "How pull requests are merged; auto: the one the history uses most."
+        },
+        "worktree": {
+          "enum": [
+            "ask",
+            "remove",
+            "keep",
+            null
+          ],
+          "default": "ask",
+          "description": "What becomes of the worktree after the merge."
+        }
+      },
+      "additionalProperties": false
+    },
+    "language": {
+      "enum": [
+        "de",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "pl",
+        "pt",
+        "ru",
+        "tr",
+        "uk",
+        "zh",
+        null
+      ],
+      "default": null,
+      "description": "The language of pacenotes' templates when the repository's own tell none; unset, en."
+    },
+    "next": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "default": 5,
+          "description": "How many issues `pacenotes next` lists."
+        }
+      },
+      "additionalProperties": false
+    },
+    "ideate": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "ideas": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "default": 7,
+          "description": "How many ideas issue-ideate keeps at most."
+        }
+      },
+      "additionalProperties": false
+    },
+    "autonomy": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": false,
+      "description": "Whether the skills take the recommended answers without asking, as with the autonomy argument. Read only from the personal files."
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "level": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        null
+      ],
+      "description": "How deep Claude Code's native review goes. ultra is not allowed: only the user starts it."
+    },
+    "agent": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "model": {
+          "enum": [
+            "sonnet",
+            "opus",
+            "haiku",
+            "fable",
+            null
+          ],
+          "description": "The model of the reviewer's agent; unset, the session's.",
+          "default": null
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            null
+          ],
+          "description": "The effort of the reviewer's agent; unset, the session's.",
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -38,7 +38,7 @@ The state lives in the issues: labels (`docs/labels.md`: kind, priority, size,
 stored on the machine.
 
 `README.md` is the user-facing pitch (also the PyPI page: absolute links only); details
-live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the security policy in
+live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `development.md`), the security policy in
 `SECURITY.md`.
 
 ## Layout
@@ -68,6 +68,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `development.md`), the s
       the repository's own template, found by its `pacenotes:template` marker.
     - `sections.py` — an issue body cut at its anchors: a section read or replaced
       alone.
+    - `config.py` — the configuration: up to three YAML files merged key by key, each
+      value checked; `config.schema.json` its schema (`docs/configuration.md`).
     - `markdown.py` — where a text holds code and comments, as GitHub's parser reads it.
     - `description.py` — a pull request's description: its sections, the lines that
       close issues after them, the commit it was written at.

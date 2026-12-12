@@ -50,6 +50,10 @@ templates in the language you pick and labels the open issues, asking before eac
 change. The labels and what each means are in
 [docs/labels.md](https://github.com/Toilal/pacenotes/blob/main/docs/labels.md).
 
+What pacenotes does by default, such as how deep each review goes, can be set in a YAML
+file, for yourself or for a repository: see
+[docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md).
+
 The CLI also installs on its own: `uv tool install pacenotes` (or
 `pipx install pacenotes`); see
 [docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md).

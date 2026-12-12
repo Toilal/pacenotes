@@ -9,13 +9,21 @@ from typing import Any
 
 import pytest
 
-from pacenotes import gh, git
+from pacenotes import config, gh, git
 
 
 @pytest.fixture(autouse=True)
 def isolated_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A test runs outside any checkout: this repository's own templates stay out."""
     monkeypatch.chdir(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test reads no configuration of the user's own, and none another test read."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setattr(config, "_loaded", {})
 
 
 @pytest.fixture(autouse=True)

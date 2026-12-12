@@ -2,7 +2,7 @@
 name: issue-review
 description: "Review an issue's branch and fix what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who sorts its findings, all in one PR comment. 'review #12', 'review and fix', 'loop the review'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes review:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes review:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Review a branch, then fix
@@ -22,6 +22,7 @@ code, commands and names stay as they are.
 
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
+`pacenotes config autonomy` printing `true` counts as `autonomy` given.
 Run in the worktree of the issue's branch.
 
 You are the **author**: you fix. The **reviewer** is someone else at every pass, so never
@@ -44,8 +45,8 @@ neither the proofs, the findings nor the test results.
      (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none.
   2. `pacenotes review <N> brief FILE --commit SHA`, as `next:` gives it, opens the pass
      and prints the reviewer's task: give it, verbatim and alone, to a fresh
-     general-purpose agent (`Agent` tool, never a fork). `pacenotes review <N> brief`
-     prints it again.
+     general-purpose agent (`Agent` tool, never a fork), with the model and effort
+     `next:` names. `pacenotes review <N> brief` prints it again.
   3. Write that agent's last message verbatim to a scratchpad file, then
      `pacenotes review <N> pass FILE`. An answer it refuses goes back to the same agent,
      with what it says is wrong, or to a fresh one when it says so: never complete it

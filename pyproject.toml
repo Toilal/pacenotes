@@ -20,7 +20,7 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Topic :: Software Development",
 ]
-dependencies = []
+dependencies = ["ruamel.yaml>=0.18"]
 
 [project.scripts]
 pacenotes = "pacenotes.cli:main"

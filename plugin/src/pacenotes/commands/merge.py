@@ -12,6 +12,7 @@ from pacenotes import gh, git, review_place
 from pacenotes.acceptance import AcceptanceError, blocking, of_issue, summary
 from pacenotes.commands.pr import pull_request, repository
 from pacenotes.commands.set import relabel
+from pacenotes.config import for_checkout
 from pacenotes.description import closes, commit_message
 from pacenotes.review import ReviewError, verdict
 from pacenotes.templates import blank_description
@@ -110,7 +111,7 @@ def run(args: argparse.Namespace) -> int:
     issue = gh.run_json(
         ["issue", "view", str(args.number), "--json", "body,comments"], args.repo
     )
-    reviewed = review_place.load(issue, pr)
+    reviewed = review_place.load(issue, pr, args.repo)
     unclean = reviewed.blocking()
     if unclean and state != "MERGED" and not args.force:
         raise ReviewError(
@@ -134,7 +135,10 @@ def run(args: argparse.Namespace) -> int:
         print(f"#{args.number}: {held} (forced)")
     settings = repository(args.repo)
     if state != "MERGED":
-        chosen = args.method or method(settings, base, root)
+        configured = str(for_checkout(args.repo).get("merge.method"))
+        chosen = args.method or (
+            method(settings, base, root) if configured == "auto" else configured
+        )
         if pr.get("isDraft"):
             gh.run(["pr", "ready", str(number)], args.repo)
         try:

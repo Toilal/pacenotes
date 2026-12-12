@@ -1,0 +1,76 @@
+# Configuration
+
+What pacenotes does by default can be set in YAML files, all optional, from the most
+general to the closest; the closest wins:
+
+| Where | For |
+|---|---|
+| `~/.pacenotes/config.yaml` | yourself, everywhere |
+| `pacenotes.yaml` in Claude Code's folder: `$CLAUDE_CONFIG_DIR`, else `~/.claude` | yourself, with this Claude account |
+| `.pacenotes/config.yaml` at the root of the checkout, versioned | everyone on the project |
+
+The files merge key by key, at every depth: a file gives only what it changes. A value
+replaces the whole one before it, and `null` goes back to the default. An option given
+on the command line wins over the files. The repository's file is read at the root of
+the checkout the command runs in (in a worktree, the worktree's own); with `--repo`
+naming another repository, only the personal files count.
+
+The files are YAML 1.2, read in its safe mode: `language: no` is Norwegian, not `false`.
+Name the schema in the first line to have your editor explain, complete and check each
+key:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Toilal/pacenotes/main/plugin/src/pacenotes/config.schema.json
+review:
+  native:
+    first: { XS: low, L: xhigh }  # the other sizes keep their default
+    next: medium
+  analysis:
+    first: { model: opus, effort: high }
+    next: { model: sonnet }
+  passes: 3
+```
+
+## Keys
+
+| Key | Values | Default |
+|---|---|---|
+| `review.native.first` | `low`, `medium`, `high`, `xhigh`, `max`, or one for each size, `XS` to `XL` | `medium` for `XS` and `S`, else `high` |
+| `review.native.next` | the same | `medium` |
+| `review.analysis.first.model` | `sonnet`, `opus`, `haiku`, `fable` | the session's |
+| `review.analysis.first.effort` | `low` to `max` | the session's |
+| `review.analysis.next.model` | the same as `first` | the session's |
+| `review.analysis.next.effort` | the same as `first` | the session's |
+| `review.passes` | 1 to 10 | 5 |
+| `merge.method` | `auto`, `squash`, `rebase`, `merge` | `auto`: the allowed one the history uses most |
+| `merge.worktree` | `ask`, `remove`, `keep` | `ask` |
+| `language` | a language pacenotes has words for | the one of the repository's templates, else `en` |
+| `next.limit` | a number | 5 |
+| `ideate.ideas` | a number | 7 |
+| `autonomy` | `true`, `false` | `false` |
+
+- `review.native.first` is the level of Claude Code's native review at pass 1, taken for
+  the largest issue the branch closes (one with no size counts as `M`);
+  `review.native.next` at the passes after it. `ultra` is refused: it is billed apart,
+  and only you start it.
+- `review.analysis` is the model and effort of the agent who sorts the native findings,
+  named in what `pacenotes review` says to do next.
+- `language` counts only when the repository's own templates tell none: a personal
+  `language: fr` does not turn an English repository's issues French.
+- `merge.worktree` is what `issue-merge` does with the worktree once merged;
+  `ideate.ideas`, how many ideas `issue-ideate` keeps at most.
+- `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
+  It is read only from the two personal files: a repository does not decide for whoever
+  clones it that they are no longer asked.
+
+Nothing sets the gates: no key skips a proof, lets an open finding through, or turns
+`--force` on. Nor the anchors and the names of the labels, the format of the issues.
+
+## Mistakes
+
+A value that is not allowed, or a file that is not valid YAML, stops the command, which
+names the file, the key and what is allowed. An unknown key is only a warning: the file
+may be written for a newer version of pacenotes.
+
+`pacenotes config` shows the configuration in force: each key, its value, and the file
+it comes from or `default`.

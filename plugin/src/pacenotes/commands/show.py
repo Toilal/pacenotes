@@ -64,7 +64,7 @@ def _reviewed(item: dict[str, Any], repo: str | None) -> tuple[str, str]:
     try:
         pr = review_place.pull_request(int(item["number"]), item, repo)
         url = str(pr["url"]) if pr else ""
-        review = review_place.load(item, pr)
+        review = review_place.load(item, pr, repo)
     except (gh.GhError, ReviewError) as error:
         return url, f"cannot be read, {error}"
     if not (pr or review.passes or review.opened):

@@ -1,0 +1,473 @@
+"""The configuration: three files merged key by key, the closest winning, each value
+checked, and applied where pacenotes chose by itself."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes import config
+from pacenotes.cli import main
+from pacenotes.config import BY_NAME, KEYS, SIZES, ConfigError, load
+from pacenotes.templates import languages
+
+from .conftest import FakeGh, FakeGit
+
+ROOT = Path(__file__).parent.parent
+SCHEMA = ROOT / "plugin" / "src" / "pacenotes" / "config.schema.json"
+DOCS = ROOT / "docs" / "configuration.md"
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    return tmp_path / "home"
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """A checkout, the current directory."""
+    root = tmp_path / "checkout"
+    (root / ".git").mkdir(parents=True)
+    return root
+
+
+def _personal(home: Path, text: str) -> Path:
+    return _write(home / ".pacenotes" / "config.yaml", text)
+
+
+def _claudes(home: Path, text: str) -> Path:
+    return _write(home / ".claude" / "pacenotes.yaml", text)
+
+
+def _repos(root: Path, text: str) -> Path:
+    return _write(root / ".pacenotes" / "config.yaml", text)
+
+
+def test_with_no_file_every_key_is_worth_its_default(home: Path) -> None:
+    loaded = load(None)
+
+    assert {key.name: loaded.get(key.name) for key in KEYS} == {
+        key.name: key.default for key in KEYS
+    }
+    assert {loaded.source(key.name) for key in KEYS} == {"default"}
+
+
+def test_the_defaults_are_what_pacenotes_does_without_a_file() -> None:
+    defaults = {key.name: key.default for key in KEYS}
+
+    assert [defaults[f"review.native.first.{s}"] for s in SIZES] == [
+        "medium",
+        "medium",
+        "high",
+        "high",
+        "high",
+    ]
+    assert {defaults[f"review.native.next.{s}"] for s in SIZES} == {"medium"}
+    assert defaults["review.passes"] == 5
+    assert defaults["merge.method"] == "auto"
+    assert defaults["next.limit"] == 5
+    assert defaults["ideate.ideas"] == 7
+    assert defaults["autonomy"] is False
+
+
+def test_config_shows_each_key_as_default_with_no_file(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["config"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[0] for line in lines] == [key.name for key in KEYS]
+    assert {line.split()[-1] for line in lines} == {"default"}
+
+
+def test_the_closest_file_wins(
+    home: Path, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _personal(home, "review: {passes: 2}\nnext: {limit: 1}\nideate: {ideas: 1}\n")
+    _claudes(home, "review: {passes: 3}\nnext: {limit: 2}\n")
+    _repos(repo, "review: {passes: 4}\n")
+
+    loaded = load(repo)
+
+    assert loaded.get("review.passes") == 4
+    assert loaded.source("review.passes") == ".pacenotes/config.yaml"
+    assert loaded.get("next.limit") == 2
+    assert loaded.source("next.limit") == "~/.claude/pacenotes.yaml"
+    assert loaded.get("ideate.ideas") == 1
+    assert loaded.source("ideate.ideas") == "~/.pacenotes/config.yaml"
+
+
+def test_two_files_giving_keys_of_one_object_both_count(home: Path, repo: Path) -> None:
+    _personal(home, "merge: {method: rebase}\nreview: {native: {first: {XS: low}}}\n")
+    _repos(repo, "merge: {worktree: keep}\nreview: {native: {first: {L: max}}}\n")
+
+    loaded = load(repo)
+
+    assert (loaded.get("merge.method"), loaded.get("merge.worktree")) == (
+        "rebase",
+        "keep",
+    )
+    assert loaded.get("review.native.first.XS") == "low"
+    assert loaded.get("review.native.first.L") == "max"
+    assert loaded.get("review.native.first.M") == "high"
+
+
+@pytest.mark.parametrize(
+    "closer",
+    ["review: {passes: null}\n", "review: null\n"],
+)
+def test_null_goes_back_to_the_default(home: Path, repo: Path, closer: str) -> None:
+    _personal(home, "review: {passes: 2}\n")
+    _repos(repo, closer)
+
+    loaded = load(repo)
+
+    assert loaded.get("review.passes") == 5
+    assert loaded.source("review.passes") == "default"
+
+
+def test_a_level_for_every_size_replaces_the_one_for_some(
+    home: Path, repo: Path
+) -> None:
+    _personal(home, "review: {native: {first: {XS: low}}}\n")
+    _repos(repo, "review: {native: {first: max}}\n")
+
+    loaded = load(repo)
+
+    assert {loaded.get(f"review.native.first.{s}") for s in SIZES} == {"max"}
+
+
+def test_claude_codes_folder_is_the_one_its_variable_names(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _claudes(home, "next: {limit: 2}\n")
+    other = tmp_path / "claude-config"
+    _write(other / "pacenotes.yaml", "next: {limit: 3}\n")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(other))
+
+    loaded = load(None)
+
+    assert loaded.get("next.limit") == 3
+    assert loaded.source("next.limit") == str(other / "pacenotes.yaml")
+
+
+def test_config_prints_each_key_its_value_and_its_file(
+    home: Path, repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    _repos(repo, "review: {passes: 3}\nmerge: {method: squash}\n")
+    monkeypatch.chdir(repo)
+
+    assert main(["config"]) == 0
+
+    rows = {
+        line.split()[0]: line.split()[1:]
+        for line in capsys.readouterr().out.splitlines()
+    }
+    assert rows["review.passes"] == ["3", ".pacenotes/config.yaml"]
+    assert rows["merge.method"] == ["squash", ".pacenotes/config.yaml"]
+    assert rows["next.limit"] == ["5", "default"]
+
+
+def test_config_gives_one_value_alone_or_as_json(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _personal(home, "ideate: {ideas: 3}\n")
+
+    assert main(["config", "ideate.ideas"]) == 0
+    assert capsys.readouterr().out == "3\n"
+    assert main(["config", "ideate", "--json"]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown == {"ideate.ideas": {"value": 3, "source": "~/.pacenotes/config.yaml"}}
+
+
+def test_a_key_config_does_not_know_fails(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["config", "review.depth"]) == 1
+    assert "no key review.depth" in capsys.readouterr().err
+
+
+def test_a_repository_does_not_set_autonomy(
+    home: Path, repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    _repos(repo, "autonomy: true\n")
+    monkeypatch.chdir(repo)
+
+    assert main(["config"]) == 0
+
+    [line] = [
+        line for line in capsys.readouterr().out.splitlines() if "autonomy" in line
+    ]
+    assert line.split()[1:3] == ["false", "default"]
+    assert "not read from .pacenotes/config.yaml" in line
+
+
+def test_a_personal_file_sets_autonomy(home: Path) -> None:
+    _claudes(home, "autonomy: true\n")
+
+    assert load(None).get("autonomy") is True
+
+
+@pytest.mark.parametrize(
+    ("text", "key", "allowed"),
+    [
+        ("review: {passes: 11}\n", "review.passes", "a number from 1 to 10"),
+        ("review: {passes: true}\n", "review.passes", "a number from 1 to 10"),
+        ("merge: {method: fast}\n", "merge.method", "auto, squash, rebase, merge"),
+        ("next: {limit: 0}\n", "next.limit", "a number from 1"),
+        ("autonomy: yes\n", "autonomy", "true, false"),
+        (
+            "review: {native: {next: {M: deep}}}\n",
+            "review.native.next.M",
+            "low, medium, high, xhigh, max",
+        ),
+        (
+            "review: {analysis: {first: {model: gpt}}}\n",
+            "review.analysis.first.model",
+            "sonnet, opus, haiku, fable",
+        ),
+        ("language: xx\n", "language", "a language pacenotes has words for"),
+        ("review: {native: 3}\n", "review.native", "a mapping"),
+    ],
+)
+def test_a_value_not_allowed_names_the_file_the_key_and_what_is_allowed(
+    home: Path, capsys: pytest.CaptureFixture[str], text: str, key: str, allowed: str
+) -> None:
+    _personal(home, text)
+
+    assert main(["config"]) == 1
+
+    err = capsys.readouterr().err
+    assert f"~/.pacenotes/config.yaml: {key}: " in err
+    assert allowed in err
+
+
+def test_a_file_that_is_not_yaml_is_named(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _personal(home, "review: [\n")
+
+    assert main(["config"]) == 1
+    assert "~/.pacenotes/config.yaml is not valid YAML" in capsys.readouterr().err
+
+
+def test_ultra_is_left_to_the_user(home: Path) -> None:
+    _personal(home, "review: {native: {first: ultra}}\n")
+
+    with pytest.raises(ConfigError, match="ultra is not allowed: it is billed apart"):
+        load(None)
+
+
+def test_an_unknown_key_is_a_warning(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _personal(home, "review: {passes: 2, depth: 3}\nfuture: on\n")
+
+    assert main(["config", "review.passes"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == "2\n"
+    assert "unknown key review.depth, ignored" in err
+    assert "unknown key future, ignored" in err
+
+
+def test_no_is_a_language_code_not_false(home: Path) -> None:
+    _personal(home, "language: no\n")
+
+    with pytest.raises(ConfigError, match=r"language: 'no' is not allowed"):
+        load(None)
+
+
+def test_another_repositorys_folder_is_not_read(
+    home: Path,
+    repo: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _repos(repo, "review: {passes: 3}\n")
+    monkeypatch.chdir(repo)
+    fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
+
+    assert main(["config", "review.passes", "--repo", "o/other"]) == 0
+    assert capsys.readouterr().out == "5\n"
+    assert main(["config", "review.passes", "--repo", "o/r"]) == 0
+    assert capsys.readouterr().out == "3\n"
+
+
+def test_the_level_is_that_of_the_largest_issue(home: Path) -> None:
+    _personal(home, "review: {native: {first: {XS: low, S: low, M: xhigh}}}\n")
+    loaded = load(None)
+
+    assert loaded.level("first", ["XS", "S"]) == "low"
+    assert loaded.level("first", ["XS", None]) == "xhigh"
+    assert loaded.level("first", ["XS", "L"]) == "high"
+    assert loaded.level("next", ["XL"]) == "medium"
+
+
+def test_a_personal_language_does_not_change_the_repositorys(
+    home: Path, repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    _personal(home, "language: fr\n")
+    monkeypatch.chdir(repo)
+
+    assert main(["template", "feature"]) == 0
+    assert "<!-- pacenotes:lang fr -->" in capsys.readouterr().out
+
+    _write(
+        repo / ".github" / "ISSUE_TEMPLATE" / "bug.md",
+        "<!-- pacenotes:template bug -->\n<!-- pacenotes:lang en -->\n",
+    )
+    assert main(["template", "feature"]) == 0
+    assert "<!-- pacenotes:lang en -->" in capsys.readouterr().out
+    assert main(["template", "feature", "--lang", "fr"]) == 0
+    assert "<!-- pacenotes:lang fr -->" in capsys.readouterr().out
+
+
+def _issues(count: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "number": n,
+            "title": f"Issue {n}",
+            "labels": [],
+            "createdAt": f"2026-01-{n:02d}T00:00:00Z",
+            "url": f"https://github.com/o/r/issues/{n}",
+        }
+        for n in range(1, count + 1)
+    ]
+
+
+def test_next_lists_as_many_as_configured_unless_told(
+    home: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _personal(home, "next: {limit: 2}\n")
+    fake_gh.on("issue", "list", returns=_issues(6))
+
+    assert main(["next", "--json"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["next"]) == 2
+    assert main(["next", "--json", "--limit", "4"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["next"]) == 4
+
+
+def _merging(fake_gh: FakeGh, fake_git: FakeGit) -> None:
+    pull = {
+        "number": 9,
+        "url": "u",
+        "state": "OPEN",
+        "mergedAt": None,
+        "isDraft": False,
+        "isCrossRepository": True,
+        "baseRefName": "develop",
+        "headRefName": "trips",
+        "body": "Trips.\r\n\r\nCloses #7",
+        "comments": [],
+        "closingIssuesReferences": [],
+    }
+    fake_gh.on("pr", "view", returns=pull)
+    fake_gh.on("pr", "view", "9", "--json", "state", returns={"state": "MERGED"})
+    fake_gh.on("pr", "view", "9", "--json", "id", returns={"id": "PR_9"})
+    fake_gh.on("pr", "merge")
+    fake_gh.on("api", returns={"default_branch": "develop", "allow_squash_merge": True})
+    node = {"data": {"node": {"viewerMergeBodyText": "Trips."}}}
+    fake_gh.on("api", "graphql", returns=node)
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
+    view = {"state": "CLOSED", "body": "", "labels": [], "comments": []}
+    fake_gh.on("issue", "view", returns=view)
+    fake_git.on("worktree", "list", returns="worktree /repo\n")
+    fake_git.on("branch", "--show-current", returns="trips\n")
+
+
+@pytest.mark.parametrize(
+    ("given", "used"), [([], "--rebase"), (["--method", "squash"], "--squash")]
+)
+def test_merge_uses_the_configured_method_unless_told(
+    home: Path, fake_gh: FakeGh, fake_git: FakeGit, given: list[str], used: str
+) -> None:
+    _personal(home, "merge: {method: rebase}\n")
+    _merging(fake_gh, fake_git)
+
+    assert main(["merge", "7", "--pr", "9", "--force", *given]) == 0
+
+    [merged] = [call for call in fake_gh.calls if call[:2] == ["pr", "merge"]]
+    assert merged[3] == used
+
+
+def _schema_keys(
+    node: dict[str, Any], defs: dict[str, Any], prefix: str
+) -> Iterator[str]:
+    if "$ref" in node:
+        node = defs[node["$ref"].rsplit("/", 1)[1]]
+    if "oneOf" in node:
+        objects = [n for n in node["oneOf"] if n.get("type") == "object"]
+        node = objects[0] if objects else node
+    properties = node.get("properties")
+    if not properties:
+        yield prefix
+        return
+    for name, child in properties.items():
+        yield from _schema_keys(child, defs, f"{prefix}.{name}" if prefix else name)
+
+
+def test_every_key_is_in_the_schema_and_the_docs() -> None:
+    schema = json.loads(SCHEMA.read_text())
+
+    assert sorted(_schema_keys(schema, schema["definitions"], "")) == sorted(BY_NAME)
+    keys = DOCS.read_text().split("## Keys", 1)[1].split("\n## ", 1)[0]
+    documented = set(re.findall(r"^\| `([a-z.]+)`", keys, flags=re.M))
+    by_size = {name.rsplit(".", 1)[0] for name in BY_NAME if name[-1].isupper()}
+    assert documented == {n for n in BY_NAME if n[-1].islower()} | by_size
+
+
+def test_the_schema_allows_what_the_code_does() -> None:
+    schema = json.loads(SCHEMA.read_text())
+    props = schema["properties"]
+
+    assert props["language"]["enum"] == [*languages(), None]
+    assert props["review"]["properties"]["passes"]["maximum"] == 10
+    assert schema["definitions"]["level"]["enum"][:-1] == list(config.LEVELS)
+    assert props["merge"]["properties"]["method"]["enum"][:-1] == list(config.METHODS)
+    for name in ("passes",):
+        assert (
+            props["review"]["properties"][name]["default"]
+            == BY_NAME[f"review.{name}"].default
+        )
+
+
+@pytest.mark.spawns
+def test_a_command_that_reads_no_configuration_loads_no_yaml(
+    home: Path, tmp_path: Path
+) -> None:
+    _personal(home, "review: {passes: 2}\n")
+    bin_ = tmp_path / "bin"
+    _write(bin_ / "gh", "#!/bin/sh\necho '[]'\n").chmod(0o755)
+    code = (
+        "import sys; from pacenotes.cli import main; main(['search', 'trips']); "
+        "print('ruamel' in {m.split('.')[0] for m in sys.modules})"
+    )
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}",
+    }
+
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+
+    assert done.stdout.splitlines()[-1] == "False"

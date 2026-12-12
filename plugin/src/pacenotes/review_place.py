@@ -7,6 +7,7 @@ from typing import Any
 
 from pacenotes import comments, git
 from pacenotes.commands import pr
+from pacenotes.config import for_checkout
 from pacenotes.description import closes
 from pacenotes.review import Review, ReviewError
 from pacenotes.review_comment import MARKER, of_comment
@@ -63,8 +64,11 @@ def kept_in(place: dict[str, Any] | None) -> Review | None:
     return of_comment(str(found["body"])) if found else None
 
 
-def load(item: dict[str, Any], pull: dict[str, Any] | None) -> Review:
-    return kept_in(pull) or kept_in(item) or Review()
+def load(item: dict[str, Any], pull: dict[str, Any] | None, repo: str | None) -> Review:
+    """The review, with as many passes as the configuration allows."""
+    review = kept_in(pull) or kept_in(item) or Review()
+    review.max_passes = int(for_checkout(repo).get("review.passes"))
+    return review
 
 
 def needed(number: int, pull: dict[str, Any] | None) -> dict[str, Any]:

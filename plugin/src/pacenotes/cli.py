@@ -106,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     next_ = _add_command(sub, "next", "The open issues to take next, best first.", repo)
     next_.add_argument(
-        "--limit", type=int, default=5, help="how many to list (default: 5)"
+        "--limit", type=int, help="how many to list (default: next.limit, 5)"
     )
     next_.add_argument("--json", action="store_true", help="print JSON")
 
@@ -196,6 +196,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit", type=int, default=10, help="how many to list (default: 10)"
     )
     search.add_argument("--json", action="store_true", help="print JSON")
+
+    config = _add_command(
+        sub,
+        "config",
+        "The configuration in force here: each key, its value and the file it comes "
+        "from.",
+        repo,
+    )
+    config.add_argument("key", nargs="?", help="one key, or a group of keys")
+    config.add_argument("--json", action="store_true", help="print JSON")
 
     pr = _add_command(
         sub,
@@ -350,7 +360,8 @@ def build_parser() -> argparse.ArgumentParser:
     merge.add_argument(
         "--method",
         choices=("squash", "rebase", "merge"),
-        help="default: the allowed one the base branch's history uses most",
+        help="default: merge.method, else the allowed one the base branch's history "
+        "uses most",
     )
     return parser
 
@@ -362,6 +373,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 2
     from pacenotes.acceptance import AcceptanceError
+    from pacenotes.config import ConfigError
     from pacenotes.gh import GhError
     from pacenotes.git import GitError
     from pacenotes.review import ReviewError
@@ -373,6 +385,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return int(module.run(args))
     except (
         AcceptanceError,
+        ConfigError,
         GhError,
         GitError,
         ReviewError,

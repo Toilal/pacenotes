@@ -41,7 +41,7 @@ class Host:
             "issues/8": [],
         }
         self.pulls = {9: {"state": "OPEN", "mergedAt": None}}
-        self.sizes = {7: "M", 8: "M"}
+        self.sizes: dict[int, str | None] = {7: "M", 8: "M"}
         self.unlinked: set[int] = set()
         self.bodies: dict[int, str] = {}
         self.posted = 100
@@ -103,7 +103,9 @@ class Host:
             "number": int(number),
             "title": "Trips",
             "state": "OPEN",
-            "labels": [{"name": f"size:{self.sizes[int(number)]}"}],
+            "labels": [
+                {"name": f"size:{size}"} for size in [self.sizes[int(number)]] if size
+            ],
             "url": f"{REPO}/issues/{number}",
             "body": template("bug", "en"),
             "comments": self.comments[f"issues/{number}"],
@@ -576,7 +578,7 @@ def test_only_the_users_own_review_is_read(host: Host) -> None:
     host.put("pull/9", _review([BUG]), mine=False)
 
     item = host._issue("7")
-    assert load(item, pull_request(7, item, None)) == Review()
+    assert load(item, pull_request(7, item, None), None) == Review()
 
 
 @pytest.mark.parametrize("place", ["pull/9", "issues/7"])
@@ -708,12 +710,13 @@ def test_a_shared_review_is_made_against_every_issue(
         ({7: "XS", 8: "L"}, "high"),
         ({7: "L", 8: "XS"}, "high"),
         ({7: "XS", 8: "S"}, "medium"),
+        ({7: "XS", 8: None}, "high"),
     ],
 )
 def test_a_shared_review_takes_the_level_of_the_largest_issue(
     host: Host,
     capsys: pytest.CaptureFixture[str],
-    sizes: dict[int, str],
+    sizes: dict[int, str | None],
     level: str,
 ) -> None:
     host.sizes = sizes

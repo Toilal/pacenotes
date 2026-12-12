@@ -1,0 +1,224 @@
+"""What pacenotes does by default, set in up to three YAML files, from the most general
+to the closest: the closest wins, key by key. The gates are not in it."""
+
+from __future__ import annotations
+
+import os
+import sys
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from pacenotes import git
+
+LEVELS = ("low", "medium", "high", "xhigh", "max")
+LEVELS_ALLOWED = ", ".join(LEVELS)
+SIZES = ("XS", "S", "M", "L", "XL")
+LIGHT = ("XS", "S")
+MODELS = ("sonnet", "opus", "haiku", "fable")
+METHODS = ("auto", "squash", "rebase", "merge")
+WORKTREE = ("ask", "remove", "keep")
+REPO_FILE = Path(".pacenotes") / "config.yaml"
+DEFAULT = "default"
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Key:
+    name: str
+    default: Any
+    allowed: str
+    valid: Callable[[Any], bool]
+    personal: bool = False
+
+
+def _one_of(*values: Any) -> Callable[[Any], bool]:
+    return lambda value: value in values
+
+
+def _number(low: int, high: int | None = None) -> Callable[[Any], bool]:
+    def valid(value: Any) -> bool:
+        if not isinstance(value, int) or isinstance(value, bool):
+            return False
+        return low <= value and (high is None or value <= high)
+
+    return valid
+
+
+def _language(value: Any) -> bool:
+    from pacenotes.templates import languages
+
+    return value in languages()
+
+
+def _levels(name: str, default: Callable[[str], str]) -> list[Key]:
+    return [
+        Key(f"{name}.{size}", default(size), LEVELS_ALLOWED, _one_of(*LEVELS))
+        for size in SIZES
+    ]
+
+
+KEYS: tuple[Key, ...] = (
+    *_levels("review.native.first", lambda s: "medium" if s in LIGHT else "high"),
+    *_levels("review.native.next", lambda s: "medium"),
+    *(
+        Key(f"review.analysis.{when}.{part}", None, ", ".join(values), _one_of(*values))
+        for when in ("first", "next")
+        for part, values in (("model", MODELS), ("effort", LEVELS))
+    ),
+    Key("review.passes", 5, "a number from 1 to 10", _number(1, 10)),
+    Key("merge.method", "auto", ", ".join(METHODS), _one_of(*METHODS)),
+    Key("merge.worktree", "ask", ", ".join(WORKTREE), _one_of(*WORKTREE)),
+    Key("language", None, "a language pacenotes has words for", _language),
+    Key("next.limit", 5, "a number from 1", _number(1)),
+    Key("ideate.ideas", 7, "a number from 1", _number(1)),
+    Key("autonomy", False, "true, false", _one_of(True, False), personal=True),
+)
+BY_NAME = {key.name: key for key in KEYS}
+BY_SIZE = ("review.native.first", "review.native.next")
+GROUPS = {key.name.rsplit(".", n)[0] for key in KEYS for n in range(1, 4)} - set(
+    BY_NAME
+)
+
+
+@dataclass
+class Config:
+    """The value of each key, and where it comes from: a file, or the default."""
+
+    values: dict[str, Any] = field(default_factory=dict)
+    sources: dict[str, str] = field(default_factory=dict)
+    ignored: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+    def get(self, name: str) -> Any:
+        return self.values.get(name, BY_NAME[name].default)
+
+    def source(self, name: str) -> str:
+        return self.sources.get(name, DEFAULT)
+
+    def level(self, when: str, sizes: list[str | None]) -> str:
+        """The native review's level for issues of these sizes: that of the largest,
+        an issue with no size counting as M."""
+        known = [size if size in SIZES else "M" for size in sizes] or ["M"]
+        largest = max(known, key=SIZES.index)
+        return str(self.get(f"review.native.{when}.{largest}"))
+
+
+def files(root: Path | None) -> list[tuple[Path, str, bool]]:
+    """The files that may set it, the most general first: each with how it is shown
+    and whether it is the repository's."""
+    home = Path.home()
+    claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
+    found = [
+        (home / ".pacenotes" / "config.yaml", "~/.pacenotes/config.yaml", False),
+        (claude / "pacenotes.yaml", str(_shown(claude / "pacenotes.yaml")), False),
+    ]
+    if root is not None:
+        found.append((root / REPO_FILE, str(REPO_FILE), True))
+    return found
+
+
+def _shown(path: Path) -> str:
+    try:
+        return f"~/{path.relative_to(Path.home())}"
+    except ValueError:
+        return str(path)
+
+
+def _read(path: Path, shown: str) -> dict[str, Any]:
+    from ruamel.yaml import YAML
+    from ruamel.yaml.error import YAMLError
+
+    try:
+        data = YAML(typ="safe", pure=True).load(path.read_text(encoding="utf-8"))
+    except (YAMLError, UnicodeDecodeError) as error:
+        raise ConfigError(f"{shown} is not valid YAML: {error}") from None
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ConfigError(f"{shown}: the file must be a mapping of keys")
+    return data
+
+
+def _leaves(
+    data: dict[Any, Any], shown: str, warnings: list[str], prefix: str = ""
+) -> Iterator[tuple[str, Any]]:
+    """Each key the file sets, as its full name; a group set to null sets each of its
+    keys to null, a level given for every size sets each size."""
+    for name_part, value in data.items():
+        name = f"{prefix}{name_part}"
+        if name in BY_NAME:
+            yield name, value
+        elif name in BY_SIZE and not isinstance(value, dict):
+            for size in SIZES:
+                yield f"{name}.{size}", value
+        elif name in GROUPS and value is None:
+            yield from ((key, None) for key in BY_NAME if key.startswith(f"{name}."))
+        elif name in GROUPS and isinstance(value, dict):
+            yield from _leaves(value, shown, warnings, f"{name}.")
+        elif name in GROUPS:
+            raise ConfigError(f"{shown}: {name}: {value!r} is not allowed: a mapping")
+        else:
+            warnings.append(f"{shown}: unknown key {name}, ignored")
+
+
+def _check(key: Key, value: Any, shown: str) -> None:
+    if value is None or key.valid(value):
+        return
+    if value == "ultra" and key.allowed == LEVELS_ALLOWED:
+        raise ConfigError(
+            f"{shown}: {key.name}: ultra is not allowed: it is billed apart, and only "
+            f"the user starts it; allowed: {key.allowed}"
+        )
+    raise ConfigError(
+        f"{shown}: {key.name}: {value!r} is not allowed; allowed: {key.allowed}"
+    )
+
+
+def load(root: Path | None) -> Config:
+    """The configuration in force for a checkout at `root`, or for none."""
+    config = Config()
+    for path, shown, of_repo in files(root):
+        if not path.is_file():
+            continue
+        for name, value in _leaves(_read(path, shown), shown, config.warnings):
+            key = BY_NAME[name]
+            _check(key, value, shown)
+            if key.personal and of_repo:
+                config.ignored[name] = shown
+            elif value is None:
+                config.values.pop(name, None)
+                config.sources.pop(name, None)
+            else:
+                config.values[name] = value
+                config.sources[name] = shown
+    return config
+
+
+_loaded: dict[Path | None, Config] = {}
+
+
+def at(root: Path | None) -> Config:
+    """The configuration for a checkout at `root`, or for none: read once, its warnings
+    written to stderr."""
+    if root not in _loaded:
+        config = load(root)
+        for warning in config.warnings:
+            sys.stderr.write(f"pacenotes: {warning}\n")
+        _loaded[root] = config
+    return _loaded[root]
+
+
+def for_checkout(repo: str | None = None) -> Config:
+    """The configuration for the checkout the command runs in; with `repo` naming
+    another repository, only the personal files."""
+    from pacenotes.templates import repo_root
+
+    root = repo_root(Path.cwd())
+    if root is not None and repo and not git.is_checkout_of(repo, root):
+        root = None
+    return at(root)

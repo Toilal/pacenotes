@@ -1594,3 +1594,119 @@ def test_merge_says_how_the_review_ended(
 
     assert main(["merge", "7", "--repo", "o/r"]) == 1
     assert "#7 review: Clean at `aaaaaaa` after 1 pass" in capsys.readouterr().out
+
+
+# the configuration
+
+
+def _configured(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "home" / ".pacenotes" / "config.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize(("size", "level"), [("size:S", "low"), ("size:L", "max")])
+def test_the_first_pass_takes_the_configured_level_of_its_size(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    size: str,
+    level: str,
+) -> None:
+    _configured(tmp_path, "review: {native: {first: {S: low, L: max}, next: xhigh}}\n")
+    _world(fake_gh, fake_git, size=size)
+
+    assert main(["review", "7"]) == 0
+    assert f'skill, args "{level} --include-nits' in capsys.readouterr().out
+
+
+def test_the_later_passes_take_the_configured_next_level(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(tmp_path, "review: {native: {first: low, next: {M: xhigh}}}\n")
+    _world(fake_gh, fake_git, _comment(_fixed_once()))
+    fake_git.on("merge-base", "--is-ancestor", FIX, "HEAD")
+
+    assert main(["review", "7"]) == 0
+    assert f'...{HEAD}"\n' in (out := capsys.readouterr().out)
+    assert 'args "xhigh ' in out
+
+
+def test_a_size_not_configured_keeps_its_default_level(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(tmp_path, "review: {native: {first: {XS: low}}}\n")
+    _world(fake_gh, fake_git, size="size:M")
+
+    assert main(["review", "7"]) == 0
+    assert 'skill, args "high --include-nits' in capsys.readouterr().out
+
+
+def test_next_names_the_configured_agent_of_the_pass(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(
+        tmp_path,
+        "review:\n  analysis:\n    first: {model: opus, effort: high}\n"
+        "    next: {model: haiku}\n",
+    )
+    _world(fake_gh, fake_git)
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "with a fresh context, to an agent with model opus and effort high\n" in out
+
+    _world(fake_gh, fake_git, _comment(_fixed_once()))
+    fake_git.on("merge-base", "--is-ancestor", FIX, "HEAD")
+    assert main(["review", "7"]) == 0
+    assert "with a fresh context, to an agent with model haiku\n" in (
+        capsys.readouterr().out
+    )
+
+
+def test_next_names_no_agent_when_none_is_configured(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git)
+
+    assert main(["review", "7"]) == 0
+    assert "with a fresh context\n" in capsys.readouterr().out
+
+
+def test_the_loop_stops_at_the_configured_number_of_passes(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(tmp_path, "review: {passes: 3}\n")
+    _world(fake_gh, fake_git)
+    assert main(["review", "7"]) == 0
+    assert "next: pass 1 of 3 at most:\n" in capsys.readouterr().out
+
+    review = _reviewed([BUG], [], [])
+    review.fix("F1", FIX, test="t::a")
+    _world(fake_gh, fake_git, _comment(review))
+    assert main(["review", "7"]) == 0
+    assert "next: the user decides on the fixes not reviewed again, F1" in (
+        capsys.readouterr().out
+    )
+
+
+def test_no_pass_past_the_configured_number_is_opened() -> None:
+    review = _reviewed([BUG], [], [])
+    review.max_passes = 3
+    review.fix("F1", FIX, test="t::a")
+
+    with pytest.raises(ReviewError, match="3 passes run already"):
+        _opened(review, [])

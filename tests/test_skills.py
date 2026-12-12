@@ -27,8 +27,8 @@ by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 # anything; one without `*` matches that exact command line and no other.
 PRE_APPROVED = {
     "issue-card": ["show:*"],
-    "issue-ideate": ["next:*", "search:*"],
-    "issue-new": ["labels", "template:*", "search:*"],
+    "issue-ideate": ["next:*", "search:*", "config:*"],
+    "issue-new": ["labels", "template:*", "search:*", "config:*"],
     "issue-next": ["next:*", "labels"],
     "issue-refine": [
         "show:*",
@@ -37,14 +37,15 @@ PRE_APPROVED = {
         "check:*",
         "set:*",
         "ac:*",
+        "config:*",
     ],
     "issue-autopilot": ["next:*", "show:*"],
-    "issue-implement": ["show:*", "set:*"],
-    "issue-merge": [],
-    "issue-review": ["review:*", "show:*"],
+    "issue-implement": ["show:*", "set:*", "config:*"],
+    "issue-merge": ["config:*"],
+    "issue-review": ["review:*", "show:*", "config:*"],
     "issue-setup": [],
-    "issue-ship": ["show:*", "review:*", "ac:*"],
-    "issue-verify": ["ac:*", "section:*"],
+    "issue-ship": ["show:*", "review:*", "ac:*", "config:*"],
+    "issue-verify": ["ac:*", "section:*", "config:*"],
 }
 
 # What several skills need to say, in the same words in each.
@@ -84,6 +85,9 @@ UV_SANDBOXED = (
     "user https://github.com/Toilal/pacenotes/blob/main/plugin/README.md"
     f"#{SANDBOX_ANCHOR}, and stop."
 )
+CONFIGURED_AUTONOMY = (
+    "`pacenotes config autonomy` printing `true` counts as `autonomy` given."
+)
 DELEGATES = "Its rules are in it, not here."
 CHECKOUT = "Run in the worktree of the issue's branch."
 SHARED = {
@@ -100,6 +104,15 @@ SHARED = {
     },
     WRITES_ISSUE: {"issue-new", "issue-refine", "issue-review", "issue-verify"},
     AUTONOMY: {
+        "issue-new",
+        "issue-refine",
+        "issue-ship",
+        "issue-implement",
+        "issue-review",
+        "issue-verify",
+        "issue-merge",
+    },
+    CONFIGURED_AUTONOMY: {
         "issue-new",
         "issue-refine",
         "issue-ship",
