@@ -18,6 +18,7 @@ from pacenotes.acceptance import (
     mark,
     normalize,
     of_issue,
+    read,
     render,
 )
 from pacenotes.cli import main
@@ -468,9 +469,87 @@ def test_a_section_quoting_anchors_in_a_closed_block_is_filled(quoted: str) -> N
         assert find(parse(_filled(body))[1], "context").content == "Fixed."
 
 
+@pytest.mark.parametrize(
+    ("first", "code"),
+    [
+        ("", "```\ncode\n```"),
+        ("", "~~~\n  code\n~~~"),
+        (" ", "```\ncode\n```"),
+        ("- ", "      code"),
+        ("* ", "  ```\n  code\n  ```"),
+        ("- ", "```\ncode\n```"),
+        ("1. ", "```\ncode\n```"),
+    ],
+)
+@pytest.mark.parametrize("where", ["between", "after"])
+def test_code_that_shows_the_same_under_an_item_is_kept_as_it_is(
+    first: str, code: str, where: str
+) -> None:
+    lines = [f"{first}When a, then b.", f"{first}When c, then d."]
+    lines.insert(1 if where == "between" else 2, code)
+
+    out = normalize("\n\n".join(lines), [])
+
+    criteria, malformed = read(out)
+    assert malformed == []
+    assert [c.text for c in criteria] == ["When a, then b.", "When c, then d."]
+    assert f"\n\n{code}" in out
+    assert normalize(out, criteria) == out
+
+
+@pytest.mark.parametrize(
+    ("first", "code"),
+    [
+        ("", "    x = 1"),
+        ("", "     x = 1"),
+        ("", "      x = 1"),
+        ("", "\tx = 1"),
+        ("", "  ```\ncode\n  ```"),
+        ("1. ", "       code"),
+        ("1. ", "   ```\n   code\n   ```"),
+        ("10. ", "        code"),
+        ("-   ", "        code"),
+        ("- \t", "\t\tcode"),
+    ],
+)
+@pytest.mark.parametrize("where", ["between", "after"])
+def test_code_that_would_show_otherwise_under_an_item_is_refused(
+    first: str, code: str, where: str
+) -> None:
+    lines = [f"{first}When a, then b.", f"{first}When c, then d."]
+    lines.insert(1 if where == "between" else 2, code)
+
+    with pytest.raises(AcceptanceError, match="indent it under the criterion above"):
+        normalize("\n\n".join(lines), [])
+
+
+def test_code_read_out_of_an_item_is_out_of_format() -> None:
+    first, second = REAL.splitlines()
+    text = f"{first}\n\nOut of the list.\n\n    code\n\n{second}"
+
+    criteria, malformed = read(text)
+
+    assert [c.id for c in criteria] == ["AC-1", "AC-2"]
+    assert malformed == ["Out of the list.", "    code"]
+
+
 def test_an_example_quoting_a_sections_separator_is_refused_on_the_safe_side() -> None:
     block = _block("---\n\n<!-- pacenotes:section a -->")
     body = replace(BODY, "context", f"Example:\n\n{block}")
 
     with pytest.raises(SectionError, match="for an example quoting them, edit it"):
         _filled(body)
+
+
+def test_code_before_the_first_criterion_is_kept_as_it_is() -> None:
+    out = normalize("    code\n\nWhen a, then b.", [])
+
+    assert out.startswith("    code\n\n- [ ] <!-- pacenotes:ac AC-1 -->")
+    assert read(out)[1] == []
+
+
+def test_code_in_a_nested_item_is_refused() -> None:
+    text = "- When a.\n\n    - nested\n\n          code\n\n- When c."
+
+    with pytest.raises(AcceptanceError, match="indent it under the criterion above"):
+        normalize(text, [])
