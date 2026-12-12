@@ -916,12 +916,19 @@ def test_check_refuses_what_it_cannot_check(
     assert said in err
 
 
+@pytest.mark.parametrize("content", [None, "é".encode("latin-1")])
 def test_check_without_its_rule_file_says_so(
-    host: Host, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    host: Host,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    content: bytes | None,
 ) -> None:
     host.put("pull/9", _reopened())
+    rule = tmp_path / "rule.md"
+    if content is not None:
+        rule.write_bytes(content)
 
-    assert main(["review", "7", "check", "F1", "--rule", str(tmp_path / "no")]) == 1
+    assert main(["review", "7", "check", "F1", "--rule", str(rule)]) == 1
 
     assert "the rule's file cannot be read" in capsys.readouterr().err
 
