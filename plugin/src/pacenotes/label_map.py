@@ -54,7 +54,7 @@ def read(
     names = {str(label["name"]).lower(): str(label["name"]) for label in existing}
     mappings: list[LabelMap] = []
     for text in written:
-        old, equals, new = text.partition("=")
+        old, equals, new = text.rpartition("=")
         old, new = old.strip(), new.strip()
         if not equals or not old or not new:
             raise MappingError(f"--map {text!r}: write it OLD=NEW")
