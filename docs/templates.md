@@ -34,9 +34,12 @@ comment in one is none, and writing the issue leaves the block as it is. This is
 issue quotes pacenotes' own format, as above. A block nothing closes hides nothing, so
 that the sections after it are still found; `--fill` refuses a text holding one. A
 block a later one closes hides the sections between them, as on GitHub: filling the
-section it opens in is refused until it is closed, since that would erase them. They
-are known by the issue's template, the repository's own or else pacenotes': a section
-of it the issue has only in code is hidden, not quoted.
+section it opens in is refused until it is closed, since that would erase them.
+Nothing tells them for sure from an example quoting them, so a shown anchor counts as a
+hidden section when it follows the `---` line written before each section, or when it
+is a section of the issue's template (the repository's own, else pacenotes') that the
+issue has nowhere else. An example quoting one of those is refused too: edit that
+section on GitHub.
 
 `pacenotes section NUMBER` lists an issue's sections and how far each is filled;
 `pacenotes section NUMBER --fill ID=FILE` replaces sections' content and nothing else.

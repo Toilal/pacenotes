@@ -374,7 +374,7 @@ def test_a_section_hiding_the_next_ones_in_a_block_left_open_is_not_written(
 
     assert main(["section", "12", "--fill", f"context={text}"]) == 1
 
-    told = "context: a code block opened in it is closed only further down"
+    told = "context: it shows the sections"
     err = capsys.readouterr().err
     assert told in err
     assert "specs" in err
@@ -548,19 +548,23 @@ HIDING = [
 def test_a_block_left_open_hiding_sections_of_the_template_is_not_filled(
     opened: str, closing: str, separated: bool
 ) -> None:
-    body = BODY if separated else BODY.replace("\n---\n", "\n")
-    body = replace(body, "context", f"See:\n\n{opened}\nlog")
+    body = replace(BODY, "context", f"See:\n\n{opened}\nlog")
     body = replace(body, "links", f"{closing}\n\nAnd more.")
+    if not separated:
+        body = body.replace("\n---\n", "\n")
 
-    with pytest.raises(SectionError, match="sections specs, screens, links as code"):
+    with pytest.raises(SectionError, match="sections specs, screens, links in code"):
         _filled(body)
 
 
-def test_an_example_quoting_a_separator_and_anchors_is_filled() -> None:
+def test_an_example_quoting_a_separator_and_anchors_is_refused_on_the_safe_side() -> (
+    None
+):
     block = _block("---\n\n<!-- pacenotes:section acceptance -->\n---\n")
     body = replace(BODY, "context", f"Example:\n\n{block}")
 
-    assert find(parse(_filled(body))[1], "context").content == "Fixed."
+    with pytest.raises(SectionError, match="the sections acceptance in code"):
+        fill(body, {"context": "Fixed."})
 
 
 def _repository(root: Path, kind: str, sections: list[str]) -> str:
@@ -599,12 +603,12 @@ def test_the_repositorys_own_sections_hidden_by_a_block_left_open_are_kept(
     monkeypatch.chdir(tmp_path)
     body = _repository(tmp_path, "feature", ["brief", "context", "risks", "acceptance"])
     body = replace(body, "context", "```\nlog")
-    body = replace(body, "acceptance", "```py\nx = 1\n```")
+    body = replace(body, "acceptance", "```py\nx = 1\n```").replace("\n---\n", "\n")
     assert [s.id for s in parse(body)[1]] == ["brief", "context"]
 
     assert _section_fill(fake_gh, tmp_path, body, []) == 1
 
-    assert "the sections risks, acceptance as code" in capsys.readouterr().err
+    assert "the sections risks, acceptance in code" in capsys.readouterr().err
     assert not [c for c in fake_gh.calls if c[1] == "edit"]
 
 
@@ -630,11 +634,29 @@ def test_an_issue_without_its_marker_is_known_by_its_label(
     monkeypatch.chdir(tmp_path)
     body = BODY.replace("<!-- pacenotes:template feature -->\n", "")
     body = replace(body, "context", "```\nlog")
-    body = replace(body, "links", "```\nx = 1\n```")
+    body = replace(body, "links", "```\nx = 1\n```").replace("\n---\n", "\n")
 
     assert _section_fill(fake_gh, tmp_path, body, ["type:feature"]) == 1
-    assert "specs, screens, links as code" in capsys.readouterr().err
-    assert _section_fill(fake_gh, tmp_path, body, []) == 0
+    assert "specs, screens, links in code" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_sections_pacenotes_wrote_are_kept_whatever_the_template_says(
+    fake_gh: FakeGh,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    own: bool,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    if own:
+        _repository(tmp_path, "feature", ["brief", "context", "acceptance"])
+    body = BODY.replace("<!-- pacenotes:template feature -->\n", "")
+    body = replace(body, "context", "```\nlog")
+    body = replace(body, "links", "```\nx = 1\n```")
+
+    assert _section_fill(fake_gh, tmp_path, body, ["type:feature"] * own) == 1
+    assert "specs, screens, links in code" in capsys.readouterr().err
 
 
 def test_ac_keeps_the_sections_a_block_left_open_in_the_criteria_hides(
@@ -650,7 +672,7 @@ def test_ac_keeps_the_sections_a_block_left_open_in_the_criteria_hides(
 
     assert main(["ac", "12", "--format"]) == 1
 
-    assert "the sections files, out_of_scope as code" in capsys.readouterr().err
+    assert "the sections files, out_of_scope in code" in capsys.readouterr().err
     assert not [c for c in fake_gh.calls if c[1] == "edit"]
 
 
@@ -671,3 +693,12 @@ def test_criteria_made_of_code_alone_are_kept_as_they_are() -> None:
 def test_code_after_what_closes_an_item_is_refused(text: str) -> None:
     with pytest.raises(AcceptanceError, match="indent it under the criterion above"):
         normalize(text, [])
+
+
+@pytest.mark.parametrize("rule", ["----", "***", "___", "- - -", " * * *"])
+def test_sections_after_any_rule_are_kept(rule: str) -> None:
+    body = replace(BODY, "context", "```\nlog")
+    body = replace(body, "links", "```\nx = 1\n```").replace("\n---\n", f"\n{rule}\n")
+
+    with pytest.raises(SectionError, match="specs, screens, links in code"):
+        fill(body, {"context": "Fixed."})
