@@ -442,3 +442,21 @@ def test_a_reason_stays_linked_at_the_pass_it_was_given_after(
     text = render(review, URL, links=links)
 
     assert f"[`src/app.py:3`]({URL}/blob/{first}/src/app.py#L3) rules it out." in text
+
+
+def test_link_without_a_checkout_writes_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    review = render(_review("b" * 40, "a" * 40), URL)
+    comment = {"body": review, "viewerDidAuthor": True, "url": f"{URL}/issues/7#c-5"}
+    body = fill(template("feature", "en"), {"specs": "Read `src/app.py:3`."})
+    fake_gh.on("issue", "view", returns=_posted_issue(body, [comment]))
+
+    assert main(["link", "7"]) == 1
+
+    assert "no link without a checkout" in capsys.readouterr().err
+    assert [call[:2] for call in fake_gh.calls] == [["issue", "view"]]
