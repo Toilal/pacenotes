@@ -29,8 +29,6 @@ def run(args: argparse.Namespace) -> int:
         create = ["issue", "create", "--title", args.title, "--body-file", path]
         if unique:
             create += ["--label", ",".join(unique)]
-        if args.blocked_by:
-            create += ["--blocked-by", ",".join(map(str, args.blocked_by))]
         try:
             url = gh.run(create, args.repo).strip().splitlines()[-1]
         except gh.GhError as error:
@@ -40,4 +38,14 @@ def run(args: argparse.Namespace) -> int:
         print(json.dumps({"number": number, "url": url, "labels": unique}))
     else:
         print(f"#{number} {url}")
+    if args.blocked_by:
+        blockers = ",".join(map(str, args.blocked_by))
+        add = ["issue", "edit", str(number), "--add-blocked-by", blockers]
+        try:
+            gh.run(add, args.repo)
+        except gh.GhError as error:
+            raise gh.GhError(
+                f"#{number} is opened, not its links: {error} "
+                f"(pacenotes set {number} --blocked-by …)"
+            ) from None
     return 0
