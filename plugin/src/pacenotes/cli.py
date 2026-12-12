@@ -195,6 +195,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     show.add_argument("--json", action="store_true", help="print JSON")
 
+    issues = _add_command(
+        sub,
+        "issues",
+        "Every issue, open then closed, with where it stands and its In short text.",
+        repo,
+    )
+    issues.add_argument(
+        "--limit", type=int, default=500, help="how many to read (default: 500)"
+    )
+    issues.add_argument("--json", action="store_true", help="print JSON")
+
     search = _add_command(
         sub, "search", "Issues open or closed matching words: one line each.", repo
     )

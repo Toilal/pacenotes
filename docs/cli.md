@@ -107,6 +107,19 @@ new one when it is over, unless a branch has that name already. An issue with no
 kind label is refused, with the command that gives it one.
 
 ```
+pacenotes issues [--limit N] [--json]
+```
+
+Every issue, read only: the open ones by number, newest first, then the closed ones by
+the date they were closed, latest first. One line each, `#19 refine · feature ·
+priority:medium · size:S · Title`, the labels it lacks left out, then its "In short"
+text indented on one line, when it has one. Where it stands: an open issue's status,
+else `open`; a closed one's `done`, `turned down` (closed as not planned) or
+`duplicate`. `--limit` (500) says how many are read; as many as the limit, stderr says
+there may be more. `--json` gives a list of `number`, `title`, `state`, `kind`,
+`priority`, `size`, `brief`, `url`.
+
+```
 pacenotes search WORDS… [--limit N] [--json]
 ```
 
@@ -374,7 +387,7 @@ on any error.
 | Skill | Runs | Hands off to |
 |---|---|---|
 | `issue-setup` | `setup`, `set`, `adopt` | |
-| `issue-ideate` | `next`, `search`, `config` | `issue-new`, `issue-refine` |
+| `issue-ideate` | `issues`, `show`, `search`, `config` | `issue-new`, `issue-refine` |
 | `issue-audit` | `next`, `search`, `config` | `issue-new`, `issue-refine` |
 | `issue-new` | `labels`, `search`, `template`, `new`, `config` | `issue-setup`, `issue-card`, `issue-refine` |
 | `issue-card` | `show` | |
