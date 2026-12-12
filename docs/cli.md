@@ -215,7 +215,11 @@ they leave is listed in their panel, dismissed with why.
 
 Other details of the actions:
 
-- **`brief FILE --commit SHA`** opens a pass and prints the task of its reviewer. `FILE` is
+- **`brief FILE --commit SHA`** opens a pass and prints the task of its reviewer, who
+  records its answer itself: the task ends with the file to write it to,
+  `pacenotes-review-NUMBER-BRIEF.json` in the system's temporary folder, and the whole
+  command that records it, `pass` with the CLI as it was started (`uv run -q --script`
+  and the script's path from the plugin) and `--repo` when given. `FILE` is
   what the native review found, as it gave it: a JSON list, `[]` for none; `SHA` is the
   commit it read, which must be the one the branch is at. The pass is saved in the
   comment first: the native findings, numbered `N1`…, the commit and the fixes to check.
@@ -238,7 +242,8 @@ Other details of the actions:
   Each native finding has one place in it: in the `native` of a finding (several when
   they are the same defect), `known` as a finding of an earlier pass (one that is fixed
   is then in `reopened` too), or `dismissed` with a reason. Otherwise nothing is
-  recorded, and it says which ones are wrong. A fix made since the brief is left to the
+  recorded, and it names every entry at fault (`findings[2].criticality`, `N3`,
+  `reopened.F1`…), one a line, with what is expected there. A fix made since the brief is left to the
   next pass. Without a pass under way, it records a review made elsewhere on the current
   commit, a JSON list of findings or `{"findings": […], "reopened": {…}}`, and refuses
   the answer to a brief: it is recorded already. An object without its `findings` list,
