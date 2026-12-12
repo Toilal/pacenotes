@@ -127,56 +127,31 @@ def _lines(text: str) -> Iterator[tuple[str, str, bool]]:
     before it and whether, written under a criterion's item, they show the same; then
     ('', the code after the last one, the same) when there is some."""
     held: list[str] = []
-    column, blank, first = 0, False, True
-    for line, code in zip(text.splitlines(), markdown.code_lines(text), strict=True):
-        if code:
+    bases = markdown.code_bases(text)
+    first = True
+    for at, line in enumerate(text.splitlines()):
+        if bases[at]:
             held.append(line)
         elif line.strip():
-            yield line, _joined(held), first or _fits(held, column)
-            column = _item_column(line.expandtabs(4), column, blank or bool(held))
-            held, blank, first = [], False, False
-        else:
-            blank = True
-            if held:
-                held.append(line)
+            yield line, _joined(held), first or _fits(held, bases[at - len(held) : at])
+            held, first = [], False
+        elif held:
+            held.append(line)
     if held:
-        yield "", _joined(held), _fits(held, column)
+        end = len(bases)
+        yield "", _joined(held), first or _fits(held, bases[end - len(held) :])
 
 
 def _joined(lines: list[str]) -> str:
     return "\n".join(lines).strip("\n")
 
 
-ITEM_START = re.compile(r" *(?:[-*+]|\d{1,9}[.)])(?: {1,4}|$)")
-
-
-def _item_column(line: str, column: int, after_a_break: bool) -> int:
-    """Where the content of the list item the line is in starts, 0 out of any."""
-    opening = ITEM_START.match(line)
-    if opening:
-        return len(opening[0])
-    return 0 if after_a_break and _indent(line) < column else column
-
-
-def _fits(lines: list[str], column: int) -> bool:
-    """Whether code read in an item whose content starts at that column (0 out of
-    any) shows the same under a criterion's item, whose content starts at 2: read in
-    such an item, or fenced at the margin, out of any item."""
-    shown = [line for line in lines if line.strip()]
-    if not shown:
-        return True
-    first = _indent(_expanded(shown[0]))
-    return column == 2 or first < 2
-
-
-def _indent(line: str) -> int:
-    return len(line) - len(line.lstrip(" "))
-
-
-def _expanded(line: str) -> str:
-    """The line with the tabs of its indentation as spaces."""
-    rest = line.lstrip(" \t")
-    return line[: len(line) - len(rest)].expandtabs(4) + rest
+def _fits(lines: list[str], read: list[tuple[int, int] | None]) -> bool:
+    """Whether code lines, read where their containers left them at `read`, are left
+    at the same place under a criterion's item, so showing the same there."""
+    while lines and not lines[-1].strip():
+        lines, read = lines[:-1], read[:-1]
+    return markdown.code_bases("\n".join(["- item", "", *lines]))[2:] == read
 
 
 CODE_MOVED = (

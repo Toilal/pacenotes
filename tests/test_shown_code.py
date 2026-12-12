@@ -653,3 +653,22 @@ def test_ac_keeps_the_sections_a_block_left_open_in_the_criteria_hides(
 
     assert "the sections files, out_of_scope as code" in capsys.readouterr().err
     assert not [c for c in fake_gh.calls if c[1] == "edit"]
+
+
+def test_criteria_made_of_code_alone_are_kept_as_they_are() -> None:
+    assert normalize("    code", []) == "    code"
+    assert read("    code") == ([], [])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- When a.\n> q\n\n    code\n\n- When c.",
+        "- When a.\n# Heading\n\n    code\n\n- When c.",
+        "When a.\n\n* * *\n\n    code\n\nWhen c.",
+        "- When a.\n\n- - -\n\n    code",
+    ],
+)
+def test_code_after_what_closes_an_item_is_refused(text: str) -> None:
+    with pytest.raises(AcceptanceError, match="indent it under the criterion above"):
+        normalize(text, [])
