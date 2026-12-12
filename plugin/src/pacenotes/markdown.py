@@ -135,6 +135,7 @@ class _Reader:
         self.in_paragraph = False
         self.empty_item = 0
         self.never_closed: list[str] = []
+        self.indented: Span | None = None
 
     def read(self) -> None:
         lines = re.findall(r"[^\n]*\n|[^\n]+", self.text)
@@ -175,9 +176,7 @@ class _Reader:
             del self.containers[depth:]
             self.containers += opened
             self.in_paragraph = False
-            self.spans.append(
-                Span(starts[at] + line.start, starts[at] + len(line.text), True)
-            )
+            self._indented(starts[at] + line.start, starts[at] + len(line.text))
             return at + 1
         new_block = line.indent <= 3 and (
             FENCE.match(rest)
@@ -200,6 +199,16 @@ class _Reader:
             return at + 1
         self.in_paragraph = False
         return self._block(lines, starts, at, line)
+
+    def _indented(self, start: int, end: int) -> None:
+        """An indented line of code, in the block of the one before when only blank
+        lines part them: those are the block's."""
+        last = self.indented
+        if last and self.spans[-1] is last and not self.text[last.end : start].strip():
+            self.spans[-1] = Span(last.start, end, True)
+        else:
+            self.spans.append(Span(start, end, True))
+        self.indented = self.spans[-1]
 
     def _block(self, lines: list[str], starts: list[int], at: int, line: _Line) -> int:
         fenced = FENCE.match(line.rest)

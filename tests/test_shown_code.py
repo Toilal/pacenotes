@@ -410,3 +410,15 @@ def test_a_language_shown_in_a_repositorys_template_is_none(
 
     assert body.startswith(QUOTED)
     assert "<!-- pacenotes:template bug -->\n<!-- pacenotes:lang en -->\n" in body
+
+
+def test_the_blank_lines_of_indented_code_are_kept() -> None:
+    first, second = REAL.splitlines()
+    code = "      one\n\n\n\n      two"
+    body = replace(BODY, "acceptance", f"{first}\n\n{code}\n\n{second}")
+
+    assert without_hints(code) == code
+    marked_ = mark(of_issue(body)[1], ["AC-2"], DEFERRED, "on the next release")
+    written = replace(body, "acceptance", render(marked_))
+    assert code in written
+    assert markdown.code_lines(code) == [True] * 5
