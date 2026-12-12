@@ -490,7 +490,7 @@ def _check(
         )
     try:
         rule = rule_file.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         raise ReviewError(f"the rule's file cannot be read: {error}") from None
     root = Path.cwd()
     last = reopened[-1]
