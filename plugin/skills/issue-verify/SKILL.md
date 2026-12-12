@@ -2,7 +2,7 @@
 name: issue-verify
 description: "Prove each acceptance criterion of an issue from its branch (a test, a command, a check) and record it on the issue, or defer one only a deployment can check. 'verify the criteria of #12', 'is #12 accepted'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Verify the acceptance criteria
@@ -22,6 +22,7 @@ code, commands and names stay as they are.
 
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
+`pacenotes config autonomy` printing `true` counts as `autonomy` given.
 Run in the worktree of the issue's branch.
 
 `pacenotes ac <N>` lists the criteria and where each stands; lines it reports out of

@@ -2,6 +2,7 @@
 name: issue-merge
 description: "Land an issue's pull request: branch up to date, checks green, final description, the acceptance and review gates, merge, cleanup. 'merge #12', 'finish the PR', 'land it'."
 argument-hint: "<issue number> [autonomy]"
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Merge an issue's pull request
@@ -18,6 +19,7 @@ personal data, credentials or internal names.
 
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
+`pacenotes config autonomy` printing `true` counts as `autonomy` given.
 Run in the worktree of the issue's branch.
 
 1. **Up to date**: bring in the default branch as the repository's history does (rebase
@@ -36,9 +38,10 @@ Run in the worktree of the issue's branch.
    - It refuses while a criterion is pending (the `issue-verify` skill) or the review is
      not clean (`issue-review`). `--force` is the user's call, never yours.
    - A rule of the repository holds the PR: stop, and say which.
-5. **Clean up**: ask to remove the worktree; then `ExitWorktree` with `remove`
-   (`discard_changes: true` only when all it holds is merged), and `git branch -D` on its
-   branch. Never touch another session's.
+5. **Clean up**: `pacenotes config merge.worktree` says what becomes of the worktree:
+   `ask` to remove it, `remove` it, or `keep` it. Removing it is `ExitWorktree` with
+   `remove` (`discard_changes: true` only when all it holds is merged), then
+   `git branch -D` on its branch. Never touch another session's.
 
 Code changed here, by a conflict or a fix, goes through the `issue-review` skill before
 the merge.

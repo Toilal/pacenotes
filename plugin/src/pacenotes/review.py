@@ -4,8 +4,8 @@ findings each one reported and how each was settled, and what the loop does next
 A pass is Claude Code's native review, then a reviewer with a fresh context who says
 what each native finding is worth, checks the fixes and looks for more. It is opened
 with the native findings and recorded with the reviewer's answer. The loop reviews again
-while a finding that blocks the merge was fixed since the last pass, up to MAX_PASSES;
-past it, each pass is the user's call.
+while a finding that blocks the merge was fixed since the last pass, up to its
+`max_passes`, MAX_PASSES unless configured; past it, each pass is the user's call.
 """
 
 from __future__ import annotations
@@ -139,6 +139,7 @@ class Review:
     passes: list[Pass] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     opened: Opened | None = None
+    max_passes: int = MAX_PASSES
 
     def get(self, ids: list[str]) -> list[Finding]:
         known = {f.id: f for f in self.findings}
@@ -167,7 +168,7 @@ class Review:
             return SETTLE
         if not any(f.blocks for f in self.to_verify()):
             return CLEAN
-        return CAP if len(self.passes) >= MAX_PASSES else AGAIN
+        return CAP if len(self.passes) >= self.max_passes else AGAIN
 
     def blocking(self) -> str:
         """Why a merge waits for this review, or ''."""
@@ -197,7 +198,7 @@ class Review:
         if self.open():
             ids = " ".join(f.id for f in self.open())
             raise ReviewError(f"settle {ids} before reviewing again")
-        if len(self.passes) >= MAX_PASSES and not (extra or self.opened):
+        if len(self.passes) >= self.max_passes and not (extra or self.opened):
             raise ReviewError(
                 f"{len(self.passes)} passes run already: the user decides, "
                 f"and --extra allows one more"

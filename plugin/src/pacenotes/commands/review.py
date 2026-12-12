@@ -11,12 +11,12 @@ from typing import Any
 
 from pacenotes import comments, gh, git, proof, review_place
 from pacenotes.commands.pr import repository
+from pacenotes.config import for_checkout
 from pacenotes.review import (
     CAP,
     CLEAN,
     DISMISSED,
     FILED,
-    MAX_PASSES,
     MINOR,
     REVIEWING,
     SETTLE,
@@ -33,7 +33,6 @@ from pacenotes.schema import SIZE_PREFIX
 from pacenotes.templates import language_of, said
 
 FIELDS = f"body,comments,labels,url,{review_place.CLOSED_BY}"
-LIGHT = {"XS", "S"}
 NATIVE_OPTIONS = "--include-nits --include-pre-existing"
 OR_DISMISS = "or dismiss ID --reason PROOF"
 _LEFT = "the review on the issue is left there, the one on {} is another review"
@@ -149,9 +148,14 @@ def _settle_hint(finding: Finding) -> str:
     return f"{finding.id} ({finding.grade}): {hint}"
 
 
-def _light(item: dict[str, Any]) -> bool:
-    names = {str(label.get("name", "")) for label in item.get("labels", [])}
-    return bool({f"{SIZE_PREFIX}{s}" for s in LIGHT} & names)
+def _size(item: dict[str, Any]) -> str | None:
+    names = [str(label.get("name", "")) for label in item.get("labels", [])]
+    sizes = [n.removeprefix(SIZE_PREFIX) for n in names if n.startswith(SIZE_PREFIX)]
+    return sizes[0] if sizes else None
+
+
+def _when(review: Review) -> str:
+    return "next" if review.passes else "first"
 
 
 def _level(
@@ -161,13 +165,22 @@ def _level(
     pr: dict[str, Any] | None,
     repo: str | None,
 ) -> str:
-    """The native review's effort: medium when every issue it is for is XS or S, else
-    high; medium once the branch was read whole."""
-    if review.passes:
-        return "medium"
+    """The native review's effort, as configured for the largest issue it is for, at
+    pass 1 or after."""
     others = review_place.issues(number, pr)[1:]
-    light = _light(item) and all(_light(_issue(other, repo)) for other in others)
-    return "medium" if light else "high"
+    sizes = [_size(item), *(_size(_issue(other, repo)) for other in others)]
+    return for_checkout(repo).level(_when(review), sizes)
+
+
+def _agent(review: Review, repo: str | None) -> str:
+    """The model and effort configured for the reviewer's agent, as `next:` says it."""
+    config = for_checkout(repo)
+    parts = [
+        f"{part} {value}"
+        for part in ("model", "effort")
+        if (value := config.get(f"review.analysis.{_when(review)}.{part}"))
+    ]
+    return f", to an agent with {' and '.join(parts)}" if parts else ""
 
 
 def _start(review: Review, base: str, head: str, root: Path) -> str:
@@ -204,7 +217,7 @@ def _steps(
 {options}{start}...{head}"
   2. its findings, all and as they are, as a JSON list to FILE, then \
 `{cli} brief FILE --commit {head[:12]}{extra}`: the task of a reviewer with a fresh \
-context
+context{_agent(review, repo)}
   3. that reviewer's JSON answer to `{cli} pass FILE`"""
 
 
@@ -267,7 +280,7 @@ def _next(
             f"one more pass:{steps}"
         )
     return (
-        f"pass {len(review.passes) + 1} of {MAX_PASSES} at most:"
+        f"pass {len(review.passes) + 1} of {review.max_passes} at most:"
         f"{_steps(number, review, item, pr, repo)}"
     )
 
@@ -389,7 +402,7 @@ def run(args: argparse.Namespace) -> int:
     number, repo, action = args.number, args.repo, args.action
     item = _issue(number, repo)
     found = review_place.pull_request(number, item, repo)
-    review = review_place.load(item, found)
+    review = review_place.load(item, found, repo)
     if action == "brief":
         if args.file:
             pr = review_place.needed(number, found)

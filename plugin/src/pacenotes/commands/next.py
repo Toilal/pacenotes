@@ -4,6 +4,7 @@ import argparse
 import json
 
 from pacenotes import gh
+from pacenotes.config import for_checkout
 from pacenotes.issues import FIELDS, Issue, ranked, with_status
 
 
@@ -28,7 +29,12 @@ def run(args: argparse.Namespace) -> int:
         args.repo,
     )
     issues = [Issue.from_gh(item) for item in items]
-    best = ranked(issues)[: max(args.limit, 0)]
+    limit = (
+        args.limit
+        if args.limit is not None
+        else for_checkout(args.repo).get("next.limit")
+    )
+    best = ranked(issues)[: max(limit, 0)]
     doing = with_status(issues, "doing")
     blocked = with_status(issues, "blocked")
     if args.json:

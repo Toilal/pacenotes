@@ -2,7 +2,7 @@
 name: issue-implement
 description: "Build a refined GitHub issue in a Claude worktree: its branch, the change with its tests, a draft pull request from the first commit. 'implement #12', 'code this ticket', 'start on #12'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Implement an issue
@@ -19,6 +19,7 @@ personal data, credentials or internal names.
 
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
+`pacenotes config autonomy` printing `true` counts as `autonomy` given.
 
 1. **Start**: `pacenotes show <N> --comments none` is the spec. Neither
    `status:ready` nor `status:doing`: stop, the `issue-refine` skill comes first. Then

@@ -2,7 +2,7 @@
 name: issue-new
 description: "Open a GitHub issue in this repository from a bug, an idea or the conversation, on its template and with pacenotes' labels: 'open an issue for this', 'file this bug', 'make a ticket of it', 'note this for later'."
 argument-hint: "[what the issue is about] [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes template:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes template:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Open an issue
@@ -23,6 +23,7 @@ code, commands and names stay as they are.
 Arguments: `$ARGUMENTS`: what the issue is about (by default, what the conversation is
 about), then `autonomy` to take the recommended answers and ask only about a decision
 that blocks.
+`pacenotes config autonomy` printing `true` counts as `autonomy` given.
 
 1. `pacenotes labels`: the labels and what each means. Any to create (`+`): the
    repository is not set up, offer the `issue-setup` skill first.

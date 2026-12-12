@@ -38,6 +38,10 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   the script's header and its lock file `scripts/pacenotes.lock` name, then keeps them
   in its own folders (`uv cache dir`, `uv python dir`). The runs after it need no
   network.
+- **Reads** its configuration, when there is one: `~/.pacenotes/config.yaml`,
+  `pacenotes.yaml` in Claude Code's folder and `.pacenotes/config.yaml` in the
+  repository
+  ([docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md)).
 - **Stores** nothing else on the machine: the state is the issues on GitHub.
 - No hook, no network request of its own beyond `gh` and uv's downloads.
 

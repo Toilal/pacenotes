@@ -55,7 +55,7 @@ Issues already on a template are left alone, those without a kind label listed.
 pacenotes next [--limit N] [--json]
 ```
 
-The open issues to take, best first (5 by default), then those being built and those
+The open issues to take, best first (`next.limit`, 5 by default), then those being built and those
 blocked. `--json` prints `{"next": [...], "doing": [...], "blocked": [...]}`, each
 issue with its `number`, `title`, `status`, `priority`, `kind`, `size` and `url`.
 
@@ -277,26 +277,40 @@ again, nor a pass under way (`--force` to merge anyway; it says so). That review
 one of the pull request it merges, else the one still on the issue; a pull request never
 reviewed is merged, and `merge` says so. Where GitHub is set to write the description in
 the commit, `merge` gives it without its comments nor the sections left empty, and with
-the co-authors GitHub names. It marks it ready, merges it with the method
+the co-authors GitHub names. It marks it ready, merges it with `merge.method` when the
+configuration sets one, else with the method
 the repository allows that the base branch's last 30 commits use most (merge commits,
 squashed `(#N)` subjects, or a linear history: rebase), and stops when a rule holds it.
 Then checks the issue closed and removes its status, deletes the branch on origin
 (unless GitHub does, or it is a fork's) and pulls the main checkout when it is on the
 base branch. Run again on a merged pull request, it does the rest.
 
+## Configuration
+
+```
+pacenotes config [KEY] [--json] [--repo OWNER/NAME]
+```
+
+The configuration in force where it runs: each key, its value, and the file it comes
+from or `default`. A key the repository's file gives but only a personal file sets is
+said not read. With `KEY`, that value alone, or the keys of that group; `--json` gives
+each key's value and source. The files, the keys and what each changes are in
+[configuration.md](configuration.md). A value not allowed, or a file that is not YAML,
+stops every command that reads the configuration, naming the file and the key.
+
 ## In Claude Code
 
 | Skill | Runs | Hands off to |
 |---|---|---|
 | `issue-setup` | `setup`, `set`, `adopt` | |
-| `issue-ideate` | `next`, `search` | `issue-new`, `issue-refine` |
-| `issue-new` | `labels`, `search`, `template`, `new` | `issue-setup`, `issue-card`, `issue-refine` |
+| `issue-ideate` | `next`, `search`, `config` | `issue-new`, `issue-refine` |
+| `issue-new` | `labels`, `search`, `template`, `new`, `config` | `issue-setup`, `issue-card`, `issue-refine` |
 | `issue-card` | `show` | |
 | `issue-next` | `next`, `labels` | `issue-setup`, `issue-ship`, `issue-refine`, `issue-autopilot` |
-| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check` | `issue-card`, `issue-ship` |
+| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config` | `issue-card`, `issue-ship` |
 | `issue-autopilot` | `next`, `show` | `issue-new`, `issue-refine`, `issue-ship` |
-| `issue-ship` | `show`, `review`, `ac` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
-| `issue-implement` | `show`, `set`, `pr`, `template` | `issue-refine` |
-| `issue-review` | `review`, `show`, `pr` | `issue-new` |
-| `issue-verify` | `ac`, `section`, `pr` | `issue-review` |
-| `issue-merge` | `pr`, `merge` | `issue-verify`, `issue-review` |
+| `issue-ship` | `show`, `review`, `ac`, `config` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
+| `issue-implement` | `show`, `set`, `pr`, `template`, `config` | `issue-refine` |
+| `issue-review` | `review`, `show`, `pr`, `config` | `issue-new` |
+| `issue-verify` | `ac`, `section`, `pr`, `config` | `issue-review` |
+| `issue-merge` | `pr`, `merge`, `config` | `issue-verify`, `issue-review` |
