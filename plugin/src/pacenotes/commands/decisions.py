@@ -56,7 +56,7 @@ def run(args: argparse.Namespace) -> int:
     for line in wrong:
         print(f"pacenotes: {line}", file=sys.stderr)
     shown = every if args.all else decisions.in_force(every)
-    paths = [decisions.stored(p, cwd, root) for p in args.path or []]
+    paths = [decisions.stored(p, cwd, root, existing=False) for p in args.path or []]
     shown = [d for d in shown if d.says(args.words) and all(d.covers(p) for p in paths)]
     if args.json:
         print(json.dumps([d.to_json() for d in shown], indent=2, ensure_ascii=False))

@@ -159,6 +159,7 @@ def test_decisions_lists_those_in_force(
         (["--path", "src/lib"], ["21"]),
         (["--path", "src"], []),
         (["--path", "src/libs"], []),
+        (["--path", "src/lib/new.py"], ["21"]),
         (["--path", "docs/b.md"], ["22"]),
         (["label", "PRIORITY"], ["21"]),
         (["label", "docs"], []),

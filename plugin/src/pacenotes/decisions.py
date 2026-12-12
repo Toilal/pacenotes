@@ -130,14 +130,15 @@ def file_name(issue: int, title: str) -> str:
     return name
 
 
-def stored(given: str, cwd: Path, root: Path) -> str:
-    """A path given from the current folder, as it is stored: from the top, with `/`."""
+def stored(given: str, cwd: Path, root: Path, *, existing: bool = True) -> str:
+    """A path given from the current folder, as it is stored: from the top, with `/`;
+    with `existing`, one that is in the checkout."""
     path = (cwd / given).resolve()
     try:
         relative = path.relative_to(root.resolve())
     except ValueError:
         raise DecisionError(f"{given} is outside the repository") from None
-    if not path.exists():
+    if existing and not path.exists():
         raise DecisionError(f"{given} is not in the checkout")
     return relative.as_posix()
 
