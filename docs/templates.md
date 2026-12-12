@@ -32,7 +32,9 @@ not secret.
 What a code block shows is text, as GitHub shows it: an anchor, a criterion, a box or a
 comment in one is none, and writing the issue leaves the block as it is. This is how an
 issue quotes pacenotes' own format, as above. A block nothing closes hides nothing, so
-that the sections after it are still found; `--fill` refuses a text holding one.
+that the sections after it are still found; `--fill` refuses a text holding one. A
+block a later one closes hides the sections between them, as on GitHub: filling the
+section it opens in is refused until it is closed, since that would erase them.
 
 `pacenotes section NUMBER` lists an issue's sections and how far each is filled;
 `pacenotes section NUMBER --fill ID=FILE` replaces sections' content and nothing else.

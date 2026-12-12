@@ -123,6 +123,7 @@ def test_an_example_of_criteria_before_the_real_ones_is_not_read() -> None:
     assert present
     assert [c.text for c in criteria] == ["When a, then b.", "When c, then d."]
     assert malformed == []
+    assert find(parse(replace(body, "specs", "Other."))[1], "specs").content == "Other."
 
 
 def test_merge_waits_on_the_real_criteria() -> None:
@@ -347,3 +348,23 @@ def test_a_proof_cut_from_its_criterion_by_code_is_refused() -> None:
     ):
         normalize(text, [])
     assert normalize(f"{criterion}\n  proof: tests pass", []).endswith("tests pass")
+
+
+def test_a_section_hiding_the_next_ones_in_a_block_left_open_is_not_written(
+    fake_gh: FakeGh, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = replace(BODY, "context", "See:\n\n```\nlog")
+    body = replace(body, "specs", "```py\nx = 1\n```")
+    assert "specs" not in [section.id for section in parse(body)[1]]
+    fake_gh.on("issue", "view", returns={"body": body})
+    text = tmp_path / "context.md"
+    text.write_text("Fixed.", encoding="utf-8")
+
+    assert main(["section", "12", "--fill", f"context={text}"]) == 1
+
+    told = "context: a code block opened in it is closed only further down"
+    err = capsys.readouterr().err
+    assert told in err
+    assert "specs" in err
+    assert not [c for c in fake_gh.calls if c[1] == "edit"]
+    assert replace(body, "brief", "Short.").count("x = 1") == 1
