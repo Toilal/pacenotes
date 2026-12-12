@@ -2,12 +2,14 @@
 name: issue-next
 description: "Pick the next GitHub issue to work on from the labels: refined first, then by priority, bugs first, smaller first. 'what should I work on', 'next ticket', 'what is left to do', 'show the backlog'."
 argument-hint: "[how many to list]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)"]
 ---
 
 # The next issue
 
-The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first.
 

@@ -2,12 +2,14 @@
 name: issue-card
 description: "Show a GitHub issue as a card, one screen to understand it without opening GitHub: why, what changes, what stays, the acceptance criteria, what is left to decide. 'show me #12', 'what is #12 about', 'the card of #12'."
 argument-hint: "<issue number>…"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
 ---
 
 # Show an issue's card
 
-The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first.
 

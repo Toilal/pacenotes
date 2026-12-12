@@ -180,7 +180,9 @@ def _unchanged(
         left = [c for c in left if c not in kept.values()]
         lines = [i for i in lines if i not in kept]
         best = sorted(left, key=lambda c: (c.id in given, c.status == PENDING))
-        kept.update(zip(lines, [c for c in left if c in best[: len(lines)]]))
+        kept.update(
+            zip(lines, [c for c in left if c in best[: len(lines)]], strict=False)
+        )
     return kept
 
 
@@ -266,7 +268,9 @@ def mark(
     marked = [replace(c, status=status, note=note, shown="") for c in criteria]
     return [
         new if new.id in ids else c
-        for c, new in zip(criteria, shown(marked, locate) if note else marked)
+        for c, new in zip(
+            criteria, shown(marked, locate) if note else marked, strict=True
+        )
     ]
 
 

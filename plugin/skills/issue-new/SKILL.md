@@ -2,12 +2,14 @@
 name: issue-new
 description: "Open a GitHub issue in this repository from a bug, an idea or the conversation, on its template and with pacenotes' labels: 'open an issue for this', 'file this bug', 'make a ticket of it', 'note this for later'."
 argument-hint: "[what the issue is about] [autonomy]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes template:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes template:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)"]
 ---
 
 # Open an issue
 
-The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first. What goes to git and GitHub is in the repository's language, without
 personal data, credentials or internal names.

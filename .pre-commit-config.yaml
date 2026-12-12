@@ -26,11 +26,11 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
-      - id: python-floor
-        name: nothing newer than Python 3.9
-        entry: uv run vermin --target=3.9- --violations --no-tips plugin/src plugin/scripts
+      - id: script-lock
+        name: the script's lock matches its header
+        entry: uv lock --script plugin/scripts/pacenotes --check
         language: system
-        types: [python]
+        files: ^plugin/scripts/
         pass_filenames: false
       - id: commitizen
         name: commitizen check

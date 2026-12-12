@@ -9,32 +9,38 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
-FLOOR_CHECK = "vermin --target=3.9- --violations --no-tips plugin/src plugin/scripts"
+SCRIPT = ROOT / "plugin" / "scripts" / "pacenotes"
+LOCK_CHECK = "uv lock --script plugin/scripts/pacenotes --check"
 
 
-def test_lint_and_the_pre_commit_hook_run_the_same_floor_check() -> None:
+def test_lint_and_the_pre_commit_hook_run_the_same_lock_check() -> None:
     for config in (".github/workflows/ci.yml", ".pre-commit-config.yaml"):
-        assert FLOOR_CHECK in (ROOT / config).read_text(), config
+        assert LOCK_CHECK in (ROOT / config).read_text(), config
 
 
 @pytest.mark.spawns
-def test_a_call_python_39_lacks_fails_the_floor_check(tmp_path: Path) -> None:
-    vermin = shutil.which("vermin")
-    if vermin is None:
-        pytest.skip("vermin is in the lint group: the `lint` job runs this test")
-    module = tmp_path / "pairs.py"
-    module.write_text("pairs = list(zip('ab', 'cd', strict=True))\n")
-    options = FLOOR_CHECK.split()[1:-2]
+def test_a_lock_that_no_longer_matches_the_script_fails_the_check(
+    tmp_path: Path,
+) -> None:
+    for name in ("pacenotes", "pacenotes.lock"):
+        shutil.copy2(SCRIPT.parent / name, tmp_path / name)
+    script = tmp_path / "pacenotes"
+    script.write_text(script.read_text().replace(">=3.12", ">=3.13"))
+    command = [*LOCK_CHECK.split()[:-2], str(script), "--check"]
 
-    done = subprocess.run(
-        [vermin, *options, str(module)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
 
     assert done.returncode == 1
-    assert "'zip(strict)' requires !2, 3.10" in done.stdout
+    assert "needs to be updated" in done.stderr
+
+
+@pytest.mark.spawns
+def test_the_lock_matches_the_script() -> None:
+    command = [*LOCK_CHECK.split()[:-2], str(SCRIPT), "--check"]
+
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
+
+    assert done.returncode == 0, done.stderr
 
 
 def test_an_unknown_marker_fails_the_test_run() -> None:

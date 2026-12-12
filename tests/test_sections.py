@@ -18,7 +18,9 @@ def test_replacing_a_section_changes_it_alone() -> None:
     _, before = parse(BODY)
     _, after = parse(updated)
     assert [s.id for s in after] == [s.id for s in before]
-    changed = [a.id for a, b in zip(after, before) if a.content != b.content]
+    changed = [
+        a.id for a, b in zip(after, before, strict=True) if a.content != b.content
+    ]
     assert changed == ["context"]
     assert after[1].content == "Riders lose track of their trips."
     assert after[1].heading == before[1].heading

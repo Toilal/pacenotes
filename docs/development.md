@@ -6,8 +6,11 @@ uv run pre-commit install
 uv run pytest
 ```
 
-Pre-commit runs ruff (lint and format), mypy (strict), vermin (nothing newer than
-Python 3.9, which mypy cannot check for) and commitizen (Conventional Commits). The
+Pre-commit runs ruff (lint and format), mypy (strict), `uv lock --script --check` (the
+lock of `plugin/scripts/pacenotes` matches its header) and commitizen (Conventional
+Commits). The skills run that script with `uv run --script`: its header asks for the
+Python and the libraries `pyproject.toml` does (`tests/test_script.py`), and after a
+change of either, `uv lock --script plugin/scripts/pacenotes` locks them again. The
 plugin is the `plugin/` folder, and only it ships: the tests, the docs and the tooling
 stay outside.
 

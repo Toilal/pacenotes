@@ -67,9 +67,9 @@ class _Comment:
         self.review, self.repo_url = review, repo_url
         self.words: dict[str, str] = locale(locale_for(lang))["review"]
         pieces = BLOCK.split(LAYOUT.read_text(encoding="utf-8"))[1:]
-        self.blocks = dict(zip(pieces[::2], pieces[1::2]))
+        self.blocks = dict(zip(pieces[::2], pieces[1::2], strict=True))
         marks = self._block("marks").split()
-        self.marks = dict(zip(marks[::2], marks[1::2]))
+        self.marks = dict(zip(marks[::2], marks[1::2], strict=True))
 
     def _block(self, name: str) -> str:
         try:
