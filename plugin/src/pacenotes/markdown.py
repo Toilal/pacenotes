@@ -4,6 +4,7 @@ neither an anchor, a line of Markdown nor an issue to close."""
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 FENCE = re.compile(r"(?P<fence>`{3,}(?=[^`]*$)|~{3,})")
@@ -288,3 +289,55 @@ def left_open(text: str) -> bool:
     reader = _Reader(text)
     reader.read()
     return bool(reader.never_closed)
+
+
+def _code(text: str) -> list[Span]:
+    return [span for span in spans(text) if span.code]
+
+
+def _in(at: int, code: list[Span]) -> bool:
+    return any(span.start <= at < span.end for span in code)
+
+
+def outside_code(pattern: re.Pattern[str], text: str) -> list[re.Match[str]]:
+    """The pattern's matches that do not start in code: what code shows is text."""
+    code = _code(text)
+    return [found for found in pattern.finditer(text) if not _in(found.start(), code)]
+
+
+def sub_outside_code(
+    pattern: re.Pattern[str],
+    put: str | Callable[[re.Match[str]], str],
+    text: str,
+) -> str:
+    """The text with the pattern's matches that do not start in code replaced."""
+    code = _code(text)
+
+    def replaced(found: re.Match[str]) -> str:
+        if _in(found.start(), code):
+            return found[0]
+        return put if isinstance(put, str) else put(found)
+
+    return pattern.sub(replaced, text)
+
+
+def without_code(text: str) -> str:
+    """The text without what its code shows."""
+    out, at = "", 0
+    for span in _code(text):
+        out += text[at : span.start]
+        at = span.end
+    return out + text[at:]
+
+
+def code_lines(text: str) -> list[bool]:
+    """For each of its lines, whether a code block holds part of it."""
+    reader = _Reader(text)
+    reader.read()
+    blocks = [span for span in reader.spans if span.code]
+    found, at = [], 0
+    for line in text.splitlines(keepends=True):
+        end = at + len(line)
+        found.append(any(b.start < end and at < b.end for b in blocks))
+        at = end
+    return found

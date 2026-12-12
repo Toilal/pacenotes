@@ -1,0 +1,276 @@
+"""What a code block of an issue shows is text: an anchor, a criterion, a box or a hint
+in it is none, and writing the issue leaves it as it is."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from pacenotes import markdown
+from pacenotes.acceptance import (
+    VERIFIED,
+    Criterion,
+    blocking,
+    mark,
+    normalize,
+    of_issue,
+    render,
+)
+from pacenotes.cli import main
+from pacenotes.sections import (
+    ANCHOR,
+    checks,
+    fill,
+    find,
+    parse,
+    replace,
+    tick,
+    without_hints,
+)
+from pacenotes.templates import KINDS, split_frontmatter
+from pacenotes.templates import render as template
+
+from .conftest import FakeGh, FakeGit, issue
+
+BODY = split_frontmatter(template("feature"))[1]
+IDS = [section.id for section in parse(BODY)[1]]
+ANCHOR_SHOWN = "<!-- pacenotes:section changes -->"
+BLOCKS = {
+    "backticks": ("```md\n", "\n```"),
+    "tildes": ("~~~\n", "\n~~~"),
+    "four backticks": ("````\n", "\n````"),
+    "in a list item": ("- ```md\n  ", "\n  ```"),
+}
+
+
+def _block(lines: str, style: str = "backticks") -> str:
+    opened, closed = BLOCKS[style]
+    if style == "in a list item":
+        lines = lines.replace("\n", "\n  ")
+    return f"{opened}{lines}{closed}"
+
+
+def _specs(style: str = "backticks") -> str:
+    shown = _block(f"{ANCHOR_SHOWN}\n### Changes\n\nWhat changes.", style)
+    return f"What it does.\n\n{shown}\n\nAnd after the example."
+
+
+@pytest.mark.parametrize("style", BLOCKS)
+def test_a_section_showing_an_anchor_is_one_section_printed_whole(style: str) -> None:
+    body = replace(BODY, "specs", _specs(style))
+
+    _, sections = parse(body)
+
+    assert [section.id for section in sections] == IDS
+    assert find(sections, "specs").content == _specs(style)
+
+
+def test_section_lists_the_templates_sections_only(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on("issue", "view", returns={"body": replace(BODY, "specs", _specs())})
+
+    assert main(["section", "12"]) == 0
+    assert [line.split()[0] for line in capsys.readouterr().out.splitlines()] == IDS
+    assert main(["section", "12", "specs"]) == 0
+    assert capsys.readouterr().out == f"{_specs()}\n"
+
+
+def test_filling_such_a_section_again_leaves_nothing_of_it() -> None:
+    body = replace(replace(BODY, "specs", _specs()), "specs", "Something else.")
+
+    assert "example" not in body
+    assert "What changes." not in body
+    assert find(parse(body)[1], "specs").content == "Something else."
+
+
+@pytest.mark.parametrize("style", BLOCKS)
+def test_filling_another_section_leaves_the_block_as_it_is(style: str) -> None:
+    block = _block(f"{ANCHOR_SHOWN}\n### Changes\n\nWhat changes.\n\n---", style)
+    body = replace(BODY, "specs", f"Before.\n\n{block}\n\nAfter.")
+
+    for section in ("brief", "context", "acceptance"):
+        body = replace(body, section, f"The {section}.")
+
+    assert block in body
+    assert find(parse(body)[1], "specs").content == f"Before.\n\n{block}\n\nAfter."
+
+
+CRITERIA = "\n".join(
+    [
+        "- [x] <!-- pacenotes:ac AC-1 --> **AC-1** When shown, then counted.",
+        "- [ ] <!-- pacenotes:ac AC-2 --> **AC-2** When shown too, then counted.",
+    ]
+)
+REAL = "\n".join(
+    [
+        "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When a, then b.",
+        "- [ ] <!-- pacenotes:ac AC-2 --> **AC-2** When c, then d.",
+    ]
+)
+
+
+def test_an_example_of_criteria_before_the_real_ones_is_not_read() -> None:
+    example = _block(f"<!-- pacenotes:section acceptance -->\n{CRITERIA}")
+    body = replace(replace(BODY, "specs", example), "acceptance", REAL)
+
+    present, criteria, malformed = of_issue(body)
+
+    assert present
+    assert [c.text for c in criteria] == ["When a, then b.", "When c, then d."]
+    assert malformed == []
+
+
+def test_merge_waits_on_the_real_criteria() -> None:
+    example = _block(f"<!-- pacenotes:section acceptance -->\n{CRITERIA}")
+    body = replace(replace(BODY, "specs", example), "acceptance", REAL)
+
+    assert blocking(*of_issue(body)) == "AC-1, AC-2 pending"
+
+
+def test_a_criterion_shown_in_the_acceptance_section_is_no_criterion() -> None:
+    shown = _block(
+        "- [x] <!-- pacenotes:ac AC-9 --> **AC-9** When shown, then counted."
+    )
+    content = f"{REAL.splitlines()[0]}\n\n{shown}\n\n{REAL.splitlines()[1]}"
+    body = replace(BODY, "acceptance", content)
+
+    _, criteria, malformed = of_issue(body)
+    assert [c.id for c in criteria] == ["AC-1", "AC-2"]
+    assert malformed == []
+
+    marked = mark(criteria, ["AC-2"], VERIFIED, "tests/test_a.py::test_b")
+    written = replace(body, "acceptance", render(marked))
+    assert shown in written
+    assert written.index("AC-1") < written.index(shown) < written.index("AC-2 -->")
+    _, again, _ = of_issue(written)
+    assert [(c.id, c.status) for c in again] == [
+        ("AC-1", "pending"),
+        ("AC-2", VERIFIED),
+    ]
+
+
+def test_ac_format_keeps_a_block_of_the_acceptance_section(
+    fake_gh: FakeGh, tmp_path: Path
+) -> None:
+    shown = _block("- [ ] AC-9 When shown, then counted.")
+    criteria = tmp_path / "ac.md"
+    criteria.write_text(f"When a, then b.\n\n{shown}\n\nWhen c, then d.\n")
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/12\n")
+
+    assert (
+        main(["new", "feature", "--title", "T", "--fill", f"acceptance={criteria}"])
+        == 0
+    )
+
+    written = fake_gh.body_files[0]
+    assert shown in written
+    assert [c.text for c in of_issue(written)[1]] == [
+        "When a, then b.",
+        "When c, then d.",
+    ]
+
+
+def test_criteria_written_again_keep_a_block_between_them() -> None:
+    shown = _block("- [ ] AC-9 When shown, then counted.")
+    previous = [
+        Criterion("AC-1", "When a, then b."),
+        Criterion("AC-2", "When c, then d."),
+    ]
+
+    written = normalize(f"When a, then b.\n\n{shown}\n\nWhen c, then d.", previous)
+
+    assert written == f"{REAL.splitlines()[0]}\n{shown}\n{REAL.splitlines()[1]}"
+
+
+def test_a_box_shown_in_the_readiness_checklist_is_no_box() -> None:
+    _, sections = parse(BODY)
+    readiness = find(sections, "readiness").content
+    shown = _block("- [ ] <!-- pacenotes:check context --> A box shown.")
+    body = replace(BODY, "readiness", f"{readiness}\n\n{shown}")
+
+    assert [box for box, _ in checks(body)].count("context") == 1
+    ticked = tick(body, None)
+    assert shown in ticked
+    assert all(done for _, done in checks(ticked))
+    assert find(parse(ticked)[1], "readiness").checked == (5, 5)
+    assert shown in tick(body, ["context"])
+
+
+def test_adopt_puts_an_issue_showing_pacenotes_anchors_on_a_template(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shown = _block("<!-- pacenotes:template bug -->\n<!-- pacenotes:section brief -->")
+    fake_gh.on("label", "list", returns=[])
+    fake_gh.on("issue", "view", returns={**issue(7, "type:bug"), "body": shown})
+    fake_gh.on("issue", "edit")
+
+    assert main(["adopt", "7", "--lang", "en"]) == 0
+    assert "+ #7 on the bug template" in capsys.readouterr().out
+
+
+def test_show_prints_a_comment_a_block_shows(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="develop\n")
+    fake_gh.on("pr", "list", returns=[])
+    shown = _block("<!-- a comment shown -->\nAnd text.")
+    body = replace(BODY, "specs", f"<!-- a hint -->\n{shown}")
+
+    assert without_hints(f"<!-- a hint -->\n{shown}") == shown
+    fake_gh.on(
+        "issue",
+        "view",
+        returns={**issue(12, "type:feature"), "body": body, "comments": []},
+    )
+    assert main(["show", "12", "--comments", "none"]) == 0
+    out = capsys.readouterr().out
+    assert "<!-- a comment shown -->" in out
+    assert "<!-- a hint -->" not in out
+
+
+def test_a_block_never_closed_hides_no_section() -> None:
+    body = replace(BODY, "specs", f"Before.\n\n```\n{ANCHOR_SHOWN}")
+
+    assert [section.id for section in parse(body)[1]] == [*IDS[:3], "changes", *IDS[3:]]
+    body = replace(BODY, "specs", "Before.\n\n```\nNever closed.")
+    assert [section.id for section in parse(body)[1]] == IDS
+
+
+@pytest.mark.parametrize("command", ["section", "new"])
+def test_a_text_whose_block_is_never_closed_is_refused(
+    fake_gh: FakeGh,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    text = tmp_path / "specs.md"
+    text.write_text("Before.\n\n```\nNever closed.\n", encoding="utf-8")
+    fake_gh.on("issue", "view", returns={"body": BODY})
+    args = {
+        "section": ["section", "12", "--fill", f"specs={text}"],
+        "new": ["new", "feature", "--title", "T", "--fill", f"specs={text}"],
+    }
+
+    assert main(args[command]) == 1
+
+    assert f"{text}: a code block or a comment is never closed" in (
+        capsys.readouterr().err
+    )
+    assert not [c for c in fake_gh.calls if c[1] in ("edit", "create")]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_an_issue_without_code_is_read_as_before(kind: str) -> None:
+    body = split_frontmatter(template(kind))[1]
+    for section in parse(body)[1]:
+        body = fill(body, {section.id: f"The {section.id}, `inline` <!-- hint -->."})
+
+    found = [m[1] for m in ANCHOR.finditer(body)]
+    assert [s.id for s in parse(body)[1]] == found
+    outside = [m.span() for m in markdown.outside_code(ANCHOR, body)]
+    assert outside == [m.span() for m in ANCHOR.finditer(body)]
+    assert re.sub(r"<!--(?! pacenotes:).*?-->", "", body).count("hint") == 0
+    assert "hint" not in without_hints(body)
