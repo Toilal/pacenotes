@@ -14,8 +14,10 @@ FIELDS = "number,title,labels,url,closedByPullRequestsReferences"
 
 @pytest.fixture(autouse=True)
 def checkout(fake_git: FakeGit) -> FakeGit:
-    fake_git.on("for-each-ref", returns="")
-    fake_git.on("ls-remote", returns="")
+    fake_git.on(
+        "for-each-ref",
+        returns="refs/heads/develop\nrefs/remotes/origin/HEAD\nrefs/remotes/origin/develop\n",
+    )
     return fake_git
 
 
@@ -273,52 +275,50 @@ def test_no_branch_is_taken_for_the_issues_without_an_open_pull_request(
     out, err = capsys.readouterr()
     assert (out, err) == ("feat-23-fresh\n", "")
     assert fake_git.calls == [
-        ["for-each-ref", "--format=%(refname)", "refs/heads/feat-23-fresh"],
-        ["for-each-ref", "--format=%(refname)", "refs/heads/worktree-feat-23-fresh"],
-        ["ls-remote", "--heads", "origin", "feat-23-fresh"],
+        [
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/heads",
+            "refs/remotes/origin",
+        ]
     ]
 
 
 @pytest.mark.parametrize(
-    ("git_args", "answer", "where"),
+    "listed",
     [
-        (
-            ("for-each-ref", "--format=%(refname)", "refs/heads/feat-23-fresh"),
-            "refs/heads/feat-23-fresh\n",
-            "here",
-        ),
-        (
-            (
-                "for-each-ref",
-                "--format=%(refname)",
-                "refs/heads/worktree-feat-23-fresh",
-            ),
-            "refs/heads/worktree-feat-23-fresh\n",
-            "here, as a worktree's",
-        ),
-        (
-            ("ls-remote", "--heads", "origin", "feat-23-fresh"),
-            "abc123\trefs/heads/feat-23-fresh\n",
-            "on origin",
-        ),
+        "refs/heads/feat-23-review-loop",
+        "refs/remotes/origin/feat-23-review-loop",
+        "refs/heads/worktree-feat-23-review-loop",
+        "refs/heads/feat-23",
+        "refs/heads/bug-23-relabelled-since",
     ],
 )
-def test_a_new_name_another_branch_has_is_refused(
-    fake_gh: FakeGh,
-    fake_git: FakeGit,
-    capsys: pytest.CaptureFixture[str],
-    git_args: tuple[str, ...],
-    answer: str,
-    where: str,
+def test_branches_named_for_the_issue_without_a_pull_request_are_left_to_the_user(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], listed: str
 ) -> None:
     _issue(fake_gh, "Fresh", "type:feature")
-    fake_git.on(*git_args, returns=answer)
+    fake_git.on("for-each-ref", returns=f"refs/heads/develop\n{listed}\n")
 
-    assert main(["branch", "23"]) == 1
+    assert main(["branch", "23", "--desc", "other words"]) == 1
 
     out, err = capsys.readouterr()
     assert out == ""
-    assert f"a branch is named feat-23-fresh already, {where}: whether its work" in err
+    assert (
+        f"#23 has no open pull request, but branches named for it: "
+        f"{listed.split('/')[-1]}; whether their work goes on is yours to tell"
+    ) in err
+
+
+def test_the_branches_of_other_issues_are_not_the_issues(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _issue(fake_gh, "Fresh", "type:feature")
+    others = ["feat-123-x", "feat-230", "bug-40-support-23", "old-feat-23", "docs-23"]
+    listed = [f"refs/heads/{n}" for n in others] + ["refs/tags/feat-23-tagged"]
+    fake_git.on("for-each-ref", returns="\n".join(listed) + "\n")
+
+    assert _named(capsys, "23") == "feat-23-fresh\n"
 
 
 def test_outside_a_checkout_the_new_name_is_given(

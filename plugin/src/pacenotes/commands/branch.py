@@ -53,21 +53,25 @@ def _linked(item: dict[str, Any], repo: str | None) -> list[dict[str, Any]]:
     ]
 
 
-def _taken(found: str) -> str:
-    """Where a branch has the name already, or '': here, as a worktree's that Claude
-    Code names with `worktree-` before, or on origin."""
-    here = Path.cwd()
+def _unsettled(number: int) -> list[str]:
+    """The branches, here or on origin as last fetched, named for the issue in any kind,
+    with or without the `worktree-` Claude Code puts before a worktree's."""
     try:
-        for where, ref in (
-            ("here", f"refs/heads/{found}"),
-            ("here, as a worktree's", f"refs/heads/worktree-{found}"),
-        ):
-            if git.run(["for-each-ref", "--format=%(refname)", ref], here).strip():
-                return where
-        heads = git.run(["ls-remote", "--heads", "origin", found], here)
+        listed = git.run(
+            [
+                "for-each-ref",
+                "--format=%(refname)",
+                "refs/heads",
+                "refs/remotes/origin",
+            ],
+            Path.cwd(),
+        )
     except git.GitError:
-        return ""
-    return "on origin" if heads.strip() else ""
+        return []
+    kinds = "|".join(PREFIXES.values())
+    own = re.compile(rf"(worktree-)?({kinds})-{number}(-.*)?")
+    names = {re.sub(r"^refs/(heads|remotes/origin)/", "", n) for n in listed.split()}
+    return sorted(n for n in names if own.fullmatch(n))
 
 
 def run(args: argparse.Namespace) -> int:
@@ -96,14 +100,13 @@ def run(args: argparse.Namespace) -> int:
             f"pacenotes set {first} --kind feature|bug|tech\n"
         )
         return 1
-    text = issue.title if args.desc is None else args.desc
-    found = name(PREFIXES[issue.kind], first, len(args.numbers) > 1, words(text))
-    where = _taken(found)
-    if where:
+    unsettled = _unsettled(first)
+    if unsettled:
         sys.stderr.write(
-            f"pacenotes: a branch is named {found} already, {where}: whether its work "
-            f"is #{first}'s is yours to tell, or give other words\n"
+            f"pacenotes: #{first} has no open pull request, but branches named for it: "
+            f"{', '.join(unsettled)}; whether their work goes on is yours to tell\n"
         )
         return 1
-    print(found)
+    text = issue.title if args.desc is None else args.desc
+    print(name(PREFIXES[issue.kind], first, len(args.numbers) > 1, words(text)))
     return 0
