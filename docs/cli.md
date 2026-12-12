@@ -133,6 +133,9 @@ pacenotes section NUMBER [ID] [--fill ID=FILE]…
 An issue's template sections, found by their anchors: without `ID`, each one and how
 far it is filled (`filled`, `empty`, or the boxes ticked); with `ID`, its content;
 with `--fill`, replaces the sections named, the rest of the body as it is, in one edit.
+A text with a code block or a comment never closed is refused, naming its file, and
+nothing is written: GitHub would show all that follows it as code. The same goes for
+`new --fill`.
 
 ## Shipping
 

@@ -9,15 +9,16 @@ acceptance section, one line each:
 
 Each one pending, verified (ticked, with its proof, as `proof.py` shows it) or deferred
 to after deployment (with how to check it then). `proof: …` and `after deployment: …`
-are read too."""
+are read too. A code block in the section is text, kept where it is: what it shows is no
+criterion."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field, replace
 
-from pacenotes import proof
+from pacenotes import markdown, proof
 from pacenotes.sections import find, parse, without_hints
 
 ACCEPTANCE = "acceptance"
@@ -46,6 +47,8 @@ class Criterion:
     status: str = PENDING
     note: str = ""
     shown: str = ""
+    before: str = field(default="", compare=False)
+    after: str = field(default="", compare=False)
 
     def line(self) -> str:
         box = "x" if self.status == VERIFIED else " "
@@ -54,7 +57,7 @@ class Criterion:
         out = f"- [{box}] <!-- pacenotes:ac {self.id}{flag} --> {text}"
         if self.note and self.status in NOTES:
             out += f"\n  {self.shown or f'{NOTES[self.status]}: {self.note}'}"
-        return out
+        return "\n".join(filter(None, [self.before, out, self.after]))
 
     def as_json(self) -> dict[str, str]:
         return {
@@ -119,14 +122,32 @@ def _number(criterion_id: str) -> int:
     return int(criterion_id.split("-", 1)[1])
 
 
+def _lines(text: str) -> Iterator[tuple[str, str]]:
+    """Its lines out of code that say something, each with the code blocks just
+    before it; then ('', the code after the last one) when there is some."""
+    held: list[str] = []
+    for line, code in zip(text.splitlines(), markdown.code_lines(text), strict=True):
+        if code:
+            held.append(line)
+        elif line.strip():
+            yield line, "\n".join(held).strip("\n")
+            held = []
+        elif held:
+            held.append(line)
+    if held:
+        yield "", "\n".join(held).strip("\n")
+
+
 def read(content: str) -> tuple[list[Criterion], list[str]]:
     """The criteria of an acceptance section in pacenotes' format, and its lines that
     are not."""
     criteria: list[Criterion] = []
     malformed: list[str] = []
-    for line in without_hints(content).splitlines():
-        if not line.strip():
-            continue
+    code = ""
+    for line, before in _lines(without_hints(content)):
+        code = "\n".join(filter(None, [code, before]))
+        if not line:
+            break
         item = ITEM.match(line)
         note = _Note.of(line)
         if item and item.group(2) == item.group(4):
@@ -136,9 +157,12 @@ def read(content: str) -> tuple[list[Criterion], list[str]]:
             if any(c.id == item.group(2) for c in criteria):
                 malformed.append(line)
                 continue
-            criteria.append(Criterion(item.group(2), item.group(5).strip(), status))
+            text = item.group(5).strip()
+            criteria.append(Criterion(item.group(2), text, status, before=code))
+            code = ""
         elif (
             note
+            and not code
             and criteria
             and criteria[-1].status == note.status
             and not criteria[-1].note
@@ -146,6 +170,8 @@ def read(content: str) -> tuple[list[Criterion], list[str]]:
             criteria[-1] = note.under(criteria[-1])
         else:
             malformed.append(line)
+    if code and criteria:
+        criteria[-1] = replace(criteria[-1], after=code)
     return criteria, malformed
 
 
@@ -193,28 +219,37 @@ def normalize(text: str, previous: list[Criterion]) -> str:
     highest id known."""
     written: list[Criterion] = []
     in_format, noted = False, ""
-    for line in text.replace("\r\n", "\n").splitlines():
-        if not line.strip():
-            continue
+    code = ""
+    for line, before in _lines(text.replace("\r\n", "\n")):
+        code = "\n".join(filter(None, [code, before]))
+        if not line:
+            break
         item = ITEM.match(line)
         note = _Note.of(line)
         with_note = None
-        if note and written:
+        if note and written and not code:
             with_note = note.added_to(written[-1], noted, in_format)
         if item and item.group(2) == item.group(4):
             status = DEFERRED if item.group(3) else PENDING
             if item.group(1) != " ":
                 status = VERIFIED
-            written.append(Criterion(item.group(2), item.group(5).strip(), status))
+            text_part = item.group(5).strip()
+            written.append(Criterion(item.group(2), text_part, status, before=code))
             in_format, noted = True, ""
         elif note and with_note:
             written[-1], noted = with_note, note.status
+            continue
         else:
             match = LOOSE.match(line.strip())
             text_part = match.group(2).strip() if match else line.strip()
             given = match.group(1) if match else None
-            written.append(Criterion(given or "", text_part))
+            written.append(Criterion(given or "", text_part, before=code))
             in_format, noted = False, ""
+        code = ""
+    if code and not written:
+        return code
+    if code:
+        written[-1] = replace(written[-1], after=code)
     ids = [c.id for c in written if c.id]
     duplicates = sorted({i for i in ids if ids.count(i) > 1}, key=_number)
     if duplicates:
@@ -230,7 +265,9 @@ def normalize(text: str, previous: list[Criterion]) -> str:
             highest += 1
             criterion = replace(criterion, id=f"AC-{highest}")
         if was and criterion.status == PENDING:
-            criterion = replace(was, id=criterion.id)
+            criterion = replace(
+                was, id=criterion.id, before=criterion.before, after=criterion.after
+            )
         out.append(criterion)
     return render(out)
 

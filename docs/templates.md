@@ -29,6 +29,11 @@ language: rename or translate a heading freely, keep the anchor. A hint left in 
 stays invisible on GitHub. Anyone editing the issue sees the comments: they are hidden,
 not secret.
 
+What a code block shows is text, as GitHub shows it: an anchor, a criterion, a box or a
+comment in one is none, and writing the issue leaves the block as it is. This is how an
+issue quotes pacenotes' own format, as above. A block nothing closes hides nothing, so
+that the sections after it are still found; `--fill` refuses a text holding one.
+
 `pacenotes section NUMBER` lists an issue's sections and how far each is filled;
 `pacenotes section NUMBER --fill ID=FILE` replaces sections' content and nothing else.
 The readiness boxes carry anchors too (`<!-- pacenotes:check ID -->`):

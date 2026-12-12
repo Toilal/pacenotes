@@ -137,7 +137,7 @@ def run(args: argparse.Namespace) -> int:
     given = None
     if args.body:
         given = description.whole(Path(args.body).read_text("utf-8"), "--body")
-    contents = read_fills(args.fill or [])
+    contents = read_fills(args.fill or [], whole=False)
     for name, text in contents.items():
         description.whole(text, f"--fill {name}")
     issue = {}
