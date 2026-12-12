@@ -216,8 +216,9 @@ they leave is listed in their panel, dismissed with why.
 Other details of the actions:
 
 - **`brief FILE --commit SHA`** opens a pass and prints the task of its reviewer, who
-  records its answer itself: the task ends with the file to write it to,
-  `pacenotes-review-NUMBER-BRIEF.json` in the system's temporary folder, and the whole
+  records its answer itself: the task ends with the file to write it to, in the system's
+  temporary folder, named after the issue and the brief and new each time the task is
+  printed, so that a fresh reviewer never finds another's answer, and the whole
   command that records it, `pass` with the CLI as it was started (`uv run -q --script`
   and the script's path from the plugin) and `--repo` when given. `FILE` is
   what the native review found, as it gave it: a JSON list, `[]` for none; `SHA` is the

@@ -1206,7 +1206,9 @@ def test_the_brief_opens_the_pass_and_says_all_its_reviewer_needs(
         "review 7 brief` is its task" in capsys.readouterr().out
     )
     assert main(["review", "7", "brief"]) == 0
-    assert capsys.readouterr().out == out
+    again = capsys.readouterr().out
+    answered = r"pacenotes-review-7-\S+?\.json"
+    assert re.sub(answered, "FILE", again) == re.sub(answered, "FILE", out)
     assert len(fake_gh.body_files) == 1
 
 
@@ -1765,7 +1767,9 @@ def test_the_brief_ends_with_the_file_and_the_command_that_records_the_answer(
     out, posted = _briefed(fake_gh, fake_git, capsys, tmp_path)
 
     assert posted.opened
-    file = temporary / f"pacenotes-review-7-{posted.opened.id}.json"
+    [file] = [Path(m) for m in re.findall(r"`(\S+\.json)`", out)]
+    assert file.parent == temporary
+    assert file.name.startswith(f"pacenotes-review-7-{posted.opened.id}-")
     assert out.rstrip().endswith(
         f"Write it to `{file}`, then run:\n"
         f"/opt/bin/pacenotes review 7 pass {file}\n"
@@ -1789,7 +1793,7 @@ def test_the_command_names_the_repository_the_brief_was_given(
     out, posted = _briefed(fake_gh, fake_git, capsys, tmp_path, "--repo", "o/r")
 
     assert posted.opened
-    file = temporary / f"pacenotes-review-7-{posted.opened.id}.json"
+    [file] = re.findall(r"`(\S+\.json)`", out)
     assert f"\n'/opt/my tools/pacenotes' review 7 pass {file} --repo o/r\n" in out
 
 
@@ -1870,3 +1874,20 @@ def test_a_review_made_elsewhere_out_of_shape_is_refused_with_its_faults(
 
     with pytest.raises(ReviewError, match=error):
         review.record(HEAD, BASE, "now", report)
+
+
+def test_a_fresh_reviewer_gets_a_file_of_its_own(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    temporary: Path,
+) -> None:
+    out, posted = _briefed(fake_gh, fake_git, capsys, tmp_path)
+    _world(fake_gh, fake_git, _comment(posted))
+    assert main(["review", "7", "brief"]) == 0
+    again = capsys.readouterr().out
+
+    files = [re.findall(r"`(\S+\.json)`", told)[0] for told in (out, again)]
+    assert files[0] != files[1]
+    assert all(Path(file).parent == temporary for file in files)

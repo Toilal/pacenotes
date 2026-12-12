@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import secrets
 import shlex
 import sys
 import tempfile
@@ -373,8 +374,10 @@ def program() -> str:
 
 
 def answer_file(number: int, brief: str) -> Path:
-    """Where the reviewer writes its answer: outside the checkout, one file a pass."""
-    return Path(tempfile.gettempdir()) / f"pacenotes-review-{number}-{brief}.json"
+    """Where the reviewer writes its answer: outside the checkout, a new file each time
+    the task is printed, so that a fresh reviewer never finds another's answer."""
+    name = f"pacenotes-review-{number}-{brief}-{secrets.token_hex(4)}.json"
+    return Path(tempfile.gettempdir()) / name
 
 
 def _told(*texts: str) -> str:
