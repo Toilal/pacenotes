@@ -219,7 +219,8 @@ whose proofs link their tests, and `readiness`.
 pacenotes link NUMBER
 ```
 
-Puts the links in what the issue and its review already say, and changes nothing else:
+Puts the links in what the issue and its review already say, and changes nothing else;
+refused outside a checkout of the repository with a commit GitHub has. It
 prints the sections linked, and the review comment when it changed.
 
 ## Shipping

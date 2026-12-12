@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import comments, gh, review_place
+from pacenotes import comments, gh, git, review_place
 from pacenotes.commands.review import FIELDS
 from pacenotes.links import UNLINKED_SECTIONS, for_issue, review_links
 from pacenotes.review_comment import MARKER, render
@@ -21,6 +21,11 @@ def run(args: argparse.Namespace) -> int:
     body = str(item.get("body") or "").replace("\r\n", "\n")
     _, sections = parse(body)
     links, commit = for_issue(repo_url, repo, cwd)
+    if not commit:
+        raise git.GitError(
+            f"no link without a checkout of {repo or 'the repository'} and a commit "
+            f"GitHub has: run it there, after `git fetch`"
+        )
     changed = {
         section.id: linked
         for section in sections
