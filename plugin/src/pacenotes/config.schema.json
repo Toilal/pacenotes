@@ -212,6 +212,48 @@
       },
       "additionalProperties": false
     },
+    "audit": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "issue-audit: the agents that read the project, one per axis.",
+      "properties": {
+        "model": {
+          "enum": [
+            "sonnet",
+            "opus",
+            "haiku",
+            "fable",
+            null
+          ],
+          "default": "fable",
+          "description": "The model of the audit's agents; one the session cannot run falls back to the session's."
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            null
+          ],
+          "default": null,
+          "description": "The effort of the audit's agents; unset, the session's."
+        },
+        "findings": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "default": 10,
+          "description": "How many findings issue-audit shows at most, the most critical first."
+        }
+      },
+      "additionalProperties": false
+    },
     "autonomy": {
       "type": [
         "boolean",

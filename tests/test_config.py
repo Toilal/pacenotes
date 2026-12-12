@@ -81,6 +81,9 @@ def test_the_defaults_are_what_pacenotes_does_without_a_file() -> None:
     assert defaults["merge.method"] == "auto"
     assert defaults["next.limit"] == 5
     assert defaults["ideate.ideas"] == 7
+    assert defaults["audit.model"] == "fable"
+    assert defaults["audit.effort"] is None
+    assert defaults["audit.findings"] == 10
     assert defaults["autonomy"] is False
 
 
@@ -531,6 +534,11 @@ def test_the_schema_allows_what_the_code_does() -> None:
             props["review"]["properties"][name]["default"]
             == BY_NAME[f"review.{name}"].default
         )
+    audit = props["audit"]["properties"]
+    assert audit["model"]["enum"][:-1] == list(config.MODELS)
+    assert audit["effort"]["enum"][:-1] == list(config.LEVELS)
+    for name in ("model", "effort", "findings"):
+        assert audit[name]["default"] == BY_NAME[f"audit.{name}"].default
 
 
 @pytest.mark.spawns
@@ -600,3 +608,34 @@ def test_the_advisor_is_asked_for_unless_a_file_says_false(
     assert main(["config", "advisor"]) == 0
 
     assert capsys.readouterr().out == f"{shown}\n"
+
+
+@pytest.mark.parametrize(
+    ("key", "default"),
+    [("audit.model", "fable"), ("audit.effort", "null"), ("audit.findings", "10")],
+)
+def test_the_audit_runs_on_fable_at_the_sessions_effort_and_shows_ten_findings(
+    home: Path, capsys: pytest.CaptureFixture[str], key: str, default: str
+) -> None:
+    assert main(["config", key]) == 0
+
+    assert capsys.readouterr().out == f"{default}\n"
+
+
+@pytest.mark.parametrize(
+    ("written", "key"),
+    [
+        ("audit: {model: gpt}\n", "audit.model"),
+        ("audit: {effort: ultra}\n", "audit.effort"),
+        ("audit: {effort: extreme}\n", "audit.effort"),
+        ("audit: {findings: 0}\n", "audit.findings"),
+        ("audit: {findings: many}\n", "audit.findings"),
+    ],
+)
+def test_an_audit_value_not_allowed_is_refused_by_its_key(
+    home: Path, capsys: pytest.CaptureFixture[str], written: str, key: str
+) -> None:
+    _personal(home, written)
+
+    assert main(["config"]) == 1
+    assert f"~/.pacenotes/config.yaml: {key}: " in capsys.readouterr().err
