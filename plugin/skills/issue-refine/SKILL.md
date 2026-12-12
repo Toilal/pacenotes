@@ -40,8 +40,8 @@ the user to.
    is written in.
 2. **Settle** each point it leaves open: a behaviour, a migration, a compatibility, the
    edge of the scope. For a bug, find the root cause.
-   **The advisor**, size `M` or more: the points settled, before they are written,
-   submitted with what was left out.
+   **The advisor**, size `M` or more (none yet: as the points settled make it, else `M`):
+   the points settled, before they are written, submitted with what was left out.
 3. **Write** it all into the issue's description, and nowhere else: never a comment.
    One scratchpad file for each section that changes, all in one call:
    `pacenotes section <N> --fill ID=FILE --fill ID=FILE`.

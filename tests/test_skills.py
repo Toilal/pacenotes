@@ -99,10 +99,11 @@ ADVISOR = (
 )
 # When each skill that asks for the advisor does, after the paragraph they share.
 ADVISOR_MOMENTS = {
-    "issue-refine": "**The advisor**, size `M` or more: the points settled, before "
-    "they are written, submitted with what was left out.",
-    "issue-implement": "**The advisor**, size `M` or more: the approach, before the "
-    "first change, submitted with the one set aside.",
+    "issue-refine": "**The advisor**, size `M` or more (none yet: as the points "
+    "settled make it, else `M`): the points settled, before they are written, "
+    "submitted with what was left out.",
+    "issue-implement": "**The advisor**, size `M` or more (none counts as `M`): the "
+    "approach, before the first change, submitted with the one set aside.",
     "issue-review": "**The advisor**, any size: the fix of a critical or major "
     "finding, ready, before its commit, submitted with the rule it follows and the "
     "cases it decides.",
