@@ -119,6 +119,8 @@ in CI): python-semantic-release derives versions and the changelog from them.
 - Work on `develop` (the default branch). Never commit or push to `main`: it takes
   only the owner's pull requests from `develop` (the CI's `main-guard`), merged once
   `gate` passes.
+- An issue's branch and worktree are named by `pacenotes branch <N> --desc WORDS`:
+  `feat-23-review-two-steps`, `bug-17-…`, `tech-26-…`.
 - Releasing = the owner merging a pull request `develop` → `main`. The CI `release` job
   bumps the version (`pyproject.toml`, `__init__.py`, `plugin/.claude-plugin/plugin.json`),
   updates `CHANGELOG.md` and `uv.lock`, commits and tags `vX.Y.Z`, then pushes both in

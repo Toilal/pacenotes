@@ -88,6 +88,19 @@ clean (a finding open, a minor one included, a pass under way, fixes not reviewe
 `"next": {"skill": ..., "why": ...}`, `skill` `null` when there is none to run.
 
 ```
+pacenotes branch NUMBER… [--desc WORDS]
+```
+
+The name of the branch and the worktree of an issue, and nothing changed:
+`<kind>-<number>-<description>`, the kind `feat`, `bug` or `tech`
+(`feat-23-review-two-steps`). Several numbers: the first one, then `batch`
+(`feat-23-batch-review-loop`); only the first issue is read. The description is the
+words of `--desc`, else of the first issue's title, lowercase and without accents, any
+other character than a letter or a digit separating them; the name stops at 64
+characters, between two words, down to the prefix and the number alone. An issue with
+no kind label is refused, with the command that gives it one.
+
+```
 pacenotes search WORDS… [--limit N] [--json]
 ```
 
@@ -363,7 +376,7 @@ on any error.
 | `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config` | `issue-card`, `issue-ship` |
 | `issue-autopilot` | `next`, `show` | `issue-new`, `issue-refine`, `issue-ship` |
 | `issue-ship` | `show`, `config` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
-| `issue-implement` | `show`, `set`, `pr`, `template`, `config` | `issue-refine` |
+| `issue-implement` | `show`, `set`, `branch`, `pr`, `template`, `config` | `issue-refine` |
 | `issue-review` | `review`, `show`, `pr`, `config` | `issue-new` |
 | `issue-verify` | `ac`, `section`, `pr`, `config` | `issue-review` |
 | `issue-merge` | `pr`, `merge`, `config` | `issue-verify`, `issue-review` |
