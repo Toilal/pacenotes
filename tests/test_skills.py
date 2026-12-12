@@ -300,16 +300,18 @@ def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> Non
     body = " ".join(_body(PLUGIN / "skills" / "issue-implement" / "SKILL.md").split())
 
     assert (
-        "2. **Worktree**: `pacenotes branch <N>` first, the first issue's number for "
-        "several. When it says the work goes on the branch of the issue's open pull "
-        "request, continue there" in body
+        "2. **Worktree**: `git fetch --prune`, then `pacenotes branch <N>`, the first "
+        "issue's number for several. When it says the work goes on the branch of the "
+        "issue's open pull request, continue there" in body
     )
-    assert "then `git fetch` and `git pull --ff-only` when origin has it" in body
+    assert "then `git pull --ff-only` when origin has it" in body
     assert (
-        "A name `pacenotes branch <N>` refuses as taken, or a worktree of that name "
-        "already: stop and say so, whether its work is this issue's is the user's to "
-        "tell." in body
+        "When it refuses because branches are named for the issue without an open pull "
+        "request: stop and say so, whether their work goes on is the user's to tell."
+        in body
     )
+    assert "Told it does: continue on it as on a pull request's branch." in body
+    assert "refused, as the name is taken: stop and say so." in body
     assert "git branch --list" not in body
 
 

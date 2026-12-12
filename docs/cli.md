@@ -100,10 +100,10 @@ then `batch` (`feat-23-batch-review-loop`); only the first issue is read. The
 description is the words of `--desc`, else of the first issue's title, lowercase and
 without accents (`œ`, `æ`, `ß`… spelled `oe`, `ae`, `ss`), any other character than an
 ASCII letter or a digit separating them; the name stops at 64 characters, between two
-words, down to the prefix and the number alone. A new name another branch has already,
-here (as a worktree's too) or on origin, is refused: whether its work is the issue's is
-the user's to tell. An issue with no kind label is refused, with the command that gives
-it one.
+words, down to the prefix and the number alone. With no open pull request, branches
+named for the issue here or on origin as last fetched, in any kind and as a worktree's
+too, are refused: whether their work goes on is the user's to tell. An issue with no
+kind label is refused, with the command that gives it one.
 
 ```
 pacenotes search WORDS… [--limit N] [--json]
