@@ -34,6 +34,18 @@ def group(name: str) -> str:
     return name.split(":", 1)[0]
 
 
+def every_label(repo: str | None) -> list[dict[str, Any]]:
+    """The repository's labels, all of them, page after page."""
+    every = gh.api(
+        "labels?per_page=100",
+        repo,
+        "--paginate",
+        "--jq",
+        ".[] | {name, color, description}",
+    )
+    return [json.loads(line) for line in every.splitlines()]
+
+
 def read(
     written: Iterable[str], existing: Iterable[Mapping[str, Any]]
 ) -> list[LabelMap]:
