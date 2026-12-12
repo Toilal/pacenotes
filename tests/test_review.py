@@ -1982,7 +1982,7 @@ def test_the_brief_names_the_decisions_in_force_on_the_files_changed(
     named: list[str],
 ) -> None:
     _decided(tmp_path)
-    fake_git.on("diff", "--name-only", "-z", returns=changed)
+    fake_git.on("diff", "--name-only", "--no-renames", "-z", returns=changed)
     fake_git.on("show", fails="fatal: path does not exist")
 
     out, _ = _briefed(fake_gh, fake_git, capsys, tmp_path)

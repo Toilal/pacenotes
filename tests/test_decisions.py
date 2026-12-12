@@ -363,3 +363,14 @@ def test_a_decision_on_the_top_covers_every_file(
     assert main(["decisions", *given, "--json"]) == 0
 
     assert [str(d["issue"]) for d in json.loads(capsys.readouterr().out)] == shown
+
+
+def test_a_file_renamed_is_changed_under_both_its_names(repo: Path) -> None:
+    base = git.head(repo)
+    git.run(["mv", "src/lib/a.py", "src/b.py"], repo)
+    author = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
+    git.run([*author, "commit", "--quiet", "--no-verify", "-m", "mv"], repo)
+
+    changed = git.changed_between(base, git.head(repo), repo)
+
+    assert sorted(changed) == ["src/b.py", "src/lib/a.py"]

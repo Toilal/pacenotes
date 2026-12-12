@@ -96,7 +96,8 @@ def dirty(cwd: Path) -> bool:
 
 def changed_between(base: str, head: str, cwd: Path) -> list[str]:
     """The files `git diff BASE...HEAD` names, from the repository's top."""
-    return run(["diff", "--name-only", "-z", f"{base}...{head}"], cwd).split("\0")[:-1]
+    names = run(["diff", "--name-only", "--no-renames", "-z", f"{base}...{head}"], cwd)
+    return names.split("\0")[:-1]
 
 
 def changed(cwd: Path, leaving: Path | None = None) -> bool:
