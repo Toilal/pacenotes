@@ -88,5 +88,6 @@
     "ruled_out": "Descartados por el revisor",
     "reviewing": "Pasada en curso"
   },
-  "status": {"in_progress": "En curso", "next": "Siguiente", "waiting": "Pendiente de ti", "nothing": "nada"}
+  "status": {"in_progress": "En curso", "next": "Siguiente", "waiting": "Pendiente de ti", "nothing": "nada"},
+  "decisions": {"why": "Por qué", "ruled_out": "Descartado", "claude_md": "Las decisiones tomadas en los issues de este repositorio están en `.pacenotes/decisions/`, un archivo cada una: lee las que tratan de lo que cambias y pregunta antes de ir en contra de una."}
 }

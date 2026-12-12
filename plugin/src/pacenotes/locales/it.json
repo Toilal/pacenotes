@@ -88,5 +88,6 @@
     "ruled_out": "Scartati dal revisore",
     "reviewing": "Passata in corso"
   },
-  "status": {"in_progress": "In corso", "next": "Prossimo passo", "waiting": "Attende te", "nothing": "niente"}
+  "status": {"in_progress": "In corso", "next": "Prossimo passo", "waiting": "Attende te", "nothing": "niente"},
+  "decisions": {"why": "Perché", "ruled_out": "Scartato", "claude_md": "Le decisioni prese sulle issue di questo repository sono in `.pacenotes/decisions/`, un file ciascuna: leggi quelle su ciò che cambi e chiedi prima di andare contro una di esse."}
 }

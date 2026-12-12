@@ -54,8 +54,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
   - `README.md` — what the plugin runs, reads and stores.
   - `skills/` — the thirteen skills. Each tells how to run
     `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
-    `allowed-tools` rules match. Only read-only commands and `set`, `check`,
-    `section --fill`, `ac`, `review` (one issue each) are pre-approved,
+    `allowed-tools` rules match. Only read-only commands, `set`, `check`,
+    `section --fill`, `ac`, `review` (one issue each) and `decisions` (a file of the
+    checkout) are pre-approved,
     each named in `tests/test_skills.py`. Descriptions stay under 250
     characters, without `<` or `>`: Claude Code lists every plugin's skills within one
     budget.
@@ -98,6 +99,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `comments.py` — the comments pacenotes keeps on a pull request, one per kind and
       author, found by their anchor and updated in place.
     - `issues.py` — an issue read through its labels, and the order to take them in.
+    - `decisions.py` — the decisions taken on the issues, one file each in
+      `.pacenotes/decisions/`: read, written, those in force, those about a file.
     - `gh.py` — the one way to GitHub: the `gh` CLI, with the user's login.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.
@@ -156,8 +159,9 @@ module is imported only when it runs.
   `<!-- pacenotes:check ID -->`, `<!-- pacenotes:ac AC-n -->` (and the criteria
   format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->`,
   `<!-- pacenotes:lang LANG -->`, `<!-- pacenotes:closes -->`,
-  `<!-- pacenotes:written COMMIT -->` and `<!-- pacenotes:review -->` (with its
-  `pacenotes:review-state` JSON) are what the skills and the repositories'
+  `<!-- pacenotes:written COMMIT -->`, `<!-- pacenotes:review -->` (with its
+  `pacenotes:review-state` JSON) and `<!-- pacenotes:decisions -->` (the line `setup`
+  adds to a repository's `CLAUDE.md`) are what the skills and the repositories'
   customized templates rely on. Rename a section id or a kind only with a migration
   path for existing issues and templates.
 - **The CLI does the work, the skills decide**: anything mechanical (labels, templates,
@@ -169,3 +173,5 @@ module is imported only when it runs.
   history and settings for its rules (language, commit convention, merge method,
   checks). Nothing specific to one project goes in them.
 - mypy is strict on `plugin/src/`. ruff (line length 88) formats and lints everything.
+
+Decisions taken on this repository's issues are in `.pacenotes/decisions/`, one file each: read those about what you change, and ask before going against one. <!-- pacenotes:decisions -->

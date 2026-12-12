@@ -247,6 +247,38 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.add_argument("--json", action="store_true", help="print JSON")
 
+    decided = _add_command(
+        sub,
+        "decisions",
+        "The decisions in force, kept in .pacenotes/decisions/: one line each. "
+        "`decisions add` writes one, and commits nothing.",
+    )
+    decided.add_argument(
+        "words",
+        nargs="*",
+        metavar="WORDS",
+        help="only those holding each word; `add` to write one",
+    )
+    decided.add_argument(
+        "--path",
+        action="append",
+        metavar="PATH",
+        help="only those about this file, a folder of it included; with add, a file "
+        "or folder it is about (repeatable)",
+    )
+    decided.add_argument("--all", action="store_true", help="those replaced since too")
+    decided.add_argument("--json", action="store_true", help="print JSON")
+    adding = decided.add_argument_group("add")
+    adding.add_argument("--issue", type=int, help="the issue it was taken on")
+    adding.add_argument("--title", help="the decision itself, as one sentence")
+    adding.add_argument("--why", metavar="FILE", help="why, from FILE")
+    adding.add_argument(
+        "--ruled-out", metavar="FILE", help="what was ruled out, from FILE"
+    )
+    adding.add_argument(
+        "--replaces", metavar="NAME", help="the decision in force it goes back on"
+    )
+
     branch = _add_command(
         sub,
         "branch",
@@ -465,6 +497,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     from pacenotes.acceptance import AcceptanceError
     from pacenotes.config import ConfigError
+    from pacenotes.decisions import DecisionError
     from pacenotes.gh import GhError
     from pacenotes.git import GitError
     from pacenotes.label_map import MappingError
@@ -478,6 +511,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (
         AcceptanceError,
         ConfigError,
+        DecisionError,
         GhError,
         GitError,
         MappingError,

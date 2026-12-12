@@ -2,7 +2,7 @@
 name: issue-implement
 description: "Build a refined GitHub issue in a Claude worktree: its branch, the change with its tests, a draft pull request from the first commit. 'implement #12', 'code this ticket', 'start on #12'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes branch:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes branch:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
 ---
 
 # Implement an issue
@@ -27,6 +27,10 @@ nothing. It is neither a gate nor a reviewer: no finding is dismissed nor criter
 marked on its word, and where it goes against the issue or a test, say so and keep to
 the issue, or ask. Without it, go on and say nothing of it; never turn it on, nor ask
 the user to.
+
+Before going against a decision `pacenotes decisions` lists, say when it was taken, on
+which issue and why, then ask whether to keep it, the recommended answer, or go back on
+it; under `autonomy`, it is kept.
 
 1. **Start**: `pacenotes show <N> --comments none` is the spec. Neither
    `status:ready` nor `status:doing`: stop, the `issue-refine` skill comes first. Then
@@ -64,6 +68,12 @@ the user to.
    - Its description is written from the issue, as if the change were done:
      `pacenotes template pr` says what each section holds. Leave out those with nothing
      to say. A template that is not pacenotes' is filled whole, with `--body FILE`.
+   - Before the first change, `pacenotes decisions --path PATH` on the files it touches.
+   - A choice of the spec that someone could reasonably question later, and that the
+     code does not explain, gets its file, committed with its code:
+     `pacenotes decisions add --issue <N> --title TITLE --why FILE --ruled-out FILE --path PATH`,
+     `--replaces NAME` when it goes back on one. Most issues have none; never an
+     implementation detail nor an open question.
    - A decision the issue leaves open, or a scope it contradicts: ask.
 
 Report the PR, what was built and what the tests cover.

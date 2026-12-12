@@ -88,5 +88,6 @@
     "ruled_out": "Odrzucone przez recenzenta",
     "reviewing": "Przebieg w toku"
   },
-  "status": {"in_progress": "W toku", "next": "Dalej", "waiting": "Czeka na ciebie", "nothing": "nic"}
+  "status": {"in_progress": "W toku", "next": "Dalej", "waiting": "Czeka na ciebie", "nothing": "nic"},
+  "decisions": {"why": "Dlaczego", "ruled_out": "Odrzucone", "claude_md": "Decyzje podjęte w issues tego repozytorium są w `.pacenotes/decisions/`, każda w osobnym pliku: przeczytaj te, które dotyczą tego, co zmieniasz, i zapytaj, zanim postąpisz wbrew którejś z nich."}
 }

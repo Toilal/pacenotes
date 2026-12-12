@@ -94,6 +94,11 @@ def dirty(cwd: Path) -> bool:
     return bool(run(["status", "--porcelain", "--untracked-files=no"], cwd).strip())
 
 
+def changed_between(base: str, head: str, cwd: Path) -> list[str]:
+    """The files `git diff BASE...HEAD` names, from the repository's top."""
+    return run(["diff", "--name-only", "-z", f"{base}...{head}"], cwd).split("\0")[:-1]
+
+
 def changed(cwd: Path, leaving: Path | None = None) -> bool:
     """Anything not committed, a tracked file changed or a new one, but `leaving`.
 

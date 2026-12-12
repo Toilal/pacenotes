@@ -19,11 +19,13 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   settings, labels, issues and comments; when asked, creates or updates pacenotes'
   labels, renames those under an old name (or, when the new one is there already, gives it
   to their issues and pull requests, then deletes the old one), writes and commits the
-  templates of the issues and of the pull requests into `.github/` and, when asked, gives pacenotes' labels to the open issues carrying one of the repository's own (`setup`), opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
+  templates of the issues and of the pull requests into `.github/` and one line in the
+  repository's `CLAUDE.md` saying where the decisions are, and, when asked, gives pacenotes' labels to the open issues carrying one of the repository's own (`setup`), opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
   boxes of its description (`section --fill`, `check`) and the marks on its acceptance
   criteria (`ac`), keeps the review in a comment of its pull request, taking there one
   still on the issue (`review`), rewrites issues on their
-  template (`adopt`),
+  template (`adopt`), writes a decision's file in `.pacenotes/decisions/`, committing
+  nothing (`decisions add`),
   pushes the current branch and opens or updates its pull request, whose description
   says in a hidden comment the commit it was written at (`pr`), merges it,
   deletes its branch on origin and pulls the main checkout (`merge`).
@@ -35,7 +37,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `audit.model` names (`fable` unless set), which reads the code, the docs and the
   templates, runs nothing of the application and changes nothing.
 - **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `issues …`, `show …`,
-  `search …`, `template …`, `branch …` and `section …` to read; `set …`, `check …`,
+  `search …`, `template …`, `branch …` and `section …` to read; `decisions …`, which
+  lists the decisions or writes one in the checkout, never on GitHub; `set …`, `check …`,
   `section … --fill …`, `ac …` and `review …`, which change one issue's labels,
   readiness boxes, sections, acceptance criteria, or the review comment of its pull
   request. `pr` and `merge` always ask.
@@ -48,7 +51,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `pacenotes.yaml` in Claude Code's folder and `.pacenotes/config.yaml` in the
   repository
   ([docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md)).
-- **Stores** nothing else on the machine: the state is the issues on GitHub.
+- **Stores** nothing else on the machine: the state is the issues on GitHub, and the
+  decisions are files of the repository, versioned with its code.
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
   `.pacenotes/config.yaml`, or an issue template carrying pacenotes' marker): at session
   start, `pacenotes hook session-start` asks Claude to end each turn that called tools

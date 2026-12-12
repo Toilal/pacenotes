@@ -1946,3 +1946,54 @@ def test_the_reviewers_task_is_the_same_with_and_without_the_advisor(
     answered = r"pacenotes-review-7-\S+?\.json"
     without = capsys.readouterr().out
     assert re.sub(answered, "FILE", without) == re.sub(answered, "FILE", with_it)
+
+
+def _decided(root: Path) -> None:
+    (root / ".git").mkdir()
+    folder = root / ".pacenotes" / "decisions"
+    folder.mkdir(parents=True)
+    (folder / "3-labels-by-name.md").write_text(
+        '---\nissue: 3\ndate: 2026-01-02\npaths: ["src/labels"]\n---\n'
+        "# A label is found by its name\n\n**Why**: a repository renames none.\n"
+    )
+    (folder / "4-old.md").write_text(
+        '---\nissue: 4\ndate: 2026-01-01\npaths: ["src"]\n---\n# Old\n\n**Why**: w.\n'
+    )
+    (folder / "5-new.md").write_text(
+        '---\nissue: 5\ndate: 2026-01-03\npaths: ["docs"]\nreplaces: 4-old\n---\n'
+        "# New\n\n**Why**: w.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("changed", "named"),
+    [
+        ("src/labels/find.py\0README.md\0", ["3-labels-by-name.md"]),
+        ("docs/cli.md\0", ["5-new.md"]),
+        ("src/other.py\0", []),
+    ],
+)
+def test_the_brief_names_the_decisions_in_force_on_the_files_changed(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    changed: str,
+    named: list[str],
+) -> None:
+    _decided(tmp_path)
+    fake_git.on("diff", "--name-only", "-z", returns=changed)
+    fake_git.on("show", fails="fatal: path does not exist")
+
+    out, _ = _briefed(fake_gh, fake_git, capsys, tmp_path)
+
+    shown = re.findall(r"`\.pacenotes/decisions/(\S+)`", out)
+    assert shown == named
+    said = "The decisions in force on the files the change touches"
+    assert (said in out) is bool(named)
+    if named == ["3-labels-by-name.md"]:
+        assert (
+            "  - `.pacenotes/decisions/3-labels-by-name.md` (#3): A label is found by "
+            "its name. **Why**: a repository renames none." in out
+        )
+        assert "with no decision of the branch that replaces it, is a finding" in out

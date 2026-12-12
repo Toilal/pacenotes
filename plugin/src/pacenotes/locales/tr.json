@@ -88,5 +88,6 @@
     "ruled_out": "İnceleyicinin reddettikleri",
     "reviewing": "Süren geçiş"
   },
-  "status": {"in_progress": "Devam eden", "next": "Sırada", "waiting": "Senden beklenen", "nothing": "yok"}
+  "status": {"in_progress": "Devam eden", "next": "Sırada", "waiting": "Senden beklenen", "nothing": "yok"},
+  "decisions": {"why": "Neden", "ruled_out": "Elenen", "claude_md": "Bu deponun issue'larında alınan kararlar `.pacenotes/decisions/` içinde, her biri bir dosyada: değiştirdiğin şeyle ilgili olanları oku ve birine aykırı davranmadan önce sor."}
 }

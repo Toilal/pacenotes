@@ -88,5 +88,6 @@
     "ruled_out": "리뷰어가 기각",
     "reviewing": "진행 중인 패스"
   },
-  "status": {"in_progress": "진행 중", "next": "다음", "waiting": "요청 사항", "nothing": "없음"}
+  "status": {"in_progress": "진행 중", "next": "다음", "waiting": "요청 사항", "nothing": "없음"},
+  "decisions": {"why": "이유", "ruled_out": "제외한 안", "claude_md": "이 저장소의 이슈에서 내린 결정은 `.pacenotes/decisions/`에 결정마다 파일 하나로 있다. 바꾸려는 부분에 관한 결정을 읽고, 어느 하나에 반하기 전에 먼저 물어볼 것."}
 }

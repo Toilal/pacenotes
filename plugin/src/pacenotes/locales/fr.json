@@ -88,5 +88,6 @@
     "ruled_out": "Écartés par le relecteur",
     "reviewing": "Passe en cours"
   },
-  "status": {"in_progress": "En cours", "next": "Suite", "waiting": "Attendu de toi", "nothing": "rien"}
+  "status": {"in_progress": "En cours", "next": "Suite", "waiting": "Attendu de toi", "nothing": "rien"},
+  "decisions": {"why": "Pourquoi", "ruled_out": "Écarté", "claude_md": "Les décisions prises sur les issues de ce dépôt sont dans `.pacenotes/decisions/`, un fichier chacune : lire celles qui portent sur ce que tu changes, et demander avant d'aller contre l'une d'elles."}
 }

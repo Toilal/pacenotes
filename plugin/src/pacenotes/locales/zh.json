@@ -88,5 +88,6 @@
     "ruled_out": "被审查者驳回",
     "reviewing": "进行中的轮次"
   },
-  "status": {"in_progress": "进行中", "next": "下一步", "waiting": "等你处理", "nothing": "无"}
+  "status": {"in_progress": "进行中", "next": "下一步", "waiting": "等你处理", "nothing": "无"},
+  "decisions": {"why": "原因", "ruled_out": "已排除", "claude_md": "本仓库 issue 中作出的决定保存在 `.pacenotes/decisions/`，每个决定一个文件：先阅读与你所改内容相关的决定，在违背其中任何一个之前先询问。"}
 }

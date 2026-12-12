@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 from pacenotes import git, label_map
@@ -26,6 +27,33 @@ from pacenotes.templates import (
 
 ADDED = "chore: add pacenotes' templates"
 UPDATED = "chore: update pacenotes' templates"
+TOLD = "docs: say where pacenotes' decisions are"
+DECISIONS_MARKER = "<!-- pacenotes:decisions -->"
+
+
+def _claude_md(root: Path) -> Path:
+    """The repository's `CLAUDE.md`: the root's, else `.claude/`'s, else a new one at
+    the root."""
+    for path in (root / "CLAUDE.md", root / ".claude" / "CLAUDE.md"):
+        if path.is_file():
+            return path
+    return root / "CLAUDE.md"
+
+
+def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
+    """The `CLAUDE.md` to write and its text with the line on the decisions, or None
+    when it has it: a line ending with its marker, even reworded."""
+    path = _claude_md(root)
+    try:
+        text = path.read_bytes().decode("utf-8") if path.exists() else ""
+    except UnicodeDecodeError:
+        raise TemplateError(f"{path} is not UTF-8: convert it first") from None
+    if re.search(rf"{re.escape(DECISIONS_MARKER)}[ \t]*\r?$", text, re.MULTILINE):
+        return None
+    newline = "\r\n" if "\r\n" in text else "\n"
+    line = f"{locale(lang.split('-')[0])['decisions']['claude_md']} {DECISIONS_MARKER}"
+    before = text.rstrip("\r\n") + newline * 2 if text.strip() else ""
+    return path, before + line + newline
 
 
 def _checkout(repo: str | None) -> Path:
@@ -76,15 +104,26 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
         print(
             f"Pull request template kept: {foreign.relative_to(root)} (not pacenotes')"
         )
-    if apply and to_write:
+    told = _decisions_line(root, lang)
+    shown = (told[0] if told else _claude_md(root)).relative_to(root)
+    print(f"{'+' if told else '='} {shown} (where the decisions are)")
+    written = list(to_write)
+    message = TOLD
+    if to_write:
         message = UPDATED if any(path.exists() for path in to_write) else ADDED
+    if apply and to_write:
         for path in to_write:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(wanted[path], encoding="utf-8")
         print(f"Wrote {len(to_write)} template(s) in {lang}.")
-        if commit and git.commit(root, to_write, message):
-            print(f"Committed: {message}")
-    return len(to_write)
+    if apply and told:
+        told[0].parent.mkdir(parents=True, exist_ok=True)
+        told[0].write_text(told[1], encoding="utf-8", newline="")
+        print(f"Wrote where the decisions are in {shown}.")
+        written.append(told[0])
+    if apply and commit and written and git.commit(root, written, message):
+        print(f"Committed: {message}")
+    return len(to_write) + (1 if told else 0)
 
 
 def run(args: argparse.Namespace) -> int:

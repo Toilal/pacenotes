@@ -2,7 +2,7 @@
 name: issue-ideate
 description: "Find ideas for this repository with the user, from a theme, a problem or nothing, sort them, dig into the ones kept and open their issues. 'give me ideas', 'brainstorm with me', 'what could we add', 'I have a vague idea'."
 argument-hint: "[a theme, a problem or a vague idea]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes issues:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes issues:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
 ---
 
 # Find ideas
@@ -21,9 +21,13 @@ whole project.
 
 Nothing is written to GitHub before the user has chosen.
 
+Before going against a decision `pacenotes decisions` lists, say when it was taken, on
+which issue and why, then ask whether to keep it, the recommended answer, or go back on
+it; under `autonomy`, it is kept.
+
 1. **Frame**: read what the project is for and for whom (its `README.md`, docs and
-   `CLAUDE.md`), the code the theme touches, `pacenotes issues`, and `pacenotes show
-   OTHER --comments none` on the issues the theme touches. Ask only what these do not
+   `CLAUDE.md`), the code the theme touches, `pacenotes issues`, `pacenotes decisions`,
+   and `pacenotes show OTHER --comments none` on the issues the theme touches. Ask only what these do not
    say and the ideas depend on: who it is for, what hurts, what is off the table.
 2. **Diverge**: start from the issues: what they leave out taken together, what those
    done make possible. An idea an issue holds already, whatever its words, is no idea:

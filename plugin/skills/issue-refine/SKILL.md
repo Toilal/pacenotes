@@ -2,7 +2,7 @@
 name: issue-refine
 description: "Refine a GitHub issue before building it: read the code it touches, settle what it leaves open, fill its sections and have the user validate it. 'refine #12', 'clarify this ticket', 'is #12 ready to build'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes check:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes check:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
 ---
 
 # Refine an issue
@@ -33,9 +33,14 @@ marked on its word, and where it goes against the issue or a test, say so and ke
 the issue, or ask. Without it, go on and say nothing of it; never turn it on, nor ask
 the user to.
 
+Before going against a decision `pacenotes decisions` lists, say when it was taken, on
+which issue and why, then ask whether to keep it, the recommended answer, or go back on
+it; under `autonomy`, it is kept.
+
 1. **Read** `pacenotes show <N>`, its comments included, the issues it links
    (`pacenotes show OTHER --comments none`), the code it touches, the repository's
-   `CLAUDE.md` files and `CONTRIBUTING.md`. An issue on no template:
+   `CLAUDE.md` files and `CONTRIBUTING.md`, and `pacenotes decisions --path PATH` on the
+   files it touches. An issue on no template:
    `pacenotes adopt <N> --lang LANG --apply` first, `LANG` the code of the language it
    is written in.
 2. **Settle** each point it leaves open: a behaviour, a migration, a compatibility, the

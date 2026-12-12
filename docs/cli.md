@@ -26,6 +26,11 @@ all:
   language; overwritten with `--force` only). A pull request template that is not
   pacenotes' is kept, even with `--force`.
   The templates written, and only them, are committed, unless `--no-commit`;
+- one line in the repository's `CLAUDE.md` (the root's, else `.claude/CLAUDE.md`, else a
+  new one at the root), in `LANG`: where the [decisions](#decisions) are, and to ask
+  before going against one. `+` to add, `=` there already: a line that ends with its
+  invisible marker `<!-- pacenotes:decisions -->`, even reworded. `--apply` appends it after a blank line,
+  the rest of the file unchanged, and commits it with the templates;
 - pacenotes' [labels](labels.md), as `labels` lists them;
 - with `--map OLD=NEW` (repeatable), pacenotes' label `NEW` given to the open issues
   that carry the repository's `OLD` (its case aside), pull requests aside. They keep
@@ -222,6 +227,51 @@ pacenotes link NUMBER
 Puts the links in what the issue and its review already say, and changes nothing else;
 refused outside a checkout of the repository with a commit GitHub has. It
 prints the sections linked, and the review comment when it changed.
+
+### Decisions
+
+```
+pacenotes decisions [WORDS…] [--path PATH]… [--all] [--json]
+pacenotes decisions add --issue N --title TITLE --why FILE [--ruled-out FILE] [--path PATH]… [--replaces NAME]
+```
+
+The decisions taken on the issues, one file each in `.pacenotes/decisions/`, versioned
+with the code they are about. A decision is a choice someone could reasonably question
+later, and that the code does not explain: most issues have none.
+
+Alone, `decisions` prints one line per decision in force, by date: its file, its date,
+its issue and its title. `WORDS` keeps those holding each word in their title or text,
+ignoring case; `--path` those about that file, a decision on a folder covering the files
+in it. `--all` lists those replaced too, `--json` gives each with its `name`, `date`,
+`issue`, `title`, `paths`, `replaces` and `text`. They are read in the checkout where it
+runs, at the top of its repository: a worktree reads those of its branch. A file that
+cannot be read is named on stderr, and the rest listed; without the folder, it says
+there is none.
+
+`decisions add` writes one and commits nothing: `<issue>-` then the title's words, cut
+to 64 characters, refused when taken.
+
+```markdown
+---
+issue: 21
+date: 2026-12-11
+paths: ["plugin/src/pacenotes/schema.py"]
+---
+# An old priority label is recognised by its name and its description
+
+**Why**: a repository may have a `P1` label of its own, which we must not rename.
+
+**Ruled out**: the name alone, which could take over someone else's label.
+```
+
+The title is the decision, as one sentence; the why and what was ruled out, read from
+their files, hold at most 100 words together, and the labels are in the repository's
+language. A path is given from the current folder and must exist in the checkout.
+`--replaces NAME` goes back on a decision in force, named by its file, with or without
+`.md`: the old file does not change, and is no longer in force.
+
+A pass's reviewer is given the decisions in force on the files the branch changes: one
+the change goes against, with no decision of the branch that replaces it, is a finding.
 
 ## Shipping
 
@@ -438,15 +488,15 @@ on any error.
 | Skill | Runs | Hands off to |
 |---|---|---|
 | `issue-setup` | `setup`, `set`, `adopt` | |
-| `issue-ideate` | `issues`, `show`, `search`, `config` | `issue-new`, `issue-refine` |
+| `issue-ideate` | `issues`, `show`, `search`, `config`, `decisions` | `issue-new`, `issue-refine` |
 | `issue-audit` | `next`, `search`, `config` | `issue-new`, `issue-refine` |
 | `issue-new` | `labels`, `search`, `template`, `new`, `config` | `issue-setup`, `issue-card`, `issue-refine` |
 | `issue-card` | `show` | |
 | `issue-next` | `next`, `labels` | `issue-setup`, `issue-ship`, `issue-refine`, `issue-autopilot` |
-| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config` | `issue-card`, `issue-ship` |
+| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `issue-card`, `issue-ship` |
 | `issue-autopilot` | `next`, `show` | `issue-new`, `issue-refine`, `issue-ship` |
 | `issue-ship` | `show`, `config` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
-| `issue-implement` | `show`, `set`, `branch`, `pr`, `template`, `config` | `issue-refine` |
+| `issue-implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `issue-refine` |
 | `issue-review` | `review`, `show`, `pr`, `config` | `issue-new` |
 | `issue-verify` | `ac`, `section`, `pr`, `config` | `issue-review` |
 | `issue-merge` | `pr`, `merge`, `config` | `issue-verify`, `issue-review` |

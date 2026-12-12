@@ -1,0 +1,202 @@
+"""The decisions taken on the issues, one short file each in `.pacenotes/decisions/`,
+versioned with the code they are about."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from pacenotes.commands.branch import words
+from pacenotes.templates import locale, repo_root
+
+FOLDER = Path(".pacenotes") / "decisions"
+MOST_WORDS = 100
+LONGEST_NAME = 64
+FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+
+
+class DecisionError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Decision:
+    name: str
+    issue: int
+    date: str
+    title: str
+    paths: tuple[str, ...]
+    replaces: str
+    text: str
+
+    def covers(self, path: str) -> bool:
+        """Whether it is about that file, itself or a folder holding it."""
+        return any(path == own or path.startswith(f"{own}/") for own in self.paths)
+
+    def says(self, wanted: list[str]) -> bool:
+        """Whether each word is in its title or its text, ignoring case."""
+        said = f"{self.title}\n{self.text}".casefold()
+        return all(word.casefold() in said for word in wanted)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "date": self.date,
+            "issue": self.issue,
+            "title": self.title,
+            "paths": list(self.paths),
+            "replaces": self.replaces or None,
+            "text": self.text,
+        }
+
+
+def top(cwd: Path) -> Path:
+    """The top of the repository the checkout is in."""
+    root = repo_root(cwd.resolve())
+    if root is None:
+        raise DecisionError("not in a git repository")
+    return root
+
+
+def parse(name: str, text: str) -> Decision:
+    """A decision's file; ValueError says what is wrong with it."""
+    from ruamel.yaml import YAML
+
+    found = FRONTMATTER.match(text.replace("\r\n", "\n"))
+    if not found:
+        raise ValueError("no front matter between two `---` lines")
+    try:
+        meta = YAML(typ="safe", pure=True).load(found.group(1))
+    except Exception as error:
+        raise ValueError(f"its front matter is not valid YAML: {error}") from None
+    if not isinstance(meta, dict):
+        raise ValueError("its front matter is not a mapping")
+    issue = meta.get("issue")
+    if not isinstance(issue, int) or isinstance(issue, bool):
+        raise ValueError("`issue` is not an issue's number")
+    paths = meta.get("paths") or []
+    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+        raise ValueError("`paths` is not a list of paths")
+    body = text.replace("\r\n", "\n")[found.end() :].strip()
+    head, _, rest = body.partition("\n")
+    if not head.startswith("# "):
+        raise ValueError("its first line after the front matter is not `# title`")
+    return Decision(
+        name=name,
+        issue=issue,
+        date=str(meta.get("date") or ""),
+        title=head[2:].strip(),
+        paths=tuple(p.strip("/") for p in paths),
+        replaces=str(meta.get("replaces") or "").removesuffix(".md"),
+        text=rest.strip(),
+    )
+
+
+def read(root: Path) -> tuple[list[Decision], list[str]]:
+    """Every decision of the repository, by date then name, and what could not be
+    read, one line each."""
+    folder = root / FOLDER
+    found, wrong = [], []
+    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        try:
+            found.append(parse(path.stem, path.read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError, ValueError) as error:
+            wrong.append(f"{FOLDER / path.name}: {error}")
+    return sorted(found, key=lambda d: (d.date, d.name)), wrong
+
+
+def in_force(decisions: list[Decision]) -> list[Decision]:
+    """Those no other one replaces."""
+    replaced = {d.replaces for d in decisions}
+    return [d for d in decisions if d.name not in replaced]
+
+
+def file_name(issue: int, title: str) -> str:
+    """`<issue>-` then the title's words, cut between two words to fit."""
+    name = str(issue)
+    for word in words(title):
+        if len(name) + 1 + len(word) > LONGEST_NAME:
+            break
+        name += f"-{word}"
+    return name
+
+
+def stored(given: str, cwd: Path, root: Path) -> str:
+    """A path given from the current folder, as it is stored: from the top, with `/`."""
+    path = (cwd / given).resolve()
+    try:
+        relative = path.relative_to(root.resolve())
+    except ValueError:
+        raise DecisionError(f"{given} is outside the repository") from None
+    if not path.exists():
+        raise DecisionError(f"{given} is not in the checkout")
+    return relative.as_posix()
+
+
+def render(
+    issue: int,
+    day: date,
+    title: str,
+    why: str,
+    ruled_out: str,
+    paths: list[str],
+    replaces: str,
+    lang: str,
+) -> str:
+    said = locale(lang.split("-")[0])["decisions"]
+    meta = [f"issue: {issue}", f"date: {day.isoformat()}"]
+    meta.append(f"paths: {json.dumps(paths, ensure_ascii=False)}")
+    if replaces:
+        meta.append(f"replaces: {replaces}")
+    lines = ["---", *meta, "---", f"# {title}", "", f"**{said['why']}**: {why}"]
+    if ruled_out:
+        lines += ["", f"**{said['ruled_out']}**: {ruled_out}"]
+    return "\n".join(lines) + "\n"
+
+
+def add(
+    cwd: Path,
+    issue: int,
+    title: str,
+    why: str,
+    ruled_out: str,
+    paths: list[str],
+    replaces: str,
+    lang: str,
+    day: date,
+) -> Path:
+    """Writes a decision's file and returns it; commits nothing."""
+    root = top(cwd)
+    title, why, ruled_out = (
+        title.strip(),
+        " ".join(why.split()),
+        " ".join(ruled_out.split()),
+    )
+    if not title or "\n" in title:
+        raise DecisionError("the title is the decision itself, as one sentence")
+    if not why:
+        raise DecisionError("the why is empty: it is what the decision is for")
+    count = len(why.split()) + len(ruled_out.split())
+    if count > MOST_WORDS:
+        raise DecisionError(
+            f"{count} words under the title, at most {MOST_WORDS}: keep only what the "
+            f"code does not say"
+        )
+    kept = [stored(given, cwd, root) for given in paths]
+    replaces = replaces.removesuffix(".md")
+    if replaces and replaces not in {d.name for d in in_force(read(root)[0])}:
+        raise DecisionError(
+            f"{replaces} is no decision in force: `pacenotes decisions` lists them"
+        )
+    name = file_name(issue, title)
+    path = root / FOLDER / f"{name}.md"
+    if path.exists():
+        raise DecisionError(f"{FOLDER / path.name} exists already: reword the title")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = render(issue, day, title, why, ruled_out, kept, replaces, lang)
+    path.write_text(text, encoding="utf-8")
+    return path

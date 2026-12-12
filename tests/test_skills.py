@@ -28,7 +28,7 @@ by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 PRE_APPROVED = {
     "issue-audit": ["next:*", "search:*", "config:*"],
     "issue-card": ["show:*"],
-    "issue-ideate": ["issues:*", "show:*", "search:*", "config:*"],
+    "issue-ideate": ["issues:*", "show:*", "search:*", "config:*", "decisions:*"],
     "issue-new": ["labels", "template:*", "search:*", "config:*"],
     "issue-next": ["next:*", "labels"],
     "issue-refine": [
@@ -39,9 +39,10 @@ PRE_APPROVED = {
         "set:*",
         "ac:*",
         "config:*",
+        "decisions:*",
     ],
     "issue-autopilot": ["next:*", "show:*"],
-    "issue-implement": ["show:*", "set:*", "branch:*", "config:*"],
+    "issue-implement": ["show:*", "set:*", "branch:*", "config:*", "decisions:*"],
     "issue-merge": ["config:*"],
     "issue-review": ["review:*", "show:*", "config:*"],
     "issue-setup": [],
@@ -111,6 +112,11 @@ ADVISOR_MOMENTS = {
 }
 DELEGATES = "Its rules are in it, not here."
 CHECKOUT = "Run in the worktree of the issue's branch."
+REMINDS = (
+    "Before going against a decision `pacenotes decisions` lists, say when it was "
+    "taken, on which issue and why, then ask whether to keep it, the recommended "
+    "answer, or go back on it; under `autonomy`, it is kept."
+)
 SHARED = {
     ASKS: set(PRE_APPROVED),
     UV_MISSING: set(PRE_APPROVED),
@@ -146,6 +152,7 @@ SHARED = {
     ADVISOR: set(ADVISOR_MOMENTS),
     DELEGATES: {"issue-autopilot", "issue-ship"},
     CHECKOUT: {"issue-review", "issue-verify", "issue-merge"},
+    REMINDS: {"issue-ideate", "issue-refine", "issue-implement"},
 }
 
 
@@ -160,6 +167,8 @@ PLACEHOLDERS = {
     "LABEL": "area:ui",
     "OTHER": "8",
     "WORDS": "login crash",
+    "PATH": "src/app.py",
+    "NAME": "12-a-decision",
 }
 
 
@@ -562,7 +571,10 @@ def test_ideas_start_from_the_issues_there_are() -> None:
 def test_ideate_says_what_to_decide_from_the_issues_not_what_they_print() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "issue-ideate" / "SKILL.md").split())
 
-    assert "`pacenotes issues`, and `pacenotes show OTHER --comments none`" in body
+    assert (
+        "`pacenotes issues`, `pacenotes decisions`, and `pacenotes show OTHER "
+        "--comments none`" in body
+    )
     assert "where it stands and what it is about" not in body
 
 
@@ -592,3 +604,18 @@ def test_a_serious_fix_is_checked_before_its_commit() -> None:
         "`pacenotes review <N> check F1 --rule FILE` prints the task of a check" in body
     )
     assert "to a fresh general-purpose agent (`Agent` tool, never a fork)" in body
+
+
+@pytest.mark.parametrize("name", ["issue-refine", "issue-implement"])
+def test_the_decisions_on_the_files_touched_are_read_first(name: str) -> None:
+    body = " ".join(_body(PLUGIN / "skills" / name / "SKILL.md").split())
+
+    assert "`pacenotes decisions --path PATH` on the files it touches" in body
+
+
+def test_implement_writes_a_decision_with_its_code() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "issue-implement" / "SKILL.md").split())
+
+    assert "that someone could reasonably question later" in body
+    assert "gets its file, committed with its code" in body
+    assert "`--replaces NAME` when it goes back on one" in body

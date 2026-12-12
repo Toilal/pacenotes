@@ -71,7 +71,7 @@ nothing of how it was made: judge it from the code.
 - The whole change: `git diff $base...$head`.
 - To review now: `git diff $start...$head`.
 - The rules: the repository's `CLAUDE.md` files, those of the folders the change
-  touches included.
+  touches included.$decisions
 
 1. Claude Code's own review has just read what is to review now and gave the findings
    below, numbered `N1`, `N2`… Its reviewer knew nothing of the earlier passes, and may
@@ -411,6 +411,34 @@ with why, or that there is none."""
 )
 
 
+DECISIONS = """
+- The decisions in force on the files the change touches: one that goes against one of
+  them, with no decision of the branch that replaces it, is a finding.
+"""
+
+
+def _decisions(base: str, head: str, root: Path) -> str:
+    """The decisions in force on the files the branch changes, read in the checkout."""
+    from pacenotes import decisions
+    from pacenotes.templates import repo_root
+
+    top = repo_root(root)
+    kept = decisions.in_force(decisions.read(top)[0]) if top else []
+    touched = git.changed_between(base, head, root) if kept else []
+    found = [d for d in kept if any(d.covers(path) for path in touched)]
+    if not found:
+        return ""
+    return (
+        DECISIONS.rstrip("\n")
+        + "\n"
+        + "\n".join(
+            f"  - `{decisions.FOLDER / d.name}.md` (#{d.issue}): {d.title}. "
+            f"{' '.join(d.text.split())}"
+            for d in found
+        )
+    )
+
+
 def _told(*texts: str) -> str:
     return " ".join(filter(None, texts))
 
@@ -456,6 +484,7 @@ def _brief(
         branch=git.branch(root),
         issues=" and ".join(f"issue #{n}" for n in numbers),
         specs=" and ".join(f"`gh issue view {n}`" for n in numbers),
+        decisions=_decisions(opened.base, opened.head, root),
         root=root,
         base=opened.base,
         head=opened.head,

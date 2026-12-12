@@ -88,5 +88,6 @@
     "ruled_out": "Afgewezen door de reviewer",
     "reviewing": "Ronde bezig"
   },
-  "status": {"in_progress": "Bezig", "next": "Volgende", "waiting": "Wacht op jou", "nothing": "niets"}
+  "status": {"in_progress": "Bezig", "next": "Volgende", "waiting": "Wacht op jou", "nothing": "niets"},
+  "decisions": {"why": "Waarom", "ruled_out": "Afgewezen", "claude_md": "De beslissingen uit de issues van deze repository staan in `.pacenotes/decisions/`, één bestand per beslissing: lees die over wat je verandert, en vraag het voordat je tegen een ervan ingaat."}
 }
