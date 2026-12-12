@@ -45,7 +45,9 @@ def relabel(
     options = {"kind": kind, "priority": priority, "size": size, "status": status}
     given = [group for group in GROUPS if options[group]]
     if not given:
-        raise gh.GhError("nothing to set: give --kind, --priority, --size or --status")
+        raise gh.GhError(
+            "nothing to set: give --kind, --priority, --size, --status or --blocked-by"
+        )
     wanted = {
         "kind": KIND_LABELS[kind] if kind else None,
         "priority": f"{PRIORITY_PREFIX}{priority}" if priority else None,
@@ -95,15 +97,38 @@ def describe(number: int, changes: list[str]) -> str:
     return f"#{number}: {' '.join(changes) if changes else 'nothing to change'}"
 
 
+def relink(
+    number: int, repo: str | None, add: list[int], remove: list[int]
+) -> list[str]:
+    """Adds and removes the issue's *blocked by* links, GitHub's own."""
+    changes = []
+    for option, sign, numbers in (
+        ("--add-blocked-by", "+", add),
+        ("--remove-blocked-by", "-", remove),
+    ):
+        if numbers:
+            joined = ",".join(map(str, numbers))
+            gh.run(["issue", "edit", str(number), option, joined], repo)
+            changes += [f"{sign}blocked-by:#{n}" for n in numbers]
+    return changes
+
+
 def run(args: argparse.Namespace) -> int:
-    changes = relabel(
-        args.number,
-        args.repo,
-        kind=args.kind,
-        priority=args.priority,
-        size=args.size,
-        status=args.status,
-        force=args.force,
+    labelled = (args.kind, args.priority, args.size, args.status)
+    linked = bool(args.blocked_by or args.not_blocked_by)
+    changes = []
+    if any(labelled) or not linked:
+        changes = relabel(
+            args.number,
+            args.repo,
+            kind=args.kind,
+            priority=args.priority,
+            size=args.size,
+            status=args.status,
+            force=args.force,
+        )
+    changes += relink(
+        args.number, args.repo, args.blocked_by or [], args.not_blocked_by or []
     )
     print(describe(args.number, changes))
     return 0

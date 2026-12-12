@@ -525,3 +525,13 @@ def test_ideate_says_what_to_decide_from_the_issues_not_what_they_print() -> Non
 
     assert "`pacenotes issues`, and `pacenotes show OTHER --comments none`" in body
     assert "where it stands and what it is about" not in body
+
+
+def test_a_prerequisite_found_is_linked_and_said() -> None:
+    new = " ".join(_body(PLUGIN / "skills" / "issue-new" / "SKILL.md").split())
+    refine = " ".join(_body(PLUGIN / "skills" / "issue-refine" / "SKILL.md").split())
+
+    assert "An open issue it needs first, as its text or the code shows" in new
+    assert "`--blocked-by OTHER` in step 6, and tell the user which." in new
+    assert "An open issue it needs first, as its text or the code shows" in refine
+    assert "`pacenotes set <N> --blocked-by OTHER`, and tell the user which." in refine

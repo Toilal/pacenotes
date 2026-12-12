@@ -12,7 +12,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
-MIN_GH = "2.73"
+MIN_GH = "2.94"
 
 
 class GhError(Exception):
@@ -29,7 +29,10 @@ def run(args: Sequence[str], repo: str | None = None) -> str:
         ) from None
     if done.returncode != 0:
         message = done.stderr.strip() or f"`gh {' '.join(args)}` failed"
-        if "Unknown JSON field" in message:
+        too_old = "Unknown JSON field" in message or (
+            "unknown flag" in message and "blocked-by" in message
+        )
+        if too_old:
             message = f"pacenotes needs gh {MIN_GH} or newer, upgrade it: {message}"
         raise GhError(message)
     return done.stdout
