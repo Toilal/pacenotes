@@ -1851,3 +1851,22 @@ def test_an_answer_is_refused_with_every_entry_at_fault_then_recorded_corrected(
     assert recorded.opened is None
     assert [done.number for done in recorded.passes] == [1, 2]
     assert recorded.passes[-1].head == posted.opened.head
+
+
+@pytest.mark.parametrize(
+    ("report", "error"),
+    [
+        ([1], r"findings\[1\]: not an object"),
+        ([None], r"findings\[1\]: not an object"),
+        ({"findings": 3}, "findings: missing, a list"),
+        ({"findings": True}, "findings: missing, a list"),
+        ({"findings": {"native": 1}}, "findings: missing, a list"),
+    ],
+)
+def test_a_review_made_elsewhere_out_of_shape_is_refused_with_its_faults(
+    report: Any, error: str
+) -> None:
+    review = _reviewed([BUG])
+
+    with pytest.raises(ReviewError, match=error):
+        review.record(HEAD, BASE, "now", report)

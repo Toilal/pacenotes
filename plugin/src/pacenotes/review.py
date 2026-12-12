@@ -517,8 +517,10 @@ def _by_id(data: dict[str, Any], key: str, wrong: list[str]) -> dict[str, Any]:
 def _answers_a_brief(data: Any) -> bool:
     """Whether it holds a part that only such an answer has."""
     answer = data if isinstance(data, dict) else {"findings": data}
+    found = answer.get("findings")
+    listed = found if isinstance(found, list) else []
     return any(part in answer for part in ("brief", "known", "dismissed")) or any(
-        "native" in found for found in answer.get("findings") or []
+        isinstance(item, dict) and "native" in item for item in listed
     )
 
 
