@@ -11,7 +11,6 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from pacenotes.commands.branch import words
 from pacenotes.templates import locale, locale_for, repo_root
 
 FOLDER = Path(".pacenotes") / "decisions"
@@ -122,6 +121,8 @@ def in_force(decisions: list[Decision]) -> list[Decision]:
 def file_name(issue: int, title: str) -> str:
     """`<issue>-` then the title's words, cut between two words to fit; a title with
     no word in ASCII letters or digits, as in Russian or Japanese, by a hash of it."""
+    from pacenotes.commands.branch import words
+
     found = words(title)
     if not found:
         return f"{issue}-{hashlib.sha1(title.encode()).hexdigest()[:8]}"

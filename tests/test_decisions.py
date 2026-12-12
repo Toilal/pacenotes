@@ -374,3 +374,18 @@ def test_a_file_renamed_is_changed_under_both_its_names(repo: Path) -> None:
     changed = git.changed_between(base, git.head(repo), repo)
 
     assert sorted(changed) == ["src/b.py", "src/lib/a.py"]
+
+
+def test_the_decisions_module_imports_no_command() -> None:
+    import subprocess
+    import sys
+
+    code = (
+        "import sys, pacenotes.decisions; "
+        "print(sorted(m for m in sys.modules if m.startswith('pacenotes.commands.')))"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+
+    assert out.stdout.strip() == "[]"
