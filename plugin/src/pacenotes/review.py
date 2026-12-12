@@ -591,8 +591,10 @@ def _report(data: Any, wrong: list[str]) -> tuple[list[dict[str, Any]], dict[str
     if not isinstance(listed, list):
         wrong.append("findings: missing, a list, [] when there is none")
         listed = []
-    reopened = data.get("reopened") or {}
-    if not isinstance(reopened, dict):
+    reopened = data.get("reopened")
+    if reopened is None:
+        reopened = {}
+    elif not isinstance(reopened, dict):
         wrong.append("reopened: maps a finding's id to why its fix does not hold")
         reopened = {}
     findings = []
