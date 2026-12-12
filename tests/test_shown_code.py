@@ -359,8 +359,12 @@ def test_a_proof_cut_from_its_criterion_by_code_is_refused() -> None:
 
 
 def test_a_section_hiding_the_next_ones_in_a_block_left_open_is_not_written(
-    fake_gh: FakeGh, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    fake_gh: FakeGh,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    monkeypatch.chdir(tmp_path)
     body = replace(BODY, "context", "See:\n\n```\nlog")
     body = replace(body, "specs", "```py\nx = 1\n```")
     assert "specs" not in [section.id for section in parse(body)[1]]
@@ -426,27 +430,11 @@ def test_the_blank_lines_of_indented_code_are_kept() -> None:
     assert markdown.code_lines(code) == [True] * 5
 
 
+FEATURE = KINDS["feature"].sections
+
+
 def _filled(body: str, section: str = "context") -> str:
-    return fill(body, {section: "Fixed."})
-
-
-def test_a_block_left_open_hiding_the_issues_own_sections_is_not_filled() -> None:
-    custom = BODY.replace(
-        "<!-- pacenotes:section screens -->", "<!-- pacenotes:section risks -->"
-    )
-    for body in (BODY, custom, BODY.replace("<!-- pacenotes:template feature -->", "")):
-        for opened, closing in [
-            ("```", "```py\nx = 1\n```"),
-            ("```", "```\nx = 1\n```"),
-            ("```", "````\nx = 1\n````"),
-            ("~~~", "~~~\nx = 1\n~~~"),
-            ("```", f"Example:\n\n{_block(ANCHOR_SHOWN, 'four backticks')}"),
-        ]:
-            hiding = replace(body, "context", f"See:\n\n{opened}\nlog")
-            hiding = replace(hiding, "links", f"{closing}\n\nAnd more.")
-
-            with pytest.raises(SectionError, match=r"specs, (screens|risks), links"):
-                _filled(hiding)
+    return fill(body, {section: "Fixed."}, FEATURE)
 
 
 @pytest.mark.parametrize(
@@ -533,14 +521,6 @@ def test_code_read_out_of_an_item_is_out_of_format() -> None:
     assert malformed == ["Out of the list.", "    code"]
 
 
-def test_an_example_quoting_a_sections_separator_is_refused_on_the_safe_side() -> None:
-    block = _block("---\n\n<!-- pacenotes:section a -->")
-    body = replace(BODY, "context", f"Example:\n\n{block}")
-
-    with pytest.raises(SectionError, match="for an example quoting them, edit it"):
-        _filled(body)
-
-
 def test_code_before_the_first_criterion_is_kept_as_it_is() -> None:
     out = normalize("    code\n\nWhen a, then b.", [])
 
@@ -553,3 +533,123 @@ def test_code_in_a_nested_item_is_refused() -> None:
 
     with pytest.raises(AcceptanceError, match="indent it under the criterion above"):
         normalize(text, [])
+
+
+HIDING = [
+    ("```", "```py\nx = 1\n```"),
+    ("```", "```\nx = 1\n```"),
+    ("```", "````\nx = 1\n````"),
+    ("~~~", "~~~\nx = 1\n~~~"),
+    ("```", f"Example:\n\n{_block(ANCHOR_SHOWN, 'four backticks')}"),
+]
+
+
+@pytest.mark.parametrize(("opened", "closing"), HIDING)
+@pytest.mark.parametrize("separated", [True, False])
+def test_a_block_left_open_hiding_sections_of_the_template_is_not_filled(
+    opened: str, closing: str, separated: bool
+) -> None:
+    body = BODY if separated else BODY.replace("\n---\n", "\n")
+    body = replace(body, "context", f"See:\n\n{opened}\nlog")
+    body = replace(body, "links", f"{closing}\n\nAnd more.")
+
+    with pytest.raises(SectionError, match="sections specs, screens, links as code"):
+        _filled(body)
+
+
+def test_an_example_quoting_a_separator_and_anchors_is_filled() -> None:
+    block = _block("---\n\n<!-- pacenotes:section acceptance -->\n---\n")
+    body = replace(BODY, "context", f"Example:\n\n{block}")
+
+    assert find(parse(_filled(body))[1], "context").content == "Fixed."
+
+
+def _repository(root: Path, kind: str, sections: list[str]) -> str:
+    """A checkout whose own template of that kind has those sections, without
+    separators; the body of an issue opened from it."""
+    (root / ".git").mkdir()
+    folder = root / ".github" / "ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    body = f"<!-- pacenotes:template {kind} -->\n" + "".join(
+        f"\n<!-- pacenotes:section {id_} -->\n### {id_}\n" for id_ in sections
+    )
+    (folder / f"{kind}.md").write_text(body, encoding="utf-8")
+    return body
+
+
+def _section_fill(
+    fake_gh: FakeGh, root: Path, body: str, labels: list[str], content: str = "Fixed."
+) -> int:
+    fake_gh.on(
+        "issue",
+        "view",
+        returns={"body": body, "labels": [{"name": name} for name in labels]},
+    )
+    fake_gh.on("issue", "edit")
+    text = root / "context.md"
+    text.write_text(content, encoding="utf-8")
+    return main(["section", "12", "--fill", f"context={text}"])
+
+
+def test_the_repositorys_own_sections_hidden_by_a_block_left_open_are_kept(
+    fake_gh: FakeGh,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    body = _repository(tmp_path, "feature", ["brief", "context", "risks", "acceptance"])
+    body = replace(body, "context", "```\nlog")
+    body = replace(body, "acceptance", "```py\nx = 1\n```")
+    assert [s.id for s in parse(body)[1]] == ["brief", "context"]
+
+    assert _section_fill(fake_gh, tmp_path, body, []) == 1
+
+    assert "the sections risks, acceptance as code" in capsys.readouterr().err
+    assert not [c for c in fake_gh.calls if c[1] == "edit"]
+
+
+def test_a_section_the_repositorys_template_has_not_may_be_quoted(
+    fake_gh: FakeGh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    body = _repository(tmp_path, "bug", ["brief", "context", "acceptance"])
+    quoted = _block("<!-- pacenotes:section technical -->", "four backticks")
+    body = replace(body, "context", f"Example:\n\n{quoted}")
+
+    assert _section_fill(fake_gh, tmp_path, body, []) == 0
+
+    assert "Fixed." in fake_gh.body_files[0]
+
+
+def test_an_issue_without_its_marker_is_known_by_its_label(
+    fake_gh: FakeGh,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    body = BODY.replace("<!-- pacenotes:template feature -->\n", "")
+    body = replace(body, "context", "```\nlog")
+    body = replace(body, "links", "```\nx = 1\n```")
+
+    assert _section_fill(fake_gh, tmp_path, body, ["type:feature"]) == 1
+    assert "specs, screens, links as code" in capsys.readouterr().err
+    assert _section_fill(fake_gh, tmp_path, body, []) == 0
+
+
+def test_ac_keeps_the_sections_a_block_left_open_in_the_criteria_hides(
+    fake_gh: FakeGh,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    body = replace(BODY, "acceptance", f"{REAL}\n\n```\nlog")
+    body = replace(body, "out_of_scope", "```\nx = 1\n```")
+    fake_gh.on("issue", "view", returns={"body": body, "url": "u", "labels": []})
+
+    assert main(["ac", "12", "--format"]) == 1
+
+    assert "the sections files, out_of_scope as code" in capsys.readouterr().err
+    assert not [c for c in fake_gh.calls if c[1] == "edit"]

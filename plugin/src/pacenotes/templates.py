@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -13,6 +14,7 @@ from typing import Any
 
 from pacenotes import git, markdown
 from pacenotes.description import CLOSES
+from pacenotes.schema import kind_of
 from pacenotes.sections import parse
 
 LOCALES = Path(__file__).parent / "locales"
@@ -348,6 +350,25 @@ def body_for(
     if isinstance(labels, str):
         labels = [label.strip() for label in labels.split(",") if label.strip()]
     return body, [str(label) for label in labels], source
+
+
+def sections_of(
+    body: str, labels: Iterable[str], start: Path, repo: str | None = None
+) -> tuple[str, ...]:
+    """The sections of the issue's template: its kind told by its marker, else by its
+    label; the repository's own template of it, else pacenotes'. None when nothing
+    tells its kind. A checkout of another repository than `repo` has no say."""
+    told = marked(parse(body)[0])
+    kind = told or kind_of(list(labels)) or ""
+    if kind not in KINDS:
+        return ()
+    root = repo_root(start)
+    if root and repo and not git.is_checkout_of(repo, root):
+        root = None
+    own = repo_template(root, kind) if root else None
+    if own is None:
+        return KINDS[kind].sections
+    return tuple(section.id for section in parse(split_frontmatter(content(own))[1])[1])
 
 
 def repo_root(start: Path) -> Path | None:

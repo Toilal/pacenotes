@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from pacenotes import gh
 from pacenotes.acceptance import prepared
+from pacenotes.schema import current_names
 from pacenotes.sections import SectionError, fill, find, parse, read_fills
+from pacenotes.templates import sections_of
 
 
 def _state(section_empty: bool, checked: tuple[int, int]) -> str:
@@ -15,11 +18,10 @@ def _state(section_empty: bool, checked: tuple[int, int]) -> str:
 
 
 def run(args: argparse.Namespace) -> int:
-    body = str(
-        gh.run_json(["issue", "view", str(args.number), "--json", "body"], args.repo)[
-            "body"
-        ]
-    ).replace("\r\n", "\n")
+    item = gh.run_json(
+        ["issue", "view", str(args.number), "--json", "body,labels"], args.repo
+    )
+    body = str(item["body"] or "").replace("\r\n", "\n")
     _, sections = parse(body)
     if not sections:
         raise SectionError(
@@ -28,7 +30,9 @@ def run(args: argparse.Namespace) -> int:
         )
     if args.fill:
         contents = prepared(body, read_fills(args.fill))
-        gh.edit_body(args.number, fill(body, contents), args.repo)
+        labels = current_names(item.get("labels") or [])
+        template = sections_of(body, labels, Path.cwd(), args.repo)
+        gh.edit_body(args.number, fill(body, contents, template), args.repo)
         names = ", ".join(pair.partition("=")[0] for pair in args.fill)
         print(f"#{args.number}: {names} updated")
         return 0
