@@ -57,7 +57,7 @@ class Criterion:
         out = f"- [{box}] <!-- pacenotes:ac {self.id}{flag} --> {text}"
         if self.note and self.status in NOTES:
             out += f"\n  {self.shown or f'{NOTES[self.status]}: {self.note}'}"
-        return "\n".join(filter(None, [self.before, out, self.after]))
+        return out
 
     def as_json(self) -> dict[str, str]:
         return {
@@ -185,7 +185,16 @@ def of_issue(body: str) -> tuple[bool, list[Criterion], list[str]]:
 
 
 def render(criteria: list[Criterion]) -> str:
-    return "\n".join(criterion.line() for criterion in criteria)
+    """The criteria one a line, a blank line around the code kept with them: without
+    it, indented code would be read as part of the line above."""
+    lines: list[str] = []
+    for criterion in criteria:
+        if criterion.before:
+            lines += [""] * bool(lines) + [criterion.before, ""]
+        lines.append(criterion.line())
+        if criterion.after:
+            lines += ["", criterion.after]
+    return "\n".join(lines)
 
 
 def _unchanged(

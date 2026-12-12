@@ -10,6 +10,7 @@ import pytest
 
 from pacenotes import markdown
 from pacenotes.acceptance import (
+    DEFERRED,
     VERIFIED,
     Criterion,
     blocking,
@@ -182,7 +183,7 @@ def test_criteria_written_again_keep_a_block_between_them() -> None:
 
     written = normalize(f"When a, then b.\n\n{shown}\n\nWhen c, then d.", previous)
 
-    assert written == f"{REAL.splitlines()[0]}\n{shown}\n{REAL.splitlines()[1]}"
+    assert written == f"{REAL.splitlines()[0]}\n\n{shown}\n\n{REAL.splitlines()[1]}"
 
 
 def test_a_box_shown_in_the_readiness_checklist_is_no_box() -> None:
@@ -305,3 +306,32 @@ def test_a_hint_after_an_opening_shown_in_code_is_still_a_hint(shown: str) -> No
     text = f"{shown}\n\n<!-- a hint -->\nText."
 
     assert without_hints(text) == f"{shown}\n\nText."
+
+
+@pytest.mark.parametrize("indent", ["      ", "\t  "])
+@pytest.mark.parametrize("where", ["between", "after"])
+def test_indented_code_kept_with_the_criteria_stays_code(
+    indent: str, where: str
+) -> None:
+    first, second = REAL.splitlines()
+    code = f"{indent}some code\n\n{indent}more code"
+    lines = [first, second, code] if where == "after" else [first, code, second]
+    body = replace(BODY, "acceptance", "\n\n".join(lines))
+
+    criteria = of_issue(body)[1]
+    marked = mark(criteria, ["AC-2"], DEFERRED, "on the next release")
+    written = replace(body, "acceptance", render(marked))
+
+    _, again, malformed = of_issue(written)
+    assert malformed == []
+    assert [(c.id, c.status) for c in again] == [
+        ("AC-1", "pending"),
+        ("AC-2", DEFERRED),
+    ]
+    assert code in written
+    assert (
+        normalize(find(parse(written)[1], "acceptance").content, again).count(
+            f"\n\n{indent}some code\n\n{indent}more code"
+        )
+        == 1
+    )
