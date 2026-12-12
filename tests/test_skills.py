@@ -313,6 +313,11 @@ def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> Non
     assert "Told it does: continue on it as on a pull request's branch." in body
     assert "Told it is over: name it as below, with `--new`." in body
     assert "refused, as the name is taken: stop and say so." in body
+    assert (
+        "Otherwise its name is the one the repository's `CLAUDE.md` or "
+        "`CONTRIBUTING.md` writes as a rule, else `pacenotes branch <N> --desc WORDS`"
+        in body
+    )
     assert "git branch --list" not in body
 
 
