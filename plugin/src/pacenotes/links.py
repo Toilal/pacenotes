@@ -18,7 +18,6 @@ REFERENCE = re.compile(
 )
 HASH = re.compile(r"[0-9a-f]{7,40}")
 TICKS = re.compile(r"^(`+) ?(.*?) ?\1$", re.S)
-IN_LINK = re.compile(r"\[(?:[^\[\]`]|`[^`]*`)*\]\([^)\s]*\)")
 LINKED = (
     r"\[(?P<code>(?P<tick>`+) ?(?P<written>[^`]+?) ?(?P=tick))\]"
     r"\({}/(?:blob/[0-9a-f]{{40}}/[^)\s]*|commit/[0-9a-f]{{40}})\)"
@@ -96,22 +95,43 @@ class Links:
         return self.file(commit, found["path"], line, last)
 
     def text(self, text: str, commit: str) -> str:
-        """The text with each code span that is a reference made a link, but in a link
-        already: its text stays what was written."""
+        """The text with each code span that is a reference made a link, but between
+        brackets, which may be a link already: its text stays what was written."""
         if not (self.repo_url and commit):
             return text
-        links = [(m.start(), m.end()) for m in IN_LINK.finditer(text)]
+        bracketed = _bracketed(text)
         out, at = [], 0
         for span in markdown.inline_code(text):
             code = text[span.start : span.end]
             inner = TICKS.match(code)
-            if not inner or any(s <= span.start < e for s, e in links):
+            if not inner or any(s < span.start < e for s, e in bracketed):
                 continue
             url = self._url(inner[2], commit)
             if url:
                 out += [text[at : span.start], f"[{code}]({url})"]
                 at = span.end
         return "".join([*out, text[at:]])
+
+
+def _bracketed(text: str) -> list[tuple[int, int]]:
+    """Where the text is between brackets, outside code: the text of a link, inline,
+    by reference or a shortcut, is."""
+    code = {span.start: span.end for span in markdown.spans(text) if span.code}
+    found, opened, at = [], [], 0
+    while at < len(text):
+        if at in code:
+            at = code[at]
+            continue
+        char = text[at]
+        if char == "\\":
+            at += 2
+            continue
+        if char == "[":
+            opened.append(at)
+        elif char == "]" and opened:
+            found.append((opened.pop(), at))
+        at += 1
+    return found
 
 
 NONE = Links("", None)
