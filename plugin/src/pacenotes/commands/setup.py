@@ -28,7 +28,6 @@ from pacenotes.templates import (
 
 ADDED = "chore: add pacenotes' templates"
 UPDATED = "chore: update pacenotes' templates"
-TOLD = "docs: say where pacenotes' decisions are"
 DECISIONS_MARKER = "<!-- pacenotes:decisions -->"
 
 
@@ -39,20 +38,6 @@ def _claude_md(root: Path) -> Path:
         if path.is_file():
             return path
     return root / "CLAUDE.md"
-
-
-def _ours_to_commit(root: Path, path: Path) -> Path | None:
-    """The file to commit for `path`, its target through a link, when the commit would
-    hold only the line written: in the repository, with no change not committed, not
-    ignored by git. None otherwise."""
-    target = path.resolve()
-    try:
-        name = target.relative_to(root.resolve()).as_posix()
-    except ValueError:
-        return None
-    if git.run(["status", "--porcelain", "--ignored", "--", name], root).strip():
-        return None
-    return target
 
 
 def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
@@ -126,29 +111,18 @@ def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) ->
     except TemplateError as error:
         told = None
         print(f"~ {shown} (where the decisions are: {error}, left as it is)")
-    written = list(to_write)
-    message = TOLD
-    if to_write:
+    if to_write and apply:
         message = UPDATED if any(path.exists() for path in to_write) else ADDED
-    if apply and to_write:
         for path in to_write:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(wanted[path], encoding="utf-8")
         print(f"Wrote {len(to_write)} template(s) in {lang}.")
-    if apply and told:
-        ours = _ours_to_commit(root, told[0]) if commit else None
+        if commit and git.commit(root, to_write, message):
+            print(f"Committed: {message}")
+    if told and apply:
         told[0].parent.mkdir(parents=True, exist_ok=True)
         told[0].write_text(told[1], encoding="utf-8", newline="")
-        if ours is not None or not commit:
-            print(f"Wrote where the decisions are in {shown}.")
-            written += [ours] if ours else []
-        else:
-            print(
-                f"Wrote where the decisions are in {shown}, left for you to commit: "
-                f"it holds changes of yours, or git does not track it."
-            )
-    if apply and commit and written and git.commit(root, written, message):
-        print(f"Committed: {message}")
+        print(f"Wrote where the decisions are in {shown}, not committed.")
     return len(to_write) + (1 if told else 0)
 
 

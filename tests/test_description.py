@@ -182,12 +182,8 @@ def labelled(tmp_path: Path, fake_gh: FakeGh) -> Path:
 
 
 def test_setup_writes_the_pull_request_template_and_commits_it_with_the_others(
-    labelled: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    fake_git: FakeGit,
+    labelled: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_git.on("status", "--porcelain", "--ignored", returns="")
     committed: list[list[str]] = []
     monkeypatch.setattr(
         git, "commit", lambda root, paths, _: committed.append([*map(str, paths)])
@@ -201,7 +197,7 @@ def test_setup_writes_the_pull_request_template_and_commits_it_with_the_others(
     assert main(["setup", "--lang", "fr", "--apply"]) == 0
     assert written.read_text("utf-8") == render(PR, "fr")
     assert len(committed) == 1
-    assert len(committed[0]) == 5
+    assert len(committed[0]) == 4
     assert str(written) in committed[0]
 
     capsys.readouterr()

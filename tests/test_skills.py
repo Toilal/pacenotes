@@ -619,3 +619,9 @@ def test_implement_writes_a_decision_with_its_code() -> None:
     assert "that someone could reasonably question later" in body
     assert "gets its file, committed with its code" in body
     assert "`--replaces NAME` when it goes back on one" in body
+
+
+def test_setup_leaves_the_claude_md_line_to_commit() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "issue-setup" / "SKILL.md").split())
+
+    assert "commit the line written in `CLAUDE.md` when the repository versions" in body

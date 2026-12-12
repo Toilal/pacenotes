@@ -13,7 +13,7 @@ from pacenotes.cli import main
 from pacenotes.schema import LABELS
 from pacenotes.sections import checks, fill, parse, tick
 from pacenotes.templates import TEMPLATE_DIR, render, split_frontmatter
-from tests.conftest import FakeGh, FakeGit, issue
+from tests.conftest import FakeGh, issue
 
 FEATURE = split_frontmatter(render("feature"))[1]
 ACCEPTED = fill(
@@ -360,9 +360,7 @@ def test_setup_apply_creates_labels_writes_and_commits_templates(
     fake_gh: FakeGh,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    fake_git: FakeGit,
 ) -> None:
-    fake_git.on("status", "--porcelain", "--ignored", returns="")
     fake_gh.on("label", "list", returns=[])
     fake_gh.on("label", "create")
     committed: list[list[str]] = []
@@ -376,13 +374,7 @@ def test_setup_apply_creates_labels_writes_and_commits_templates(
 
     assert sum(c[:2] == ["label", "create"] for c in fake_gh.calls) == len(LABELS)
     assert (repo / TEMPLATE_DIR / "bug.md").read_text() == render("bug", "fr")
-    written = [
-        "feature.md",
-        "bug.md",
-        "tech.md",
-        "pull_request_template.md",
-        "CLAUDE.md",
-    ]
+    written = ["feature.md", "bug.md", "tech.md", "pull_request_template.md"]
     assert committed == [written]
     assert not [c for c in fake_gh.calls if c[:2] == ["issue", "list"]]
     assert "Committed: chore: add pacenotes' templates" in capsys.readouterr().out

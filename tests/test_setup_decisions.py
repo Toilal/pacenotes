@@ -8,20 +8,14 @@ from pacenotes import git
 from pacenotes.cli import main
 from pacenotes.templates import locale
 
-from .conftest import FakeGh, FakeGit
+from .conftest import FakeGh
 
 MARKER = "<!-- pacenotes:decisions -->"
 
 
 @pytest.fixture
-def labelled(
-    tmp_path: Path,
-    fake_gh: FakeGh,
-    fake_git: FakeGit,
-    monkeypatch: pytest.MonkeyPatch,
-) -> Path:
+def labelled(tmp_path: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / ".git").mkdir()
-    fake_git.on("status", "--porcelain", "--ignored", returns="")
     fake_gh.on("label", "list", returns=[])
     fake_gh.on("label", "create")
     fake_gh.on("issue", "list", returns=[])
@@ -55,30 +49,6 @@ def test_setup_apply_adds_the_line_once_and_keeps_the_rest(
     text = (labelled / "CLAUDE.md").read_text()
     assert text == f"# Rules\n\nKeep it short.\n\n{_line()}\n"
     assert "= CLAUDE.md (where the decisions are)\n" in capsys.readouterr().out
-
-
-def test_the_line_is_committed_with_the_templates(
-    labelled: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    committed: list[tuple[list[str], str]] = []
-    monkeypatch.setattr(
-        git,
-        "commit",
-        lambda root, paths, message: (
-            committed.append(([Path(p).name for p in paths], message)) or True
-        ),
-    )
-
-    assert main(["setup", "--apply"]) == 0
-    assert main(["setup", "--apply"]) == 0
-    (labelled / "CLAUDE.md").unlink()
-    assert main(["setup", "--apply"]) == 0
-
-    assert committed[0][0][-1] == "CLAUDE.md"
-    assert committed[0][1] == "chore: add pacenotes' templates"
-    assert committed[1:] == [
-        (["CLAUDE.md"], "docs: say where pacenotes' decisions are")
-    ]
 
 
 def test_the_line_goes_to_claude_s_folder_when_the_root_has_none(
@@ -172,70 +142,74 @@ def _last_commit(root: Path) -> str:
     return git.run(["show", "--format=", "--name-only", "HEAD"], root)
 
 
+CASES = [
+    "clean",
+    "none",
+    "edited",
+    "untracked",
+    "untracked hidden",
+    "ignored",
+    "ignored, none yet",
+    "assume-unchanged",
+    "skip-worktree",
+    "linked",
+    "linked outside",
+]
+
+
 @pytest.mark.spawns
-@pytest.mark.parametrize(
-    ("case", "committed", "left"),
-    [
-        ("clean", "CLAUDE.md", ""),
-        ("none", "CLAUDE.md", ""),
-        ("edited", "", " M CLAUDE.md"),
-        ("untracked", "", "?? CLAUDE.md"),
-        ("ignored", "", ""),
-        ("linked", "AGENTS.md", ""),
-        ("linked outside", "", ""),
-    ],
-)
-def test_claude_md_is_committed_only_when_the_commit_holds_the_line_alone(
+@pytest.mark.parametrize("case", CASES)
+def test_the_line_is_written_and_never_committed(
     checkout: Path,
     tmp_path_factory: pytest.TempPathFactory,
     capsys: pytest.CaptureFixture[str],
     case: str,
-    committed: str,
-    left: str,
 ) -> None:
     root = checkout
     (root / "README.md").write_text("r\n")
     claude = root / "CLAUDE.md"
-    if case in ("clean", "edited"):
+    written = claude
+    if case in ("clean", "edited", "assume-unchanged", "skip-worktree"):
         claude.write_text("# Rules\n")
     if case == "ignored":
         (root / ".gitignore").write_text(".claude/\n")
+        written = root / ".claude" / "CLAUDE.md"
+    if case == "ignored, none yet":
+        (root / ".gitignore").write_text("CLAUDE.md\n")
     if case == "linked":
         (root / "AGENTS.md").write_text("# Agents\n")
         claude.symlink_to("AGENTS.md")
-    outside = tmp_path_factory.mktemp("outside") / "CLAUDE.md"
+        written = root / "AGENTS.md"
     if case == "linked outside":
-        outside.write_text("# Mine\n")
-        claude.symlink_to(outside)
+        written = tmp_path_factory.mktemp("outside") / "CLAUDE.md"
+        written.write_text("# Mine\n")
+        claude.symlink_to(written)
     _commit_all(root)
-    if case == "edited":
+    if case in ("assume-unchanged", "skip-worktree"):
+        git.run(["update-index", f"--{case}", "CLAUDE.md"], root)
+    if case in ("edited", "assume-unchanged", "skip-worktree"):
         claude.write_text("# Rules\n\nhalf-written rule\n")
-    if case == "untracked":
+    if case in ("untracked", "untracked hidden"):
         claude.write_text("# Mine\n")
+    if case == "untracked hidden":
+        git.run(["config", "status.showUntrackedFiles", "no"], root)
     if case == "ignored":
-        (root / ".claude").mkdir()
-        (root / ".claude" / "CLAUDE.md").write_text("# Mine\n")
+        written.parent.mkdir()
+        written.write_text("# Mine\n")
+    before = git.head(root)
+    shown = ".claude/CLAUDE.md" if case == "ignored" else "CLAUDE.md"
 
     assert main(["setup", "--apply"]) == 0
 
     out = capsys.readouterr().out
-    files = _last_commit(root).split()
-    assert [f for f in files if not f.startswith(".github/")] == (
-        [committed] if committed else []
+    files = git.run(["diff", "--name-only", before, "HEAD"], root).split()
+    assert sorted(files) == sorted(
+        [f".github/ISSUE_TEMPLATE/{k}.md" for k in ("bug", "feature", "tech")]
+        + [".github/pull_request_template.md"]
     )
-    assert len([f for f in files if f.startswith(".github/")]) == 4
-    status = git.run(["status", "--porcelain"], root).rstrip("\n")
-    assert status == left
-    if committed:
-        shown = git.run(["show", f"HEAD:{committed}"], root)
-        assert shown.rstrip("\n").endswith(MARKER)
-        assert "half-written" not in shown
-    else:
-        assert "left for you to commit" in out
-    written = outside if case == "linked outside" else claude
-    if case == "ignored":
-        written = root / ".claude" / "CLAUDE.md"
     assert written.read_text().rstrip("\n").endswith(MARKER)
+    assert f"decisions are in {shown}, not committed." in out
+    assert git.run(["diff", "--cached", "--name-only"], root) == ""
 
 
 def test_a_claude_md_not_in_utf_8_is_left_and_setup_goes_on(

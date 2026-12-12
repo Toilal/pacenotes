@@ -35,6 +35,7 @@ pacenotes setup --lang LANG [--map OLD=NEW]… --apply [--adopt]   # does it
 3. Ask: apply and adopt the open issues (when the plan lists some), apply without them
    (recommended when they are many or carefully written), or cancel.
 4. Apply, and show the output.
-5. Say what is left: push the templates' commit the way the repository does, and for each
+5. Say what is left: push the templates' commit the way the repository does, commit the
+   line written in `CLAUDE.md` when the repository versions that file, and for each
    issue listed without a kind, `pacenotes set <N> --kind bug` (or another) then
    `pacenotes adopt <N> --lang LANG --apply`.
