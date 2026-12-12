@@ -7,7 +7,7 @@ from typing import Any
 from pacenotes import acceptance, comments, gh, review_place, templates
 from pacenotes.commands.set import _group
 from pacenotes.issues import Issue
-from pacenotes.review import ReviewError, verdict
+from pacenotes.review import CLEAN, Review, ReviewError, verdict
 from pacenotes.review_comment import MARKER, STATE
 from pacenotes.sections import (
     READINESS,
@@ -57,19 +57,44 @@ def _comments(item: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _reviewed(item: dict[str, Any], repo: str | None) -> tuple[str, str]:
-    """The link of the issue's pull request and where its review stands, or why it
-    cannot be read: the issue is shown all the same."""
+def _reviewed(item: dict[str, Any], repo: str | None) -> tuple[str, str, Review | None]:
+    """The link of the issue's pull request, where its review stands and the review,
+    or why it cannot be read and no review: the issue is shown all the same."""
     url = ""
     try:
         pr = review_place.pull_request(int(item["number"]), item, repo)
         url = str(pr["url"]) if pr else ""
         review = review_place.load(item, pr, repo)
     except (gh.GhError, ReviewError) as error:
-        return url, f"cannot be read, {error}"
+        return url, f"cannot be read, {error}", None
     if not (pr or review.passes or review.opened):
-        return "", ""
-    return url, verdict(review).replace("**", "")
+        return "", "", review
+    return url, verdict(review).replace("**", ""), review
+
+
+def _next(
+    state: str, status: str | None, review: Review | None, held: str
+) -> dict[str, str | None]:
+    """The skill to run now, from the first case that holds, and why."""
+    if state == "closed":
+        return {"skill": None, "why": "nothing, the issue is closed"}
+    if status == "blocked":
+        return {"skill": None, "why": "nothing until it is unblocked"}
+    if status not in ("ready", "doing"):
+        return {"skill": "issue-refine", "why": "not specified yet"}
+    if status == "ready":
+        return {"skill": "issue-implement", "why": "ready to build"}
+    if review is None:
+        return {"skill": None, "why": "cannot tell, the review cannot be read"}
+    if not (review.passes or review.opened):
+        return {"skill": "issue-implement", "why": "not reviewed yet"}
+    if review.next_step() != CLEAN:
+        left = [f.id for f in review.open()]
+        why = review.blocking() or f"{', '.join(left)} to settle"
+        return {"skill": "issue-review", "why": why}
+    if held:
+        return {"skill": "issue-verify", "why": held}
+    return {"skill": "issue-merge", "why": "reviewed clean and accepted"}
 
 
 def read(number: int, repo: str | None) -> dict[str, Any]:
@@ -81,12 +106,13 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
     body = _lf(item.get("body"))
     prefix, sections = parse(body)
     boxes = checks(body)
-    _, criteria, _ = acceptance.of_issue(body)
-    pr, reviewed = _reviewed(item, repo)
+    present, criteria, malformed = acceptance.of_issue(body)
+    pr, reviewed, review = _reviewed(item, repo)
+    state = str(item.get("state", "")).lower()
     return {
         "number": issue.number,
         "title": issue.title,
-        "state": str(item.get("state", "")).lower(),
+        "state": state,
         "url": issue.url,
         "kind": issue.kind,
         "priority": issue.priority,
@@ -113,6 +139,12 @@ def read(number: int, repo: str | None) -> dict[str, Any]:
         ],
         "body": "" if sections else without_hints(prefix),
         "comments": _comments(item),
+        "next": _next(
+            state,
+            issue.status,
+            review,
+            acceptance.blocking(present, criteria, malformed),
+        ),
     }
 
 
@@ -162,6 +194,9 @@ def _text(found: dict[str, Any]) -> str:
     for comment in said:
         lines += ["", f"@{comment['author']} {comment['created_at']}"]
         lines.append(comment["body"])
+    step = found["next"]
+    said_next = f"{step['skill']}, {step['why']}" if step["skill"] else step["why"]
+    lines += ["", f"next: {said_next}"]
     return "\n".join(lines)
 
 

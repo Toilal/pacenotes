@@ -2,7 +2,7 @@
 name: issue-ship
 description: "Take a ready GitHub issue to its merge: implement it in a worktree, review and fix it in a loop, prove its acceptance criteria, merge it. 'ship #12', 'do ticket #12 and merge it', 'resume #12'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes review:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Ship a ready issue
@@ -20,14 +20,11 @@ Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommend
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 
-`pacenotes show <N> --comments none` says where to start:
+The `next:` line of `pacenotes show <N> --comments none` says where to start:
 
-- `status:ready`: at step 1;
-- `status:doing`: in its worktree, at the first step not done. Its PR shows what is
-  built, `pacenotes review <N>` and `pacenotes ac <N>` where the rest stands;
-- `status:blocked`: stop, and say what it waits on;
-- otherwise it is not specified: stop, and offer the `issue-refine` skill, or
-  `issue-autopilot` to go all the way.
+- one of the four steps below: at that step, in the issue's worktree once started;
+- `issue-refine`: stop, and offer it, or `issue-autopilot` to go all the way;
+- no skill: stop, and say why it gives.
 
 Run each step with the `Skill` tool (`pacenotes:<name>`), with args `<N>`, plus
 `autonomy` when given. Its rules are in it, not here.

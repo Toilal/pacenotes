@@ -79,6 +79,14 @@ its readiness boxes, the pull request that closes it and where its review stands
 sections without their hints (the empty ones only named), and its comments unless
 `--comments none`. An issue on no template is printed as it is.
 
+It ends with `next:`, the skill to run now and why, from the first case that holds: the
+issue closed or `status:blocked`, nothing; neither `status:ready` nor `status:doing`,
+`issue-refine`; `status:ready` or no review pass yet, `issue-implement`; the review not
+clean (a finding open, a minor one included, a pass under way, fixes not reviewed again),
+`issue-review`; the acceptance holding the merge back, `issue-verify`; otherwise
+`issue-merge`. A review that cannot be read gives no skill. `--json` gives it as
+`"next": {"skill": ..., "why": ...}`, `skill` `null` when there is none to run.
+
 ```
 pacenotes search WORDS… [--limit N] [--json]
 ```
@@ -353,7 +361,7 @@ on any error.
 | `issue-next` | `next`, `labels` | `issue-setup`, `issue-ship`, `issue-refine`, `issue-autopilot` |
 | `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config` | `issue-card`, `issue-ship` |
 | `issue-autopilot` | `next`, `show` | `issue-new`, `issue-refine`, `issue-ship` |
-| `issue-ship` | `show`, `review`, `ac`, `config` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
+| `issue-ship` | `show`, `config` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
 | `issue-implement` | `show`, `set`, `pr`, `template`, `config` | `issue-refine` |
 | `issue-review` | `review`, `show`, `pr`, `config` | `issue-new` |
 | `issue-verify` | `ac`, `section`, `pr`, `config` | `issue-review` |

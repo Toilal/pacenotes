@@ -26,13 +26,13 @@ Arguments: `$ARGUMENTS`, the issues to take:
 - a description: the one `issue-new` opens from it;
 - a count: `pacenotes next --limit 3`, in its order; nothing given, the first one.
 
-Say which ones, then take them one after the other. `pacenotes show <N> --comments none`
-says where each stands:
+Say which ones, then take them one after the other. The `next:` line of
+`pacenotes show <N> --comments none` says what to run for each:
 
-- `status:ready` or `status:doing`: `issue-ship`;
-- `status:blocked` or closed: leave it, go on to the next one;
-- otherwise `issue-refine`, then `issue-ship` if it is now ready. If it is not, a
-  decision is the user's: leave it, go on to the next one.
+- `issue-refine`: it, then `issue-ship` if it is now ready. If it is not, a decision is
+  the user's: leave it, go on to the next one;
+- any other skill, a step of a ready issue: `issue-ship`;
+- no skill: leave it, go on to the next one.
 
 A run that stops before its merge stops the series: the next issues may build on it.
 

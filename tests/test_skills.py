@@ -44,7 +44,7 @@ PRE_APPROVED = {
     "issue-merge": ["config:*"],
     "issue-review": ["review:*", "show:*", "config:*"],
     "issue-setup": [],
-    "issue-ship": ["show:*", "review:*", "ac:*", "config:*"],
+    "issue-ship": ["show:*", "config:*"],
     "issue-verify": ["ac:*", "section:*", "config:*"],
 }
 
