@@ -95,8 +95,9 @@ The name of the branch and the worktree of an issue, and nothing changed:
 `<kind>-<number>-<description>`, the kind `feat`, `bug` or `tech`
 (`feat-23-review-two-steps`). Several numbers: the first one, then `batch`
 (`feat-23-batch-review-loop`); only the first issue is read. The description is the
-words of `--desc`, else of the first issue's title, lowercase and without accents, any
-other character than a letter or a digit separating them; the name stops at 64
+words of `--desc`, else of the first issue's title, lowercase and without accents
+(`œ`, `æ`, `ß`… spelled `oe`, `ae`, `ss`), any other character than an ASCII letter or
+a digit separating them; the name stops at 64
 characters, between two words, down to the prefix and the number alone. An issue with
 no kind label is refused, with the command that gives it one.
 

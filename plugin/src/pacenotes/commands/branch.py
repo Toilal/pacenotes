@@ -15,11 +15,18 @@ PREFIXES = {"feature": "feat", "bug": "bug", "tech": "tech"}
 LONGEST = 64
 
 
+# Letters with no accent to drop that are spelled in ASCII all the same.
+SPELLED = str.maketrans(
+    {"œ": "oe", "æ": "ae", "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th"}
+)
+
+
 def words(text: str) -> list[str]:
-    """The words of a text, lowercase and without accents; any character that is not
-    a letter or a digit separates two."""
-    bare = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    return re.findall(r"[a-z0-9]+", bare.lower())
+    """The words of a text, lowercase and without accents; any other character that
+    is not an ASCII letter or digit separates two."""
+    split = unicodedata.normalize("NFKD", text.lower().translate(SPELLED))
+    bare = "".join(c for c in split if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+", bare)
 
 
 def name(prefix: str, number: int, batch: bool, description: list[str]) -> str:
