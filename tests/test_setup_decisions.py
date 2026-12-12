@@ -8,14 +8,20 @@ from pacenotes import git
 from pacenotes.cli import main
 from pacenotes.templates import locale
 
-from .conftest import FakeGh
+from .conftest import FakeGh, FakeGit
 
 MARKER = "<!-- pacenotes:decisions -->"
 
 
 @pytest.fixture
-def labelled(tmp_path: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch) -> Path:
+def labelled(
+    tmp_path: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Path:
     (tmp_path / ".git").mkdir()
+    fake_git.on("status", "--porcelain", "--ignored", returns="")
     fake_gh.on("label", "list", returns=[])
     fake_gh.on("label", "create")
     fake_gh.on("issue", "list", returns=[])
@@ -144,3 +150,89 @@ def test_a_language_with_no_locale_gets_the_line_in_english(
     assert main(["setup", "--apply"]) == 0
 
     assert (labelled / "CLAUDE.md").read_text() == f"{_line()}\n"
+
+
+@pytest.fixture
+def checkout(tmp_path: Path, fake_gh: FakeGh) -> Path:
+    fake_gh.on("label", "list", returns=[])
+    fake_gh.on("label", "create")
+    fake_gh.on("issue", "list", returns=[])
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["config", "user.name", "t"], tmp_path)
+    git.run(["config", "user.email", "t@example.org"], tmp_path)
+    return tmp_path
+
+
+def _commit_all(root: Path) -> None:
+    git.run(["add", "-A"], root)
+    git.run(["commit", "--quiet", "--no-verify", "-m", "base"], root)
+
+
+def _last_commit(root: Path) -> str:
+    return git.run(["show", "--format=", "--name-only", "HEAD"], root)
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize(
+    ("case", "committed", "left"),
+    [
+        ("clean", "CLAUDE.md", ""),
+        ("none", "CLAUDE.md", ""),
+        ("edited", "", " M CLAUDE.md"),
+        ("untracked", "", "?? CLAUDE.md"),
+        ("ignored", "", ""),
+        ("linked", "AGENTS.md", ""),
+        ("linked outside", "", ""),
+    ],
+)
+def test_claude_md_is_committed_only_when_the_commit_holds_the_line_alone(
+    checkout: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    capsys: pytest.CaptureFixture[str],
+    case: str,
+    committed: str,
+    left: str,
+) -> None:
+    root = checkout
+    (root / "README.md").write_text("r\n")
+    claude = root / "CLAUDE.md"
+    if case in ("clean", "edited"):
+        claude.write_text("# Rules\n")
+    if case == "ignored":
+        (root / ".gitignore").write_text(".claude/\n")
+    if case == "linked":
+        (root / "AGENTS.md").write_text("# Agents\n")
+        claude.symlink_to("AGENTS.md")
+    outside = tmp_path_factory.mktemp("outside") / "CLAUDE.md"
+    if case == "linked outside":
+        outside.write_text("# Mine\n")
+        claude.symlink_to(outside)
+    _commit_all(root)
+    if case == "edited":
+        claude.write_text("# Rules\n\nhalf-written rule\n")
+    if case == "untracked":
+        claude.write_text("# Mine\n")
+    if case == "ignored":
+        (root / ".claude").mkdir()
+        (root / ".claude" / "CLAUDE.md").write_text("# Mine\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    out = capsys.readouterr().out
+    files = _last_commit(root).split()
+    assert [f for f in files if not f.startswith(".github/")] == (
+        [committed] if committed else []
+    )
+    assert len([f for f in files if f.startswith(".github/")]) == 4
+    status = git.run(["status", "--porcelain"], root).rstrip("\n")
+    assert status == left
+    if committed:
+        shown = git.run(["show", f"HEAD:{committed}"], root)
+        assert shown.rstrip("\n").endswith(MARKER)
+        assert "half-written" not in shown
+    else:
+        assert "left for you to commit" in out
+    written = outside if case == "linked outside" else claude
+    if case == "ignored":
+        written = root / ".claude" / "CLAUDE.md"
+    assert written.read_text().rstrip("\n").endswith(MARKER)

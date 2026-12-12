@@ -182,8 +182,12 @@ def labelled(tmp_path: Path, fake_gh: FakeGh) -> Path:
 
 
 def test_setup_writes_the_pull_request_template_and_commits_it_with_the_others(
-    labelled: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    labelled: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_git: FakeGit,
 ) -> None:
+    fake_git.on("status", "--porcelain", "--ignored", returns="")
     committed: list[list[str]] = []
     monkeypatch.setattr(
         git, "commit", lambda root, paths, _: committed.append([*map(str, paths)])

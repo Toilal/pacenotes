@@ -276,8 +276,9 @@ def test_setup_changes_nothing_for_a_repository_of_another_checkout(
 
 
 def test_setup_writes_and_commits_the_templates_when_github_refuses(
-    repo: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch
+    repo: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch, fake_git: FakeGit
 ) -> None:
+    fake_git.on("status", "--porcelain", "--ignored", returns="")
     fake_gh.on("label", "list", fails="gh: not logged in")
     committed: list[str] = []
     monkeypatch.setattr(

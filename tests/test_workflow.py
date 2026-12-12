@@ -13,7 +13,7 @@ from pacenotes.cli import main
 from pacenotes.schema import LABELS
 from pacenotes.sections import checks, fill, parse, tick
 from pacenotes.templates import TEMPLATE_DIR, render, split_frontmatter
-from tests.conftest import FakeGh, issue
+from tests.conftest import FakeGh, FakeGit, issue
 
 FEATURE = split_frontmatter(render("feature"))[1]
 ACCEPTED = fill(
@@ -360,7 +360,9 @@ def test_setup_apply_creates_labels_writes_and_commits_templates(
     fake_gh: FakeGh,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    fake_git: FakeGit,
 ) -> None:
+    fake_git.on("status", "--porcelain", "--ignored", returns="")
     fake_gh.on("label", "list", returns=[])
     fake_gh.on("label", "create")
     committed: list[list[str]] = []
