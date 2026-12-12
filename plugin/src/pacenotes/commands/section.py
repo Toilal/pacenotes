@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pacenotes import gh
 from pacenotes.acceptance import prepared
+from pacenotes.links import UNLINKED_SECTIONS, link_sections, unlinked
 from pacenotes.schema import current_names
 from pacenotes.sections import SectionError, fill, find, parse, read_fills
 from pacenotes.templates import sections_of
@@ -19,7 +20,7 @@ def _state(section_empty: bool, checked: tuple[int, int]) -> str:
 
 def run(args: argparse.Namespace) -> int:
     item = gh.run_json(
-        ["issue", "view", str(args.number), "--json", "body,labels"], args.repo
+        ["issue", "view", str(args.number), "--json", "body,labels,url"], args.repo
     )
     body = str(item["body"] or "").replace("\r\n", "\n")
     _, sections = parse(body)
@@ -29,7 +30,13 @@ def run(args: argparse.Namespace) -> int:
             f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"
         )
     if args.fill:
-        contents = prepared(body, read_fills(args.fill))
+        repo_url = str(item.get("url", "")).rsplit("/issues/", 1)[0]
+        contents = link_sections(
+            prepared(body, read_fills(args.fill)),
+            lambda: repo_url,
+            args.repo,
+            Path.cwd(),
+        )
         labels = current_names(item.get("labels") or [])
         template = sections_of(body, labels, Path.cwd(), args.repo)
         gh.edit_body(args.number, fill(body, contents, template), args.repo)
@@ -43,5 +50,6 @@ def run(args: argparse.Namespace) -> int:
                 f"{section.id.ljust(width)}  {_state(section.empty, section.checked)}"
             )
         return 0
-    print(find(sections, args.id).content)
+    content = find(sections, args.id).content
+    print(content if args.id in UNLINKED_SECTIONS else unlinked(content))
     return 0

@@ -181,6 +181,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="issues it no longer waits on",
     )
 
+    link = _add_command(
+        sub,
+        "link",
+        "Put the links to the code in what an issue and its review already say.",
+        repo,
+    )
+    link.add_argument("number", type=int, help="the issue's number")
+
     check = _add_command(sub, "check", "Tick an issue's readiness boxes.", repo)
     check.add_argument("number", type=int, help="the issue's number")
     check.add_argument("items", nargs="*", help="the boxes: context, acceptance…")

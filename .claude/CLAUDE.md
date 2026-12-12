@@ -85,6 +85,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       close issues after them, the commit it was written at.
     - `acceptance.py` — the acceptance criteria's one format, read, written,
       marked, and what keeps an issue from being merged.
+    - `links.py` — the references to the code a text writes in code spans, as links
+      to the commit they are about, and back to what was written.
     - `proof.py` — a proof as GitHub shows it: the emoji of its kind, its tests as
       links, and back to what was given.
     - `review.py` — a branch's review: its passes, its findings and how each was

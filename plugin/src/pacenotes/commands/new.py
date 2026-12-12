@@ -7,6 +7,7 @@ from pathlib import Path
 from pacenotes import gh
 from pacenotes.acceptance import prepared
 from pacenotes.commands.labels import of_template
+from pacenotes.links import link_sections
 from pacenotes.schema import (
     PRIORITY_PREFIX,
     SIZE_PREFIX,
@@ -17,7 +18,13 @@ from pacenotes.templates import body_for
 
 def run(args: argparse.Namespace) -> int:
     body, labels, _ = body_for(args.kind, args.lang, Path.cwd(), args.repo)
-    body = fill(body, prepared(body, read_fills(args.fill or [])))
+    contents = link_sections(
+        prepared(body, read_fills(args.fill or [])),
+        lambda: gh.repo_url(args.repo),
+        args.repo,
+        Path.cwd(),
+    )
+    body = fill(body, contents)
     wanted = [
         *of_template(labels, args.repo, prioritized=bool(args.priority)),
         *([f"{PRIORITY_PREFIX}{args.priority}"] if args.priority else []),

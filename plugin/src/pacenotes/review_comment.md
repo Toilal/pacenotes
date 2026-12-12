@@ -20,7 +20,7 @@ danger CAUTION
 ## 🔍 $t_title
 
 > [!$box]
-> **$verdict** · `$head` · $t_passes: $passes · 🔴 $critical · 🟠 $major · 🟡 $minor · ✅ $fixed · ⚪ $others
+> **$verdict** · $head · $t_passes: $passes · 🔴 $critical · 🟠 $major · 🟡 $minor · ✅ $fixed · ⚪ $others
 
 $panels
 
@@ -33,7 +33,7 @@ $details
 → ✅ $fixed · ⚪ $others
 </summary>
 
-🕐 $at UTC · $scope, `$start` → `$end`
+🕐 $at UTC · $scope, $range
 
 🔎 $t_native: $native · $t_kept: $kept · $t_merged: $merged · $t_dismissed: $ruled_out
 
@@ -58,7 +58,8 @@ $ruled_out_list
 %% finding
 #### $mark $id · $criticality · $title
 
-📍 `$where`
+📍 $where
+$preview
 
 - 🕰️ $existing
 - $reopened
