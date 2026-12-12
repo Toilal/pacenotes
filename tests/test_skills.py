@@ -478,6 +478,18 @@ def test_the_audit_reads_every_axis_in_its_own_agent_unless_narrowed() -> None:
     assert axes[:9] == AUDIT_AXES
 
 
+def test_the_audit_leaves_ux_out_before_launching_when_there_is_no_interface() -> None:
+    body = _audit()
+    frame = body.split("**Frame**", 1)[1].split("**Read**", 1)[0]
+    report = body.split("**Open**", 1)[1]
+
+    assert "Screens and a CLI (its output, messages and options) are an interface" in (
+        frame
+    )
+    assert "a project with neither has no `ux` axis to audit" in frame
+    assert "the `ux` axis left out when the project has no interface" in report
+
+
 def test_the_audits_description_names_every_axis_and_tech_debt() -> None:
     path = PLUGIN / "skills" / "issue-audit" / "SKILL.md"
     description = json.loads(_frontmatter(path)["description"]).lower()
@@ -491,10 +503,6 @@ def test_the_audits_functional_axes_judge_for_the_user() -> None:
     body = _audit()
     read = body.split("**Read**", 1)[1].split("**Sort**", 1)[0]
 
-    assert "Screens and a CLI (its output, messages and options) are an interface" in (
-        read
-    )
-    assert "a project with neither skips this axis, and says so" in read
     assert (
         "read the code, the docs and the templates, run nothing of the application"
         in read

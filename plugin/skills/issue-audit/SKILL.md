@@ -26,6 +26,8 @@ nor its files. Nothing is written to GitHub before the user has chosen, and no
 
 1. **Frame**: read what the project is for and for whom (its `README.md`, docs and
    `CLAUDE.md`), how it is laid out, and `pacenotes next --limit 50`, the backlog.
+   Screens and a CLI (its output, messages and options) are an interface: a project with
+   neither has no `ux` axis to audit.
 2. **Read**: `pacenotes config audit` gives the model, the effort and how many findings
    to show. Launch, together, one general-purpose agent per axis to audit (`Agent` tool,
    never a fork), every axis or only the one given, with that model, and that effort
@@ -44,9 +46,7 @@ nor its files. Nothing is written to GitHub before the user has chosen, and no
    - domain: states the model allows that make no sense, domain concepts duplicated or
      confused, names that drift from the domain's vocabulary;
    - ux: labels and messages that disagree, missing states (empty, loading, error),
-     errors that do not say what to do, dead ends, accessibility. Screens and a CLI (its
-     output, messages and options) are an interface; a project with neither skips this
-     axis, and says so.
+     errors that do not say what to do, dead ends, accessibility.
 
    Each agent gets the frame, its axis, the folder when one is given, and this task: read
    the code, the docs and the templates, run nothing of the application, change nothing,
@@ -72,5 +72,6 @@ nor its files. Nothing is written to GitHub before the user has chosen, and no
 6. **Open** each one kept with the `issue-new` skill and `autonomy`: the finding, where
    it is, what it costs, the remedy. Findings with one remedy go into one issue.
 
-Give the issues opened and the findings set aside, each with its reason, then offer the
+Give the axes audited, and the `ux` axis left out when the project has no interface; the
+issues opened and the findings set aside, each with its reason. Then offer the
 `issue-refine` skill on the first one.
