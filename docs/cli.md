@@ -262,6 +262,7 @@ pacenotes review NUMBER dismiss ID… --reason PROOF
 pacenotes review NUMBER file ID… --issue OTHER
 pacenotes review NUMBER skip ID… [--reason WHY]
 pacenotes review NUMBER move
+pacenotes review NUMBER check ID --rule FILE
 ```
 
 The branch's review, kept in one comment on its pull request, marked by an invisible
@@ -306,6 +307,16 @@ keeps only a fix that does not hold or a critical or major defect the branch add
 they leave is listed in their panel, dismissed with why.
 
 Other details of the actions:
+
+- **`check ID --rule FILE`** prints the task of whoever checks, with a fresh context, a
+  reopened finding's new fix before its commit, and writes nothing: no pass, none of the
+  5, and the next pass still checks the fix. `FILE` is the author's: the rule the code
+  must follow in one sentence, then each case it decides with its test. The task gives
+  the finding, why its last fix did not hold and the pass that said so, the rule and its
+  cases, and the fix to read in `git status` and `git diff HEAD`; it asks whether the fix
+  holds and for the cases missing. It refuses a finding not open, one never fixed (the
+  next pass reads its first fix), a checkout with nothing changed since its last commit,
+  and a `FILE` empty or missing.
 
 - **`brief FILE --commit SHA`** opens a pass and prints the task of its reviewer, who
   records its answer itself: the task ends with the file to write it to, in the system's

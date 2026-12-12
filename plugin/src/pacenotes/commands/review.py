@@ -22,6 +22,7 @@ from pacenotes.review import (
     DISMISSED,
     FILED,
     MINOR,
+    OPEN,
     REVIEWING,
     SETTLE,
     SKIPPED,
@@ -382,6 +383,33 @@ def answer_file(number: int, brief: str) -> Path:
     return Path(tempfile.gettempdir()) / name
 
 
+CHECK = Template(
+    """\
+You check, read-only, a fix not committed yet, in the checkout `$root`, branch
+`$branch`. Never edit, commit or push anything, nor write to GitHub. You did not write
+this fix and know nothing of how it was made: judge it from the code.
+
+The finding, $id $grade$where: $title.
+$told
+
+Its last fix did not hold: pass $pass_ reopened it, because $why
+
+The author's rule for the new fix, and the cases it has to decide, each with its test:
+$rule
+
+The fix: `git status` and `git diff HEAD`, the new files it lists included. The spec:
+$specs. The rules: the repository's `CLAUDE.md` files.
+
+Check the rule against the cause of the finding, then each case against the code and
+its test, by running them whenever you can: a case that already worked passes with and
+without the fix, any other fails without it. Look for the cases the rule has to decide
+and the list leaves out, the ones next to the finding's included.
+
+Your last message, in $language: whether the fix holds, then each case missing or wrong,
+with why, or that there is none."""
+)
+
+
 def _told(*texts: str) -> str:
     return " ".join(filter(None, texts))
 
@@ -440,11 +468,61 @@ def _brief(
     )
 
 
+def _check(
+    number: int, review: Review, item: dict[str, Any], key: str, rule: str
+) -> str:
+    """The task of whoever checks a reopened finding's new fix before its commit."""
+    finding = review.get([key])[0]
+    if finding.status != OPEN:
+        raise ReviewError(
+            f"{finding.id} is {finding.outcome}: only an open one is checked"
+        )
+    reopened = [done for done in review.passes if done.checked.get(finding.id)]
+    if not reopened:
+        raise ReviewError(
+            f"{finding.id} was never fixed: there is no fix that did not hold to "
+            f"check, the next pass reads its first one"
+        )
+    root = Path.cwd()
+    if not git.changed(root):
+        raise ReviewError(
+            "nothing is changed since the last commit: the fix to check is the one not "
+            "committed yet"
+        )
+    if not rule.strip():
+        raise ReviewError(
+            "the rule's file is empty: the rule in one sentence, then each case with "
+            "its test"
+        )
+    last = reopened[-1]
+    return CHECK.substitute(
+        root=root,
+        branch=git.branch(root),
+        id=finding.id,
+        grade=finding.grade,
+        where=f" `{finding.where}`" if finding.where else "",
+        title=finding.title,
+        told=_told(finding.problem, finding.scenario, finding.consequence),
+        pass_=last.number,
+        why=str(last.checked[finding.id]),
+        rule=rule.strip(),
+        specs=f"`gh issue view {number}`",
+        language=_language(item),
+    )
+
+
 def run(args: argparse.Namespace) -> int:
     number, repo, action = args.number, args.repo, args.action
     item = _issue(number, repo)
     found = review_place.pull_request(number, item, repo)
     review = review_place.load(item, found, repo)
+    if action == "check":
+        try:
+            rule = Path(args.rule).read_text(encoding="utf-8")
+        except OSError as error:
+            raise ReviewError(f"the rule's file cannot be read: {error}") from None
+        print(_check(number, review, item, args.id, rule))
+        return 0
     if action == "brief":
         if args.file:
             pr = review_place.needed(number, found)

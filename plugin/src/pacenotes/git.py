@@ -93,6 +93,11 @@ def dirty(cwd: Path) -> bool:
     return bool(run(["status", "--porcelain", "--untracked-files=no"], cwd).strip())
 
 
+def changed(cwd: Path) -> bool:
+    """Anything not committed: a tracked file changed, or a new one."""
+    return bool(run(["status", "--porcelain"], cwd).strip())
+
+
 def is_ancestor(commit: str, cwd: Path) -> bool:
     """Whether HEAD's history has that commit."""
     try:

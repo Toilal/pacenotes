@@ -535,3 +535,21 @@ def test_a_prerequisite_found_is_linked_and_said() -> None:
     assert "`--blocked-by OTHER` in step 6, and tell the user which." in new
     assert "An open issue it needs first, as its text or the code shows" in refine
     assert "`pacenotes set <N> --blocked-by OTHER`, and tell the user which." in refine
+
+
+def test_a_serious_fix_is_checked_before_its_commit() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "issue-review" / "SKILL.md").split())
+
+    assert (
+        "Critical or major, before its commit: write in one sentence the rule the code "
+        "must follow, from the cause and not from the finding's scenario" in body
+    )
+    assert (
+        "list every case it has to decide, those that worked already included" in body
+    )
+    assert "see each fail without the fix, but those that worked" in body
+    assert "When the rule comes from the issue and is what goes wrong: ask" in body
+    assert (
+        "`pacenotes review <N> check F1 --rule FILE` prints the task of a check" in body
+    )
+    assert "to a fresh general-purpose agent (`Agent` tool, never a fork)" in body
