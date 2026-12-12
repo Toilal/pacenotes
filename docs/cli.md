@@ -13,7 +13,7 @@ work on the current branch's pull request (`pr`, `merge`).
 ## Setting a repository up
 
 ```
-pacenotes setup [--lang LANG] [--apply [--adopt] [--force] [--no-commit]]
+pacenotes setup [--lang LANG] [--map OLD=NEW]… [--apply [--adopt] [--force] [--no-commit]]
 ```
 
 Everything at once, from a checkout of the repository; without `--apply`, the plan of it
@@ -27,7 +27,17 @@ all:
   pacenotes' is kept, even with `--force`.
   The templates written, and only them, are committed, unless `--no-commit`;
 - pacenotes' [labels](labels.md), as `labels` lists them;
-- the open issues, rewritten by `adopt --all` with `--adopt` only.
+- with `--map OLD=NEW` (repeatable), pacenotes' label `NEW` given to the open issues
+  that carry the repository's `OLD` (its case aside), pull requests aside. They keep
+  `OLD`, which stays in the repository. An issue that has a label of pacenotes of the
+  same group (kind, priority, size, status) keeps it; in the order given, the first
+  mapping wins. The plan says, per mapping, how many issues get the label and how many
+  keep theirs. A GitHub default label read as a kind can be mapped too:
+  `--map enhancement=type:tech` makes those issues technical tasks. A mapping without
+  `=`, an `OLD` the repository lacks, a `NEW` that is not pacenotes', or one `OLD`
+  mapped twice in a group, is refused before anything changes;
+- the open issues, rewritten by `adopt --all` with `--adopt` only, after the mappings:
+  an issue a mapping gives its kind is rewritten in the same run.
 
 ```
 pacenotes labels

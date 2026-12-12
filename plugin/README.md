@@ -18,7 +18,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   settings, labels, issues and comments; when asked, creates or updates pacenotes'
   labels, renames those under an old name (or, when the new one is there already, gives it
   to their issues and pull requests, then deletes the old one), writes and commits the
-  templates of the issues and of the pull requests into `.github/` (`setup`), opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
+  templates of the issues and of the pull requests into `.github/` and, when asked, gives pacenotes' labels to the open issues carrying one of the repository's own (`setup`), opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
   boxes of its description (`section --fill`, `check`) and the marks on its acceptance
   criteria (`ac`), keeps the review in a comment of its pull request, taking there one
   still on the issue (`review`), rewrites issues on their
