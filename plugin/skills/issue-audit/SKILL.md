@@ -17,7 +17,8 @@ Talk to the user in their language; ask them through `AskUserQuestion`, the reco
 option first.
 
 Arguments: `$ARGUMENTS`: one axis, or a folder, to audit alone; by default, the whole
-project on every axis.
+project on every axis. A word that names both an axis and a folder of the project, such
+as `tests`: ask which one is meant.
 
 The audit finds and the user decides: it changes nothing in the project, neither its code
 nor its files. Nothing is written to GitHub before the user has chosen, and no
