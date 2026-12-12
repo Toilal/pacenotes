@@ -116,10 +116,32 @@ def test_new_opens_the_issue_blocked_by_those_given(
     monkeypatch.chdir(tmp_path)
     fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/12\n")
 
+    fake_gh.on("issue", "edit")
+
     assert main(["new", "feature", "--title", "T", "--blocked-by", "2", "3"]) == 0
 
-    create = fake_gh.calls[-1]
-    assert create[create.index("--blocked-by") + 1] == "2,3"
+    create, link = fake_gh.calls
+    assert "--blocked-by" not in create
+    assert link == ["issue", "edit", "12", "--add-blocked-by", "2,3"]
+
+
+def test_new_whose_links_fail_gives_the_issue_it_opened(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / ".git").mkdir()
+    monkeypatch.chdir(tmp_path)
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/12\n")
+    fake_gh.on("issue", "edit", fails="issue #999 not found")
+
+    assert main(["new", "feature", "--title", "T", "--blocked-by", "999"]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == "#12 https://github.com/o/r/issues/12\n"
+    assert "#12 is opened, not its links: issue #999 not found" in err
+    assert "pacenotes set 12 --blocked-by" in err
 
 
 def _links(fake_gh: FakeGh, *blockers: dict[str, Any]) -> None:
