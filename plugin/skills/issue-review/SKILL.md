@@ -47,10 +47,9 @@ neither the proofs, the findings nor the test results.
      and prints the reviewer's task: give it, verbatim and alone, to a fresh
      general-purpose agent (`Agent` tool, never a fork), with the model and effort
      `next:` names. `pacenotes review <N> brief` prints it again.
-  3. Write that agent's last message verbatim to a scratchpad file, then
-     `pacenotes review <N> pass FILE`. An answer it refuses goes back to the same agent,
-     with what it says is wrong, or to a fresh one when it says so: never complete it
-     yourself.
+  3. That agent records its answer itself, with the command its task ends with: never
+     copy, read nor complete it. Then `pacenotes review <N>`. Still under way: ask the
+     agent to go on (`SendMessage`), or give the task to a fresh one.
 - **Settle** each finding:
   - Critical or major: fix it with a test that fails without the fix.
   - There before the change: fix it when it is the issue's own subject; otherwise open

@@ -21,6 +21,10 @@ pacenotes runs on your machine, as you, and reaches GitHub only through `gh` wit
 login. Its skills pre-approve three command lines (`pacenotes labels`, `next`,
 `status`); everything else Claude runs meets your permission rules.
 
+The reviewer of a review pass, an agent of your session, reads the checkout and runs one
+command that writes: `pacenotes review NUMBER pass FILE`, which records its answer in
+the review comment of the pull request.
+
 In scope: anything an issue's text, a label or a repository file can do to make
 pacenotes or its pre-approved commands act beyond what they say, or data leaving the
 machine other than through the GitHub calls the skills describe.

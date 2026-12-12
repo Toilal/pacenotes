@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
+import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +15,7 @@ import pytest
 
 from pacenotes import review_comment
 from pacenotes.cli import main
+from pacenotes.commands import review as review_command
 from pacenotes.review import (
     AGAIN,
     CAP,
@@ -100,14 +104,14 @@ def test_a_report_without_its_findings_records_nothing(report: Any) -> None:
     review = _reviewed([BUG])
     review.fix("F1", FIX, test="t::a")
     before = review.to_json()
-    with pytest.raises(ReviewError, match='no "findings" list'):
+    with pytest.raises(ReviewError, match="findings: missing, a list"):
         review.record(HEAD, BASE, "now", report)
     assert review.to_json() == before
 
     _opened(review, [])
     assert review.opened
     before = review.to_json()
-    with pytest.raises(ReviewError, match='no "findings" list'):
+    with pytest.raises(ReviewError, match="findings: missing, a list"):
         review.record("", "", "now", {**report, "brief": review.opened.id})
     assert review.to_json() == before
 
@@ -122,7 +126,7 @@ def test_an_answer_without_what_it_reopens_records_nothing(answer: Any) -> None:
     before = review.to_json()
 
     told = {"findings": [], **answer, "brief": review.opened.id}
-    with pytest.raises(ReviewError, match='no "reopened" object'):
+    with pytest.raises(ReviewError, match=r"reopened: missing, \{\} when every fix"):
         review.record("", "", "now", told)
     assert review.to_json() == before
 
@@ -181,17 +185,23 @@ def test_a_report_names_the_fixes_that_do_not_hold() -> None:
     ("report", "error"),
     [
         ("text", "a JSON list"),
-        ([{**BUG, "severity": "major"}], "severity 'major'"),
-        ([{**BUG, "criticality": ""}], "finding 1: criticality ''"),
-        ([NIT, {**BUG, "criticality": "high"}], "finding 2: criticality 'high'"),
+        ([{**BUG, "severity": "major"}], r"findings\[1\]\.severity: 'major'"),
+        ([{**BUG, "criticality": ""}], r"findings\[1\]\.criticality: ''"),
+        ([NIT, {**BUG, "criticality": "high"}], r"findings\[2\]\.criticality: 'high'"),
         ([{**NIT, "severity": "important"}], "major at least, not minor"),
-        ([{"criticality": "minor"}], "has no title, no problem"),
+        (
+            [{"criticality": "minor"}],
+            r"findings\[1\]\.title: missing.*\nfindings\[1\]\.problem: missing",
+        ),
         (
             [{**BUG, "scenario": " ", "consequence": None}],
-            r"finding 1 \(major\) has no scenario, no consequence",
+            (
+                r"findings\[1\]\.scenario: missing, a major one needs it\n"
+                r"findings\[1\]\.consequence: missing"
+            ),
         ),
-        (["x"], "not an object"),
-        ({"findings": [], "reopened": ["F1"]}, "maps a finding"),
+        (["x"], r"findings\[1\]: not an object"),
+        ({"findings": [], "reopened": ["F1"]}, "reopened: maps a finding"),
     ],
 )
 def test_a_report_out_of_shape_is_refused(report: Any, error: str) -> None:
@@ -201,7 +211,7 @@ def test_a_report_out_of_shape_is_refused(report: Any, error: str) -> None:
 
 @pytest.mark.parametrize("line", ["12-15", [12, 15], 12.7, True, float("inf")])
 def test_a_report_out_of_shape_is_refused_for_its_line(line: Any) -> None:
-    with pytest.raises(ReviewError, match=r"finding 2: line .+ is not a whole number"):
+    with pytest.raises(ReviewError, match=r"findings\[2\]\.line: .+ is not a whole"):
         parse_report([BUG, {**BUG, "line": line}])
 
 
@@ -361,7 +371,7 @@ def test_each_native_finding_is_kept_merged_or_dismissed() -> None:
 @pytest.mark.parametrize(
     ("answer", "error"),
     [
-        ({}, "N1 is left out; N2 is left out"),
+        ({}, "^N1 is left out\nN2 is left out\n"),
         ({"findings": [{**BUG, "native": "N1"}]}, "^N2 is left out"),
         (
             {"findings": [{**BUG, "native": ["N1", "N2"]}], "known": {"N2": "F1"}},
@@ -373,7 +383,7 @@ def test_each_native_finding_is_kept_merged_or_dismissed() -> None:
             {"dismissed": {"N1": "No.", "N2": {"title": "A race", "reason": " "}}},
             "^N2 is dismissed without a reason",
         ),
-        ({"dismissed": ["N1", "N2"]}, "'dismissed' maps the number"),
+        ({"dismissed": ["N1", "N2"]}, "dismissed: maps the number"),
     ],
 )
 def test_an_answer_that_loses_a_native_finding_records_nothing(
@@ -919,7 +929,7 @@ def test_review_starts_with_the_native_review_of_the_branch(
     assert f'`code-review` skill, args "{level} {options} {BASE}...{HEAD}"\n' in out
     brief = f"`pacenotes review 7 brief FILE --commit {HEAD[:12]}`"
     assert out.index("code-review") < out.index(brief)
-    assert out.index("brief FILE") < out.index("`pacenotes review 7 pass FILE`")
+    assert out.index("brief FILE") < out.index("that reviewer records its answer")
     assert ["fetch", "--quiet", "origin", "develop"] in fake_git.calls
 
 
@@ -1191,7 +1201,10 @@ def test_the_brief_opens_the_pass_and_says_all_its_reviewer_needs(
     _world(fake_gh, fake_git, _comment(posted))
     fake_git.on("rev-parse", "HEAD", returns=f"{NEXT}\n")
     assert main(["review", "7"]) == 0
-    assert "pass 2 is under way: `pacenotes review 7 br" in capsys.readouterr().out
+    assert (
+        "pass 2 is under way until its reviewer records an answer: `pacenotes "
+        "review 7 brief` is its task" in capsys.readouterr().out
+    )
     assert main(["review", "7", "brief"]) == 0
     assert capsys.readouterr().out == out
     assert len(fake_gh.body_files) == 1
@@ -1382,8 +1395,8 @@ def test_an_answer_is_to_the_brief_of_the_pass_under_way() -> None:
     for answer, error in (
         (first, "started over since: .* a fresh reviewer"),
         (moved, "started over since: .* a fresh reviewer"),
-        ({"findings": [], "dismissed": {"N1": "Ruled out."}}, 'has no "brief"'),
-        ([], 'has no "brief"'),
+        ({"findings": [], "dismissed": {"N1": "Ruled out."}}, "^brief: missing"),
+        ([], "^brief: missing"),
     ):
         with pytest.raises(ReviewError, match=error) as refused:
             review.record(HEAD, BASE, "now", answer)
@@ -1414,7 +1427,7 @@ def test_a_pass_under_way_is_told_without_git(
 
     fake_git.on("branch", "--show-current", fails="not a git repository")
     assert main(["review", "7"]) == 0
-    assert "answer to `pacenotes review 7 pass FILE`\n" in capsys.readouterr().out
+    assert "who has none recorded yet\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -1710,3 +1723,131 @@ def test_no_pass_past_the_configured_number_is_opened() -> None:
 
     with pytest.raises(ReviewError, match="3 passes run already"):
         _opened(review, [])
+
+
+# the reviewer records its answer
+
+
+@pytest.fixture
+def temporary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tmp_path / "tmp"
+    folder.mkdir()
+    monkeypatch.setenv("TMPDIR", str(folder))
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    return folder
+
+
+def _briefed(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    *more: str,
+) -> tuple[str, Review]:
+    _world(fake_gh, fake_git, _comment(_fixed_once()))
+    native = tmp_path / "native.json"
+    native.write_text(json.dumps(FOUND[:1]))
+    assert main(["review", "7", "brief", str(native), *AT, *more]) == 0
+    posted = of_comment(fake_gh.body_files[-1])
+    return capsys.readouterr().out, posted
+
+
+def test_the_brief_ends_with_the_file_and_the_command_that_records_the_answer(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    temporary: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["/opt/bin/pacenotes"])
+
+    out, posted = _briefed(fake_gh, fake_git, capsys, tmp_path)
+
+    assert posted.opened
+    file = temporary / f"pacenotes-review-7-{posted.opened.id}.json"
+    assert out.rstrip().endswith(
+        f"Write it to `{file}`, then run:\n"
+        f"/opt/bin/pacenotes review 7 pass {file}\n"
+        "When the command refuses it, it says each entry at fault: correct the file "
+        "and run the\nsame command again, until it is recorded. Your last message is "
+        "one line: the pass\nrecorded, or why it is not."
+    )
+    assert "the one thing you\nrun that writes is the command that records" in out
+
+
+def test_the_command_names_the_repository_the_brief_was_given(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    temporary: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["/opt/my tools/pacenotes"])
+
+    out, posted = _briefed(fake_gh, fake_git, capsys, tmp_path, "--repo", "o/r")
+
+    assert posted.opened
+    file = temporary / f"pacenotes-review-7-{posted.opened.id}.json"
+    assert f"\n'/opt/my tools/pacenotes' review 7 pass {file} --repo o/r\n" in out
+
+
+def test_the_cli_names_itself_as_it_was_started(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    script = (
+        Path(review_command.__file__).resolve().parents[3] / "scripts" / "pacenotes"
+    )
+
+    monkeypatch.setattr(sys, "argv", [str(script)])
+    assert review_command.program() == f"uv run -q --script {script}"
+    monkeypatch.chdir(script.parent)
+    monkeypatch.setattr(sys, "argv", ["./pacenotes"])
+    assert review_command.program() == f"uv run -q --script {script}"
+    monkeypatch.setattr(sys, "argv", [str(tmp_path / "bin" / "pacenotes")])
+    assert review_command.program() == str(tmp_path / "bin" / "pacenotes")
+    monkeypatch.setattr(sys, "argv", ["/x/site-packages/pacenotes/__main__.py"])
+    assert review_command.program() == f"{sys.executable} -m pacenotes"
+
+
+def test_an_answer_is_refused_with_every_entry_at_fault_then_recorded_corrected(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    temporary: Path,
+) -> None:
+    out, posted = _briefed(fake_gh, fake_git, capsys, tmp_path)
+    assert posted.opened
+    record = out.rstrip().splitlines()[-4]
+    args = shlex.split(record)[shlex.split(record).index("review") :]
+    file = Path(args[-1])
+    wrong = {
+        "brief": posted.opened.id,
+        "findings": [{**BUG, "criticality": "high"}, "x"],
+        "dismissed": {},
+        "known": {},
+        "reopened": {"F2": "Still there."},
+    }
+    file.write_text(json.dumps(wrong))
+    _world(fake_gh, fake_git, _comment(posted))
+
+    assert main(args) == 1
+
+    err = capsys.readouterr().err
+    assert (
+        "findings[1].criticality: 'high', not one of critical, major, minor\n"
+        "findings[2]: not an object\n"
+        "N1 is left out\n"
+        "reopened.F2: F2 reopened but not fixed since the last pass (fixed since: F1)\n"
+        "nothing is recorded: correct the file and run the same command again"
+    ) in err
+    assert len(fake_gh.body_files) == 1
+
+    file.write_text(json.dumps(_told(posted, {"dismissed": {"N1": "Ruled out."}})))
+    assert main(args) == 0
+    recorded = of_comment(fake_gh.body_files[-1])
+    assert recorded.opened is None
+    assert [done.number for done in recorded.passes] == [1, 2]
+    assert recorded.passes[-1].head == posted.opened.head

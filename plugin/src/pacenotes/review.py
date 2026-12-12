@@ -223,27 +223,22 @@ class Review:
         """A pass and what it reported: new findings, fixes that do not hold. It is the
         one under way if any, on the commit that one is about."""
         opened = self.opened
-        new, reopened = parse_report(data)
+        given = data.get("brief") if isinstance(data, dict) else None
+        if opened and given and given != opened.id:
+            raise ReviewError(
+                f"this is the answer to the brief {given!r}, and the pass was started "
+                f"over since: nothing is recorded, and this task is no longer its "
+                f"reviewer's; it now goes to a fresh reviewer"
+            )
+        wrong: list[str] = []
+        new, reopened = _report(data, wrong)
         verify = {f.id: f.commit for f in self.to_verify()}
         done = Pass(len(self.passes) + 1, head, base, at)
         if opened:
-            given = data.get("brief") if isinstance(data, dict) else None
             if not given:
-                raise ReviewError(
-                    'this answer has no "brief": nothing is recorded, its reviewer '
-                    "gives it again with the one of their task"
-                )
-            if given != opened.id:
-                raise ReviewError(
-                    f"this is the answer to the brief {given!r}, and the pass was "
-                    f"started over since: nothing is recorded, its task now goes to a "
-                    f"fresh reviewer"
-                )
-            if not isinstance(data.get("reopened"), dict):
-                raise ReviewError(
-                    'this answer has no "reopened" object, which is {} when every fix '
-                    "holds: nothing is recorded, its reviewer gives it again"
-                )
+                wrong.insert(0, "brief: missing, the one the task gives")
+            if isinstance(data, dict) and data.get("reopened") is None:
+                wrong.append("reopened: missing, {} when every fix holds")
             verify = opened.verify
             fixed = {f.id for f in self.findings if f.status == FIXED}
             done.head, done.base, done.start = opened.head, opened.base, opened.start
@@ -253,6 +248,7 @@ class Review:
                 opened.native,
                 {f.id for f in self.findings},
                 fixed.intersection(opened.fixed) - {key.upper() for key in reopened},
+                wrong,
             )
         elif _answers_a_brief(data):
             raise ReviewError(
@@ -260,12 +256,14 @@ class Review:
                 "recorded already. A review made elsewhere is a JSON list of findings"
             )
         verified = {f.id: f for f in self.findings if f.id in verify}
-        unknown = [i for i in reopened if i.upper() not in verified]
-        if unknown:
-            raise ReviewError(
-                f"{', '.join(unknown)} reopened but not fixed since the last pass "
-                f"(fixed since: {', '.join(verified) or 'none'})"
-            )
+        wrong += [
+            f"reopened.{i}: {i} reopened but not fixed since the last pass "
+            f"(fixed since: {', '.join(verified) or 'none'})"
+            for i in reopened
+            if i.upper() not in verified
+        ]
+        if wrong:
+            raise ReviewError(refusal(wrong))
         done.checked = {
             key: None for key, f in verified.items() if f.commit == verify[key]
         }
@@ -419,7 +417,15 @@ def _text(item: dict[str, Any], *keys: str) -> str:
     return ""
 
 
-def _line(index: int, line: Any) -> int | None:
+def refusal(wrong: list[str]) -> str:
+    """Why an answer is refused, each entry at fault on its line."""
+    return (
+        "\n".join(wrong)
+        + "\nnothing is recorded: correct the file and run the same command again"
+    )
+
+
+def _line(where: str, line: Any, wrong: list[str]) -> int | None:
     if line in (None, ""):
         return None
     if isinstance(line, int) and not isinstance(line, bool):
@@ -428,29 +434,30 @@ def _line(index: int, line: Any) -> int | None:
         return int(line)
     if isinstance(line, str) and line.strip().isdecimal():
         return int(line)
-    raise ReviewError(f"finding {index}: line {line!r} is not a whole number")
+    wrong.append(f"{where}.line: {line!r} is not a whole number")
+    return None
 
 
-def _finding(index: int, item: dict[str, Any]) -> dict[str, Any]:
+def _finding(where: str, item: dict[str, Any], wrong: list[str]) -> dict[str, Any]:
+    """A finding of a report; what is wrong with it goes to `wrong`."""
     severity = str(item.get("severity") or "")
     if severity and severity not in SEVERITIES:
-        raise ReviewError(
-            f"finding {index}: severity {severity!r}, not one of "
-            f"{', '.join(SEVERITIES)}"
+        wrong.append(
+            f"{where}.severity: {severity!r}, not one of {', '.join(SEVERITIES)}"
         )
     criticality = str(item.get("criticality") or "").lower()
     if criticality not in CRITICALITIES:
-        raise ReviewError(
-            f"finding {index}: criticality {criticality!r}, not one of "
+        wrong.append(
+            f"{where}.criticality: {criticality!r}, not one of "
             f"{', '.join(CRITICALITIES)}"
         )
     if severity == IMPORTANT and criticality == MINOR:
-        raise ReviewError(f"finding {index} is important: major at least, not minor")
+        wrong.append(f"{where}.criticality: important, so major at least, not minor")
     finding = {
         "criticality": criticality,
         "title": _text(item, "title", "short_summary"),
         "file": str(item.get("file") or ""),
-        "line": _line(index, item.get("line")),
+        "line": _line(where, item.get("line"), wrong),
         "problem": _text(item, "problem", "summary"),
         "scenario": _text(item, "scenario", "failure_scenario"),
         "consequence": _text(item, "consequence"),
@@ -459,11 +466,11 @@ def _finding(index: int, item: dict[str, Any]) -> dict[str, Any]:
     needed = ["title", "problem"]
     if criticality != MINOR:
         needed += ["scenario", "consequence"]
-    missing = [name for name in needed if not finding[name]]
-    if missing:
-        raise ReviewError(
-            f"finding {index} ({criticality}) has no {', no '.join(missing)}"
-        )
+    wrong += [
+        f"{where}.{name}: missing, a {criticality or 'finding'} one needs it"
+        for name in needed
+        if not finding[name]
+    ]
     return finding
 
 
@@ -499,10 +506,11 @@ def _ids(value: Any) -> list[str]:
     return [str(i).upper() for i in ids]
 
 
-def _by_id(data: dict[str, Any], key: str) -> dict[str, Any]:
+def _by_id(data: dict[str, Any], key: str, wrong: list[str]) -> dict[str, Any]:
     value = data.get(key) or {}
     if not isinstance(value, dict):
-        raise ReviewError(f"{key!r} maps the number of a native finding, N1…")
+        wrong.append(f"{key}: maps the number of a native finding, N1…")
+        return {}
     return {str(k).upper(): v for k, v in value.items()}
 
 
@@ -515,15 +523,23 @@ def _answers_a_brief(data: Any) -> bool:
 
 
 def _sorted_out(
-    data: Any, native: list[Native], known: set[str], holding: set[str]
+    data: Any,
+    native: list[Native],
+    known: set[str],
+    holding: set[str],
+    wrong: list[str],
 ) -> tuple[int, list[dict[str, str]]]:
     """What the reviewer says became of each native finding: how many are the defect of
-    another, and those that do not hold. Each has one place in the answer."""
+    another, and those that do not hold. Each has one place in the answer; what is
+    wrong goes to `wrong`."""
     answer = data if isinstance(data, dict) else {"findings": data}
-    kept = [_ids(item.get("native")) for item in answer.get("findings") or []]
-    same, dismissed = _by_id(answer, "known"), _by_id(answer, "dismissed")
+    found = answer.get("findings")
+    listed = found if isinstance(found, list) else []
+    kept = [_ids(item.get("native")) for item in listed if isinstance(item, dict)]
+    same = _by_id(answer, "known", wrong)
+    dismissed = _by_id(answer, "dismissed", wrong)
     given = Counter([*(i for ids in kept for i in ids), *same, *dismissed])
-    wrong = [f"{n.id} is left out" for n in native if not given[n.id]]
+    wrong += [f"{n.id} is left out" for n in native if not given[n.id]]
     wrong += [f"{i} has {count} places" for i, count in given.items() if count > 1]
     wrong += [f"there is no {i}" for i in given if i not in {n.id for n in native}]
     wrong += [
@@ -549,11 +565,6 @@ def _sorted_out(
             wrong.append(f"{found.id} is dismissed without a reason")
         title = _text(told, "title") or found.problem
         ruled_out.append({"title": title, "where": found.where, "reason": reason})
-    if wrong:
-        raise ReviewError(
-            f"{'; '.join(wrong)}: nothing is recorded, have the reviewer give its "
-            f"answer again, whole"
-        )
     return sum(len(ids) - 1 for ids in kept if ids) + len(same), ruled_out
 
 
@@ -561,26 +572,34 @@ def parse_report(data: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """A reviewer's report: a list of findings, or {"findings": […], "reopened":
     {id: why}}. A finding may keep the native review's own fields: `severity`,
     `short_summary` for its title, `summary` for its problem and `failure_scenario`
-    for its scenario."""
+    for its scenario. Refused with every entry at fault."""
+    wrong: list[str] = []
+    report = _report(data, wrong)
+    if wrong:
+        raise ReviewError(refusal(wrong))
+    return report
+
+
+def _report(data: Any, wrong: list[str]) -> tuple[list[dict[str, Any]], dict[str, str]]:
     if isinstance(data, list):
         data = {"findings": data}
     if not isinstance(data, dict):
         raise ReviewError("a report is a JSON list of findings, or an object")
-    if not isinstance(data.get("findings"), list):
-        raise ReviewError(
-            'this report has no "findings" list, which is [] when there is none: '
-            "nothing is recorded, its reviewer gives it again"
-        )
+    listed = data.get("findings")
+    if not isinstance(listed, list):
+        wrong.append("findings: missing, a list, [] when there is none")
+        listed = []
     reopened = data.get("reopened") or {}
     if not isinstance(reopened, dict):
-        raise ReviewError(
-            '"reopened" maps a finding\'s id to why its fix does not hold'
-        )
+        wrong.append("reopened: maps a finding's id to why its fix does not hold")
+        reopened = {}
     findings = []
-    for index, item in enumerate(data["findings"], 1):
-        if not isinstance(item, dict):
-            raise ReviewError(f"finding {index} is not an object")
-        findings.append(_finding(index, item))
+    for index, item in enumerate(listed, 1):
+        where = f"findings[{index}]"
+        if isinstance(item, dict):
+            findings.append(_finding(where, item, wrong))
+        else:
+            wrong.append(f"{where}: not an object")
     return findings, {
         str(k): " ".join(str(v).split()) or "…" for k, v in reopened.items()
     }

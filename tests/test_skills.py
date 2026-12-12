@@ -355,3 +355,11 @@ def test_issue_next_leaves_its_default_limit_to_the_configuration() -> None:
 
     assert not re.search(r"pacenotes next --limit \d", body)
     assert "pacenotes next`, with `--limit N` only when a count is given" in body
+
+
+def test_issue_review_leaves_the_answer_to_its_reviewer() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "issue-review" / "SKILL.md").split())
+
+    assert "That agent records its answer itself" in body
+    assert "never copy, read nor complete it" in body
+    assert "pass FILE" not in body

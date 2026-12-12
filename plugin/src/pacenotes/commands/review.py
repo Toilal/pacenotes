@@ -3,7 +3,9 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
@@ -57,7 +59,9 @@ Look yourself, in what is to review now, for a critical or major defect it adds,
 BRIEF = Template(
     """\
 You review, read-only, the branch `$branch` of $issues, in the checkout
-`$root`. Never edit, commit or push anything. You did not write this change and know
+`$root`. Never edit, commit or push anything, nor write to GitHub: the one thing you
+run that writes is the command that records your answer, at the end. You did not write
+this change and know
 nothing of how it was made: judge it from the code.
 
 - The spec: $specs (the body; not the comments).
@@ -98,8 +102,8 @@ Each finding says, in $language:
   know the code, without repeating the others;
 - `native`: the numbers it answers to, left out for a finding of your own.
 
-Your last message is this JSON and nothing else, its texts in $language, `reopened`
-naming the fixes that do not hold, `brief` as it is here:
+Your answer is this JSON, its texts in $language, `reopened` naming the fixes that do
+not hold, `brief` as it is here:
 {"brief": "$brief",
 "findings": [{"native": ["N1", "N3"], "criticality": "major", "pre_existing": false,
 "file": "path/to/file.py", "line": 12, "title": "…", "problem": "…", "scenario": "…",
@@ -109,6 +113,12 @@ words", "reason": "the proof that it does not hold, or why it is not kept"}},
 "reopened": {"F1": "why the fix does not hold"}}
 Each part is left empty when it has nothing:
 {"brief": "$brief", "findings": [], "dismissed": {}, "known": {}, "reopened": {}}
+
+Write it to `$file`, then run:
+$record
+When the command refuses it, it says each entry at fault: correct the file and run the
+same command again, until it is recorded. Your last message is one line: the pass
+recorded, or why it is not.
 """
 )
 
@@ -218,7 +228,8 @@ def _steps(
   2. its findings, all and as they are, as a JSON list to FILE, then \
 `{cli} brief FILE --commit {head[:12]}{extra}`: the task of a reviewer with a fresh \
 context{_agent(review, repo)}
-  3. that reviewer's JSON answer to `{cli} pass FILE`"""
+  3. that reviewer records its answer, with the command its task ends with; \
+then `{cli}` says what comes next"""
 
 
 def _moved(opened: Opened) -> bool:
@@ -260,9 +271,9 @@ def _next(
         return "; ".join(map(_settle_hint, review.open()))
     if step == REVIEWING:
         told = (
-            f"pass {len(review.passes) + 1} is under way: `{cli} brief` is the task "
-            f"of its reviewer, with a fresh context; their JSON answer to "
-            f"`{cli} pass FILE`"
+            f"pass {len(review.passes) + 1} is under way until its reviewer records "
+            f"an answer: `{cli} brief` is its task, for a reviewer with a fresh "
+            f"context who has none recorded yet"
         )
         if review.opened and not _moved(review.opened):
             return told
@@ -349,14 +360,38 @@ def _listed(lines: list[str]) -> str:
     return "\n".join(f"   - {line}" for line in lines or ["none"])
 
 
+def program() -> str:
+    """The command that runs this CLI again, as it was started: the plugin's script
+    through uv, else the program installed."""
+    started = Path(sys.argv[0]).absolute()
+    script = Path(__file__).resolve().parents[3] / "scripts" / "pacenotes"
+    if started.resolve() == script.resolve():
+        return f"uv run -q --script {shlex.quote(str(script.resolve()))}"
+    if started.name == "__main__.py":
+        return f"{shlex.quote(sys.executable)} -m pacenotes"
+    return shlex.quote(str(started))
+
+
+def answer_file(number: int, brief: str) -> Path:
+    """Where the reviewer writes its answer: outside the checkout, one file a pass."""
+    return Path(tempfile.gettempdir()) / f"pacenotes-review-{number}-{brief}.json"
+
+
 def _told(*texts: str) -> str:
     return " ".join(filter(None, texts))
 
 
 def _brief(
-    numbers: list[int], review: Review, item: dict[str, Any], opened: Opened
+    numbers: list[int],
+    review: Review,
+    item: dict[str, Any],
+    opened: Opened,
+    repo: str | None,
 ) -> str:
     root = Path.cwd()
+    file = answer_file(numbers[0], opened.id)
+    where = f" --repo {shlex.quote(repo)}" if repo else ""
+    record = f"{program()} review {numbers[0]} pass {shlex.quote(str(file))}{where}"
     fixed = [
         f"{f.id} {f.grade}{f' `{f.where}`' if f.where else ''}: {f.title}. "
         f"{_told(f.problem, f.scenario, f.consequence)} "
@@ -395,6 +430,8 @@ def _brief(
         fixed=_listed(fixed),
         earlier=_listed(earlier),
         language=_language(item),
+        file=file,
+        record=record,
     )
 
 
@@ -447,7 +484,7 @@ def run(args: argparse.Namespace) -> int:
                 f"on `{here}`: run it in the worktree of that branch"
             )
         numbers = review_place.issues(number, found)
-        print(_brief(numbers, review, item, review.opened))
+        print(_brief(numbers, review, item, review.opened, repo))
         return 0
     if action is None:
         if args.json:
