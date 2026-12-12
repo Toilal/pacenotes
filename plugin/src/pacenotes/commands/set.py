@@ -99,10 +99,14 @@ def describe(number: int, changes: list[str]) -> str:
 
 
 def relink(
-    number: int, repo: str | None, add: list[int], remove: list[int]
-) -> list[str]:
+    number: int,
+    repo: str | None,
+    add: list[int],
+    remove: list[int],
+    changes: list[str],
+) -> None:
     """Adds the *blocked by* links the issue lacks and removes those it has, GitHub's
-    own, and returns the changes."""
+    own, each change appended to `changes` once GitHub has it."""
     item = gh.run_json(["issue", "view", str(number), "--json", "url,blockedBy"], repo)
     own = repository(str(item.get("url", "")))
     linked = {
@@ -110,7 +114,6 @@ def relink(
         for blocker in (item.get("blockedBy") or {}).get("nodes") or []
         if repository(str(blocker.get("url", ""))) == own
     }
-    changes = []
     for option, sign, numbers in (
         ("--add-blocked-by", "+", [n for n in dict.fromkeys(add) if n not in linked]),
         ("--remove-blocked-by", "-", [n for n in dict.fromkeys(remove) if n in linked]),
@@ -119,7 +122,6 @@ def relink(
             joined = ",".join(map(str, numbers))
             gh.run(["issue", "edit", str(number), option, joined], repo)
             changes += [f"{sign}blocked-by:#{n}" for n in numbers]
-    return changes
 
 
 def run(args: argparse.Namespace) -> int:
@@ -137,8 +139,13 @@ def run(args: argparse.Namespace) -> int:
             force=args.force,
         )
     if linked:
-        changes += relink(
-            args.number, args.repo, args.blocked_by or [], args.not_blocked_by or []
-        )
+        add, remove = args.blocked_by or [], args.not_blocked_by or []
+        try:
+            relink(args.number, args.repo, add, remove, changes)
+        except gh.GhError as error:
+            if changes:
+                done = " ".join(changes)
+                raise gh.GhError(f"{error} (done on #{args.number}: {done})") from None
+            raise
     print(describe(args.number, changes))
     return 0
