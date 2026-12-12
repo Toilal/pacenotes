@@ -386,8 +386,9 @@ def answer_file(number: int, brief: str) -> Path:
 CHECK = Template(
     """\
 You check, read-only, a fix not committed yet, in the checkout `$root`, branch
-`$branch`. Never edit, commit or push anything, nor write to GitHub. You did not write
-this fix and know nothing of how it was made: judge it from the code.
+`$branch`. Its changes are the only copy of the fix: never change, stash, reset or
+check out anything there, nor commit, push or write to GitHub. You did not write this
+fix and know nothing of how it was made: judge it from the code.
 
 The finding, $id $grade$where: $title.
 $told
@@ -401,9 +402,9 @@ The fix: `git status` and `git diff HEAD`, the new files it lists included. The 
 $specs. The rules: the repository's `CLAUDE.md` files.
 
 Check the rule against the cause of the finding, then each case against the code and
-its test, by running them whenever you can: a case that already worked passes with and
-without the fix, any other fails without it. Look for the cases the rule has to decide
-and the list leaves out, the ones next to the finding's included.
+its test, running the tests as they are whenever you can: the author saw each fail
+without the fix. Look for the cases the rule has to decide and the list leaves out, the
+ones next to the finding's included.
 
 Your last message, in $language: whether the fix holds, then each case missing or wrong,
 with why, or that there is none."""
