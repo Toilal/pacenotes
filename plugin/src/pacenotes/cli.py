@@ -388,10 +388,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 2
     from pacenotes.acceptance import AcceptanceError
-    from pacenotes.commands.mapping import MappingError
     from pacenotes.config import ConfigError
     from pacenotes.gh import GhError
     from pacenotes.git import GitError
+    from pacenotes.label_map import MappingError
     from pacenotes.review import ReviewError
     from pacenotes.sections import SectionError
     from pacenotes.templates import TemplateError
