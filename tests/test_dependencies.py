@@ -122,14 +122,19 @@ def test_new_opens_the_issue_blocked_by_those_given(
     assert create[create.index("--blocked-by") + 1] == "2,3"
 
 
+def _links(fake_gh: FakeGh, *blockers: dict[str, Any]) -> None:
+    fake_gh.on("issue", "view", returns=_waiting(7, *blockers))
+
+
 def test_set_adds_and_removes_links_alone(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    _links(fake_gh, _blocker(4))
     fake_gh.on("issue", "edit")
 
     assert main(["set", "7", "--blocked-by", "2", "3", "--not-blocked-by", "4"]) == 0
 
-    assert fake_gh.calls == [
+    assert fake_gh.calls[1:] == [
         ["issue", "edit", "7", "--add-blocked-by", "2,3"],
         ["issue", "edit", "7", "--remove-blocked-by", "4"],
     ]
@@ -141,7 +146,9 @@ def test_set_adds_and_removes_links_alone(
 def test_set_changes_labels_and_links_together(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_gh.on("issue", "view", returns={**issue(7, "priority:low"), "body": ""})
+    fake_gh.on(
+        "issue", "view", returns={**_waiting(7, labels=("priority:low",)), "body": ""}
+    )
     fake_gh.on("issue", "edit")
 
     assert main(["set", "7", "--priority", "high", "--blocked-by", "2"]) == 0
@@ -182,3 +189,20 @@ def test_search_json_gives_what_an_issue_waits_on(
 
     assert "blockedBy" in fake_gh.calls[0][fake_gh.calls[0].index("--json") + 1]
     assert json.loads(capsys.readouterr().out)[0]["waits_on"] == ["#2"]
+
+
+def test_set_changes_only_the_links_that_differ(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _links(fake_gh, _blocker(2, "CLOSED"), _blocker(9, repo="other/place"))
+    fake_gh.on("issue", "edit")
+
+    assert (
+        main(["set", "7", "--blocked-by", "2", "3", "3", "--not-blocked-by", "9"]) == 0
+    )
+
+    assert fake_gh.calls[1:] == [["issue", "edit", "7", "--add-blocked-by", "3"]]
+    assert capsys.readouterr().out == "#7: +blocked-by:#3\n"
+
+    assert main(["set", "7", "--blocked-by", "2"]) == 0
+    assert capsys.readouterr().out == "#7: nothing to change\n"
