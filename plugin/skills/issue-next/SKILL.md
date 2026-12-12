@@ -16,11 +16,12 @@ and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first.
 
-Arguments: `$ARGUMENTS`: how many to list (5 by default).
+Arguments: `$ARGUMENTS`: how many to list; by default, as many as the configuration says.
 
-1. `pacenotes next --limit 5`: the issues to take, best first, then those being built
-   and those blocked. When none has a label, `pacenotes labels` says whether the
-   repository is set up: any to create (`+`), offer the `issue-setup` skill.
+1. `pacenotes next`, with `--limit N` only when a count is given: the issues to take,
+   best first, then those being built and those blocked. When none has a label,
+   `pacenotes labels` says whether the repository is set up: any to create (`+`), offer
+   the `issue-setup` skill.
 2. Show them, one line each with why it ranks there, then the work to finish before
    starting more, and what is blocked. A question about the backlog alone stops here.
 3. Ask which to take, then run its skill:
