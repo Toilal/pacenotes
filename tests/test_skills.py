@@ -518,3 +518,10 @@ def test_ideas_start_from_the_issues_there_are() -> None:
     assert "one close to an issue is kept only for what it adds, and names it" in body
     assert "Those dropped because an issue holds them are only counted" in body
     assert "only adds to an open issue is offered as a change to that issue" in body
+
+
+def test_ideate_says_what_to_decide_from_the_issues_not_what_they_print() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "issue-ideate" / "SKILL.md").split())
+
+    assert "`pacenotes issues`, and `pacenotes show OTHER --comments none`" in body
+    assert "where it stands and what it is about" not in body
