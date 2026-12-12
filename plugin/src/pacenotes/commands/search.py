@@ -19,7 +19,7 @@ def run(args: argparse.Namespace) -> int:
             "--limit",
             str(args.limit),
             "--json",
-            "number,title,state,labels,url",
+            "number,title,state,labels,url,blockedBy",
         ],
         args.repo,
     )
