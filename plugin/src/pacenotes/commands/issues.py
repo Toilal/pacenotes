@@ -41,8 +41,7 @@ def _row(item: dict[str, Any]) -> dict[str, Any]:
 
 def _text(row: dict[str, Any]) -> str:
     facts = [
-        f"#{row['number']}",
-        row["state"],
+        f"#{row['number']} {row['state']}",
         row["kind"],
         row["priority"] and f"priority:{row['priority']}",
         row["size"] and f"size:{row['size']}",
