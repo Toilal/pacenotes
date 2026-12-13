@@ -375,12 +375,13 @@ class GitLab:
         item = self._get(f"merge_requests/{number}")
         fields: dict[str, Any] = {"squash": method == "squash"}
         if message is not None:
-            key = (
-                "squash_commit_message"
-                if method == "squash"
-                else "merge_commit_message"
-            )
-            fields[key] = message
+            if method == "squash":
+                subject = DRAFT.sub("", str(item.get("title") or ""))
+                fields["squash_commit_message"] = f"{subject}\n\n{message}"
+            else:
+                source, target = item.get("source_branch"), item.get("target_branch")
+                subject = f"Merge branch '{source}' into '{target}'"
+                fields["merge_commit_message"] = f"{subject}\n\n{message}"
         pipeline = item.get("head_pipeline") or {}
         if pipeline.get("status") in RUNNING:
             fields["merge_when_pipeline_succeeds"] = True

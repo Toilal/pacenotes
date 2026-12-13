@@ -567,7 +567,8 @@ class GitLabWorld:
                     message = sent.get(f"{kind}_commit_message") or sent.get(
                         "merge_commit_message"
                     )
-                    found.append(("merge", int(number), kind, message))
+                    body = message.split("\n\n", 1)[1] if message else None
+                    found.append(("merge", int(number), kind, body))
                 case "PUT", ["merge_requests", number] if sent == {
                     "title": self.requests[int(number)]["title"].removeprefix("Draft: ")
                 }:

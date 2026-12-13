@@ -186,8 +186,8 @@ class Host(Protocol):
         ...
 
     def merge(self, number: int, method: str, message: str | None = None) -> None:
-        """Merges it with the method, the message given in its commit, else the
-        host's."""
+        """Merges it with the method; the message given is the body of its commit,
+        under the subject the host writes, else the host's whole."""
         ...
 
     def comment(self, number: int, body: str) -> str:

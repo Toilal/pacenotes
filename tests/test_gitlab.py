@@ -67,10 +67,31 @@ def test_a_running_pipeline_has_the_merge_wait_for_it(fake_glab: FakeGlab) -> No
     assert sent == [
         {
             "squash": True,
-            "squash_commit_message": "Message",
+            "squash_commit_message": "Trips\n\nMessage",
             "merge_when_pipeline_succeeds": True,
         },
         {"squash": False},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("method", "key", "subject"),
+    [
+        ("squash", "squash_commit_message", "Trips"),
+        ("merge", "merge_commit_message", "Merge branch 'trips' into 'develop'"),
+    ],
+)
+def test_the_message_given_is_the_body_under_the_hosts_subject(
+    fake_glab: FakeGlab, method: str, key: str, subject: str
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips", draft=True)
+
+    world.host().merge(9, method, "Why\n\nIt does.")
+
+    sent = [fields for verb, _, fields in fake_glab.calls if verb == "PUT"]
+    assert sent == [
+        {"squash": method == "squash", key: f"{subject}\n\nWhy\n\nIt does."}
     ]
 
 
