@@ -1034,17 +1034,31 @@ def test_the_message_of_a_commit_holds_what_github_shows() -> None:
     )
 
 
-def test_the_message_of_a_commit_can_leave_out_what_closes_issues() -> None:
+@pytest.mark.parametrize(
+    ("before", "closing", "kept"),
+    [
+        ("", "Closes #7", ""),
+        ("", "Closes #7\nPart of #12", "\n\nPart of #12"),
+        ("", "Closes #7, the trips half", ""),
+        ("", "Closes #7\n`Closes #8` is code", "\n\n`Closes #8` is code"),
+        ("Context line\nCloses #1\n\n", "Closes #7", ""),
+    ],
+)
+def test_the_message_of_a_commit_can_leave_out_what_closes_issues(
+    before: str, closing: str, kept: str
+) -> None:
     body = description.fill(
-        body_for(PR, "en", Path("/"))[0].replace("Closes #", "Closes #7"),
-        {"brief": "Trips, as #3 asked."},
+        body_for(PR, "en", Path("/"))[0].replace("Closes #", closing),
+        {"brief": "Trips, as #3 asked, which fixes #4."},
         "",
         with_cause=False,
     )
 
-    assert description.commit_message(body, render(PR), closing=False) == (
-        "### 🗣️ In short\n\nTrips, as #3 asked.\n"
-    )
+    message = description.commit_message(before + body, render(PR), closing=False)
+
+    shown = "### 🗣️ In short\n\nTrips, as #3 asked, which fixes #4."
+    preamble = "Context line\n\n" if before else ""
+    assert message == f"{preamble}{shown}{kept}\n"
 
 
 def _merged(

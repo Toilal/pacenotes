@@ -235,16 +235,22 @@ def _end_with_a_blank_line(part: Part) -> None:
         part.text = part.text.rstrip() + "\n\n"
 
 
+def _not_closing(text: str) -> str:
+    """The text without its lines that start by closing an issue, outside code."""
+    lines = zip(text.split("\n"), _plain(text).split("\n"), strict=True)
+    return "\n".join(line for line, read in lines if not STARTS_CLOSING.match(read))
+
+
 def commit_message(body: str, template: str, *, closing: bool = True) -> str:
     """The description as a commit's message: without its comments, what is left as the
-    template has it nor the lines between sections; without the lines closing issues
-    unless `closing`."""
+    template has it nor the lines between sections. Unless `closing`, what comes before
+    the sections and after them keeps no line that closes an issue."""
     own = [part.id for part in _own(body, template)]
     texts = []
     for part in _parts(body):
         section = part.section()
-        if (part.id == CLOSES and closing) or (not part.id and "" in own):
-            texts.append(_visible(part.text))
+        if part.id == CLOSES or (not part.id and "" in own):
+            texts.append(_visible(part.text if closing else _not_closing(part.text)))
         elif part.id in own:
             texts.append(_visible(f"{section.heading}\n\n{section.content}"))
     return "\n\n".join(text for text in texts if text) + "\n"
