@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from string import Template
 
+from pacenotes.host import Addresses
 from pacenotes.links import NONE, Links
 from pacenotes.review import (
     AGAIN,
@@ -68,8 +69,10 @@ def _code_link(text: str, url: str) -> str:
 
 
 class _Comment:
-    def __init__(self, review: Review, repo_url: str, lang: str, links: Links) -> None:
-        self.review, self.repo_url, self.links = review, repo_url, links
+    def __init__(
+        self, review: Review, addresses: Addresses, lang: str, links: Links
+    ) -> None:
+        self.review, self.addresses, self.links = review, addresses, links
         self.words: dict[str, str] = locale(locale_for(lang))["review"]
         pieces = BLOCK.split(LAYOUT.read_text(encoding="utf-8"))[1:]
         self.blocks = dict(zip(pieces[::2], pieces[1::2], strict=True))
@@ -127,7 +130,7 @@ class _Comment:
     def _fix(self, finding: Finding) -> str:
         return self.fill(
             "fixed",
-            url=f"{self.repo_url}/commit/{finding.commit}",
+            url=self.addresses.commit(finding.commit),
             sha=finding.commit[:7],
             subject=_markdown(finding.note) or " ",
         ).rstrip()
@@ -264,11 +267,11 @@ class _Comment:
 
 
 def render(
-    review: Review, repo_url: str, lang: str = DEFAULT_LANG, links: Links = NONE
+    review: Review, addresses: Addresses, lang: str = DEFAULT_LANG, links: Links = NONE
 ) -> str:
     state = json.dumps(review.to_json(), ensure_ascii=False, separators=(",", ":"))
     state = state.replace("<", "\\u003c").replace(">", "\\u003e")
     return (
-        f"{MARKER}\n{_Comment(review, repo_url, lang, links).text()}\n\n"
+        f"{MARKER}\n{_Comment(review, addresses, lang, links).text()}\n\n"
         f"<!-- pacenotes:review-state {state} -->\n"
     )

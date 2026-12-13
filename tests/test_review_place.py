@@ -11,7 +11,8 @@ import pytest
 
 from pacenotes import gh, git
 from pacenotes.cli import main
-from pacenotes.github import issue_of
+from pacenotes.commands.review import program
+from pacenotes.github import GitHub, GitHubAddresses, issue_of
 from pacenotes.review import Review
 from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.review_place import load, pull_request
@@ -53,7 +54,7 @@ class Host:
         self.acceptance = ""
 
     def put(self, place: str, review: Review, mine: bool = True) -> None:
-        self._post(place, render(review, REPO), mine)
+        self._post(place, render(review, GitHubAddresses(REPO)), mine)
 
     def _post(self, place: str, body: str, mine: bool = True) -> str:
         self.posted += 1
@@ -237,9 +238,9 @@ def test_the_review_is_on_the_branchs_pull_request_else_the_newest(
     else:
         fake_git.on("branch", "--show-current", returns=f"{branch}\n")
 
-    found = pull_request(7, issue_of(host._issue("7")), None)
+    found = pull_request(7, issue_of(host._issue("7")), GitHub(None))
 
-    assert (found and found["number"]) == expected
+    assert (found and found.number) == expected
 
 
 def test_a_branchs_pull_request_for_something_else_is_not_the_issues(
@@ -249,20 +250,20 @@ def test_a_branchs_pull_request_for_something_else_is_not_the_issues(
     host.unlinked = {9}
     host.bodies = {9: "Closes #70"}
 
-    found = pull_request(7, issue_of(host._issue("7")), None)
+    found = pull_request(7, issue_of(host._issue("7")), GitHub(None))
 
     assert found
-    assert found["number"] == 12
+    assert found.number == 12
 
 
 def test_a_pull_request_linked_by_hand_is_the_branchs(host: Host) -> None:
     host.pulls[12] = {"state": "OPEN", "mergedAt": None}
     host.bodies = {9: "What and why."}
 
-    found = pull_request(7, issue_of(host._issue("7")), None)
+    found = pull_request(7, issue_of(host._issue("7")), GitHub(None))
 
     assert found
-    assert found["number"] == 9
+    assert found.number == 9
 
 
 def test_a_branch_with_no_pull_request_never_merges_another_ones(
@@ -296,10 +297,10 @@ def test_of_several_for_one_branch_the_open_one_comes_first(
     }
     host.heads.update({14: "trips", 15: "trips"})
 
-    found = pull_request(7, issue_of(host._issue("7")), None)
+    found = pull_request(7, issue_of(host._issue("7")), GitHub(None))
 
     assert found
-    assert found["number"] == expected
+    assert found.number == expected
 
 
 def test_a_closed_pull_request_is_not_hidden_by_an_older_merged_one(
@@ -347,10 +348,10 @@ def test_a_release_open_from_the_default_branch_is_its_pull_request(
     host.pulls = {20: {"state": "OPEN", "mergedAt": None}, 21: host.pulls[9]}
     fake_git.on("branch", "--show-current", returns="develop\n")
 
-    found = pull_request(7, issue_of(host._issue("7")), None)
+    found = pull_request(7, issue_of(host._issue("7")), GitHub(None))
 
     assert found
-    assert found["number"] == 20
+    assert found.number == 20
 
 
 def test_a_forks_branch_of_the_same_name_is_another_one(
@@ -403,7 +404,7 @@ def test_a_pull_request_of_another_repository_is_not_the_issues(host: Host) -> N
 
     host.pulls = {}
 
-    assert pull_request(7, issue_of(item), None) is None
+    assert pull_request(7, issue_of(item), GitHub(None)) is None
 
 
 def test_without_a_pull_request_nothing_is_written(
@@ -584,7 +585,7 @@ def test_only_the_users_own_review_is_read(host: Host) -> None:
     host.put("pull/9", _review([BUG]), mine=False)
 
     item = issue_of(host._issue("7"))
-    assert load(item, pull_request(7, item, None), None) == Review()
+    assert load(item, pull_request(7, item, GitHub(None)), None) == Review()
 
 
 @pytest.mark.parametrize("place", ["pull/9", "issues/7"])
@@ -707,7 +708,11 @@ def test_a_shared_review_is_made_against_every_issue(
 
     out = capsys.readouterr().out
     assert "`trips` of issue #8 and issue #7, in the checkout" in out
-    assert "- The spec: `gh issue view 8` and `gh issue view 7` (the body" in out
+    show = f"{program()} show"
+    assert (
+        f"- The spec: `{show} 8 --comments none` and `{show} 7 --comments none` "
+        "(the body"
+    ) in out
 
 
 @pytest.mark.parametrize(
@@ -882,7 +887,10 @@ def test_check_prints_the_task_of_whoever_checks_a_reopened_fix(
     assert "never change, stash, reset or check out anything there" in said
     assert "fails without" not in said
     assert "Your last message, in English (en):" in task
-    assert "The spec:\n`gh issue view 7` and `gh issue view 8`." in task
+    show = f"{program()} show"
+    assert (
+        f"The spec:\n`{show} 7 --comments none` and `{show} 8 --comments none`."
+    ) in task
     assert json.dumps(host.comments, sort_keys=True) == before
     assert not [c for c in host.fake.calls if "PATCH" in c or "POST" in c]
 

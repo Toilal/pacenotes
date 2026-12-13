@@ -102,8 +102,10 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       decoded, and the order to take them in.
     - `decisions.py` — the decisions taken on the issues, one file each in
       `.pacenotes/decisions/`: read, written, those in force, those about a file.
-    - `host.py` — the port to the git host: what pacenotes asks of it, in its own
-      words; the commands are given an adapter and never ask which host it is.
+    - `host.py` — the port to the git host: what pacenotes asks of it about issues,
+      change requests and the repository's settings, in its own words; what a host
+      lacks is refused by name before anything changes; the commands are given an
+      adapter and never ask which host it is.
     - `github.py` — GitHub, the first adapter: the only code that knows `gh`'s
       arguments, its JSON fields and GitHub's links.
     - `gh.py` — how the adapter runs the `gh` CLI, with the user's login.
@@ -158,10 +160,11 @@ module is imported only when it runs.
   every module starts with `from __future__ import annotations` (ruff adds it); the CI
   runs the tests on 3.12.
 - **The host only through its adapter**: outside `github.py` and `gh.py`, no `gh`
-  command, JSON field nor link format of GitHub (`tests/test_host.py`); the pull
-  requests' modules it lists still call `gh.py` until they go through the port. No
-  token handling, no HTTP of our own. A link pacenotes wrote is read back by its own
-  rule: into the repository, at a full commit.
+  command, JSON field nor link format of GitHub, and only the adapter imports
+  `gh.py` (`tests/test_host.py`). No token handling, no HTTP of our own. A link
+  pacenotes wrote is read back by its own rule: into the repository, at a full
+  commit; a closing line names an issue by `#N` or a link ending in `/issues/N`, as
+  every host of issues writes it.
 - **Tests never reach GitHub**: the autouse `no_real_gh` fixture refuses any program a
   test starts without `@pytest.mark.spawns`; the `fake_gh` and `fake_git` fixtures
   answer `gh` and `git` calls and record them. The tests of the commands go through

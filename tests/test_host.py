@@ -13,31 +13,24 @@ import pytest
 
 from pacenotes import github, host, proof
 from pacenotes.cli import main
-from pacenotes.host import WAITS_ON, Host
+from pacenotes.host import CHANGE_REQUESTS, WAITS_ON, Host, Settings
 from pacenotes.issues import Comment
 from pacenotes.links import unlinked
 from pacenotes.schema import Label
-from tests.conftest import FakeGh
+from tests.conftest import FakeGh, FakeGit
 
 SOURCE = Path(github.__file__).parent
 ADAPTERS = {"github.py", "gh.py"}
-# Left to the pull requests' half of the port, which takes them through it.
-LEFT = {
-    "commands/pr.py",
-    "commands/merge.py",
-    "commands/review.py",
-    "commands/branch.py",
-    "review_place.py",
-    "comments.py",
-    "review_comment.py",
-    "description.py",
-}
 GITHUB_WORDS = re.compile(
-    r"\bgh\.|from pacenotes import [^\n]*\bgh\b|blockedBy|closedBy|stateReason"
-    r"|createdAt|closedAt|viewerDidAuthor|nameWithOwner|headRefName|baseRefName"
-    r"|isCrossRepository|/blob/|/issues/|/pull/|/commit/|#L\d|actions/runs"
-    r"|issuecomment"
+    r"\bgh\.|from pacenotes import [^\n]*\bgh\b|pacenotes\.gh\b|`gh "
+    r"|blockedBy|closedBy|stateReason|createdAt|closedAt|viewerDidAuthor"
+    r"|nameWithOwner|headRefName|baseRefName|isCrossRepository|isDraft|mergedAt"
+    r"|closingIssuesReferences|viewerMergeBodyText|graphql|\"default_branch\""
+    r"|allow_\w+_merge|merge_commit_message|delete_branch_on_merge|PR_BODY"
+    r"|/blob/|/issues/|/pull/|/commit/|#L\d|actions/runs|issuecomment"
 )
+# A closing line names an issue by its link as every host of issues writes it.
+CLOSING_LINK = "https?://[^\\s,]+/issues/\\d+"
 SHA = "a" * 40
 
 
@@ -67,6 +60,27 @@ class World(Protocol):
 
     def run_link(self) -> str: ...
 
+    def settings(self, settings: Settings) -> None: ...
+
+    def change_request(
+        self,
+        number: int,
+        *,
+        head: str,
+        state: str = "open",
+        draft: bool = False,
+        merged_at: str = "",
+        from_fork: bool = False,
+        body: str = "",
+        closes: Sequence[int] = (),
+        comments: Sequence[tuple[str, str, bool]] = (),
+    ) -> None:
+        """The change request, closing these issues of the repository and one of
+        another, with these comments: author, body, whether the user's."""
+        ...
+
+    def merge_text(self, text: str) -> None: ...
+
     def written(self) -> list[tuple[Any, ...]]: ...
 
 
@@ -76,11 +90,16 @@ class GitHubWorld:
     def __init__(self, fake: FakeGh) -> None:
         self.fake = fake
         self.items: dict[int, dict[str, Any]] = {}
+        self.pulls: dict[int, dict[str, Any]] = {}
+        self.comment_urls: dict[str, str] = {}
         for prefix in (
             ("issue", "edit"),
             ("label", "create"),
             ("label", "edit"),
             ("label", "delete"),
+            ("pr", "edit"),
+            ("pr", "ready"),
+            ("pr", "merge"),
             ("api",),
         ):
             fake.on(*prefix)
@@ -159,6 +178,84 @@ class GitHubWorld:
     def run_link(self) -> str:
         return f"{self.URL}/actions/runs/123"
 
+    def settings(self, settings: Settings) -> None:
+        describing = {
+            key: "PR_BODY" if method in settings.describing else "COMMIT_MESSAGES"
+            for method, key in (
+                ("squash", "squash_merge_commit_message"),
+                ("merge", "merge_commit_message"),
+            )
+        }
+        item = {
+            "default_branch": settings.default_branch,
+            "allow_squash_merge": "squash" in settings.methods,
+            "allow_rebase_merge": "rebase" in settings.methods,
+            "allow_merge_commit": "merge" in settings.methods,
+            "delete_branch_on_merge": settings.deletes_merged,
+            **describing,
+        }
+        self.fake.on("api", "repos/o/r", returns=item)
+
+    def change_request(
+        self,
+        number: int,
+        *,
+        head: str,
+        state: str = "open",
+        draft: bool = False,
+        merged_at: str = "",
+        from_fork: bool = False,
+        body: str = "",
+        closes: Sequence[int] = (),
+        comments: Sequence[tuple[str, str, bool]] = (),
+    ) -> None:
+        url = f"{self.URL}/pull/{number}"
+        notes = []
+        for index, (author, text, own) in enumerate(comments, start=number * 100):
+            self.comment_urls[str(index)] = f"{url}#issuecomment-{index}"
+            notes.append(
+                {
+                    "author": {"login": author},
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "body": text,
+                    "url": f"{url}#issuecomment-{index}",
+                    "viewerDidAuthor": own,
+                }
+            )
+        item = {
+            "id": f"PR_{number}",
+            "number": number,
+            "url": url,
+            "state": state.upper(),
+            "isDraft": draft,
+            "mergedAt": merged_at or None,
+            "baseRefName": "develop",
+            "headRefName": head,
+            "isCrossRepository": from_fork,
+            "body": body,
+            "comments": notes,
+            "closingIssuesReferences": [
+                {"number": n, "url": f"{self.URL}/issues/{n}"} for n in closes
+            ]
+            + [{"number": 99, "url": "https://github.com/other/r/issues/99"}],
+        }
+        self.pulls[number] = item
+        self.fake.on("pr", "view", str(number), returns=item)
+        for listed in ("open", "all"):
+            found = [
+                p
+                for p in self.pulls.values()
+                if p["headRefName"] == head
+                and (listed == "all" or p["state"] == "OPEN")
+            ]
+            self.fake.on("pr", "list", "--head", head, "--state", listed, returns=found)
+        self.fake.on("pr", "create", returns=f"{url}\n")
+        self.fake.on("pr", "comment", returns=f"{url}#issuecomment-1\n")
+
+    def merge_text(self, text: str) -> None:
+        answer = {"data": {"node": {"viewerMergeBodyText": text}}}
+        self.fake.on("api", "graphql", returns=answer)
+
     def written(self) -> list[tuple[Any, ...]]:
         found: list[tuple[Any, ...]] = []
         bodies = iter(self.fake.body_files)
@@ -182,6 +279,28 @@ class GitHubWorld:
                 case ["api", path, "-f", given, *_] if path.endswith("/labels"):
                     number = int(path.split("/")[-2])
                     found.append(("give", number, given.split("=", 1)[1]))
+                case ["pr", "create", "--draft", "--base", base, "--head", head, *rest]:
+                    title = rest[rest.index("--title") + 1]
+                    found.append(("open change", base, head, title, next(bodies)))
+                case ["pr", "edit", number, *rest]:
+                    title = (
+                        rest[rest.index("--title") + 1] if "--title" in rest else None
+                    )
+                    body = next(bodies) if "--body-file" in rest else None
+                    found.append(("edit change", int(number), title, body))
+                case ["pr", "ready", number, *_]:
+                    found.append(("ready", int(number)))
+                case ["pr", "merge", number, method, *rest]:
+                    message = next(bodies) if "--body-file" in rest else None
+                    found.append(("merge", int(number), method[2:], message))
+                case ["pr", "comment", number, *_]:
+                    found.append(("comment", int(number), next(bodies)))
+                case ["api", path, "-X", "PATCH", *_]:
+                    where = self.comment_urls[path.rsplit("/", 1)[-1]]
+                    found.append(("edit comment", where, next(bodies)))
+                case ["api", path, "-X", "DELETE", *_]:
+                    where = self.comment_urls[path.rsplit("/", 1)[-1]]
+                    found.append(("delete comment", where))
         return found
 
 
@@ -315,11 +434,130 @@ def test_a_link_into_the_code_reads_back_as_it_was_given(world: World) -> None:
     assert not addresses.is_run(addresses.commit(SHA))
 
 
+def test_the_repositorys_settings_are_read(world: World) -> None:
+    every = Settings(
+        "develop",
+        methods=frozenset({"squash", "rebase", "merge"}),
+        describing=frozenset({"squash", "merge"}),
+        deletes_merged=True,
+    )
+    none = Settings("main")
+
+    world.settings(every)
+    assert world.host().settings() == every
+    world.settings(none)
+    assert world.host().settings() == none
+
+
+def test_a_change_request_is_read_in_pacenotes_words(world: World) -> None:
+    world.change_request(
+        9,
+        head="trips",
+        state="merged",
+        draft=True,
+        merged_at="2026-02-02T00:00:00Z",
+        body="text\r\nmore",
+        closes=[7, 8],
+        comments=[("me", "ours", True), ("you", "theirs", False)],
+    )
+    host = world.host()
+
+    found = host.change_request(9)
+
+    assert (found.number, found.state, found.draft, found.from_fork) == (
+        9,
+        "merged",
+        True,
+        False,
+    )
+    assert (found.merged_at, found.base, found.head) == (
+        "2026-02-02T00:00:00Z",
+        "develop",
+        "trips",
+    )
+    assert found.url.endswith("9")
+    assert found.body == "text\nmore"
+    assert found.closes == (7, 8)
+    assert [(c.author, c.body, c.own) for c in found.comments] == [
+        ("me", "ours", True),
+        ("you", "theirs", False),
+    ]
+    assert host.state(9) == "merged"
+
+
+def test_the_change_requests_of_a_branch_fork_told_apart(world: World) -> None:
+    world.change_request(9, head="trips", state="closed")
+    world.change_request(12, head="trips")
+    world.change_request(14, head="trips", from_fork=True)
+    world.change_request(20, head="other")
+    host = world.host()
+
+    every = host.change_requests("trips", closed=True)
+    opened = host.change_requests("trips")
+
+    assert sorted((p.number, p.state, p.from_fork) for p in every) == [
+        (9, "closed", False),
+        (12, "open", False),
+        (14, "open", True),
+    ]
+    assert sorted(p.number for p in opened) == [12, 14]
+
+
+def test_a_change_request_is_opened_edited_made_ready_and_merged(
+    world: World,
+) -> None:
+    world.change_request(9, head="trips")
+    world.merge_text("Body.\r\n\r\nCo-authored-by: A <a@b.c>")
+    host = world.host()
+
+    opened = host.open_change_request("develop", "trips", "Title", "Body")
+    host.edit_change_request(9, title="New")
+    host.edit_change_request(9, body="Text")
+    host.edit_change_request(9)
+    host.mark_ready(9)
+    message = host.merge_message(9, "squash")
+    host.merge(9, "rebase")
+    host.merge(9, "squash", "Message")
+
+    assert (opened.number, opened.draft) == (9, True)
+    assert opened.url.endswith("9")
+    assert message == "Body.\n\nCo-authored-by: A <a@b.c>"
+    assert world.written() == [
+        ("open change", "develop", "trips", "Title", "Body"),
+        ("edit change", 9, "New", None),
+        ("edit change", 9, None, "Text"),
+        ("ready", 9),
+        ("merge", 9, "rebase", None),
+        ("merge", 9, "squash", "Message"),
+    ]
+
+
+def test_the_users_comments_on_a_change_request(world: World) -> None:
+    world.change_request(9, head="trips", comments=[("me", "ours", True)])
+    host = world.host()
+    [mine] = host.change_request(9).comments
+
+    posted = host.comment(9, "New")
+    host.edit_comment(mine, "Changed")
+    host.delete_comment(mine)
+
+    assert posted.startswith(host.change_request(9).url)
+    assert world.written() == [
+        ("comment", 9, "New"),
+        ("edit comment", mine.url, "Changed"),
+        ("delete comment", mine.url),
+    ]
+
+
 def _sources() -> Iterator[tuple[str, str]]:
     for path in sorted(SOURCE.rglob("*.py")):
         name = path.relative_to(SOURCE).as_posix()
-        if name not in ADAPTERS | LEFT:
-            yield name, path.read_text(encoding="utf-8")
+        if name not in ADAPTERS:
+            text = path.read_text(encoding="utf-8")
+            yield (
+                name,
+                text.replace(CLOSING_LINK, "") if name == "description.py" else text,
+            )
 
 
 def test_no_code_outside_the_adapter_names_githubs_own_words() -> None:
@@ -333,34 +571,42 @@ def test_no_code_outside_the_adapter_names_githubs_own_words() -> None:
     assert len(list(_sources())) > 30
 
 
-class Lacking(github.GitHub):
-    lacks = frozenset({WAITS_ON})
+def test_the_closing_link_is_the_one_github_word_left_out() -> None:
+    assert CLOSING_LINK in (SOURCE / "description.py").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(
-    "argv",
+    ("lacking", "argv"),
     [
-        ["set", "5", "--blocked-by", "2"],
-        ["set", "5", "--not-blocked-by", "2", "--kind", "bug"],
-        ["new", "feature", "--title", "T", "--blocked-by", "2"],
+        (WAITS_ON, ["set", "5", "--blocked-by", "2"]),
+        (WAITS_ON, ["set", "5", "--not-blocked-by", "2", "--kind", "bug"]),
+        (WAITS_ON, ["new", "feature", "--title", "T", "--blocked-by", "2"]),
+        (CHANGE_REQUESTS, ["pr", "5"]),
+        (CHANGE_REQUESTS, ["review", "5"]),
+        (CHANGE_REQUESTS, ["review", "5", "fix", "F1", "--commit", "abc1234"]),
+        (CHANGE_REQUESTS, ["merge", "5"]),
     ],
 )
 def test_what_the_host_lacks_is_named_and_nothing_changes(
     fake_gh: FakeGh,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    lacking: str,
     argv: list[str],
 ) -> None:
+    class Lacking(github.GitHub):
+        lacks = frozenset({lacking})
+
     monkeypatch.setattr(github, "GitHub", Lacking)
 
     assert main(argv) == 1
 
-    assert "GitHub has no issues waiting on others" in capsys.readouterr().err
+    assert f"GitHub has no {lacking}, which " in capsys.readouterr().err
     assert fake_gh.calls == []
 
 
 def test_the_commands_reach_the_host_through_the_adapter_alone(
-    fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch
+    fake_gh: FakeGh, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     callers: set[str] = set()
     answer = fake_gh.run
@@ -376,8 +622,17 @@ def test_the_commands_reach_the_host_through_the_adapter_alone(
 
     monkeypatch.setattr(github.gh, "run", run)
     world = GitHubWorld(fake_gh)
-    world.issue(5, title="T", labels=[Label("type:bug", "", "")], body="b")
+    world.issue(
+        5, title="T", labels=[Label("type:bug", "", "")], body="b", closed_by=[9]
+    )
     world.labels(Label("type:bug", "", ""))
+    world.settings(Settings("develop", frozenset({"squash"}), frozenset({"squash"})))
+    world.change_request(9, head="trips", body="Closes #5", closes=[5])
+    world.merge_text("Body.")
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r", "url": world.URL})
+    fake_git.on()
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("rev-parse", returns=f"{SHA}\n")
 
     for argv in (
         ["next"],
@@ -387,9 +642,14 @@ def test_the_commands_reach_the_host_through_the_adapter_alone(
         ["check", "5", "--all"],
         ["labels"],
         ["new", "bug", "--title", "T"],
+        ["pr", "5", "--title", "T"],
+        ["review", "5"],
+        ["merge", "5", "--force"],
     ):
         main(argv)
 
+    made = {tuple(call[:2]) for call in fake_gh.calls}
+    assert {("pr", "list"), ("pr", "edit"), ("pr", "merge"), ("api", "graphql")} <= made
     assert callers == {"pacenotes.github"}
 
 

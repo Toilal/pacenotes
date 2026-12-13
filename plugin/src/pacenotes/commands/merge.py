@@ -1,42 +1,40 @@
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Any
 
-from pacenotes import gh, git, review_place
+from pacenotes import git, review_place
 from pacenotes.acceptance import AcceptanceError, blocking, of_issue, summary
-from pacenotes.commands.pr import pull_request, repository
+from pacenotes.commands.pr import pull_request
 from pacenotes.commands.set import relabel
 from pacenotes.config import for_checkout
 from pacenotes.description import closes, commit_message
-from pacenotes.host import Host
+from pacenotes.host import (
+    CHANGE_REQUESTS,
+    CLOSED,
+    MERGED,
+    Host,
+    HostError,
+    Settings,
+    need,
+)
 from pacenotes.review import ReviewError, verdict
 from pacenotes.templates import blank_description
 
-METHODS = {
-    "squash": "allow_squash_merge",
-    "rebase": "allow_rebase_merge",
-    "merge": "allow_merge_commit",
-}
-MESSAGES = {
-    "squash": "squash_merge_commit_message",
-    "merge": "merge_commit_message",
-}
+METHODS = ("squash", "rebase", "merge")
 TRAILERS = re.compile(r"(?:[A-Za-z][\w-]*: \S.*(?:\n|\Z))+")
 SQUASHED = re.compile(r"\(#\d+\)$")
 CLOSE_WAIT = (1, 2, 3, 4)
 
 
-def method(settings: dict[str, Any], base: str, root: Path) -> str:
+def method(settings: Settings, base: str, root: Path) -> str:
     """The merge method the repository allows that its history uses most."""
-    allowed = [name for name, key in METHODS.items() if settings.get(key)]
+    allowed = [name for name in METHODS if name in settings.methods]
     if not allowed:
-        raise gh.GhError("the repository allows no merge method")
+        raise HostError("the repository allows no merge method")
     git.run(["fetch", "--quiet", "origin", base], root)
     log = git.run(
         ["log", "--first-parent", "--format=%P%x09%s", "-n", "30", f"origin/{base}"],
@@ -62,56 +60,46 @@ def _issue_closed(host: Host, number: int) -> bool:
     return False
 
 
-def _credits(number: int, chosen: str, repo: str | None) -> str:
-    """The co-authors GitHub names at the end of the message it would write itself."""
-    query = (
-        "query($id:ID!,$method:PullRequestMergeMethod!){node(id:$id){"
-        "... on PullRequest{viewerMergeBodyText(mergeType:$method)}}}"
-    )
-    node = gh.run_json(["pr", "view", str(number), "--json", "id"], repo)["id"]
-    asked = {"query": query, "id": node, "method": chosen.upper()}
-    fields = [arg for name, value in asked.items() for arg in ("-f", f"{name}={value}")]
-    answer = json.loads(gh.run(["api", "graphql", *fields]))
-    text = str(answer["data"]["node"]["viewerMergeBodyText"]).replace("\r\n", "\n")
+def _credits(host: Host, number: int, chosen: str) -> str:
+    """The co-authors the host names at the end of the message it would write itself."""
+    text = host.merge_message(number, chosen)
     last = text.strip().split("\n\n")[-1]
     named = TRAILERS.fullmatch(last) and "co-authored-by:" in last.lower()
     return last if named else ""
 
 
-def _merge(
-    number: int, chosen: str, settings: dict[str, Any], body: str, repo: str | None
-) -> None:
-    """Merges it. When the repository has GitHub write the description in the commit,
-    gives it without what only pacenotes reads, and with the co-authors GitHub adds."""
-    merge = ["pr", "merge", str(number), f"--{chosen}"]
-    if settings.get(MESSAGES.get(chosen, "")) != "PR_BODY":
-        gh.run(merge, repo)
+def _merge(host: Host, number: int, chosen: str, settings: Settings, body: str) -> None:
+    """Merges it. When the repository has the host write the description in the
+    commit, gives it without what only pacenotes reads, and with the co-authors the
+    host adds."""
+    if chosen not in settings.describing:
+        host.merge(number, chosen)
         return
     blank = blank_description(Path.cwd())
     message = commit_message(body.replace("\r\n", "\n"), blank)
-    credits = _credits(number, chosen, repo)
+    credits = _credits(host, number, chosen)
     if credits and not message.rstrip().endswith(credits):
         message = f"{message.rstrip()}\n\n{credits}\n"
-    with gh.body_file(message) as path:
-        gh.run([*merge, "--body-file", path], repo)
+    host.merge(number, chosen, message)
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    need(host, CHANGE_REQUESTS, "merge")
     root = Path.cwd()
-    pr = pull_request(args.pr, args.repo)
-    number, url, state = int(pr["number"]), str(pr["url"]), str(pr["state"]).upper()
-    base, head = str(pr["baseRefName"]), str(pr["headRefName"])
-    if state == "CLOSED":
-        raise gh.GhError(f"PR #{number} is closed without being merged: {url}")
-    if not closes(str(pr.get("body") or ""), args.number):
-        raise gh.GhError(
+    pr = pull_request(args.pr, host)
+    number, url, state = pr.number, pr.url, pr.state
+    base, head = pr.base, pr.head
+    if state == CLOSED:
+        raise HostError(f"PR #{number} is closed without being merged: {url}")
+    if not closes(pr.body, args.number):
+        raise HostError(
             f"PR #{number} does not close #{args.number}: "
             f"`pacenotes pr {args.number}` adds `Closes #{args.number}`"
         )
     issue = host.issue(args.number, comments=True)
     reviewed = review_place.load(issue, pr, args.repo)
     unclean = reviewed.blocking()
-    if unclean and state != "MERGED" and not args.force:
+    if unclean and state != MERGED and not args.force:
         raise ReviewError(
             f"#{args.number} is not reviewed clean: {unclean}, on PR #{number} "
             f"(pacenotes review {args.number}, run on its branch {head}; --force to "
@@ -120,7 +108,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     print(f"#{args.number} review: {verdict(reviewed).replace('**', '')}")
     present, criteria, malformed = of_issue(issue.body)
     held = blocking(present, criteria, malformed)
-    if held and state != "MERGED" and not args.force:
+    if held and state != MERGED and not args.force:
         raise AcceptanceError(
             f"#{args.number} is not accepted: {held} "
             f"(pacenotes ac {args.number}; AC-… --proof TEXT once verified, "
@@ -131,23 +119,22 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"#{args.number} {summary(criteria)}{' (forced)' if held else ''}")
     elif held:
         print(f"#{args.number}: {held} (forced)")
-    settings = repository(args.repo)
-    if state != "MERGED":
+    settings = host.settings()
+    if state != MERGED:
         configured = str(for_checkout(args.repo).get("merge.method"))
         chosen = args.method or (
             method(settings, base, root) if configured == "auto" else configured
         )
-        if pr.get("isDraft"):
-            gh.run(["pr", "ready", str(number)], args.repo)
+        if pr.draft:
+            host.mark_ready(number)
         try:
-            body = str(pr.get("body") or "")
-            _merge(number, chosen, settings, body, args.repo)
-        except gh.GhError as error:
-            raise gh.GhError(f"PR #{number} not merged: {error}") from None
-        done = gh.run_json(["pr", "view", str(number), "--json", "state"], args.repo)
-        if str(done["state"]).upper() != "MERGED":
-            raise gh.GhError(
-                f"PR #{number} is not merged yet ({done['state']}): a merge queue "
+            _merge(host, number, chosen, settings, pr.body)
+        except HostError as error:
+            raise HostError(f"PR #{number} not merged: {error}") from None
+        done = host.state(number)
+        if done != MERGED:
+            raise HostError(
+                f"PR #{number} is not merged yet ({done.upper()}): a merge queue "
                 f"or a rule holds it: {url}"
             )
         print(f"PR #{number} merged ({chosen}): {url}")
@@ -161,7 +148,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"#{args.number} is still open: `Closes #{args.number}` closes it only "
             f"once merged into the default branch; its status is kept"
         )
-    if not (settings.get("delete_branch_on_merge") or pr.get("isCrossRepository")):
+    if not (settings.deletes_merged or pr.from_fork):
         try:
             git.run(["push", "--quiet", "origin", "--delete", head], root)
             print(f"{head} deleted on origin")

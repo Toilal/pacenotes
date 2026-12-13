@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
-from typing import Any
 
-from pacenotes import description, gh, git
+from pacenotes import description, git
 from pacenotes.description import with_closes
-from pacenotes.host import Host
+from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
 from pacenotes.sections import SectionError, read_fills
 from pacenotes.templates import (
@@ -18,44 +16,29 @@ from pacenotes.templates import (
     repo_root,
 )
 
-OPEN_FIELDS = "number,url,body,baseRefName"
-FIELDS = (
-    "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
-    "comments,closingIssuesReferences"
-)
 
-
-def repository(repo: str | None) -> dict[str, Any]:
-    """The repository's settings: default branch, merge methods allowed."""
-    return dict(json.loads(gh.api("", repo)))
-
-
-def of_branch(repo: str | None) -> dict[str, Any] | None:
-    """The pull request of the repository's branch that has the current one's name: the
-    open one, else the newest, as `gh pr view` picks it without taking a name made of
-    digits for a number. A fork's is another branch, and the default branch outlives
-    those merged from it."""
+def of_branch(host: Host) -> ChangeRequest | None:
+    """The change request of the repository's branch that has the current one's name:
+    the open one, else the newest. A fork's is another branch, and the default branch
+    outlives those merged from it."""
     branch = git.branch(Path.cwd())
-    fields = "number,state,isCrossRepository"
-    listed = ["pr", "list", "--head", branch, "--state", "all", "--json", fields]
-    own = [pr for pr in gh.run_json(listed, repo) if not pr["isCrossRepository"]]
+    own = [p for p in host.change_requests(branch, closed=True) if not p.from_fork]
     if not own:
         return None
-    found = max(own, key=lambda pr: (pr["state"] == "OPEN", int(pr["number"])))
-    if found["state"] != "OPEN" and branch == repository(repo)["default_branch"]:
+    found = max(own, key=lambda p: (p.state == OPEN, p.number))
+    if found.state != OPEN and branch == host.settings().default_branch:
         return None
-    return pull_request(int(found["number"]), repo)
+    return host.change_request(found.number)
 
 
-def pull_request(number: int | None, repo: str | None) -> dict[str, Any]:
-    """The pull request given, else the current branch's."""
+def pull_request(number: int | None, host: Host) -> ChangeRequest:
+    """The change request given, else the current branch's."""
     if number:
-        view = ["pr", "view", str(number), "--json", FIELDS]
-        return dict(gh.run_json(view, repo))
-    found = of_branch(repo)
+        return host.change_request(number)
+    found = of_branch(host)
     if found is None:
         branch = git.branch(Path.cwd())
-        raise gh.GhError(f'no pull requests found for branch "{branch}"')
+        raise HostError(f'no pull requests found for branch "{branch}"')
     return found
 
 
@@ -120,21 +103,19 @@ def _standing(body: str, base: str, root: Path) -> str:
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    need(host, CHANGE_REQUESTS, "pr")
     root = Path.cwd()
     if args.body and args.fill:
         raise SectionError("--body gives the whole description, --fill some sections")
     branch = git.branch(root)
-    default = str(repository(args.repo)["default_branch"])
+    default = host.settings().default_branch
     if branch == default:
         raise git.GitError(
             f"on {default}, the default branch: a pull request needs its own branch"
         )
-    found = gh.run_json(
-        ["pr", "list", "--head", branch, "--state", "open", "--json", OPEN_FIELDS],
-        args.repo,
-    )
+    found = host.change_requests(branch)
     number = args.number
-    base = str(found[0]["baseRefName"]) if found else default
+    base = found[0].base if found else default
     given = None
     if args.body:
         given = description.whole(Path(args.body).read_text("utf-8"), "--body")
@@ -151,30 +132,23 @@ def run(args: argparse.Namespace, host: Host) -> int:
         writes = contents or given is not None
         return description.signed(body, git.head(root)) if writes else body
 
-    body = written(str(found[0].get("body") or "") if found else "")
+    body = written(found[0].body if found else "")
     git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
     if found:
-        view = ["pr", "view", str(found[0]["number"]), "--json", "body"]
-        current = str(gh.run_json(view, args.repo).get("body") or "")
+        pull = found[0]
+        current = host.change_request(pull.number).body
         body = written(current)
-    with gh.body_file(body) as path:
-        if found:
-            changed = body != current.replace("\r\n", "\n")
-            edit = [
-                *(["--title", args.title] if args.title else []),
-                *(["--body-file", path] if changed else []),
-            ]
-            if edit:
-                gh.run(["pr", "edit", str(found[0]["number"]), *edit], args.repo)
-            names = ["title"] * bool(args.title) + ["body"] * changed
-            tail = f", {' and '.join(names)} updated" if names else ""
-            print(f"PR #{found[0]['number']} pushed{tail}: {found[0]['url']}")
-        else:
-            create = ["pr", "create", "--draft", "--base", default, "--head", branch]
-            title = args.title or (issue.title if issue else "")
-            made = gh.run([*create, "--title", title, "--body-file", path], args.repo)
-            url = made.strip().splitlines()[-1]
-            opened = url.rstrip("/").rsplit("/", 1)[-1]
-            print(f"PR #{opened} opened as a draft, closing #{number}: {url}")
+        changed = body != current
+        if args.title or changed:
+            host.edit_change_request(
+                pull.number, title=args.title or None, body=body if changed else None
+            )
+        names = ["title"] * bool(args.title) + ["body"] * changed
+        tail = f", {' and '.join(names)} updated" if names else ""
+        print(f"PR #{pull.number} pushed{tail}: {pull.url}")
+    else:
+        title = args.title or (issue.title if issue else "")
+        made = host.open_change_request(default, branch, title, body)
+        print(f"PR #{made.number} opened as a draft, closing #{number}: {made.url}")
     print(_standing(body, base, root))
     return 0

@@ -17,6 +17,7 @@ import pytest
 from pacenotes import config, review_comment
 from pacenotes.cli import main
 from pacenotes.commands import review as review_command
+from pacenotes.github import GitHubAddresses
 from pacenotes.review import (
     AGAIN,
     CAP,
@@ -41,6 +42,7 @@ BASE = "b" * 40
 FIX = "c" * 40
 NEXT = "d" * 40
 REPO = "https://github.com/o/r"
+ADDRESSES = GitHubAddresses(REPO)
 AT = ["--commit", HEAD[:12]]
 TOLD = {"problem": "The last is skipped.", "scenario": "Three.", "consequence": "Two."}
 BUG = {
@@ -538,7 +540,7 @@ def test_the_comment_carries_its_state_and_reads_back() -> None:
     quoted = "a --> b `<!-- pacenotes:review-state {} -->`"
     review = _reviewed([{**BUG, "problem": quoted, "title": quoted}, NIT])
     review.fix("F1", FIX, quoted, "tests/t.py::test_a")
-    body = render(review, REPO)
+    body = render(review, ADDRESSES)
 
     assert body.startswith(f"{MARKER}\n## 🔍 Review\n")
     assert of_comment(body).to_json() == review.to_json()
@@ -554,14 +556,14 @@ def test_the_comment_carries_its_state_and_reads_back() -> None:
     ],
 )
 def test_an_open_finding_shows_its_criticality(criticality: str, heading: str) -> None:
-    body = render(_reviewed([{**BUG, "criticality": criticality}]), REPO)
+    body = render(_reviewed([{**BUG, "criticality": criticality}]), ADDRESSES)
 
     assert f"\n{heading}\n" in body
 
 
 def test_a_finding_tells_its_parts_apart_and_its_whole_title() -> None:
     title = "`setup --repo` " + "writes into another repository " * 5 + "<b>"
-    body = render(_reviewed([{**OLD, "title": title}]), REPO)
+    body = render(_reviewed([{**OLD, "title": title}]), ADDRESSES)
 
     assert f"F1 · Major · {title.replace('<b>', '&lt;b&gt;')}\n" in body
     assert "- 🕰️ Already there before this change\n" in body
@@ -578,7 +580,7 @@ def test_a_finding_tells_its_parts_apart_and_its_whole_title() -> None:
     ],
 )
 def test_a_findings_text_never_closes_the_panel(title: str, shown: str) -> None:
-    body = render(_reviewed([{**BUG, "title": title}]), REPO)
+    body = render(_reviewed([{**BUG, "title": title}]), ADDRESSES)
 
     assert f"· Major · {shown}\n" in body
 
@@ -588,7 +590,7 @@ def test_a_fixed_finding_gets_a_check_and_the_link_to_its_commit() -> None:
     review.fix("F1", FIX, "fix: count the last", "tests/t.py::test_a")
     review.fix_same("F2", "F1")
     review.fix("F3", NEXT, test="t::b")
-    body = render(review, REPO)
+    body = render(review, ADDRESSES)
 
     first = _finding(body, "F1")
     assert first.startswith("#### ✅ F1 · Major · `a<b` is off\n")
@@ -605,7 +607,7 @@ def test_a_finding_settled_without_a_fix_gets_no_check() -> None:
     review.settle(["F1"], "dismissed", note="Ruled out by t.py")
     review.settle(["F2"], "filed", note="#8")
     review.settle(["F3"], "skipped")
-    body = render(review, REPO)
+    body = render(review, ADDRESSES)
 
     for key, outcome in (("F1", "dismissed"), ("F2", "filed as #8"), ("F3", "skipped")):
         part = _finding(body, key)
@@ -619,7 +621,7 @@ def test_a_finding_settled_without_a_fix_gets_no_check() -> None:
 def test_the_open_findings_come_first_the_most_serious_first() -> None:
     review = _reviewed([OLD, NIT, BUG, WORSE])
     review.settle(["F1"], "filed", note="#8")
-    body = render(review, REPO)
+    body = render(review, ADDRESSES)
 
     assert re.findall(r"^#+ .*", body, re.M) == [
         "## 🔍 Review",
@@ -635,16 +637,16 @@ def test_a_pass_is_unfolded_while_a_finding_of_its_own_is_open() -> None:
     review.fix("F1", FIX, test="t::a")
     review.record("e" * 40, BASE, "later", [NIT])
 
-    first, second = _panels(render(review, REPO))
+    first, second = _panels(render(review, ADDRESSES))
     assert (first[:10], second[:15]) == ("<details>\n", "<details open>\n")
 
     review.settle(["F2"], "skipped")
-    assert "<details open>" not in render(review, REPO)
+    assert "<details open>" not in render(review, ADDRESSES)
 
 
 def test_the_box_at_the_top_says_where_the_review_stands() -> None:
     def box(review: Review) -> list[str]:
-        return [x for x in render(review, REPO).splitlines() if x.startswith(">")]
+        return [x for x in render(review, ADDRESSES).splitlines() if x.startswith(">")]
 
     assert box(_reviewed([])) == [
         "> [!TIP]",
@@ -676,7 +678,7 @@ def test_the_comment_has_one_panel_a_pass_with_all_it_found() -> None:
     review.fix("F2", "f" * 40, test="t::c")
     review.settle(["F3"], "skipped")
     review.record(HEAD, BASE, "later", [])
-    body = render(review, REPO)
+    body = render(review, ADDRESSES)
     first, second, third = _panels(body)
 
     assert body.count("<details") == 3
@@ -710,7 +712,7 @@ def test_a_panel_says_what_became_of_the_native_findings() -> None:
         },
     }
     review.record(HEAD, BASE, "now", _told(review, answer))
-    [panel] = _panels(render(review, REPO))
+    [panel] = _panels(render(review, ADDRESSES))
 
     assert "<b>Pass 1</b> · Claude Code's review + fresh reviewer\n" in panel
     assert (
@@ -731,7 +733,7 @@ def test_a_panel_shows_where_its_pass_read_from() -> None:
     review.record(HEAD, BASE, "now", _told(review))
     review.open_pass("e" * 40, "f" * 40, "f" * 40, [])
     review.record(HEAD, BASE, "now", _told(review))
-    _, second, rebased = _panels(render(review, REPO))
+    _, second, rebased = _panels(render(review, ADDRESSES))
 
     assert "UTC · the fixes, `aaaaaaa` → `ddddddd`\n" in second
     assert "UTC · the whole branch, `fffffff` → `eeeeeee`\n" in rebased
@@ -739,7 +741,7 @@ def test_a_panel_shows_where_its_pass_read_from() -> None:
 
 def test_the_comment_says_a_pass_is_under_way_and_keeps_its_native_findings() -> None:
     review = _opened(Review(), FOUND)
-    body = render(review, REPO)
+    body = render(review, ADDRESSES)
 
     assert "> [!WARNING]\n> **Pass under way: 1** · `ddddddd` · Passes: 0 ·" in body
     assert _panels(body) == []
@@ -752,7 +754,7 @@ def test_a_reopened_finding_says_which_pass_reopened_it() -> None:
     report = {"reopened": {"F1": "Lost on a worktree."}, "findings": []}
     review.record("e" * 40, BASE, "later", report)
 
-    part = _finding(render(review, REPO), "F1")
+    part = _finding(render(review, ADDRESSES), "F1")
     assert "- ↩️ **Pass 2**: Lost on a worktree.\n" in part
 
 
@@ -763,7 +765,7 @@ def test_the_comment_is_in_the_language_of_the_issue(lang: str) -> None:
     words = locale(lang)["review"]
     review = _reviewed([BUG, NIT])
     review.settle(["F2"], "skipped")
-    body = render(review, REPO, lang)
+    body = render(review, ADDRESSES, lang)
 
     assert f"## 🔍 {words['title']}\n" in body
     assert f"F1 · {words['major']} · Off by one" in body
@@ -776,8 +778,8 @@ def test_the_language_is_known_after_an_edit_in_the_browser() -> None:
 
 
 def test_a_comment_in_a_language_without_words_borrows_them() -> None:
-    assert "- **Problème**:" in render(_reviewed([BUG]), REPO, "fr-CA")
-    assert "- **Problem**:" in render(_reviewed([BUG]), REPO, "sv")
+    assert "- **Problème**:" in render(_reviewed([BUG]), ADDRESSES, "fr-CA")
+    assert "- **Problem**:" in render(_reviewed([BUG]), ADDRESSES, "sv")
 
 
 def test_an_issue_on_no_template_gets_a_comment_in_english() -> None:
@@ -794,16 +796,16 @@ def test_the_layout_is_read_from_its_file(
     layout.write_text(
         text.replace("major 🟠", "major 🚨").replace("## 🔍 $t_title", "# $$ $t_title")
     )
-    body = render(_reviewed([BUG]), REPO)
+    body = render(_reviewed([BUG]), ADDRESSES)
     assert "\n# $ Review\n" in body
     assert "### 🚨 F1 · Major" in body
 
     layout.write_text(text.replace("$t_title", "$nope"))
     with pytest.raises(ReviewError, match=r"layout.md: no value \$nope in 'comment'"):
-        render(_reviewed([BUG]), REPO)
+        render(_reviewed([BUG]), ADDRESSES)
     layout.write_text(text.replace("%% pass\n", "%% other\n"))
     with pytest.raises(ReviewError, match=r"layout.md has no block 'pass'"):
-        render(_reviewed([BUG]), REPO)
+        render(_reviewed([BUG]), ADDRESSES)
 
 
 def test_a_comment_with_severities_keeps_its_passes_and_findings() -> None:
@@ -853,8 +855,8 @@ def test_a_comment_with_severities_keeps_its_passes_and_findings() -> None:
     assert [p.reported for p in review.passes] == [["F1", "F2", "F3"], ["F4"]]
     assert [p.checked for p in review.passes] == [{}, {"F1": None, "F2": "Still."}]
     assert review.blocking() == "F2 open"
-    assert of_comment(render(review, REPO)).to_json() == review.to_json()
-    first, second = _panels(render(review, REPO))
+    assert of_comment(render(review, ADDRESSES)).to_json() == review.to_json()
+    first, second = _panels(render(review, ADDRESSES))
     assert "<b>Pass 1</b> · Claude Code's review\n" in first
     assert "<b>Pass 2</b> · fresh reviewer\n" in second
     assert "🔎" not in first + second
@@ -870,7 +872,7 @@ def test_a_comment_without_its_state_is_refused() -> None:
 
 def _comment(review: Review, mine: bool = True) -> dict[str, Any]:
     return {
-        "body": render(review, REPO),
+        "body": render(review, ADDRESSES),
         "url": "https://github.com/o/r/pull/9#issuecomment-42",
         "viewerDidAuthor": mine,
     }

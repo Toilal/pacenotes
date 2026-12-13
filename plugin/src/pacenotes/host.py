@@ -4,16 +4,49 @@ A command is given one, and never asks which host it is."""
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
-from pacenotes.issues import Issue
+from pacenotes.issues import Comment, Issue
 from pacenotes.schema import Label
 
 WAITS_ON = "issues waiting on others"
+CHANGE_REQUESTS = "change requests"
+OPEN, CLOSED, MERGED = "open", "closed", "merged"
 
 
 class HostError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class ChangeRequest:
+    """A change request, a pull request on GitHub, as pacenotes reads it: its state
+    one of OPEN, CLOSED and MERGED, `closes` the issues of the repository it closes."""
+
+    number: int
+    url: str
+    state: str = OPEN
+    draft: bool = False
+    merged_at: str = ""
+    base: str = ""
+    head: str = ""
+    from_fork: bool = False
+    body: str = ""
+    closes: tuple[int, ...] = ()
+    comments: tuple[Comment, ...] = ()
+
+
+@dataclass(frozen=True)
+class Settings:
+    """The repository's settings pacenotes follows: the merge methods it allows
+    (`squash`, `rebase`, `merge`), those for which it writes the description in the
+    merge commit, whether it deletes a branch once merged."""
+
+    default_branch: str
+    methods: frozenset[str] = frozenset()
+    describing: frozenset[str] = frozenset()
+    deletes_merged: bool = False
 
 
 class Addresses(Protocol):
@@ -87,6 +120,50 @@ class Host(Protocol):
         ...
 
     def has_commit(self, sha: str) -> bool: ...
+
+    def settings(self) -> Settings: ...
+
+    def change_requests(
+        self, branch: str, *, closed: bool = False
+    ) -> list[ChangeRequest]:
+        """The change requests from the branch, the open ones, with `closed` the
+        others too; a fork's branch of that name included, told apart."""
+        ...
+
+    def change_request(self, number: int) -> ChangeRequest: ...
+
+    def state(self, number: int) -> str:
+        """Where the change request stands: OPEN, CLOSED or MERGED."""
+        ...
+
+    def open_change_request(
+        self, base: str, head: str, title: str, body: str
+    ) -> ChangeRequest:
+        """The change request opened as a draft: its number and its address."""
+        ...
+
+    def edit_change_request(
+        self, number: int, *, title: str | None = None, body: str | None = None
+    ) -> None: ...
+
+    def mark_ready(self, number: int) -> None: ...
+
+    def merge_message(self, number: int, method: str) -> str:
+        """The message the host would write in the commit of that merge."""
+        ...
+
+    def merge(self, number: int, method: str, message: str | None = None) -> None:
+        """Merges it with the method, the message given in its commit, else the
+        host's."""
+        ...
+
+    def comment(self, number: int, body: str) -> str:
+        """Posts the comment on the change request: its address."""
+        ...
+
+    def edit_comment(self, comment: Comment, body: str) -> None: ...
+
+    def delete_comment(self, comment: Comment) -> None: ...
 
     def links(self, issue_url: str | None = None) -> Addresses:
         """The links into the repository of the issue at that address, without one

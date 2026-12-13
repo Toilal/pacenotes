@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import quote
 
 from pacenotes import gh
+from pacenotes.host import ChangeRequest, Settings
 from pacenotes.issues import Comment, Issue
 from pacenotes.schema import Label
 
@@ -22,6 +23,23 @@ LIST_FIELDS = (
     "number,title,state,stateReason,closedAt,labels,body,createdAt,url,blockedBy"
 )
 LABEL_FIELDS = "name,color,description"
+PULL_FIELDS = (
+    "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
+    "comments,closingIssuesReferences"
+)
+BRANCH_FIELDS = (
+    "number,url,state,isDraft,baseRefName,headRefName,isCrossRepository,body"
+)
+METHODS = {
+    "squash": "allow_squash_merge",
+    "rebase": "allow_rebase_merge",
+    "merge": "allow_merge_commit",
+}
+MESSAGES = {"squash": "squash_merge_commit_message", "merge": "merge_commit_message"}
+MERGE_TEXT = (
+    "query($id:ID!,$method:PullRequestMergeMethod!){node(id:$id){"
+    "... on PullRequest{viewerMergeBodyText(mergeType:$method)}}}"
+)
 CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
 RUN = re.compile(r"https://\S+/actions/runs/\d+")
 
@@ -89,6 +107,33 @@ def issue_of(item: Mapping[str, Any], number: int = 0) -> Issue:
         ),
         comments=tuple(comment_of(comment) for comment in item.get("comments") or []),
     )
+
+
+def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest:
+    """The change request gh gives, `number` when it was asked for by it."""
+    url = str(item.get("url", ""))
+    issues = f"{url.rsplit('/pull/', 1)[0]}/issues/"
+    return ChangeRequest(
+        number=int(item.get("number") or number),
+        url=url,
+        state=str(item.get("state") or "").lower(),
+        draft=bool(item.get("isDraft")),
+        merged_at=str(item.get("mergedAt") or ""),
+        base=str(item.get("baseRefName") or ""),
+        head=str(item.get("headRefName") or ""),
+        from_fork=bool(item.get("isCrossRepository")),
+        body=str(item.get("body") or "").replace("\r\n", "\n"),
+        closes=tuple(
+            int(reference["number"])
+            for reference in item.get("closingIssuesReferences") or []
+            if str(reference["url"]).startswith(issues)
+        ),
+        comments=tuple(comment_of(comment) for comment in item.get("comments") or []),
+    )
+
+
+def _comment_path(comment: Comment) -> str:
+    return f"issues/comments/{comment.url.rsplit('issuecomment-', 1)[-1]}"
 
 
 class GitHubAddresses:
@@ -224,3 +269,83 @@ class GitHub:
         if issue_url is None:
             return GitHubAddresses(gh.repo_url(self.repo))
         return GitHubAddresses(home_of(issue_url))
+
+    def settings(self) -> Settings:
+        item = json.loads(gh.api("", self.repo))
+        return Settings(
+            default_branch=str(item.get("default_branch") or ""),
+            methods=frozenset(name for name, key in METHODS.items() if item.get(key)),
+            describing=frozenset(
+                name for name, key in MESSAGES.items() if item.get(key) == "PR_BODY"
+            ),
+            deletes_merged=bool(item.get("delete_branch_on_merge")),
+        )
+
+    def change_requests(
+        self, branch: str, *, closed: bool = False
+    ) -> list[ChangeRequest]:
+        state = "all" if closed else "open"
+        listed = ["pr", "list", "--head", branch, "--state", state]
+        found = gh.run_json([*listed, "--json", BRANCH_FIELDS], self.repo)
+        return [change_request_of(item) for item in found]
+
+    def change_request(self, number: int) -> ChangeRequest:
+        view = ["pr", "view", str(number), "--json", PULL_FIELDS]
+        return change_request_of(gh.run_json(view, self.repo), number)
+
+    def state(self, number: int) -> str:
+        view = ["pr", "view", str(number), "--json", "state"]
+        return str(gh.run_json(view, self.repo)["state"]).lower()
+
+    def open_change_request(
+        self, base: str, head: str, title: str, body: str
+    ) -> ChangeRequest:
+        create = ["pr", "create", "--draft", "--base", base, "--head", head]
+        with gh.body_file(body) as path:
+            made = gh.run([*create, "--title", title, "--body-file", path], self.repo)
+        url = made.strip().splitlines()[-1]
+        number = int(url.rstrip("/").rsplit("/", 1)[-1])
+        return ChangeRequest(number, url, draft=True, base=base, head=head, body=body)
+
+    def edit_change_request(
+        self, number: int, *, title: str | None = None, body: str | None = None
+    ) -> None:
+        with gh.body_file(body or "") as path:
+            edit = [
+                *(["--title", title] if title is not None else []),
+                *(["--body-file", path] if body is not None else []),
+            ]
+            if edit:
+                gh.run(["pr", "edit", str(number), *edit], self.repo)
+
+    def mark_ready(self, number: int) -> None:
+        gh.run(["pr", "ready", str(number)], self.repo)
+
+    def merge_message(self, number: int, method: str) -> str:
+        node = gh.run_json(["pr", "view", str(number), "--json", "id"], self.repo)
+        asked = {"query": MERGE_TEXT, "id": node["id"], "method": method.upper()}
+        fields = [a for name, value in asked.items() for a in ("-f", f"{name}={value}")]
+        answer = json.loads(gh.run(["api", "graphql", *fields]))
+        text = str(answer["data"]["node"]["viewerMergeBodyText"])
+        return text.replace("\r\n", "\n")
+
+    def merge(self, number: int, method: str, message: str | None = None) -> None:
+        merge = ["pr", "merge", str(number), f"--{method}"]
+        if message is None:
+            gh.run(merge, self.repo)
+            return
+        with gh.body_file(message) as path:
+            gh.run([*merge, "--body-file", path], self.repo)
+
+    def comment(self, number: int, body: str) -> str:
+        with gh.body_file(body) as path:
+            post = ["pr", "comment", str(number), "--body-file", path]
+            return gh.run(post, self.repo).strip()
+
+    def edit_comment(self, comment: Comment, body: str) -> None:
+        with gh.body_file(body) as path:
+            patch = ["-X", "PATCH", "-F", f"body=@{path}", "--silent"]
+            gh.api(_comment_path(comment), self.repo, *patch)
+
+    def delete_comment(self, comment: Comment) -> None:
+        gh.api(_comment_path(comment), self.repo, "-X", "DELETE", "--silent")

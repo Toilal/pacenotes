@@ -57,13 +57,15 @@ def _comments(item: Issue) -> list[dict[str, Any]]:
     ]
 
 
-def _reviewed(item: Issue, repo: str | None) -> tuple[str, str, Review | None]:
+def _reviewed(
+    item: Issue, host: Host, repo: str | None
+) -> tuple[str, str, Review | None]:
     """The link of the issue's pull request, where its review stands and the review,
     or why it cannot be read and no review: the issue is shown all the same."""
     url = ""
     try:
-        pr = review_place.pull_request(item.number, item, repo)
-        url = str(pr["url"]) if pr else ""
+        pr = review_place.pull_request(item.number, item, host)
+        url = pr.url if pr else ""
         review = review_place.load(item, pr, repo)
     except (HostError, ReviewError) as error:
         return url, f"cannot be read, {error}", None
@@ -116,7 +118,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
     prefix, sections = parse(body)
     boxes = checks(body)
     present, criteria, malformed = acceptance.of_issue(body)
-    pr, reviewed, review = _reviewed(issue, repo)
+    pr, reviewed, review = _reviewed(issue, host, repo)
     state = issue.state
     return {
         "number": issue.number,

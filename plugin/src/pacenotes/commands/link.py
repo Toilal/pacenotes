@@ -37,16 +37,16 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"#{number}: links in {', '.join(changed)}")
     else:
         print(f"#{number}: no link to add in the issue")
-    pr = review_place.pull_request(number, item, repo)
+    pr = review_place.pull_request(number, item, host)
     place = pr if pr is not None and review_place.kept_in(pr) else item
     if review_place.kept_in(place) is None:
         return 0
     review = review_place.load(item, pr, repo)
     lang = language_of(body)
-    text = render(review, addresses.home, lang, review_links(addresses, repo, cwd))
+    text = render(review, addresses, lang, review_links(addresses, repo, cwd))
     existing = comments.own(review_place.comments_of(place), MARKER)
     if existing and existing.body.rstrip("\n") == text.rstrip("\n"):
         print(f"#{number}: no link to add in the review")
         return 0
-    print(f"#{number}: review comment {review_place.write(place, MARKER, text, repo)}")
+    print(f"#{number}: review comment {review_place.write(place, MARKER, text, host)}")
     return 0

@@ -10,12 +10,10 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
-from typing import Any
 
 from pacenotes import git, proof, review_place
-from pacenotes.commands.pr import repository
 from pacenotes.config import for_checkout
-from pacenotes.host import Host, HostError
+from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
 from pacenotes.links import review_links
 from pacenotes.review import (
@@ -131,13 +129,13 @@ def _language(item: Issue) -> str:
     return said(item.body, "the language the issue is in")
 
 
-def _range(repo: str | None, root: Path) -> tuple[str, str]:
-    default = str(repository(repo)["default_branch"])
+def _range(host: Host, root: Path) -> tuple[str, str]:
+    default = host.settings().default_branch
     return git.merge_base(default, root), git.head(root)
 
 
-def _to_review(repo: str | None, root: Path) -> tuple[str, str]:
-    base, head = _range(repo, root)
+def _to_review(host: Host, root: Path) -> tuple[str, str]:
+    base, head = _range(host, root)
     if base == head:
         raise ReviewError(
             "this checkout has no commit to review: run it in the worktree of the "
@@ -172,7 +170,7 @@ def _level(
     number: int,
     review: Review,
     item: Issue,
-    pr: dict[str, Any] | None,
+    pr: ChangeRequest | None,
     repo: str | None,
     host: Host,
 ) -> str:
@@ -207,7 +205,7 @@ def _steps(
     number: int,
     review: Review,
     item: Issue,
-    pr: dict[str, Any] | None,
+    pr: ChangeRequest | None,
     repo: str | None,
     host: Host,
     extra: str = "",
@@ -215,7 +213,7 @@ def _steps(
     root = Path.cwd()
     if git.dirty(root):
         return " commit the changes of the checkout first: a pass reviews a commit"
-    base, head = _range(repo, root)
+    base, head = _range(host, root)
     if base == head:
         return (
             " run it in the worktree of the issue's branch, here is nothing to review"
@@ -247,7 +245,7 @@ def _steps_if_told(
     number: int,
     review: Review,
     item: Issue,
-    pr: dict[str, Any] | None,
+    pr: ChangeRequest | None,
     repo: str | None,
     host: Host,
     extra: str = "",
@@ -263,7 +261,7 @@ def _next(
     number: int,
     review: Review,
     item: Issue,
-    pr: dict[str, Any] | None,
+    pr: ChangeRequest | None,
     repo: str | None,
     host: Host,
 ) -> str:
@@ -304,14 +302,14 @@ def _print(
     number: int,
     review: Review,
     item: Issue,
-    pr: dict[str, Any] | None,
+    pr: ChangeRequest | None,
     repo: str | None,
     host: Host,
 ) -> None:
     print(f"#{number} review: {verdict(review).replace('**', '')}")
     print(f"language: {said(item.body)}")
     if pr:
-        print(f"pull request: {pr['url']}")
+        print(f"pull request: {pr.url}")
     for f in review.findings:
         where = f" {f.where}" if f.where else ""
         print(f"{f.id} {f.grade}{where} · {f.title} → {f.outcome}")
@@ -325,19 +323,19 @@ def _print(
 
 
 def _write(
-    review: Review, item: Issue, pr: dict[str, Any], repo: str | None, host: Host
+    review: Review, item: Issue, pr: ChangeRequest, repo: str | None, host: Host
 ) -> str:
     addresses = host.links(item.url)
     links = review_links(addresses, repo, Path.cwd())
-    body = render(review, addresses.home, language_of(item.body), links)
-    return review_place.write(pr, MARKER, body, repo)
+    body = render(review, addresses, language_of(item.body), links)
+    return review_place.write(pr, MARKER, body, host)
 
 
 def _saved(
     number: int,
     review: Review,
     item: Issue,
-    pr: dict[str, Any],
+    pr: ChangeRequest,
     repo: str | None,
     host: Host,
 ) -> str:
@@ -345,20 +343,24 @@ def _saved(
     fails leaves the action undone, to run again."""
     left = ""
     if review_place.differ(item, pr):
-        left = f"\n#{number}: {_LEFT.format(pr['url'])}"
+        left = f"\n#{number}: {_LEFT.format(pr.url)}"
     else:
-        pr = review_place.move(item, pr, repo)
+        pr = review_place.move(item, pr, host)
     return f"#{number}: review comment {_write(review, item, pr, repo, host)}{left}"
 
 
-def _move(number: int, item: Issue, pr: dict[str, Any], repo: str | None) -> None:
+def _move(number: int, item: Issue, pr: ChangeRequest, host: Host) -> None:
     if review_place.kept_in(item) is None:
         print(f"#{number}: no review on the issue, nothing to move")
         return
     if review_place.differ(item, pr):
-        raise ReviewError(f"#{number}: {_LEFT.format(pr['url'])}")
-    review_place.move(item, pr, repo)
-    print(f"#{number}: review moved to {pr['url']}")
+        raise ReviewError(f"#{number}: {_LEFT.format(pr.url)}")
+    review_place.move(item, pr, host)
+    print(f"#{number}: review moved to {pr.url}")
+
+
+def _specs(numbers: list[int]) -> str:
+    return " and ".join(f"`{program()} show {n} --comments none`" for n in numbers)
 
 
 def _listed(lines: list[str]) -> str:
@@ -484,7 +486,7 @@ def _brief(
         looks=LATER_LOOKS if review.passes else LOOKS,
         branch=git.branch(root),
         issues=" and ".join(f"issue #{n}" for n in numbers),
-        specs=" and ".join(f"`gh issue view {n}`" for n in numbers),
+        specs=_specs(numbers),
         decisions=_decisions(opened.base, opened.head, root),
         root=root,
         base=opened.base,
@@ -550,15 +552,16 @@ def _check(
         pass_=last.number,
         why=str(last.checked[finding.id]),
         rule=rule.strip(),
-        specs=" and ".join(f"`gh issue view {n}`" for n in numbers),
+        specs=_specs(numbers),
         language=_language(item),
     )
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    need(host, CHANGE_REQUESTS, "review")
     number, repo, action = args.number, args.repo, args.action
     item = host.issue(number, comments=True)
-    found = review_place.pull_request(number, item, repo)
+    found = review_place.pull_request(number, item, host)
     review = review_place.load(item, found, repo)
     if action == "check":
         numbers = review_place.issues(number, found)
@@ -579,7 +582,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
                     f"{args.commit!r} is no sha: give the one the native review read"
                 )
             data = loads(Path(args.file).read_text(encoding="utf-8"))
-            base, head = _to_review(repo, root)
+            base, head = _to_review(host, root)
             read = git.resolve(args.commit, root)
             if read != head:
                 raise ReviewError(
@@ -627,12 +630,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return 0
     pr = review_place.needed(number, found)
     if action == "move":
-        _move(number, item, pr, repo)
+        _move(number, item, pr, host)
         return 0
     root = Path.cwd()
     if action == "pass":
         data = loads(Path(args.file).read_text(encoding="utf-8"))
-        base, head = ("", "") if review.opened else _to_review(repo, root)
+        base, head = ("", "") if review.opened else _to_review(host, root)
         at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
         review.record(head, base, at, data)
     elif action == "fix":

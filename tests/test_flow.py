@@ -12,6 +12,7 @@ import pytest
 from pacenotes.cli import main
 from pacenotes.commands.merge import method
 from pacenotes.description import closes, with_closes
+from pacenotes.host import Settings
 from pacenotes.sections import fill, tick
 from pacenotes.templates import render, split_frontmatter
 
@@ -321,14 +322,18 @@ def test_merge_follows_the_history_of_the_base_branch(
     fake_git.on("fetch")
     fake_git.on("log", returns=log)
 
-    assert method(REPO, "develop", Path.cwd()) == expected
+    every = Settings("develop", frozenset({"squash", "rebase", "merge"}))
+
+    assert method(every, "develop", Path.cwd()) == expected
 
 
 def test_merge_keeps_to_the_methods_allowed(fake_git: FakeGit) -> None:
     fake_git.on("fetch")
     fake_git.on("log", returns="a b\tMerge #4\n")
 
-    assert method({"allow_squash_merge": True}, "develop", Path.cwd()) == "squash"
+    squash = Settings("develop", frozenset({"squash"}))
+
+    assert method(squash, "develop", Path.cwd()) == "squash"
 
 
 _PR = {
@@ -532,7 +537,7 @@ def test_pr_open_with_nothing_to_change_only_pushes(
 
 def test_merge_with_no_method_allowed_says_so(fake_git: FakeGit) -> None:
     with pytest.raises(Exception, match="allows no merge method"):
-        method({}, "develop", Path.cwd())
+        method(Settings("develop"), "develop", Path.cwd())
 
 
 def test_merge_refuses_a_closed_pr(

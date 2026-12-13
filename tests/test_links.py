@@ -181,7 +181,7 @@ def test_the_review_links_its_places_texts_and_commits(
 ) -> None:
     links, first, second = _links(checkout)
 
-    text = render(_review(second, first), URL, links=links)
+    text = render(_review(second, first), GitHubAddresses(URL), links=links)
 
     blob = f"{URL}/blob/{second}/src/app.py"
     assert f"📍 [`src/app.py:10`]({blob}#L10)\n{blob}#L8-L12\n" in text
@@ -192,7 +192,7 @@ def test_the_review_links_its_places_texts_and_commits(
 
 
 def test_a_review_without_links_says_its_places_in_code() -> None:
-    text = render(_review("b" * 40, "a" * 40), URL)
+    text = render(_review("b" * 40, "a" * 40), GitHubAddresses(URL))
 
     assert "📍 `src/app.py:10`\n" in text
     assert "https://" not in text.split("pacenotes:review-state")[0]
@@ -275,7 +275,7 @@ def test_link_puts_the_links_in_the_issue_and_its_review_alone(
         template("feature", "en"),
         {"specs": "Read `src/app.py:3`.", "brief": "Nothing to link."},
     )
-    review = render(_review(second, first), URL)
+    review = render(_review(second, first), GitHubAddresses(URL))
     comment = {
         "body": review,
         "viewerDidAuthor": True,
@@ -377,7 +377,7 @@ def test_link_run_again_changes_nothing(
         template("feature", "en"),
         {"specs": links.text("Read `src/app.py:3`.", second)},
     )
-    review = render(_review(second, first), URL, links=links)
+    review = render(_review(second, first), GitHubAddresses(URL), links=links)
     comment = {"body": review, "viewerDidAuthor": True, "url": f"{URL}/issues/7#c-5"}
     fake_gh.on("issue", "view", returns=_posted_issue(body, [comment]))
     fake_gh.on("pr", "list", returns=[])
@@ -422,7 +422,7 @@ def test_link_reads_the_review_with_the_passes_configured(
     review.max_passes = 1
     review.fix("F1", second, "fix", "tests/test_app.py::test_a")
     links = Links(GitHubAddresses(URL), root)
-    posted = render(review, URL, links=links)
+    posted = render(review, GitHubAddresses(URL), links=links)
     comment = {"body": posted, "viewerDidAuthor": True, "url": f"{URL}/issues/7#c-5"}
     body = template("feature", "en")
     fake_gh.on("issue", "view", returns=_posted_issue(body, [comment]))
@@ -444,7 +444,7 @@ def test_a_reason_stays_linked_at_the_pass_it_was_given_after(
     review.settle(["F1"], "dismissed", note="`src/app.py:3` rules it out.")
     review.record(second, first, "2026-12-12 11:00", [])
 
-    text = render(review, URL, links=links)
+    text = render(review, GitHubAddresses(URL), links=links)
 
     assert f"[`src/app.py:3`]({URL}/blob/{first}/src/app.py#L3) rules it out." in text
 
@@ -456,7 +456,7 @@ def test_link_without_a_checkout_writes_nothing(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    review = render(_review("b" * 40, "a" * 40), URL)
+    review = render(_review("b" * 40, "a" * 40), GitHubAddresses(URL))
     comment = {"body": review, "viewerDidAuthor": True, "url": f"{URL}/issues/7#c-5"}
     body = fill(template("feature", "en"), {"specs": "Read `src/app.py:3`."})
     fake_gh.on("issue", "view", returns=_posted_issue(body, [comment]))

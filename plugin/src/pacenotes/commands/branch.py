@@ -8,11 +8,9 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
-from typing import Any
 
 from pacenotes import git
-from pacenotes.commands import pr
-from pacenotes.host import Host
+from pacenotes.host import OPEN, ChangeRequest, Host
 from pacenotes.issues import Issue
 
 PREFIXES = {"feature": "feat", "bug": "bug", "tech": "tech"}
@@ -44,9 +42,9 @@ def name(prefix: str, number: int, batch: bool, description: list[str]) -> str:
     return found
 
 
-def _linked(item: Issue, repo: str | None) -> list[dict[str, Any]]:
-    """The pull requests of this repository that close the issue."""
-    return [pr.pull_request(number, repo) for number in item.closed_by]
+def _linked(item: Issue, host: Host) -> list[ChangeRequest]:
+    """The change requests of this repository that close the issue."""
+    return [host.change_request(number) for number in item.closed_by]
 
 
 def _unsettled(number: int) -> list[str]:
@@ -73,18 +71,18 @@ def _unsettled(number: int) -> list[str]:
 def run(args: argparse.Namespace, host: Host) -> int:
     first = args.numbers[0]
     issue = host.issue(first)
-    opened = [p for p in _linked(issue, args.repo) if p["state"] == "OPEN"]
-    pull = max(opened, key=lambda p: int(p["number"]), default=None)
+    opened = [p for p in _linked(issue, host) if p.state == OPEN]
+    pull = max(opened, key=lambda p: p.number, default=None)
     if pull:
-        if pull.get("isCrossRepository"):
+        if pull.from_fork:
             sys.stderr.write(
-                f"pacenotes: #{first}'s pull request #{pull['number']} is on a fork's "
+                f"pacenotes: #{first}'s pull request #{pull.number} is on a fork's "
                 "branch, not one of this repository\n"
             )
             return 1
-        print(pull["headRefName"])
+        print(pull.head)
         sys.stderr.write(
-            f"the branch of #{first}'s open pull request #{pull['number']}: "
+            f"the branch of #{first}'s open pull request #{pull.number}: "
             "its work goes on there\n"
         )
         return 0
