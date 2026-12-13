@@ -172,14 +172,14 @@ class Files:
 
     # reading
 
-    def _paths(self, folder: Path | None = None) -> dict[int, Path]:
+    def _paths(self) -> dict[int, Path]:
         if not self.folder.is_dir():
             raise HostError(
                 f"{self.folder} does not exist: `pacenotes setup --files --apply` "
                 f"creates it"
             )
         found: dict[int, Path] = {}
-        for path in sorted((folder or self.folder).glob("*.md")):
+        for path in sorted(self.folder.glob("*.md")):
             named = NAMED.fullmatch(path.name)
             if not named:
                 raise HostError(f"{path} is not named `<number>-<words>.md`")
