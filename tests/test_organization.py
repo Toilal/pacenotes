@@ -613,3 +613,17 @@ def test_pacenotes_pull_request_template_is_compared_where_it_is(
     out = capsys.readouterr().out
     assert f"= {moved}\n" in out
     assert PR_TEMPLATE not in out
+
+
+def test_the_command_to_run_again_keeps_the_language_and_force(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a", labels=[])
+    org.failing["o/a"] = "HTTP 403: forbidden"
+
+    assert main(["setup", "--org", "--apply", "--lang", "fr", "--force"]) == 1
+
+    err = capsys.readouterr().err
+    assert (
+        "Run again: pacenotes setup --org --apply --lang fr --force --only a\n" in err
+    )

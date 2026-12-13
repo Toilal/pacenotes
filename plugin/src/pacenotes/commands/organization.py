@@ -4,6 +4,7 @@ templates once, in the repository the organization shares them from."""
 from __future__ import annotations
 
 import argparse
+import shlex
 import sys
 from pathlib import Path, PurePosixPath
 
@@ -231,14 +232,21 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
             "rights missing, listed above: nothing changed; --except leaves those "
             "repositories out"
         )
-    return _apply(org, names, to_write, host)
+    told_again = [*(["--lang", args.lang] if args.lang else [])]
+    told_again += ["--force"] if args.force else []
+    return _apply(org, names, to_write, host, told_again)
 
 
 def _apply(
-    org: Organization, names: list[str], to_write: dict[str, str], host: Host
+    org: Organization,
+    names: list[str],
+    to_write: dict[str, str],
+    host: Host,
+    told_again: list[str],
 ) -> int:
     """Proposes the templates and creates the labels, each repository on its own: one
-    failing leaves the others done."""
+    failing leaves the others done, and the command to run again keeps `told_again`,
+    the options that chose the templates."""
     failed: list[tuple[str, str]] = []
     if to_write:
         message = UPDATED if org.shared.templates else ADDED
@@ -265,8 +273,9 @@ def _apply(
         print(f"  {name}: {why}", file=sys.stderr)
     again = [_short(name) for name, _ in failed if name in names]
     only = f" --only {' '.join(again)}" if again else ""
+    told = "".join(f" {shlex.quote(x)}" for x in told_again)
     print(
-        f"Run again: pacenotes setup --org --apply{only}",
+        f"Run again: pacenotes setup --org --apply{told}{only}",
         file=sys.stderr,
     )
     return 1
