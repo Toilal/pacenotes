@@ -28,9 +28,9 @@ Arguments: what it was given: the args of the skill that runs it, else the user'
 Say which ones, then take them one after the other. The `next:` line of
 `pacenotes show <N> --comments none` says what to run for each:
 
-- `refine`: the `pacenotes:refine` skill, then `pacenotes:ship` if it is now ready. If
+- `refine`: the `pacenotes:refine` skill, then `pacenotes:deliver` if it is now ready. If
   it is not, a decision is the user's: leave it, go on to the next one;
-- any other skill, a step of a ready issue: `pacenotes:ship`;
+- any other skill, a step of a ready issue: `pacenotes:deliver`;
 - `nothing`, closed or blocked: leave it, go on to the next one;
 - `cannot tell`: stop the series, and say why.
 

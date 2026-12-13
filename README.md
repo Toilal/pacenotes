@@ -19,7 +19,7 @@ was reviewed. Thirteen skills read and write them:
 | `/pacenotes:refine` | reads the code, settles what the issue leaves open, writes it into its description and has you validate it |
 | `/pacenotes:next` | picks the next issue to work on: refined first, then by priority, bugs first, smaller first |
 | `/pacenotes:autopilot` | runs issues all the way without stopping, from refining to merging, one after the other |
-| `/pacenotes:ship` | takes a ready issue to its merge, through the four skills below |
+| `/pacenotes:deliver` | takes a ready issue to its merge, through the four skills below |
 | `/pacenotes:implement` | builds an issue in a worktree, with its tests, and opens its draft pull request, described from the first commit |
 | `/pacenotes:review` | reviews the branch and fixes what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who checks and sorts its findings, all in one comment of the pull request |
 | `/pacenotes:verify` | proves each acceptance criterion from the branch and records the proof on the issue |

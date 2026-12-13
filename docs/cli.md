@@ -526,10 +526,10 @@ on any error.
 | `audit` | `next`, `search`, `config` | `new`, `refine` |
 | `new` | `labels`, `search`, `template`, `new`, `config` | `setup`, `card`, `refine` |
 | `card` | `show` | |
-| `next` | `next`, `labels` | `setup`, `ship`, `refine`, `autopilot` |
-| `refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `card`, `ship` |
-| `autopilot` | `next`, `show` | `new`, `refine`, `ship` |
-| `ship` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
+| `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
+| `refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `card`, `deliver` |
+| `autopilot` | `next`, `show` | `new`, `refine`, `deliver` |
+| `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
 | `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `pr`, `config` | `review` |

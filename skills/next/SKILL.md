@@ -29,9 +29,9 @@ Arguments: `$ARGUMENTS`: how many to list; by default, as many as the configurat
    in another session, not offered, and what is blocked. A question about the backlog
    alone stops here.
 3. Ask which of the issues ranked to take, then run its skill:
-   - `ready`: the `pacenotes:ship` skill;
+   - `ready`: the `pacenotes:deliver` skill;
    - `refine` or no status: the `pacenotes:refine` skill, or `pacenotes:autopilot` to
      go all the way without stopping.
 
    None ranked: say there is nothing new to take, and stop. A `doing` issue is resumed
-   only when the user names it: the `pacenotes:ship` skill.
+   only when the user names it: the `pacenotes:deliver` skill.

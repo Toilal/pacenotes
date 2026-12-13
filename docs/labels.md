@@ -39,9 +39,9 @@ A one-line change inside a data migration is not `XS`.
 ## The life of an issue
 
 ```
-new ──► status:refine ──refine──► status:ready ──ship──► status:doing ──merge──► closed
-                                                             │
-                                                             └──► status:blocked
+new ──► status:refine ──refine──► status:ready ──deliver──► status:doing ──merge──► closed
+                                                                │
+                                                                └──► status:blocked
 ```
 
 Each arrow is the skill that moves the issue on.

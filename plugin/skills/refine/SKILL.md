@@ -72,4 +72,4 @@ it; under `autonomy`, it is kept.
    - Otherwise tick only the boxes that hold (`pacenotes check <N> context acceptance`),
      and the issue stays `status:refine`.
 
-Once ready, offer the `pacenotes:ship` skill.
+Once ready, offer the `pacenotes:deliver` skill.

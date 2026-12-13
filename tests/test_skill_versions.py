@@ -211,9 +211,9 @@ def test_codex_reads_its_own_skills_from_the_one_plugin_folder() -> None:
 
 def test_a_codex_skill_run_by_another_takes_the_args_it_was_given() -> None:
     skills = ROOT / "plugin" / "codex-skills"
-    ship = " ".join((skills / "ship" / "SKILL.md").read_text().split())
+    deliver = " ".join((skills / "deliver" / "SKILL.md").read_text().split())
     refine = " ".join((skills / "refine" / "SKILL.md").read_text().split())
-    assert "with args `<N>`, plus `autonomy` when given" in ship
+    assert "with args `<N>`, plus `autonomy` when given" in deliver
     assert "Arguments: what it was given: the args of the skill that runs it" in refine
 
 

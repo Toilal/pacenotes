@@ -1,9 +1,9 @@
 ---
-name: ship
-description: "Take a ready issue to its merge: implement it in a worktree, review and fix it in a loop, prove its acceptance criteria, merge it. 'ship #12', 'do ticket #12 and merge it', 'resume #12'."
+name: deliver
+description: "Deliver a ready issue to its merge: implement it in a worktree, review and fix it in a loop, prove its acceptance criteria, merge it. 'deliver #12', 'ship #12', 'do ticket #12 and merge it', 'resume #12'."
 ---
 
-# Ship a ready issue
+# Deliver a ready issue
 
 The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
 `<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
@@ -37,5 +37,5 @@ Run each step by its skill, `pacenotes:<name>` (its `SKILL.md` in `<plugin>/code
 A step that fails or waits on the user stops the run: never skip it. The issue stays
 `status:doing`, to resume later.
 
-Report what shipped (the PR; for a bug, the root cause), what the review fixed, the
+Report what was delivered (the PR; for a bug, the root cause), what the review fixed, the
 criteria to check after deployment, the issues filed.

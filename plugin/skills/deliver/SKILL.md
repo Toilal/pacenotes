@@ -1,22 +1,19 @@
 ---
-name: ship
-description: "Take a ready issue to its merge: implement it in a worktree, review and fix it in a loop, prove its acceptance criteria, merge it. 'ship #12', 'do ticket #12 and merge it', 'resume #12'."
+name: deliver
+description: "Deliver a ready issue to its merge: implement it in a worktree, review and fix it in a loop, prove its acceptance criteria, merge it. 'deliver #12', 'ship #12', 'do ticket #12 and merge it', 'resume #12'."
 argument-hint: "<issue number> [autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
-# Ship a ready issue
+# Deliver a ready issue
 
 The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
-<!-- assistant:codex -->
-`<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
-<!-- /assistant:codex -->
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.
-uv failing on its folders or its downloads, as in <!-- assistant:claude -->Claude Code's<!-- /assistant:claude --><!-- assistant:codex -->Codex's<!-- /assistant:codex --> sandbox: show the user
-https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#<!-- assistant:claude -->in-claude-codes-sandbox<!-- /assistant:claude --><!-- assistant:codex -->in-codexs-sandbox<!-- /assistant:codex -->,
+uv failing on its folders or its downloads, as in Claude Code's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
 and stop.
-Talk to the user in their language; ask them <!-- assistant:claude -->through `AskUserQuestion`<!-- /assistant:claude --><!-- assistant:codex -->with a numbered list of choices<!-- /assistant:codex -->, the recommended
+Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first.
 
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
@@ -30,7 +27,7 @@ The `next:` line of `pacenotes show <N> --comments none` says where to start:
   all the way;
 - no skill: stop, and say why it gives.
 
-Run each step <!-- assistant:claude -->with the `Skill` tool (`pacenotes:<name>`)<!-- /assistant:claude --><!-- assistant:codex -->by its skill, `pacenotes:<name>` (its `SKILL.md` in `<plugin>/codex-skills/<name>/`)<!-- /assistant:codex -->, with args `<N>`, plus
+Run each step with the `Skill` tool (`pacenotes:<name>`), with args `<N>`, plus
 `autonomy` when given. Its rules are in it, not here.
 
 1. `pacenotes:implement`: the worktree, the change and its tests, the draft PR.
@@ -41,5 +38,5 @@ Run each step <!-- assistant:claude -->with the `Skill` tool (`pacenotes:<name>`
 A step that fails or waits on the user stops the run: never skip it. The issue stays
 `status:doing`, to resume later.
 
-Report what shipped (the PR; for a bug, the root cause), what the review fixed, the
+Report what was delivered (the PR; for a bug, the root cause), what the review fixed, the
 criteria to check after deployment, the issues filed.

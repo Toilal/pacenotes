@@ -54,7 +54,7 @@ PRE_APPROVED = {
     "merge": ["checks:*", "config:*"],
     "review": ["review:*", "show:*", "config:*"],
     "setup": [],
-    "ship": ["show:*", "config:*"],
+    "deliver": ["show:*", "config:*"],
     "verify": ["ac:*", "section:*", "config:*"],
 }
 
@@ -141,7 +141,7 @@ SHARED = {
     AUTONOMY: {
         "new",
         "refine",
-        "ship",
+        "deliver",
         "implement",
         "review",
         "verify",
@@ -150,7 +150,7 @@ SHARED = {
     CONFIGURED_AUTONOMY: {
         "new",
         "refine",
-        "ship",
+        "deliver",
         "implement",
         "review",
         "verify",
@@ -158,7 +158,7 @@ SHARED = {
     },
     DESCRIPTION: {"review", "merge"},
     ADVISOR: set(ADVISOR_MOMENTS),
-    DELEGATES: {"autopilot", "ship"},
+    DELEGATES: {"autopilot", "deliver"},
     CHECKOUT: {"review", "verify", "merge"},
     REMINDS: {"ideate", "refine", "implement"},
 }
@@ -303,7 +303,7 @@ def test_the_skills_that_ask_for_the_advisor_say_when(path: Path) -> None:
 
 
 @pytest.mark.parametrize("version", ["skills", "codex-skills"])
-@pytest.mark.parametrize("name", ["ship", "autopilot"])
+@pytest.mark.parametrize("name", ["deliver", "autopilot"])
 def test_resuming_an_issue_follows_the_next_line_of_show_alone(
     name: str, version: str
 ) -> None:
@@ -467,8 +467,8 @@ def test_next_never_offers_an_issue_being_built_unless_the_user_names_it() -> No
     assert "those being built apart, maybe in another session, not offered" in body
     assert "Ask which of the issues ranked to take" in body
     assert (
-        "A `doing` issue is resumed only when the user names it: the `pacenotes:ship` "
-        "skill." in body
+        "A `doing` issue is resumed only when the user names it: the "
+        "`pacenotes:deliver` skill." in body
     )
     assert "None ranked: say there is nothing new to take, and stop." in body
 
