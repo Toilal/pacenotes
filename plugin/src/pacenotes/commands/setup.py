@@ -9,7 +9,6 @@ from pacenotes.commands import adopt, labels
 from pacenotes.host import Host
 from pacenotes.templates import (
     KINDS,
-    MR_FOLDER,
     PR,
     Layout,
     TemplateError,
@@ -76,14 +75,11 @@ def _templates(
     """Shows the templates to write where the host reads them and, with `apply`,
     writes them (and commits them, with `commit`). Returns how many are to write."""
     folder = root / layout.issues
-    foreign = foreign_pr_template(root)
+    foreign = foreign_pr_template(root, layout)
     unsaid = lang_comment(lang) + "\n"
     wanted = {folder / f"{kind}.md": render(kind, lang, layout) for kind in KINDS}
     if not foreign:
-        own = repo_template(root, PR)
-        gitlab = layout.change_request.is_relative_to(MR_FOLDER)
-        if own is None or own.is_relative_to(root / MR_FOLDER) != gitlab:
-            own = root / layout.change_request
+        own = repo_template(root, PR, layout) or root / layout.change_request
         wanted[own] = render(PR, lang, layout)
     to_write = []
     for path, text in wanted.items():

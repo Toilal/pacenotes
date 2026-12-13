@@ -35,7 +35,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             args.repo,
             Path.cwd(),
         )
-        template = sections_of(body, issue.labels, Path.cwd(), args.repo)
+        template = sections_of(body, issue.labels, Path.cwd(), args.repo, host.layout)
         host.edit_body(args.number, fill(body, contents, template))
         names = ", ".join(pair.partition("=")[0] for pair in args.fill)
         print(f"#{args.number}: {names} updated")

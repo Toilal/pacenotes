@@ -57,7 +57,9 @@ def step(
             )
             continue
         todo += 1
-        template, template_labels, _ = body_for(chosen, lang, Path.cwd(), repo)
+        template, template_labels, _ = body_for(
+            chosen, lang, Path.cwd(), repo, host.layout
+        )
         language = said(template, "a language it does not say")
         print(f"+ #{number} on the {chosen} template, in {language}: {title}")
         if not apply:

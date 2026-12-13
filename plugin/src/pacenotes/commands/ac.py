@@ -77,7 +77,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     issue = host.issue(args.number)
     addresses = host.links(issue.url)
     body = issue.body
-    template = sections_of(body, issue.labels, Path.cwd(), args.repo)
+    template = sections_of(body, issue.labels, Path.cwd(), args.repo, host.layout)
     present, criteria, malformed = of_issue(body)
     if not present:
         raise AcceptanceError(

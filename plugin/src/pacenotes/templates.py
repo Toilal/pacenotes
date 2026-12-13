@@ -356,18 +356,22 @@ def split_meta(text: str) -> tuple[dict[str, Any], str]:
 
 
 def body_for(
-    kind: str, lang: str | None, start: Path, repo: str | None = None
+    kind: str,
+    lang: str | None,
+    start: Path,
+    repo: str | None = None,
+    layout: Layout | None = None,
 ) -> tuple[str, list[str], str]:
     """The body of a new issue of that kind, or of a pull request, the labels its
-    template sets, and where it came from: the repository's own template, else
-    pacenotes' in `lang`, by default the language of the repository's other templates.
-    The body says its language.
+    template sets, and where it came from: the repository's own template, where
+    `layout` puts it, else pacenotes' in `lang`, by default the language of the
+    repository's other templates. The body says its language.
     A checkout of another repository than `repo` has no say."""
     root = repo_root(start)
     if root and repo and not git.is_checkout_of(repo, root):
         root = None
     lang = asked(lang)
-    own = repo_template(root, kind) if root else None
+    own = repo_template(root, kind, layout) if root else None
     if own is not None and root is not None:
         meta, body = split_meta(content(own))
         source = str(own.relative_to(root))
@@ -389,11 +393,16 @@ def body_for(
 
 
 def sections_of(
-    body: str, labels: Iterable[str], start: Path, repo: str | None = None
+    body: str,
+    labels: Iterable[str],
+    start: Path,
+    repo: str | None = None,
+    layout: Layout | None = None,
 ) -> tuple[str, ...]:
     """The sections of the issue's template: its kind told by its marker, else by its
-    label; the repository's own template of it, else pacenotes'. None when nothing
-    tells its kind. A checkout of another repository than `repo` has no say."""
+    label; the repository's own template of it, where `layout` puts it, else
+    pacenotes'. None when nothing tells its kind. A checkout of another repository than
+    `repo` has no say."""
     told = marked(parse(body)[0])
     kind = told or kind_of(list(labels)) or ""
     if kind not in KINDS:
@@ -401,7 +410,7 @@ def sections_of(
     root = repo_root(start)
     if root and repo and not git.is_checkout_of(repo, root):
         root = None
-    own = repo_template(root, kind) if root else None
+    own = repo_template(root, kind, layout) if root else None
     if own is None:
         return KINDS[kind].sections
     return tuple(section.id for section in parse(split_meta(content(own))[1])[1])
@@ -414,10 +423,11 @@ def repo_root(start: Path) -> Path | None:
     return None
 
 
-def repo_template(root: Path, kind: str) -> Path | None:
+def repo_template(root: Path, kind: str, layout: Layout | None = None) -> Path | None:
     """The repository's own template of that kind: a file of its issue templates, or
-    of its pull request ones, carrying pacenotes' marker for it."""
-    files = pr_templates(root) if kind == PR else issue_templates(root)
+    of its pull request ones, where `layout` puts them (every host's, for none),
+    carrying pacenotes' marker for it."""
+    files = pr_templates(root, layout) if kind == PR else issue_templates(root, layout)
     for path in files:
         if marked(glance(path)) == kind:
             return path
@@ -431,37 +441,45 @@ def marked(text: str) -> str:
     return found[0][1] if found else ""
 
 
-def issue_templates(root: Path) -> list[Path]:
-    """The files each host reads as issue templates."""
-    return [path for x in LAYOUTS for path in sorted((root / x.issues).glob("*.md"))]
+def issue_templates(root: Path, layout: Layout | None = None) -> list[Path]:
+    """The files the host of `layout` reads as issue templates, each host's for none."""
+    layouts = LAYOUTS if layout is None else (layout,)
+    return [path for x in layouts for path in sorted((root / x.issues).glob("*.md"))]
 
 
-def pr_templates(root: Path) -> list[Path]:
-    """The files each host reads as pull request templates: GitHub's in any case,
-    then GitLab's, its default first."""
+def pr_templates(root: Path, layout: Layout | None = None) -> list[Path]:
+    """The files the host of `layout` reads as pull request templates, each host's
+    for none: GitHub's in any case, then GitLab's, its default first."""
     found = []
-    for folder in (root / name for name in PR_FOLDERS):
+    github = layout in (None, GITHUB_LAYOUT)
+    for folder in (root / name for name in PR_FOLDERS if github):
         for path in sorted(folder.iterdir()) if folder.is_dir() else []:
             if path.name.lower() == "pull_request_template" and path.is_dir():
                 found += sorted(path.iterdir())
             elif path.stem.lower() == "pull_request_template":
                 found.append(path)
-    found += sorted(
-        (root / MR_FOLDER).glob("*.md"), key=lambda path: (path.stem != "Default", path)
-    )
+    if layout in (None, GITLAB_LAYOUT):
+        found += sorted(
+            (root / MR_FOLDER).glob("*.md"),
+            key=lambda path: (path.stem != "Default", path),
+        )
     return [p for p in found if p.suffix.lower() in (".md", ".txt") and p.is_file()]
 
 
-def blank_description(start: Path) -> str:
+def blank_description(start: Path, layout: Layout | None = None) -> str:
     """What a pull request's description holds before anyone writes it: the
-    repository's template, pacenotes' or not, else pacenotes' own."""
+    repository's template where `layout` puts it, pacenotes' or not, else pacenotes'
+    own."""
     root = repo_root(start)
-    own = root and (repo_template(root, PR) or foreign_pr_template(root))
+    own = root and (
+        repo_template(root, PR, layout) or foreign_pr_template(root, layout)
+    )
     return glance(own) if own else render(PR)
 
 
-def foreign_pr_template(root: Path | None) -> Path | None:
-    """The pull request template of a repository that has one, and not pacenotes'."""
-    if root is None or repo_template(root, PR):
+def foreign_pr_template(root: Path | None, layout: Layout | None = None) -> Path | None:
+    """The pull request template of a repository that has one where `layout` puts it,
+    and not pacenotes'."""
+    if root is None or repo_template(root, PR, layout):
         return None
-    return next(iter(pr_templates(root)), None)
+    return next(iter(pr_templates(root, layout)), None)

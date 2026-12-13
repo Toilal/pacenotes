@@ -11,6 +11,8 @@ from pacenotes.cli import TEMPLATE_KINDS, main
 from pacenotes.schema import LABELS
 from pacenotes.templates import (
     EMOJIS,
+    GITHUB_LAYOUT,
+    GITLAB_LAYOUT,
     KINDS,
     LOCALES,
     body_for,
@@ -574,4 +576,47 @@ def test_a_templates_label_lines_set_its_labels_and_leave_its_body() -> None:
     assert split_meta(text) == (
         {"labels": ["type:bug", "urgent", "two"]},
         "Text\n```\n/label ~shown\n```\n",
+    )
+
+
+def test_a_merge_request_template_is_not_a_github_repository_s(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = repo / ".gitlab" / "merge_request_templates"
+    folder.mkdir(parents=True)
+    (folder / "Feature.md").write_text("## What\n", encoding="utf-8")
+
+    assert main(["template", "pr"]) == 0
+
+    assert capsys.readouterr().err.startswith("template: pacenotes (en)\n")
+
+
+def test_a_github_repository_reads_no_gitlab_issue_template(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = repo / ".gitlab" / "issue_templates"
+    folder.mkdir(parents=True)
+    (folder / "bug.md").write_text(render("bug", "fr", GITLAB_LAYOUT), encoding="utf-8")
+
+    assert main(["template", "bug"]) == 0
+
+    assert capsys.readouterr().err.startswith("template: pacenotes (fr)\n")
+
+
+def test_a_gitlab_project_reads_its_own_templates_first(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from pacenotes import hosts
+    from pacenotes.gitlab import GitLab
+
+    monkeypatch.setattr(hosts, "find", lambda repo: GitLab("o/r", "gitlab.com"))
+    for layout, lang in ((GITHUB_LAYOUT, "en"), (GITLAB_LAYOUT, "fr")):
+        path = repo / layout.issues / "bug.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(render("bug", lang, layout), encoding="utf-8")
+
+    assert main(["template", "bug"]) == 0
+
+    assert capsys.readouterr().err.startswith(
+        "template: .gitlab/issue_templates/bug.md\nlanguage: Français (fr)\n"
     )

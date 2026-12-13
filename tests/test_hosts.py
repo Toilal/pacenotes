@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import io
+import json
 from pathlib import Path
 
 import pytest
@@ -238,8 +240,10 @@ def test_a_command_that_never_reaches_the_host_never_looks_for_it(
     _remote(fake_git, "git@bitbucket.org:team/app.git")
     asked = _logged(monkeypatch)
 
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"cwd": str(checkout)})))
+
     assert main(["config"]) == 0
-    assert main(["template", "pr"]) == 0
+    assert main(["hook", "session-start"]) == 0
 
     assert asked == []
     assert "cannot tell" not in capsys.readouterr().err

@@ -165,7 +165,9 @@ name, and GitHub offers it in its *New issue* page.
 On GitLab, the issue templates are in `.gitlab/issue_templates/`, with the same file
 names. GitLab reads no front matter: a template sets its labels by a last line,
 `/label ~"type:feature" ~"status:refine"`, which pacenotes reads as the labels of the
-issues it opens from it and leaves out of their body. Keep the anchors of the sections
+issues it opens from it and leaves out of their body. pacenotes reads only the templates
+of the repository's host: on GitHub, those in `.gitlab/` are not the repository's, nor
+those in `.github/` on GitLab. Keep the anchors of the sections
 you keep; the skills fill the ones they find. `setup --apply` adds the language comment
 to a template that lacks only that; add the line yourself to one you customized.
 `--force` overwrites templates that differ from pacenotes' (customized, or in another

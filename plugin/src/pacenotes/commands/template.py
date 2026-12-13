@@ -17,7 +17,7 @@ from pacenotes.templates import (
 
 def run(args: argparse.Namespace, host: Host) -> int:
     root = repo_root(Path.cwd())
-    foreign = foreign_pr_template(root) if args.kind == PR else None
+    foreign = foreign_pr_template(root, host.layout) if args.kind == PR else None
     if foreign and root:
         body = content(foreign)
         labels: list[str] = []
@@ -26,7 +26,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"`pacenotes pr NUMBER --body FILE` fills it"
         )
     else:
-        body, labels, source = body_for(args.kind, args.lang, Path.cwd())
+        body, labels, source = body_for(
+            args.kind, args.lang, Path.cwd(), layout=host.layout
+        )
     if args.output:
         Path(args.output).write_text(body, encoding="utf-8")
     else:
