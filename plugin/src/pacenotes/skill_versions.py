@@ -68,11 +68,12 @@ def codex(text: str) -> str:
     head = FRONT_MATTER.match(shown)
     if head is None:
         raise SkillError("a skill starts with its front matter")
-    lines = [
-        line
-        for line in head[1].splitlines(keepends=True)
-        if line.split(":", 1)[0] in CODEX_FRONT_MATTER
-    ]
+    lines, kept = [], False
+    for line in head[1].splitlines(keepends=True):
+        if not line[:1].isspace():
+            kept = line.split(":", 1)[0] in CODEX_FRONT_MATTER
+        if kept:
+            lines.append(line)
     shown = "---\n" + "".join(lines) + "---\n" + shown[head.end() :]
     for word, codex_word in CODEX_WORDS.items():
         shown = shown.replace(word, codex_word)

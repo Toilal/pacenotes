@@ -281,3 +281,15 @@ def test_the_converter_works_on_its_own_repository_wherever_it_runs(
 
     assert skill_versions.main(["--check"]) == 0
     assert not (tmp_path / "plugin").exists()
+
+
+def test_codex_keeps_a_front_matter_value_written_on_several_lines() -> None:
+    text = (
+        "---\nname: issue-x\ndescription: >-\n  Do the thing,\n  then the next.\n"
+        'allowed-tools: >-\n  ["Bash(x)"]\n---\n\nBody.\n'
+    )
+
+    assert codex(text) == (
+        "---\nname: issue-x\ndescription: >-\n  Do the thing,\n  then the next.\n"
+        "---\n\nBody.\n"
+    )
