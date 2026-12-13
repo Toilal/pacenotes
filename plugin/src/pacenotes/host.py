@@ -95,7 +95,8 @@ class Shared:
     """The repository an organization shares its templates from, OWNER/NAME: whether
     it exists, is private, whether the user can push to it, the templates in it, and,
     when it seems missing, whether it may be a private one out of the user's reach,
-    and whether it is made then, else the templates go to each repository."""
+    whether it is made then, else the templates go to each repository, and whether the
+    user can read it."""
 
     name: str
     exists: bool = False
@@ -104,6 +105,7 @@ class Shared:
     templates: tuple[InheritedTemplate, ...] = ()
     maybe_hidden: bool = False
     made_when_missing: bool = True
+    readable: bool = True
 
 
 @dataclass(frozen=True)

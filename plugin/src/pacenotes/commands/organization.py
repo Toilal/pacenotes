@@ -147,6 +147,12 @@ def _templates(org: Organization, lang: str, host: Host, force: bool) -> dict[st
             f"template is written there."
         )
         return {}
+    if not shared.readable:
+        print(
+            f"{shared.name} is out of your reach: its templates are left as they are, "
+            f"and none is written there."
+        )
+        return {}
     if not shared.exists:
         print(f"+ {shared.name}, public: only a public one shares its templates")
         if shared.maybe_hidden:

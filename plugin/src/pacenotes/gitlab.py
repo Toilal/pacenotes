@@ -321,7 +321,12 @@ class GitLab:
         if not where:
             return Shared("", made_when_missing=False)
         if project is None:
-            return Shared(f"the template project of {where}", exists=True)
+            return Shared(
+                f"the template project of {where}",
+                exists=True,
+                made_when_missing=False,
+                readable=False,
+            )
         access = project.get("permissions") or {}
         level = max(
             int((access.get(kind) or {}).get("access_level") or 0)

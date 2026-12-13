@@ -425,3 +425,23 @@ def test_the_group_s_labels_are_not_taken_for_a_project_s_own(
     assert main(["setup", "--org"]) == 0
 
     assert f"~ a keeps its own {LABELS[1].name}: promote" in capsys.readouterr().out
+
+
+def test_a_template_project_out_of_reach_gets_nothing_and_the_labels_still_apply(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.fake.on(
+        "GET",
+        "groups/7?with_projects=false",
+        returns={"full_path": "g", "file_template_project_id": 9},
+    )
+    group.fake.on("GET", "projects/9", fails="404 Project Not Found")
+    group.project("a")
+
+    assert main(["setup", "--org", "--apply"]) == 0
+
+    out = capsys.readouterr().out
+    assert "the template project of g is out of your reach" in out
+    assert "Rights missing" not in out
+    assert len(group.posted("groups/g/labels")) == len(LABELS)
+    assert not [p for _, p, _ in group.writes() if "/repository/" in p]
