@@ -641,3 +641,16 @@ def test_the_host_named_is_the_adapter_s(
     out = capsys.readouterr().out
     assert "o/.github is private: Forge shares none of it" in out
     assert "Forge has no API for an organization's default labels" in out
+
+
+def test_the_default_labels_page_is_on_the_organization_s_own_host(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a")
+    owner = {"login": "o", "type": "Organization", "html_url": "https://ghe.test/o"}
+    org.fake.on("api", "repos/o/r", returns={"owner": owner})
+
+    assert main(["setup", "--org"]) == 0
+
+    page = "https://ghe.test/organizations/o/settings/repository-defaults"
+    assert page in capsys.readouterr().out

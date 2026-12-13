@@ -407,12 +407,14 @@ class GitHub:
         except gh.GhError:
             role = ""
         public = about.get("members_can_create_public_repositories") is True
+        site = str(owner.get("html_url") or f"https://github.com/{org}")
+        settings = f"{site.rsplit('/', 1)[0]}/organizations/{org}/settings"
         return Organization(
             org,
             repositories,
             _shared(org, role == "admin"),
             role == "admin" or (role == "member" and public),
-            f"https://github.com/organizations/{org}/settings/repository-defaults",
+            f"{settings}/repository-defaults",
         )
 
     def sibling(self, repository: str) -> GitHub:
