@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import config
+from pacenotes.decisions import told_in_claude_md
 from pacenotes.templates import (
     DEFAULT_LANG,
     glance,
@@ -111,15 +112,19 @@ def interactive(env: Mapping[str, str]) -> bool:
 
 def asked_in(cwd: object) -> bool:
     """Whether the block is asked for in a session at `cwd`: a checkout set up with
-    pacenotes, where neither the configuration in force nor the personal files alone
+    pacenotes (its configuration, an issue template of its own carrying pacenotes'
+    marker, or the line `setup` adds to its `CLAUDE.md`, for one that inherits its
+    templates), where neither the configuration in force nor the personal files alone
     turn it off, so a repository never turns it on for whoever turned it off."""
     start = Path(cwd if isinstance(cwd, str) and cwd else os.getcwd()).absolute()
     root = repo_root(start)
     if root is None:
         return False
     templates = issue_templates(root)
-    set_up = (root / config.REPO_FILE).is_file() or any(
-        marked(glance(path)) for path in templates
+    set_up = (
+        (root / config.REPO_FILE).is_file()
+        or any(marked(glance(path)) for path in templates)
+        or told_in_claude_md(root)
     )
     return set_up and all(
         config.load(files).get("status_block") for files in (None, root)

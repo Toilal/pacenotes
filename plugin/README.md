@@ -65,7 +65,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 - **Stores** nothing else on the machine: the state is the issues on their host, and the
   decisions are files of the repository, versioned with its code.
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
-  `.pacenotes/config.yaml`, or an issue template carrying pacenotes' marker): at session
+  `.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the
+  line `setup` adds to its `CLAUDE.md`): at session
   start, `pacenotes hook session-start` asks Claude to end each turn that called tools
   with three lines, what is still running, what comes next and what it waits for from
   you; at each stop, `pacenotes hook stop` reads the end of the session's transcript and,

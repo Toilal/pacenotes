@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import argparse
-import re
 from pathlib import Path
 
 from pacenotes import git, label_map
 from pacenotes.commands import adopt, labels
+from pacenotes.decisions import CLAUDE_MD_LINE, CLAUDE_MD_MARKER, claude_md
 from pacenotes.host import Host
 from pacenotes.templates import (
     DEFAULT_LANG,
@@ -32,30 +32,20 @@ from pacenotes.templates import (
 
 ADDED = "chore: add pacenotes' templates"
 UPDATED = "chore: update pacenotes' templates"
-DECISIONS_MARKER = "<!-- pacenotes:decisions -->"
-
-
-def _claude_md(root: Path) -> Path:
-    """The repository's `CLAUDE.md`: the root's, else `.claude/`'s, else a new one at
-    the root."""
-    for path in (root / "CLAUDE.md", root / ".claude" / "CLAUDE.md"):
-        if path.is_file():
-            return path
-    return root / "CLAUDE.md"
 
 
 def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
     """The `CLAUDE.md` to write and its text with the line on the decisions, or None
     when it has it: a line ending with its marker, even reworded."""
-    path = _claude_md(root)
+    path = claude_md(root)
     try:
         text = path.read_bytes().decode("utf-8") if path.exists() else ""
     except UnicodeDecodeError:
         raise TemplateError(f"{path} is not UTF-8: convert it first") from None
-    if re.search(rf"{re.escape(DECISIONS_MARKER)}[ \t]*\r?$", text, re.MULTILINE):
+    if CLAUDE_MD_LINE.search(text):
         return None
     newline = "\r\n" if "\r\n" in text else "\n"
-    line = f"{locale(locale_for(lang))['decisions']['claude_md']} {DECISIONS_MARKER}"
+    line = f"{locale(locale_for(lang))['decisions']['claude_md']} {CLAUDE_MD_MARKER}"
     before = text.rstrip("\r\n") + newline * 2 if text.strip() else ""
     return path, before + line + newline
 
@@ -189,7 +179,7 @@ def _templates(
         print(
             f"Pull request template kept: {foreign.relative_to(root)} (not pacenotes')"
         )
-    shown = _claude_md(root).relative_to(root)
+    shown = claude_md(root).relative_to(root)
     try:
         told = _decisions_line(root, lang)
         print(f"{'+' if told else '='} {shown} (where the decisions are)")

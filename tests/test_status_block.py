@@ -38,6 +38,11 @@ def _repository(root: Path, how: str = "config") -> Path:
         folder = root / ".github" / "ISSUE_TEMPLATE"
         folder.mkdir(parents=True)
         (folder / "bug.md").write_text("<!-- pacenotes:template bug -->\n\nText.\n")
+    elif how in ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.md, no marker"):
+        path = root / how.split(",")[0]
+        path.parent.mkdir(exist_ok=True)
+        line = "" if "no marker" in how else " <!-- pacenotes:decisions -->"
+        path.write_text(f"# Rules\n\nDecisions are in .pacenotes/.{line}\n")
     return root
 
 
@@ -93,7 +98,9 @@ def _hook(
     return code, capsys.readouterr().out
 
 
-@pytest.mark.parametrize("how", ["config", "template"])
+@pytest.mark.parametrize(
+    "how", ["config", "template", "CLAUDE.md", ".claude/CLAUDE.md"]
+)
 def test_the_instruction_is_given_at_session_start_in_a_pacenotes_repository(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any, how: str
 ) -> None:
@@ -119,6 +126,7 @@ def test_the_instruction_is_given_at_session_start_in_a_pacenotes_repository(
     [
         ("none", {}),
         ("shown in code", {}),
+        ("CLAUDE.md, no marker", {}),
         ("config", {"CI": "true"}),
         ("config", {"CLAUDE_CODE_ENTRYPOINT": "sdk-py"}),
     ],

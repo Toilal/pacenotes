@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 import pytest
 
-from pacenotes import description, github, gitlab, hosts
+from pacenotes import description, github, gitlab, hosts, status_block
 from pacenotes.cli import main
 from pacenotes.commands import labels, merge
 from pacenotes.description import with_closes
@@ -232,6 +232,7 @@ def test_setup_writes_none_of_the_templates_its_organization_has(
         assert f"= {path} (from o/.github)\n" in out
     assert "not the current version" not in out
     assert "Wrote" not in out.split("\nLabels")[0].replace("Wrote where", "")
+    assert status_block.asked_in(str(checkout))
 
 
 def test_setup_keeps_the_organizations_templates_of_an_older_version(

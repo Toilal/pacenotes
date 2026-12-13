@@ -11,12 +11,30 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from pacenotes.templates import locale, locale_for, repo_root
+from pacenotes.templates import glance, locale, locale_for, repo_root
 
 FOLDER = Path(".pacenotes") / "decisions"
 MOST_WORDS = 100
 LONGEST_NAME = 64
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+CLAUDE_MD_MARKER = "<!-- pacenotes:decisions -->"
+CLAUDE_MD_LINE = re.compile(rf"{re.escape(CLAUDE_MD_MARKER)}[ \t]*\r?$", re.MULTILINE)
+
+
+def claude_md(root: Path) -> Path:
+    """The repository's `CLAUDE.md`: the root's, else `.claude/`'s, else a new one at
+    the root."""
+    for path in (root / "CLAUDE.md", root / ".claude" / "CLAUDE.md"):
+        if path.is_file():
+            return path
+    return root / "CLAUDE.md"
+
+
+def told_in_claude_md(root: Path) -> bool:
+    """Whether the repository's `CLAUDE.md` has the line `setup` adds on where the
+    decisions are: one ending with its marker, even reworded."""
+    path = claude_md(root)
+    return path.is_file() and bool(CLAUDE_MD_LINE.search(glance(path)))
 
 
 class DecisionError(Exception):
