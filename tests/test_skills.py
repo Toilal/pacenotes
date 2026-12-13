@@ -470,6 +470,7 @@ def test_next_never_offers_an_issue_being_built_unless_the_user_names_it() -> No
         "A `doing` issue is resumed only when the user names it: the `pacenotes:ship` "
         "skill." in body
     )
+    assert "None ranked: say there is nothing new to take, and stop." in body
 
 
 def test_issue_review_leaves_the_answer_to_its_reviewer() -> None:
