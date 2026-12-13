@@ -445,3 +445,35 @@ def test_a_template_project_out_of_reach_gets_nothing_and_the_labels_still_apply
     assert "Rights missing" not in out
     assert len(group.posted("groups/g/labels")) == len(LABELS)
     assert not [p for _, p, _ in group.writes() if "/repository/" in p]
+
+
+def test_an_old_group_label_is_merged_into_its_new_name_on_the_group_s_issues(
+    group: Group,
+) -> None:
+    high = next(x for x in OURS if x["name"] == "priority:high")
+    group.labels([*OURS, {**high, "id": 99, "name": "P1"}])
+    group.template_project(templates=current())
+    group.fake.on(
+        "GET",
+        "groups/g/issues?per_page=100&labels=P1&scope=all",
+        returns=[
+            {"id": 501, "project_id": 4, "iid": 2, "labels": ["P1"]},
+            {"id": 502, "project_id": 5, "iid": 7, "labels": ["P1", "priority:low"]},
+        ],
+    )
+    group.fake.on(
+        "GET",
+        "groups/g/merge_requests?per_page=100&labels=P1&scope=all",
+        returns=[{"id": 601, "project_id": 4, "iid": 3, "labels": ["P1"]}],
+    )
+    for path in ("projects/4/issues/2", "projects/4/merge_requests/3"):
+        group.fake.on("PUT", path, returns={})
+    group.fake.on("DELETE", "groups/g/labels/P1", returns={})
+
+    assert main(["setup", "--org", "--apply"]) == 0
+
+    assert [(m, p, sent) for m, p, sent in group.writes()] == [
+        ("PUT", "projects/4/issues/2", {"add_labels": "priority:high"}),
+        ("PUT", "projects/4/merge_requests/3", {"add_labels": "priority:high"}),
+        ("DELETE", "groups/g/labels/P1", {}),
+    ]

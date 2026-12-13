@@ -764,6 +764,7 @@ class GitLabGroup(GitLab):
     def __init__(self, group: str, hostname: str) -> None:
         super().__init__(group, hostname)
         self.base = f"groups/{quote(group, safe='')}"
+        self._carried: dict[tuple[int, bool], tuple[int, int]] = {}
 
     def labels(self) -> list[Label]:
         found = self._pages("labels", include_ancestor_groups="false")
@@ -780,7 +781,27 @@ class GitLabGroup(GitLab):
     def carrying(
         self, name: str, *, closed: bool, change_requests: bool
     ) -> list[tuple[int, list[str], bool]]:
-        raise HostError(
-            f"{self.project}'s label {name} is merged into another in each project, "
-            f"by `pacenotes setup` there"
+        """The issues and merge requests of the group's projects that carry the label,
+        each by its id across the instance, as `give_label` takes it."""
+        state = None if closed else "opened"
+        kinds = [("issues", False)] + (
+            [("merge_requests", True)] if change_requests else []
+        )
+        found = []
+        for kind, change_request in kinds:
+            for item in self._pages(kind, labels=name, state=state, scope="all"):
+                where = (int(item["project_id"]), int(item["iid"]))
+                self._carried[(int(item["id"]), change_request)] = where
+                labels = [str(x) for x in item.get("labels") or []]
+                found.append((int(item["id"]), labels, change_request))
+        return found
+
+    def give_label(self, number: int, name: str, *, change_request: bool) -> None:
+        project, iid = self._carried[(number, change_request)]
+        kind = "merge_requests" if change_request else "issues"
+        glab.send(
+            "PUT",
+            f"projects/{project}/{kind}/{iid}",
+            self.hostname,
+            {"add_labels": name},
         )
