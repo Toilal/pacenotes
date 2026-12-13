@@ -18,6 +18,7 @@ from pacenotes.templates import (
     foreign_pr_template,
     glance,
     inherited,
+    inherited_language,
     lang_comment,
     language_name,
     locale,
@@ -61,15 +62,6 @@ def _checkout(repo: str | None) -> Path:
             f"where the templates go"
         )
     return root
-
-
-def _inherited_language(root: Path, layout: Layout, inherits: Inherits) -> str:
-    """The language the first template the repository inherits to tell one tells."""
-    for kind in (*KINDS, PR):
-        found = inherited(root, kind, layout, inherits)
-        if found and told_in(found.text):
-            return told_in(found.text)
-    return ""
 
 
 def _is_current(template: str, kind: str, layout: Layout) -> bool:
@@ -218,7 +210,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         locale(asked_lang.split("-")[0])
     inherits = Inherits(host.inherited)
     lang = asked_lang or repo_language(
-        root, _inherited_language(root, host.layout, inherits)
+        root, inherited_language(root, host.layout, inherits)
     )
     print(f"Templates, in {language_name(lang)}")
     pending = _templates(

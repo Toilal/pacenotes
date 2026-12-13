@@ -428,6 +428,17 @@ def inherited(
     return inherits.template(kind)
 
 
+def inherited_language(
+    root: Path | None, layout: Layout | None, inherits: Inherits | None
+) -> str:
+    """The language the first template the repository inherits to tell one tells."""
+    for kind in (*KINDS, PR):
+        found = inherited(root, kind, layout, inherits)
+        if found and told_in(found.text):
+            return told_in(found.text)
+    return ""
+
+
 def _has_own(root: Path, kind: str, layout: Layout) -> bool:
     """Whether the repository has a template of its own of that family, issues' (an
     issue form or the folder's configuration included) or pull requests'."""
@@ -466,7 +477,7 @@ def body_for(
             at = marker[0].end() if marker else 0
             body = f"{body[:at]}\n{line}{body[at:]}" if marker else f"{line}\n{body}"
     else:
-        lang = lang or repo_language(root)
+        lang = lang or repo_language(root, inherited_language(root, layout, inherits))
         meta, body = split_meta(render(kind, lang))
         source = f"pacenotes ({lang})"
     labels = meta.get("labels", list(KINDS.get(kind, PULL_REQUEST).labels))

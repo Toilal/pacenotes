@@ -106,15 +106,17 @@ def test_new_uses_the_repositorys_own_template_not_the_organizations(
 def test_any_template_of_its_own_hides_the_organizations_on_github(
     checkout: Path, fake_gh: FakeGh
 ) -> None:
-    owner_gives(fake_gh, current("fr"))
+    theirs = current()
+    theirs[FEATURE] = theirs[FEATURE].replace("### 🗣️ In short\n", "### 🗣️ Theirs\n")
+    owner_gives(fake_gh, theirs)
     question = checkout / ISSUES / "question.md"
     question.parent.mkdir(parents=True)
     question.write_text("ask\n", encoding="utf-8")
 
     assert main(["new", "feature", "--title", "Trips"]) == 0
 
-    assert "<!-- pacenotes:lang en -->" in fake_gh.body_files[-1]
-    assert not _reads_the_owner(fake_gh)
+    assert fake_gh.body_files[-1].startswith("<!-- pacenotes:template feature -->")
+    assert "Theirs" not in fake_gh.body_files[-1]
 
 
 @pytest.mark.parametrize(
@@ -479,3 +481,18 @@ def test_the_merge_commit_leaves_out_what_the_template_in_use_shows(
     merge._merge(host, 9, "squash", settings, body)  # type: ignore[arg-type]
 
     assert host.message == "### 🗣️ In short\n\nTrips.\n\nCloses #7\n"
+
+
+def test_a_kind_not_inherited_is_in_the_language_of_those_inherited(
+    fake_gh: FakeGh,
+) -> None:
+    french = current("fr")
+    del french[f"{ISSUES.as_posix()}/tech.md"]
+    owner_gives(fake_gh, french)
+    fake_gh.on("issue", "create", returns=CREATED)
+
+    assert main(["new", "tech", "--title", "Trips", "--repo", "o/r"]) == 0
+
+    assert fake_gh.body_files[-1].startswith(
+        "<!-- pacenotes:template tech -->\n<!-- pacenotes:lang fr -->"
+    )
