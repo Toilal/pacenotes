@@ -351,3 +351,16 @@ def test_a_label_renamed_or_deleted_is_written_whole_or_not_at_all(
     assert sorted(touched) == ["1-issue.md", "2-issue.md", files.LABELS]
     assert _log(folder)[1:] == before
     assert "Bug" not in host._read(second).labels
+
+
+def test_the_issues_branch_starts_with_an_empty_commit_of_its_own(repo: Path) -> None:
+    folder = repo / files.FOLDER
+
+    roots = git.run(["rev-list", "--max-parents=0", files.BRANCH], repo).split()
+    tree = git.run(["ls-tree", files.BRANCH], repo)
+
+    assert len(roots) == 1
+    assert tree == ""
+    with pytest.raises(git.GitError):
+        git.run(["merge-base", "main", files.BRANCH], repo)
+    assert _log(folder) == ["pacenotes: the issues"]

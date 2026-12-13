@@ -581,15 +581,13 @@ def create(root: Path) -> list[str]:
         if top.resolve() != folder.resolve() or on != BRANCH:
             raise HostError(f"{folder} exists and is not the worktree of {BRANCH}")
     else:
-        local = _has(main, f"refs/heads/{BRANCH}")
-        remote = _has(main, f"refs/remotes/origin/{BRANCH}")
-        add = (
-            ["worktree", "add", str(folder), BRANCH]
-            if local or remote
-            else ["worktree", "add", "--orphan", "-b", BRANCH, str(folder)]
-        )
         try:
-            git.run(add, main)
+            if not (
+                _has(main, f"refs/heads/{BRANCH}")
+                or _has(main, f"refs/remotes/origin/{BRANCH}")
+            ):
+                git.run(["branch", BRANCH, _first_commit(main)], main)
+            git.run(["worktree", "add", str(folder), BRANCH], main)
         except git.GitError as error:
             raise HostError(f"{folder} cannot be made: {error}") from None
         done.append(f"{FOLDER.as_posix()}/: a worktree of {BRANCH}")
@@ -600,6 +598,18 @@ def create(root: Path) -> list[str]:
         ignore.write_text(f"{before}{IGNORED}\n", encoding="utf-8")
         done.append(f".gitignore: {IGNORED}")
     return done
+
+
+def _first_commit(root: Path) -> str:
+    """A commit of an empty tree, with no parent: the start of the issues' branch,
+    made by what every git has, where `worktree add --orphan` needs git 2.42."""
+    handle, empty = tempfile.mkstemp()
+    os.close(handle)
+    try:
+        tree = git.run(["hash-object", "-t", "tree", "-w", empty], root).strip()
+    finally:
+        os.unlink(empty)
+    return git.run(["commit-tree", tree, "-m", "pacenotes: the issues"], root).strip()
 
 
 def _has(root: Path, ref: str) -> bool:
