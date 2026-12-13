@@ -654,3 +654,26 @@ def test_the_default_labels_page_is_on_the_organization_s_own_host(
 
     page = "https://ghe.test/organizations/o/settings/repository-defaults"
     assert page in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("chosen", "again"),
+    [
+        (["--only", "a"], " --only a\n"),
+        (["--except", "b"], " --except b\n"),
+        ([], "\n"),
+    ],
+)
+def test_the_templates_failing_alone_run_again_on_the_repositories_chosen(
+    org: Org, capsys: pytest.CaptureFixture[str], chosen: list[str], again: str
+) -> None:
+    org.repo("a")
+    org.repo("b")
+    org.fake.on(
+        "api", "-X", "POST", "repos/o/.github/git/trees", fails="HTTP 502: bad gateway"
+    )
+
+    assert main(["setup", "--org", "--apply", *chosen]) == 1
+
+    err = capsys.readouterr().err
+    assert f"Run again: pacenotes setup --org --apply{again}" in err

@@ -234,7 +234,9 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
         )
     told_again = [*(["--lang", args.lang] if args.lang else [])]
     told_again += ["--force"] if args.force else []
-    return _apply(org, names, to_write, host, told_again)
+    chosen = [*(["--only", *args.only] if args.only else [])]
+    chosen += ["--except", *args.excluding] if args.excluding else []
+    return _apply(org, names, to_write, host, told_again, chosen)
 
 
 def _apply(
@@ -243,10 +245,12 @@ def _apply(
     to_write: dict[str, str],
     host: Host,
     told_again: list[str],
+    chosen: list[str],
 ) -> int:
     """Proposes the templates and creates the labels, each repository on its own: one
     failing leaves the others done, and the command to run again keeps `told_again`,
-    the options that chose the templates."""
+    the options that chose the templates, and takes the repositories that failed, else
+    those `chosen`."""
     failed: list[tuple[str, str]] = []
     if to_write:
         message = UPDATED if org.shared.templates else ADDED
@@ -272,10 +276,12 @@ def _apply(
     for name, why in failed:
         print(f"  {name}: {why}", file=sys.stderr)
     again = [_short(name) for name, _ in failed if name in names]
-    only = f" --only {' '.join(again)}" if again else ""
-    told = "".join(f" {shlex.quote(x)}" for x in told_again)
+    told = "".join(
+        f" {shlex.quote(x)}"
+        for x in [*told_again, *(["--only", *again] if again else chosen)]
+    )
     print(
-        f"Run again: pacenotes setup --org --apply{told}{only}",
+        f"Run again: pacenotes setup --org --apply{told}",
         file=sys.stderr,
     )
     return 1
