@@ -546,11 +546,14 @@ def body_for(
         labels = list(KINDS.get(kind, PULL_REQUEST).labels)
     elif isinstance(labels, str):
         labels = [label.strip() for label in labels.split(",") if label.strip()]
-    elif not isinstance(labels, list):
+    elif not isinstance(labels, list) or not all(
+        isinstance(label, str) for label in labels
+    ):
         raise TemplateError(
-            f"{source}: its labels are neither a list nor a comma-separated string"
+            f"{source}: its labels are neither a list of names nor a comma-separated "
+            f"string (quote a name YAML would read otherwise)"
         )
-    return body, [str(label) for label in labels], source
+    return body, labels, source
 
 
 def sections_of(

@@ -730,7 +730,15 @@ def test_a_template_s_labels_are_read_as_yaml(
 
 @pytest.mark.parametrize(
     "front",
-    ["- type:bug\n- area:api", "labels: [type:bug", "just words", "labels: {a: b}"],
+    [
+        "- type:bug\n- area:api",
+        "labels: [type:bug",
+        "just words",
+        "labels: {a: b}",
+        "labels:\n  - type:bug\n  -",
+        "labels: [1.10]",
+        "labels: [[a]]",
+    ],
 )
 def test_a_template_s_front_matter_pacenotes_cannot_read_is_refused(
     repo: Path,
