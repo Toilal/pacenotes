@@ -215,6 +215,9 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     yaml = YAML()
     data = yaml.load(path.read_text(encoding="utf-8")) if path.exists() else None
     data = data if data is not None else CommentedMap()
+    if not isinstance(data, dict):
+        shown = config.REPO_FILE.as_posix()
+        raise config.ConfigError(f"{shown}: the file must be a mapping of keys")
     folder = files.folder_of(root)
     made = "=" if folder.is_dir() else "+"
     print(f"{made} {files.FOLDER.as_posix()}/: a worktree of {files.BRANCH}")

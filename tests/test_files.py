@@ -393,3 +393,14 @@ def test_an_issue_waits_only_on_another_that_exists(repo: Path, blocker: int) ->
     assert _log(folder) == before
     host.wait_on(1, add=[2])
     assert host.issue(1).waits_on == ("#2",)
+
+
+def test_setup_files_refuses_a_configuration_that_is_not_a_mapping(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / config.REPO_FILE).write_text("- host\n", encoding="utf-8")
+
+    assert main(["setup", "--files", "--apply"]) == 1
+
+    assert "must be a mapping of keys" in capsys.readouterr().err
+    assert (repo / config.REPO_FILE).read_text(encoding="utf-8") == "- host\n"
