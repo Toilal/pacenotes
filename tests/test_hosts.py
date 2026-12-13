@@ -13,6 +13,7 @@ from pacenotes.host import HostError
 from tests.conftest import FakeGh, FakeGit, FakeGlab
 
 pytestmark = pytest.mark.real_host
+SSH_HOST = hosts.ssh_host
 
 
 @pytest.fixture
@@ -256,3 +257,65 @@ def test_a_command_that_reaches_an_unknown_host_says_so(
     assert main(["show", "3"]) == 1
 
     assert "cannot tell which host bitbucket.org is" in capsys.readouterr().err
+
+
+def test_an_ssh_alias_reaches_the_host_it_stands_for(
+    checkout: Path, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _remote(fake_git, "git@gitlab-work:team/app.git")
+    aliases = {"gitlab-work": "gitlab.com"}
+    monkeypatch.setattr(hosts, "ssh_host", lambda alias: aliases.get(alias, alias))
+
+    found = hosts.find(None)
+
+    assert isinstance(found, gitlab.GitLab)
+    assert (found.project, found.hostname) == ("team/app", "gitlab.com")
+
+
+def test_an_https_remote_is_not_read_as_an_alias(
+    checkout: Path, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _remote(fake_git, "https://gitlab.example.org/team/app.git")
+    monkeypatch.setattr(hosts, "ssh_host", lambda alias: "elsewhere")
+
+    found = hosts.find(None)
+
+    assert isinstance(found, gitlab.GitLab)
+    assert found.hostname == "gitlab.example.org"
+
+
+@pytest.mark.parametrize(
+    ("shown", "host"),
+    [
+        ("user git\nhostname gitlab.com\nport 22\n", "gitlab.com"),
+        ("port 22\n", "alias"),
+    ],
+)
+def test_ssh_tells_the_host_of_an_alias(
+    monkeypatch: pytest.MonkeyPatch, shown: str, host: str
+) -> None:
+    import subprocess
+
+    ran: list[list[str]] = []
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        ran.append(args)
+        return subprocess.CompletedProcess(args, 0, shown, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    assert SSH_HOST("alias") == host
+    assert ran == [["ssh", "-G", "alias"]]
+
+
+def test_without_ssh_an_alias_stands_for_itself(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    def missing(args: list[str], **kwargs: object) -> None:
+        raise FileNotFoundError(args[0])
+
+    monkeypatch.setattr(subprocess, "run", missing)
+
+    assert SSH_HOST("gitlab-work") == "gitlab-work"

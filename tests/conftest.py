@@ -49,6 +49,12 @@ def github_host(
         monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(repo))
 
 
+@pytest.fixture(autouse=True)
+def no_ssh_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An SSH alias stands for itself: no test reads `~/.ssh/config`."""
+    monkeypatch.setattr(hosts, "ssh_host", lambda alias: alias)
+
+
 Answer = Callable[[list[str]], Any]
 
 

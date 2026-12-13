@@ -5,6 +5,7 @@ in to it."""
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from typing import Any, cast
 
@@ -24,6 +25,29 @@ def where(address: str) -> tuple[str, str] | None:
     if not found or "/" not in found[2]:
         return None
     return found[1].lower(), found[2]
+
+
+def ssh_host(alias: str) -> str:
+    """The host an SSH alias stands for, as `ssh -G` reads `~/.ssh/config`, else the
+    alias."""
+    try:
+        shown = subprocess.run(
+            ["ssh", "-G", alias], capture_output=True, text=True, timeout=10, check=True
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return alias
+    found = re.search(r"^hostname\s+(\S+)\s*$", shown, re.M)
+    return found[1].lower() if found else alias
+
+
+def _reached(address: str) -> tuple[str, str] | None:
+    """The host's name and the repository's path git reaches at that address: an SSH
+    one's alias read as the host it stands for."""
+    found = where(address)
+    if found is None:
+        return None
+    ssh = address.startswith("ssh://") or "://" not in address
+    return (ssh_host(found[0]), found[1]) if ssh else found
 
 
 def _remote(root: Path | None) -> str:
@@ -59,8 +83,8 @@ def find(repo: str | None) -> Host:
     by its path or its address: the one its remote's name says, else the `host` key,
     else the one whose CLI alone is logged in to it. With no remote, GitHub, unless
     the key says GitLab for `repo`."""
-    given = where(repo) if repo and "://" in repo else None
-    remote = given or where(_remote(templates.repo_root(Path.cwd())))
+    given = _reached(repo) if repo and "://" in repo else None
+    remote = given or _reached(_remote(templates.repo_root(Path.cwd())))
     if remote is None:
         if repo and config.for_checkout(repo).get("host") == GITLAB:
             return _gitlab(repo, "gitlab.com")
