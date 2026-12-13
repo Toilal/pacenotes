@@ -22,7 +22,9 @@ def run(args: Sequence[str], hostname: str) -> str:
     """`glab api ARGS` on the host, the endpoint first in `args`."""
     argv = ["glab", "api", *args, "--hostname", hostname]
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            argv, capture_output=True, encoding="utf-8", errors="replace", check=False
+        )
     except FileNotFoundError:
         raise GlabError(
             "the GitLab CLI `glab` is not installed: https://gitlab.com/gitlab-org/cli"
@@ -82,7 +84,8 @@ def logged_in(hostname: str) -> bool:
         done = subprocess.run(
             ["glab", "auth", "status", "--hostname", hostname],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except FileNotFoundError:

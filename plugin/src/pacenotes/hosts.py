@@ -32,7 +32,12 @@ def ssh_host(alias: str) -> str:
     alias."""
     try:
         shown = subprocess.run(
-            ["ssh", "-G", alias], capture_output=True, text=True, timeout=10, check=True
+            ["ssh", "-G", alias],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            check=True,
         ).stdout
     except (OSError, subprocess.SubprocessError):
         return alias

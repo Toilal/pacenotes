@@ -27,7 +27,9 @@ def run(
     """gh's output; `accept` the exit codes that still give one."""
     argv = ["gh", *args, *(["--repo", repo] if repo else [])]
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            argv, capture_output=True, encoding="utf-8", errors="replace", check=False
+        )
     except FileNotFoundError:
         raise GhError(
             "the GitHub CLI `gh` is not installed: https://cli.github.com"
@@ -111,7 +113,8 @@ def logged_in(hostname: str) -> bool:
         done = subprocess.run(
             ["gh", "auth", "status", "--hostname", hostname],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except FileNotFoundError:
