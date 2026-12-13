@@ -17,6 +17,7 @@ WAITS_ON = "issues waiting on others"
 CHANGE_REQUESTS = "change requests"
 OPEN, CLOSED, MERGED = "open", "closed", "merged"
 PASSED, FAILED, PENDING, SKIPPED = "passed", "failed", "pending", "skipped"
+BLOCKED = "blocked"
 
 
 class HostError(Exception):
@@ -70,8 +71,8 @@ class Words:
 
 @dataclass(frozen=True)
 class Check:
-    """A check of a change request: its state one of PASSED, FAILED, PENDING and
-    SKIPPED."""
+    """A check of a change request: its state one of PASSED, FAILED, PENDING, SKIPPED
+    and BLOCKED, one that waits on someone to start it."""
 
     name: str
     state: str

@@ -12,6 +12,7 @@ from urllib.parse import quote, urlencode
 
 from pacenotes import glab
 from pacenotes.host import (
+    BLOCKED,
     CLOSED,
     FAILED,
     MERGED,
@@ -36,7 +37,6 @@ JOBS = {
     "failed": FAILED,
     "canceled": FAILED,
     "skipped": SKIPPED,
-    "manual": SKIPPED,
 }
 RUNNING = {"created", "pending", "running", "preparing", "waiting_for_resource"}
 DRAFT = re.compile(r"^\s*(?:\[draft\]|\(draft\)|draft:)\s*", re.I)
@@ -61,6 +61,15 @@ def _text(value: Any) -> str:
 
 def home_of(url: str) -> str:
     return re.split(r"/-/(?:issues|merge_requests)/", url, maxsplit=1)[0]
+
+
+def _state(job: dict[str, Any], held: bool) -> str:
+    status, optional = job.get("status"), job.get("allow_failure")
+    if status in ("failed", "manual") and optional:
+        return SKIPPED
+    if status == "manual" or (status == "created" and held):
+        return BLOCKED
+    return JOBS.get(str(status), PENDING)
 
 
 def _numbers(items: Sequence[Mapping[str, Any]], within: str) -> tuple[int, ...]:
@@ -400,13 +409,8 @@ class GitLab:
         pipeline = item.get("head_pipeline") or {}
         if not pipeline or pipeline.get("sha") != item.get("sha"):
             return []
+        held = pipeline.get("status") == "manual"
         return [
-            Check(
-                str(job["name"]),
-                SKIPPED
-                if job.get("status") == "failed" and job.get("allow_failure")
-                else JOBS.get(str(job.get("status")), PENDING),
-                str(job.get("web_url") or ""),
-            )
+            Check(str(job["name"]), _state(job, held), str(job.get("web_url") or ""))
             for job in self._pages(f"pipelines/{pipeline['id']}/jobs")
         ]

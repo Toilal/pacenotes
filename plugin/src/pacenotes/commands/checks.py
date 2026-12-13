@@ -5,6 +5,7 @@ import time
 
 from pacenotes import review_place
 from pacenotes.host import (
+    BLOCKED,
     CHANGE_REQUESTS,
     FAILED,
     PENDING,
@@ -46,7 +47,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return 1
     print(_shown(checks))
     states = {check.state for check in checks}
-    held = sorted(states & {FAILED, PENDING})
+    held = sorted(states & {BLOCKED, FAILED, PENDING})
     print(
         f"{host.words.of(pull.number)}: "
         + (

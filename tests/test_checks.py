@@ -130,3 +130,23 @@ def test_a_check_cancelled_on_github_failed(fake_gh: FakeGh) -> None:
     )
 
     assert GitHub("o/r").checks(9) == [Check("ci", "failed")]
+
+
+def test_watch_does_not_wait_on_a_blocked_check(
+    world: GitHubWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from pacenotes.github import GitHub
+
+    found = [Check("tests", "passed"), Check("deploy", "blocked")]
+    monkeypatch.setattr(GitHub, "checks", lambda self, number: found)
+    waited: list[float] = []
+    monkeypatch.setattr(checks.time, "sleep", waited.append)
+
+    assert main(["checks", "5", "--watch"]) == 1
+
+    assert waited == []
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "PR #9: 2 check(s), blocked left"
+    )

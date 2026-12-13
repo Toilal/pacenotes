@@ -103,3 +103,30 @@ def test_a_pipeline_of_an_older_commit_is_no_check(fake_glab: FakeGlab) -> None:
     world.requests[9]["head_pipeline"]["sha"] = SHA
 
     assert world.host().checks(9) == []
+
+
+@pytest.mark.parametrize(
+    ("job", "pipeline", "state"),
+    [
+        ({"status": "manual", "allow_failure": False}, "manual", "blocked"),
+        ({"status": "created"}, "manual", "blocked"),
+        ({"status": "manual", "allow_failure": True}, "running", "skipped"),
+        ({"status": "created"}, "running", "pending"),
+        ({"status": "failed", "allow_failure": True}, "running", "skipped"),
+        ({"status": "success"}, "success", "passed"),
+    ],
+)
+def test_a_job_that_waits_on_someone_is_blocked(
+    fake_glab: FakeGlab, job: dict[str, object], pipeline: str, state: str
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", "passed"))
+    world.requests[9]["head_pipeline"]["status"] = pipeline
+    fake_glab.on(
+        "GET",
+        f"{world.BASE}/pipelines/90/jobs",
+        returns=[{"name": "deploy", "web_url": "", **job}],
+    )
+
+    assert world.host().checks(9) == [Check("deploy", state)]
