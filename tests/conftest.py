@@ -131,7 +131,7 @@ class FakeGit:
     def on(self, *prefix: str, returns: str = "", fails: str | None = None) -> None:
         self.answers[prefix] = git.GitError(fails) if fails is not None else returns
 
-    def run(self, args: Sequence[str], cwd: Path) -> str:
+    def run(self, args: Sequence[str], cwd: Path, *, hooks: bool = True) -> str:
         self.calls.append(list(args))
         for prefix in sorted(self.answers, key=len, reverse=True):
             if tuple(args[: len(prefix)]) == prefix:

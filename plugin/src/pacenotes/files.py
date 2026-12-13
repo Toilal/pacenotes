@@ -592,9 +592,9 @@ def create(root: Path) -> list[str]:
                 _has(main, f"refs/heads/{BRANCH}")
                 or _has(main, f"refs/remotes/origin/{BRANCH}")
             ):
-                git.run(["branch", BRANCH, _first_commit(main)], main)
+                git.run(["branch", BRANCH, _first_commit(main)], main, hooks=False)
             git.run(["worktree", "prune"], main)
-            git.run(["worktree", "add", str(folder), BRANCH], main)
+            git.run(["worktree", "add", str(folder), BRANCH], main, hooks=False)
         except git.GitError as error:
             raise HostError(f"{folder} cannot be made: {error}") from None
         done.append(f"{FOLDER.as_posix()}/: a worktree of {BRANCH}")

@@ -4,6 +4,7 @@ pull request's branch pushed from it."""
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import subprocess
 import time
@@ -22,9 +23,11 @@ REF_RACE = re.compile(
 FETCH_WAIT = (0.5, 1, 2)
 
 
-def run(args: Sequence[str], cwd: Path) -> str:
+def run(args: Sequence[str], cwd: Path, *, hooks: bool = True) -> str:
+    """Runs git; without `hooks`, none of the repository's hooks runs."""
+    unhooked = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
     done = subprocess.run(
-        ["git", *args],
+        ["git", *unhooked, *args],
         cwd=cwd,
         capture_output=True,
         encoding="utf-8",
@@ -75,13 +78,12 @@ def commit(
     root: Path, paths: Sequence[Path], message: str, *, hooks: bool = True
 ) -> bool:
     """Commits these paths alone; False when they hold nothing new. Without `hooks`,
-    the repository's commit hooks, which are its code's, do not run."""
+    none of the repository's hooks, which are its code's, runs."""
     names = [str(path.relative_to(root)) for path in paths]
-    run(["add", "--", *names], root)
+    run(["add", "--", *names], root, hooks=hooks)
     if not run(["diff", "--cached", "--name-only", "--", *names], root).strip():
         return False
-    unhooked = [] if hooks else ["--no-verify"]
-    run(["commit", "--only", *unhooked, "-m", message, "--", *names], root)
+    run(["commit", "--only", "-m", message, "--", *names], root, hooks=hooks)
     return True
 
 

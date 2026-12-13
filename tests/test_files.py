@@ -289,24 +289,85 @@ def test_a_folder_in_the_way_of_the_issues_worktree_is_refused(
         files.create(root)
 
 
-@pytest.mark.parametrize("hook", ["pre-commit", "commit-msg"])
+def _hooks_folder(repo: Path) -> Path:
+    hooks = Path(git.run(["rev-parse", "--git-path", "hooks"], repo).strip())
+    return hooks if hooks.is_absolute() else repo / hooks
+
+
+def _refusing_hooks(hooks: Path, *names: str) -> Path:
+    """Hooks that leave a mark when they run, then refuse; the mark's folder."""
+    hooks.mkdir(parents=True, exist_ok=True)
+    marks = hooks.parent / "marks"
+    marks.mkdir(exist_ok=True)
+    for name in names:
+        hook = hooks / name
+        hook.write_text(f"#!/bin/sh\ntouch {marks / name}\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+    return marks
+
+
+ISSUE_HOOKS = [
+    "pre-commit",
+    "prepare-commit-msg",
+    "commit-msg",
+    "post-commit",
+    "reference-transaction",
+]
+
+
+@pytest.mark.parametrize("hook", ISSUE_HOOKS)
 def test_the_codes_commit_hooks_do_not_run_on_the_issues_branch(
     repo: Path, hook: str
 ) -> None:
-    hooks = Path(git.run(["rev-parse", "--git-path", "hooks"], repo).strip())
-    hooks = hooks if hooks.is_absolute() else repo / hooks
-    hooks.mkdir(exist_ok=True)
-    refusing = hooks / hook
-    refusing.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-    refusing.chmod(0o755)
+    marks = _refusing_hooks(_hooks_folder(repo), hook)
     folder = repo / files.FOLDER
 
     Files(folder).open_issue("One", "", [])
 
     assert _log(folder)[0] == "#1: opened, One"
+    assert git.run(["status", "--porcelain"], folder) == ""
+    assert list(marks.iterdir()) == []
+
+
+def test_hooks_named_by_the_repositorys_hooks_path_do_not_run_on_the_issues(
+    repo: Path,
+) -> None:
+    husky = repo / ".husky"
+    marks = _refusing_hooks(husky, *ISSUE_HOOKS)
+    git.run(["config", "core.hooksPath", str(husky)], repo)
+    folder = repo / files.FOLDER
+
+    Files(folder).open_issue("One", "", [])
+
+    assert _log(folder)[0] == "#1: opened, One"
+    assert list(marks.iterdir()) == []
+
+
+@pytest.mark.parametrize("hook", ["pre-commit", "prepare-commit-msg", "commit-msg"])
+def test_the_codes_own_commits_keep_their_hooks(repo: Path, hook: str) -> None:
+    _refusing_hooks(_hooks_folder(repo), hook)
     (repo / "code.txt").write_text("x", encoding="utf-8")
+
     with pytest.raises(git.GitError):
         git.commit(repo, [repo / "code.txt"], "code")
+
+
+def test_the_codes_checkout_hook_does_not_run_when_the_issues_worktree_is_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    files_repo.identity(monkeypatch)
+    git.run(["init", "--quiet", "-b", "main"], root)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "start"], root)
+    marks = _refusing_hooks(
+        _hooks_folder(root), "post-checkout", "reference-transaction"
+    )
+
+    files.create(root)
+
+    assert list(marks.iterdir()) == []
+    assert (root / files.FOLDER).is_dir()
 
 
 def test_issues_cut_at_a_limit_are_the_newest(repo: Path) -> None:
