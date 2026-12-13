@@ -216,7 +216,7 @@
           ],
           "minimum": 1,
           "default": 7,
-          "description": "How many ideas issue-ideate keeps at most."
+          "description": "How many ideas the ideate skill keeps at most."
         }
       },
       "additionalProperties": false
@@ -226,7 +226,7 @@
         "object",
         "null"
       ],
-      "description": "issue-audit: the agents that read the project, one per axis.",
+      "description": "The audit skill: the agents that read the project, one per axis.",
       "properties": {
         "model": {
           "enum": [
@@ -258,7 +258,7 @@
           ],
           "minimum": 1,
           "default": 10,
-          "description": "How many findings issue-audit shows at most, the most critical first."
+          "description": "How many findings the audit skill shows at most, the most critical first."
         }
       },
       "additionalProperties": false

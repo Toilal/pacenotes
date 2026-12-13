@@ -93,20 +93,20 @@ def _next(
     if status == "blocked":
         return {"skill": None, "why": "nothing until it is unblocked"}
     if status not in ("ready", "doing"):
-        return {"skill": "issue-refine", "why": "not specified yet"}
+        return {"skill": "refine", "why": "not specified yet"}
     if status == "ready":
-        return {"skill": "issue-implement", "why": "ready to build"}
+        return {"skill": "implement", "why": "ready to build"}
     if review is None:
         return {"skill": None, "why": "cannot tell, the review cannot be read"}
     if not (review.passes or review.opened):
-        return {"skill": "issue-implement", "why": "not reviewed yet"}
+        return {"skill": "implement", "why": "not reviewed yet"}
     if review.next_step() != CLEAN:
         left = [f.id for f in review.open()]
         why = review.blocking() or f"{', '.join(left)} to settle"
-        return {"skill": "issue-review", "why": why}
+        return {"skill": "review", "why": why}
     if held:
-        return {"skill": "issue-verify", "why": held}
-    return {"skill": "issue-merge", "why": "reviewed clean and accepted"}
+        return {"skill": "verify", "why": held}
+    return {"skill": "merge", "why": "reviewed clean and accepted"}
 
 
 def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:

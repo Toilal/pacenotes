@@ -11,19 +11,19 @@ was reviewed. Thirteen skills read and write them:
 
 | Skill | What it does |
 |---|---|
-| `/pacenotes:issue-setup` | sets a repository up: the labels, the issue and pull request templates in your language, the open issues brought to them |
-| `/pacenotes:issue-ideate` | looks for ideas with you, from a theme, a problem or nothing, digs into the ones you keep and opens their issues |
-| `/pacenotes:issue-audit` | reads the project for what is fragile or wrong, on technical axes (architecture, reliability, maintainability, tests, dependencies, security) and functional ones (consistency between features, the domain model, the interface), one agent per axis on a top-tier model, and opens an issue for each finding you keep |
-| `/pacenotes:issue-new` | opens an issue from a bug, an idea or the conversation, labelled, with a spec body |
-| `/pacenotes:issue-card` | shows an issue on one screen: why, what changes, what stays, the criteria, what is left to decide |
-| `/pacenotes:issue-refine` | reads the code, settles what the issue leaves open, writes it into its description and has you validate it |
-| `/pacenotes:issue-next` | picks the next issue to work on: refined first, then by priority, bugs first, smaller first |
-| `/pacenotes:issue-autopilot` | runs issues all the way without stopping, from refining to merging, one after the other |
-| `/pacenotes:issue-ship` | takes a ready issue to its merge, through the four skills below |
-| `/pacenotes:issue-implement` | builds an issue in a worktree, with its tests, and opens its draft pull request, described from the first commit |
-| `/pacenotes:issue-review` | reviews the branch and fixes what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who checks and sorts its findings, all in one comment of the pull request |
-| `/pacenotes:issue-verify` | proves each acceptance criterion from the branch and records the proof on the issue |
-| `/pacenotes:issue-merge` | lands the pull request: branch up to date, checks green, the acceptance and review gates, merge, cleanup |
+| `/pacenotes:setup` | sets a repository up: the labels, the issue and pull request templates in your language, the open issues brought to them |
+| `/pacenotes:ideate` | looks for ideas with you, from a theme, a problem or nothing, digs into the ones you keep and opens their issues |
+| `/pacenotes:audit` | reads the project for what is fragile or wrong, on technical axes (architecture, reliability, maintainability, tests, dependencies, security) and functional ones (consistency between features, the domain model, the interface), one agent per axis on a top-tier model, and opens an issue for each finding you keep |
+| `/pacenotes:new` | opens an issue from a bug, an idea or the conversation, labelled, with a spec body |
+| `/pacenotes:card` | shows an issue on one screen: why, what changes, what stays, the criteria, what is left to decide |
+| `/pacenotes:refine` | reads the code, settles what the issue leaves open, writes it into its description and has you validate it |
+| `/pacenotes:next` | picks the next issue to work on: refined first, then by priority, bugs first, smaller first |
+| `/pacenotes:autopilot` | runs issues all the way without stopping, from refining to merging, one after the other |
+| `/pacenotes:ship` | takes a ready issue to its merge, through the four skills below |
+| `/pacenotes:implement` | builds an issue in a worktree, with its tests, and opens its draft pull request, described from the first commit |
+| `/pacenotes:review` | reviews the branch and fixes what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who checks and sorts its findings, all in one comment of the pull request |
+| `/pacenotes:verify` | proves each acceptance criterion from the branch and records the proof on the issue |
+| `/pacenotes:merge` | lands the pull request: branch up to date, checks green, the acceptance and review gates, merge, cleanup |
 
 Issues (feature, bug, technical task) and pull requests are written from templates in 14
 languages, English by default, whose sections carry invisible anchors the skills fill
@@ -67,7 +67,7 @@ GitLab, and [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17
 which runs its Python code: at the first run, uv downloads Python 3.12 or newer if the
 machine has none, and the libraries the plugin asks for, and keeps them in its own
 folders (`uv cache dir`, `uv python dir`); the runs after it need no network. Then, in
-a repository, run `/pacenotes:issue-setup`
+a repository, run `/pacenotes:setup`
 (or ask Claude *"set up pacenotes"*): it creates the labels, installs the
 templates in the language you pick and labels the open issues, asking before each
 change. The labels and what each means are in

@@ -39,9 +39,9 @@ A one-line change inside a data migration is not `XS`.
 ## The life of an issue
 
 ```
-issue-new ──► status:refine ──issue-refine──► status:ready ──issue-ship──► status:doing ──merge──► closed
-                                                                               │
-                                                                               └──► status:blocked
+new ──► status:refine ──refine──► status:ready ──ship──► status:doing ──merge──► closed
+                                                             │
+                                                             └──► status:blocked
 ```
 
 - An open issue without a status counts as `refine`.

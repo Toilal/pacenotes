@@ -45,7 +45,7 @@ To try the Codex version, add the clone as a marketplace in a throwaway Codex ho
 ```sh
 export CODEX_HOME="$(mktemp -d)"
 codex plugin marketplace add "$PWD" && codex plugin add pacenotes@pacenotes
-codex debug prompt-input | grep -o 'pacenotes:issue-[a-z]*' | sort -u
+codex debug prompt-input | grep -o 'pacenotes:[a-z]*' | sort -u
 ```
 
 ## Running your working copy as the plugin

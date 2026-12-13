@@ -9,27 +9,26 @@ development. It
 ships as a Claude Code plugin named `pacenotes` (thirteen skills, also slash commands
 `/pacenotes:…`), as a Codex plugin with the same skills worded for it, and as a Python CLI (PyPI `pacenotes`) the skills run:
 
-- `issue-setup`: set a repository up (labels, issue and pull request templates, open
-  issues brought to them);
-- `issue-ideate`: find ideas with the user, sort them and dig into the ones kept, then
-  open them through `issue-new`;
-- `issue-audit`: read the project for what is fragile or wrong, technically and
+- `setup`: set a repository up (labels, issue and pull request templates, open issues
+  brought to them);
+- `ideate`: find ideas with the user, sort them and dig into the ones kept, then open
+  them through `new`;
+- `audit`: read the project for what is fragile or wrong, technically and
   functionally, one agent per axis on the model `audit.model` names, sort the findings
-  with the user, open the ones kept through `issue-new`;
-- `issue-new`: open an issue from its template, labelled;
-- `issue-card`: show an issue on one screen, alone, after `issue-new` or in
-  `issue-refine`;
-- `issue-refine`: settle what an issue leaves open, write it into its description (never
-  a comment), have the user validate it;
-- `issue-next`: rank the open issues and pick the next one;
-- `issue-autopilot`: run issues all the way without stopping: `issue-refine`, then
-  `issue-ship`, one issue after the other;
-- `issue-ship`: take a ready issue to its merge, through the four skills below;
-- `issue-implement`: build it in a Claude worktree, with tests and a draft PR;
-- `issue-review`: the review loop: at each pass, Claude Code's native `code-review`,
+  with the user, open the ones kept through `new`;
+- `new`: open an issue from its template, labelled;
+- `card`: show an issue on one screen, alone, after `new` or in `refine`;
+- `refine`: settle what an issue leaves open, write it into its description (never a
+  comment), have the user validate it;
+- `next`: rank the open issues and pick the next one;
+- `autopilot`: run issues all the way without stopping: `refine`, then `ship`, one
+  issue after the other;
+- `ship`: take a ready issue to its merge, through the four skills below;
+- `implement`: build it in a Claude worktree, with tests and a draft PR;
+- `review`: the review loop: at each pass, Claude Code's native `code-review`,
   then a fresh reviewer who sorts its findings, all in one comment of the pull request;
-- `issue-verify`: prove each acceptance criterion and record it on the issue;
-- `issue-merge`: the merge gate, the PR description, the merge, the cleanup.
+- `verify`: prove each acceptance criterion and record it on the issue;
+- `merge`: the merge gate, the PR description, the merge, the cleanup.
 
 A skill does one thing and hands the rest to another (`Skill` tool) instead of
 restating its rules. It says what to decide, not what the CLI prints or does by itself.
@@ -201,7 +200,7 @@ module is imported only when it runs.
 - **The CLI does the work, the skills decide**: anything mechanical (labels, templates,
   setting an issue up, reading it, filling sections, ticking boxes, status changes,
   the review's loop and comment, the pull request and its merge) is a command;
-  a skill decides (kind, priority, wording) and writes content. `issue-setup` only
+  a skill decides (kind, priority, wording) and writes content. `setup` only
   runs `pacenotes setup`. A new step a skill would do by hand becomes a command first.
 - **The skills are generic**: they work in any repository, reading its `CLAUDE.md`,
   history and settings for its rules (language, commit convention, merge method,

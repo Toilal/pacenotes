@@ -102,10 +102,10 @@ sections without their hints (the empty ones only named), and its comments unles
 It ends with `next:`, the skill to run now and why, from the first case that holds: the
 issue closed, nothing; an open blocker, nothing until it is closed; `status:blocked`,
 nothing; neither `status:ready` nor `status:doing`,
-`issue-refine`; `status:ready` or no review pass yet, `issue-implement`; the review not
+`refine`; `status:ready` or no review pass yet, `implement`; the review not
 clean (a finding open, a minor one included, a pass under way, fixes not reviewed again),
-`issue-review`; the acceptance holding the merge back, `issue-verify`; otherwise
-`issue-merge`. A review that cannot be read gives no skill. `--json` gives it as
+`review`; the acceptance holding the merge back, `verify`; otherwise
+`merge`. A review that cannot be read gives no skill. `--json` gives it as
 `"next": {"skill": ..., "why": ...}`, `skill` `null` when there is none to run.
 
 ```
@@ -521,16 +521,16 @@ on any error.
 
 | Skill | Runs | Hands off to |
 |---|---|---|
-| `issue-setup` | `setup`, `set`, `adopt` | |
-| `issue-ideate` | `issues`, `show`, `search`, `config`, `decisions` | `issue-new`, `issue-refine` |
-| `issue-audit` | `next`, `search`, `config` | `issue-new`, `issue-refine` |
-| `issue-new` | `labels`, `search`, `template`, `new`, `config` | `issue-setup`, `issue-card`, `issue-refine` |
-| `issue-card` | `show` | |
-| `issue-next` | `next`, `labels` | `issue-setup`, `issue-ship`, `issue-refine`, `issue-autopilot` |
-| `issue-refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `issue-card`, `issue-ship` |
-| `issue-autopilot` | `next`, `show` | `issue-new`, `issue-refine`, `issue-ship` |
-| `issue-ship` | `show`, `config` | `issue-refine`, `issue-autopilot`, `issue-implement`, `issue-review`, `issue-verify`, `issue-merge` |
-| `issue-implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `issue-refine` |
-| `issue-review` | `review`, `show`, `pr`, `config` | `issue-new` |
-| `issue-verify` | `ac`, `section`, `pr`, `config` | `issue-review` |
-| `issue-merge` | `pr`, `checks`, `merge`, `config` | `issue-verify`, `issue-review` |
+| `setup` | `setup`, `set`, `adopt` | |
+| `ideate` | `issues`, `show`, `search`, `config`, `decisions` | `new`, `refine` |
+| `audit` | `next`, `search`, `config` | `new`, `refine` |
+| `new` | `labels`, `search`, `template`, `new`, `config` | `setup`, `card`, `refine` |
+| `card` | `show` | |
+| `next` | `next`, `labels` | `setup`, `ship`, `refine`, `autopilot` |
+| `refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `card`, `ship` |
+| `autopilot` | `next`, `show` | `new`, `refine`, `ship` |
+| `ship` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
+| `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |
+| `review` | `review`, `show`, `pr`, `config` | `new` |
+| `verify` | `ac`, `section`, `pr`, `config` | `review` |
+| `merge` | `pr`, `checks`, `merge`, `config` | `verify`, `review` |

@@ -1,0 +1,41 @@
+---
+name: setup
+description: "Set pacenotes up in this repository: its labels on its host, its issue and pull request templates in the language chosen, and the open issues rewritten on them. 'set up pacenotes', 'install the issue templates', 'migrate our issues'."
+---
+
+# Set pacenotes up
+
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+`<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
+uv failing on its folders or its downloads, as in Codex's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-codexs-sandbox,
+and stop.
+Talk to the user in their language; ask them with a numbered list of choices, the recommended
+option first.
+
+One script does it all, from the repository's checkout: the labels on the host, the
+templates of the issues and of the pull requests, committed, and with `--adopt` the open
+issues rewritten on theirs, their text kept.
+
+```
+pacenotes setup --lang LANG [--map OLD=NEW]…                    # shows the plan, changes nothing
+pacenotes setup --lang LANG [--map OLD=NEW]… --apply [--adopt]   # does it
+```
+
+1. **Language**: what it was given: the args of the skill that runs it, else the user's request, else that of the repository's issues and docs, among `en`,
+   `fr`, `de`, `es`, `it`, `pt`, `nl`, `pl`, `ru`, `uk`, `tr`, `ja`, `zh`, `ko`.
+2. Run the plan and show its output as it is.
+   - **The repository's own labels**, listed after pacenotes' ones: propose a mapping
+     for each whose name or description tells a kind, a priority, a size or a status
+     (`--map "roadmap=type:feature"`, `--map "priority: medium=priority:medium"`). Ask
+     the user which to keep, one question with them all; then run the plan again with
+     the mappings kept, and show it.
+3. Ask: apply and adopt the open issues (when the plan lists some), apply without them
+   (recommended when they are many or carefully written), or cancel.
+4. Apply, and show the output.
+5. Say what is left: push the templates' commit the way the repository does, commit the
+   line written in `CLAUDE.md` when the repository versions that file, and for each
+   issue listed without a kind, `pacenotes set <N> --kind bug` (or another) then
+   `pacenotes adopt <N> --lang LANG --apply`.

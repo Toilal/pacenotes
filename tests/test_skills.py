@@ -34,12 +34,12 @@ in_both = pytest.mark.parametrize(
 # them: one ending in `:*` matches its command line alone or followed by a space and
 # anything; one without `*` matches that exact command line and no other.
 PRE_APPROVED = {
-    "issue-audit": ["next:*", "search:*", "config:*"],
-    "issue-card": ["show:*"],
-    "issue-ideate": ["issues:*", "show:*", "search:*", "config:*", "decisions:*"],
-    "issue-new": ["labels", "template:*", "search:*", "config:*"],
-    "issue-next": ["next:*", "labels"],
-    "issue-refine": [
+    "audit": ["next:*", "search:*", "config:*"],
+    "card": ["show:*"],
+    "ideate": ["issues:*", "show:*", "search:*", "config:*", "decisions:*"],
+    "new": ["labels", "template:*", "search:*", "config:*"],
+    "next": ["next:*", "labels"],
+    "refine": [
         "show:*",
         "labels",
         "section:*",
@@ -49,13 +49,13 @@ PRE_APPROVED = {
         "config:*",
         "decisions:*",
     ],
-    "issue-autopilot": ["next:*", "show:*"],
-    "issue-implement": ["show:*", "set:*", "branch:*", "config:*", "decisions:*"],
-    "issue-merge": ["checks:*", "config:*"],
-    "issue-review": ["review:*", "show:*", "config:*"],
-    "issue-setup": [],
-    "issue-ship": ["show:*", "config:*"],
-    "issue-verify": ["ac:*", "section:*", "config:*"],
+    "autopilot": ["next:*", "show:*"],
+    "implement": ["show:*", "set:*", "branch:*", "config:*", "decisions:*"],
+    "merge": ["checks:*", "config:*"],
+    "review": ["review:*", "show:*", "config:*"],
+    "setup": [],
+    "ship": ["show:*", "config:*"],
+    "verify": ["ac:*", "section:*", "config:*"],
 }
 
 # What several skills need to say, in the same words in each.
@@ -109,12 +109,12 @@ ADVISOR = (
 )
 # When each skill that asks for the advisor does, after the paragraph they share.
 ADVISOR_MOMENTS = {
-    "issue-refine": "**The advisor**, size `M` or more (none yet: as the points "
+    "refine": "**The advisor**, size `M` or more (none yet: as the points "
     "settled make it, else `M`): the points settled, before they are written, "
     "submitted with what was left out.",
-    "issue-implement": "**The advisor**, size `M` or more (none counts as `M`): the "
+    "implement": "**The advisor**, size `M` or more (none counts as `M`): the "
     "approach, before the first change, submitted with the one set aside.",
-    "issue-review": "**The advisor**, any size: the fix of a critical or major "
+    "review": "**The advisor**, any size: the fix of a critical or major "
     "finding, ready, before its commit, submitted with the rule it follows and the "
     "cases it decides.",
 }
@@ -130,37 +130,37 @@ SHARED = {
     UV_MISSING: set(PRE_APPROVED),
     UV_SANDBOXED: set(PRE_APPROVED),
     WRITES: {
-        "issue-new",
-        "issue-refine",
-        "issue-implement",
-        "issue-review",
-        "issue-verify",
-        "issue-merge",
+        "new",
+        "refine",
+        "implement",
+        "review",
+        "verify",
+        "merge",
     },
-    WRITES_ISSUE: {"issue-new", "issue-refine", "issue-review", "issue-verify"},
+    WRITES_ISSUE: {"new", "refine", "review", "verify"},
     AUTONOMY: {
-        "issue-new",
-        "issue-refine",
-        "issue-ship",
-        "issue-implement",
-        "issue-review",
-        "issue-verify",
-        "issue-merge",
+        "new",
+        "refine",
+        "ship",
+        "implement",
+        "review",
+        "verify",
+        "merge",
     },
     CONFIGURED_AUTONOMY: {
-        "issue-new",
-        "issue-refine",
-        "issue-ship",
-        "issue-implement",
-        "issue-review",
-        "issue-verify",
-        "issue-merge",
+        "new",
+        "refine",
+        "ship",
+        "implement",
+        "review",
+        "verify",
+        "merge",
     },
-    DESCRIPTION: {"issue-review", "issue-merge"},
+    DESCRIPTION: {"review", "merge"},
     ADVISOR: set(ADVISOR_MOMENTS),
-    DELEGATES: {"issue-autopilot", "issue-ship"},
-    CHECKOUT: {"issue-review", "issue-verify", "issue-merge"},
-    REMINDS: {"issue-ideate", "issue-refine", "issue-implement"},
+    DELEGATES: {"autopilot", "ship"},
+    CHECKOUT: {"review", "verify", "merge"},
+    REMINDS: {"ideate", "refine", "implement"},
 }
 
 
@@ -303,7 +303,7 @@ def test_the_skills_that_ask_for_the_advisor_say_when(path: Path) -> None:
 
 
 @pytest.mark.parametrize("version", ["skills", "codex-skills"])
-@pytest.mark.parametrize("name", ["issue-ship", "issue-autopilot"])
+@pytest.mark.parametrize("name", ["ship", "autopilot"])
 def test_resuming_an_issue_follows_the_next_line_of_show_alone(
     name: str, version: str
 ) -> None:
@@ -317,7 +317,7 @@ def test_resuming_an_issue_follows_the_next_line_of_show_alone(
 
 
 def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> None:
-    body = " ".join(_body(PLUGIN / "skills" / "issue-implement" / "SKILL.md").split())
+    body = " ".join(_body(PLUGIN / "skills" / "implement" / "SKILL.md").split())
 
     assert (
         "2. **Worktree**: `git fetch --prune`, then `pacenotes branch <N>`, the first "
@@ -342,7 +342,7 @@ def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> Non
 
 
 def test_autopilot_leaves_an_issue_only_when_there_is_nothing_to_run() -> None:
-    body = " ".join(_body(PLUGIN / "skills" / "issue-autopilot" / "SKILL.md").split())
+    body = " ".join(_body(PLUGIN / "skills" / "autopilot" / "SKILL.md").split())
 
     assert "- `nothing`, closed or blocked: leave it, go on to the next one;" in body
     assert "- `cannot tell`: stop the series, and say why." in body
@@ -376,24 +376,25 @@ def test_the_cli_reference_says_what_each_skill_runs_and_hands_off_to() -> None:
         skill: tuple(set(re.findall(r"`([a-z-]+)`", cell)) for cell in cells)
         for skill, *cells in rows
     }
+    names = {p.parent.name for p in SKILLS}
 
     assert listed == {
         p.parent.name: (
             {line.split()[1] for line in _shown(p)},
-            set(re.findall(r"`(issue-[a-z]+)`", _body(p))),
+            set(re.findall(r"`([a-z]+)`", _body(p))) & names,
         )
         for p in SKILLS
     }
 
 
 def test_the_pull_request_is_titled_in_the_repositorys_language() -> None:
-    skill = ROOT / "plugin" / "skills" / "issue-implement" / "SKILL.md"
+    skill = ROOT / "plugin" / "skills" / "implement" / "SKILL.md"
     text = " ".join(skill.read_text().split())
     assert "`--title` in the repository's language when the issue is in another" in text
 
 
 def test_the_pull_request_opens_with_its_description() -> None:
-    skill = PLUGIN / "skills" / "issue-implement" / "SKILL.md"
+    skill = PLUGIN / "skills" / "implement" / "SKILL.md"
     text = " ".join(skill.read_text().split())
     opens = "`pacenotes pr <N> --fill ID=FILE --fill ID=FILE` opens the draft PR"
     assert f"At the first commit, {opens}" in text
@@ -403,14 +404,14 @@ def test_the_pull_request_opens_with_its_description() -> None:
 def test_the_description_is_checked_before_the_review_and_before_the_merge() -> None:
     review, merge = (
         " ".join(_body(PLUGIN / "skills" / name / "SKILL.md").split())
-        for name in ("issue-review", "issue-merge")
+        for name in ("review", "merge")
     )
     assert f"**Before the first pass**, check the description. {DESCRIPTION}" in review
     assert f"**Description**: {DESCRIPTION} 4. **Merge**" in merge
 
 
 def test_the_author_of_a_review_only_settles() -> None:
-    skill = PLUGIN / "skills" / "issue-review" / "SKILL.md"
+    skill = PLUGIN / "skills" / "review" / "SKILL.md"
     text = " ".join(skill.read_text().split())
 
     assert "nor grade, translate, reword, filter or drop a finding" in text
@@ -419,7 +420,7 @@ def test_the_author_of_a_review_only_settles() -> None:
 
 
 def test_the_author_of_a_review_goes_back_to_the_cause() -> None:
-    skill = PLUGIN / "skills" / "issue-review" / "SKILL.md"
+    skill = PLUGIN / "skills" / "review" / "SKILL.md"
     text = " ".join(skill.read_text().split())
 
     assert "Reopened: its fix was the wrong one. Go back to the cause" in text
@@ -452,14 +453,14 @@ def test_nothing_has_pacenotes_leave_the_sandbox() -> None:
 
 
 def test_issue_next_leaves_its_default_limit_to_the_configuration() -> None:
-    body = _body(PLUGIN / "skills" / "issue-next" / "SKILL.md")
+    body = _body(PLUGIN / "skills" / "next" / "SKILL.md")
 
     assert not re.search(r"pacenotes next --limit \d", body)
     assert "pacenotes next`, with `--limit N` only when a count is given" in body
 
 
 def test_issue_review_leaves_the_answer_to_its_reviewer() -> None:
-    body = " ".join(_body(PLUGIN / "skills" / "issue-review" / "SKILL.md").split())
+    body = " ".join(_body(PLUGIN / "skills" / "review" / "SKILL.md").split())
 
     assert "That agent records its answer itself" in body
     assert "never copy, read nor complete it" in body
@@ -480,7 +481,7 @@ AUDIT_AXES = [
 
 
 def _audit() -> str:
-    return " ".join(_body(PLUGIN / "skills" / "issue-audit" / "SKILL.md").split())
+    return " ".join(_body(PLUGIN / "skills" / "audit" / "SKILL.md").split())
 
 
 def test_the_audit_reads_every_axis_in_its_own_agent_unless_narrowed() -> None:
@@ -511,7 +512,7 @@ def test_the_audit_leaves_ux_out_before_launching_when_there_is_no_interface() -
 
 
 def test_the_audits_description_names_every_axis_and_tech_debt() -> None:
-    path = PLUGIN / "skills" / "issue-audit" / "SKILL.md"
+    path = PLUGIN / "skills" / "audit" / "SKILL.md"
     description = json.loads(_frontmatter(path)["description"]).lower()
 
     assert "tech debt review" in description
@@ -550,7 +551,7 @@ def test_the_audit_shows_the_new_findings_and_opens_only_those_kept() -> None:
     assert "drop it if an issue covers it or turned it down" in body[sort:show]
     assert "`pacenotes config audit.findings`" in body[show:choose]
     assert "the most critical first" in body[show:choose]
-    assert "Open** each one kept with the `issue-new` skill" in body
+    assert "Open** each one kept with the `new` skill" in body
 
 
 def test_the_audit_changes_nothing_and_writes_nothing_before_the_user_chose() -> None:
@@ -565,7 +566,7 @@ def test_the_audit_changes_nothing_and_writes_nothing_before_the_user_chose() ->
 
 
 def test_ideas_start_from_the_issues_there_are() -> None:
-    body = " ".join(_body(PLUGIN / "skills" / "issue-ideate" / "SKILL.md").split())
+    body = " ".join(_body(PLUGIN / "skills" / "ideate" / "SKILL.md").split())
 
     frame, diverge = body.index("1. **Frame**"), body.index("2. **Diverge**")
     assert "`pacenotes issues`" in body[frame:diverge]
@@ -580,7 +581,7 @@ def test_ideas_start_from_the_issues_there_are() -> None:
 
 
 def test_ideate_says_what_to_decide_from_the_issues_not_what_they_print() -> None:
-    body = " ".join(_body(PLUGIN / "skills" / "issue-ideate" / "SKILL.md").split())
+    body = " ".join(_body(PLUGIN / "skills" / "ideate" / "SKILL.md").split())
 
     assert (
         "`pacenotes issues`, `pacenotes decisions`, and `pacenotes show OTHER "
@@ -590,8 +591,8 @@ def test_ideate_says_what_to_decide_from_the_issues_not_what_they_print() -> Non
 
 
 def test_a_prerequisite_found_is_linked_and_said() -> None:
-    new = " ".join(_body(PLUGIN / "skills" / "issue-new" / "SKILL.md").split())
-    refine = " ".join(_body(PLUGIN / "skills" / "issue-refine" / "SKILL.md").split())
+    new = " ".join(_body(PLUGIN / "skills" / "new" / "SKILL.md").split())
+    refine = " ".join(_body(PLUGIN / "skills" / "refine" / "SKILL.md").split())
 
     assert "An open issue it needs first, as its text or the code shows" in new
     assert "`--blocked-by OTHER` in step 6, and tell the user which." in new
@@ -600,7 +601,7 @@ def test_a_prerequisite_found_is_linked_and_said() -> None:
 
 
 def test_a_serious_fix_is_checked_before_its_commit() -> None:
-    body = " ".join(_body(PLUGIN / "skills" / "issue-review" / "SKILL.md").split())
+    body = " ".join(_body(PLUGIN / "skills" / "review" / "SKILL.md").split())
 
     assert (
         "Critical or major, before its commit: write in one sentence the rule the code "
@@ -617,7 +618,7 @@ def test_a_serious_fix_is_checked_before_its_commit() -> None:
     assert "to a fresh general-purpose agent (`Agent` tool, never a fork)" in body
 
 
-@pytest.mark.parametrize("name", ["issue-refine", "issue-implement"])
+@pytest.mark.parametrize("name", ["refine", "implement"])
 def test_the_decisions_on_the_files_touched_are_read_first(name: str) -> None:
     body = " ".join(_body(PLUGIN / "skills" / name / "SKILL.md").split())
 
@@ -625,7 +626,7 @@ def test_the_decisions_on_the_files_touched_are_read_first(name: str) -> None:
 
 
 def test_implement_writes_a_decision_with_its_code() -> None:
-    body = " ".join(_body(PLUGIN / "skills" / "issue-implement" / "SKILL.md").split())
+    body = " ".join(_body(PLUGIN / "skills" / "implement" / "SKILL.md").split())
 
     assert "that someone could reasonably question later" in body
     assert "gets its file, committed with its code" in body
@@ -633,7 +634,7 @@ def test_implement_writes_a_decision_with_its_code() -> None:
 
 
 def test_setup_leaves_the_claude_md_line_to_commit() -> None:
-    body = " ".join(_body(PLUGIN / "skills" / "issue-setup" / "SKILL.md").split())
+    body = " ".join(_body(PLUGIN / "skills" / "setup" / "SKILL.md").split())
 
     assert "commit the line written in `CLAUDE.md` when the repository versions" in body
 

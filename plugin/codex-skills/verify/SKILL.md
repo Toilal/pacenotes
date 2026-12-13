@@ -1,0 +1,45 @@
+---
+name: verify
+description: "Prove each acceptance criterion of an issue from its branch (a test, a command, a check) and record it on the issue, or defer one only a deployment can check. 'verify the criteria of #12', 'is #12 accepted'."
+---
+
+# Verify the acceptance criteria
+
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+`<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
+uv failing on its folders or its downloads, as in Codex's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-codexs-sandbox,
+and stop.
+Talk to the user in their language; ask them with a numbered list of choices, the recommended
+option first. What goes to git and to the host is in the repository's language, without
+personal data, credentials or internal names.
+An issue is written wholly in its own language (`language:` in what pacenotes prints;
+`not said`: the one its text is in): title, sections, criteria, findings and notes; only
+code, commands and names stay as they are.
+
+Arguments: what it was given: the args of the skill that runs it, else the user's request: the issue number, then `autonomy` to take the recommended
+answers and ask only about a decision that blocks.
+`pacenotes config autonomy` printing `true` counts as `autonomy` given.
+Run in the worktree of the issue's branch.
+
+`pacenotes ac <N>` lists the criteria and where each stands; lines it reports out of
+format: `pacenotes ac <N> --format`. For each one pending:
+
+- **The branch proves it**, by a test that fails without the change, a command and its
+  output, or a check run:
+  `pacenotes ac <N> AC-1 --proof "tests/test_inbox.py::test_empty"`. A command goes
+  between backticks, in single quotes; a check run is given by its link.
+- **Only a deployment can check it**:
+  `pacenotes ac <N> AC-3 --defer "where, when, what is measured"`.
+- **Nothing proves it**: work is left. Write the missing test, or the missing code and
+  have it reviewed with the `review` skill; commit, then `pacenotes pr <N>` pushes.
+- **It is wrong**: ask, then rewrite the whole list, one criterion a line:
+  `pacenotes section <N> --fill acceptance=FILE`. Those kept word for word keep their
+  status.
+
+Never mark one to get past the merge; `pacenotes ac <N> AC-1 --reset` undoes a mark.
+
+Done when nothing is pending. Report each criterion with its proof, or how to check it
+after deployment.

@@ -1,0 +1,66 @@
+---
+name: implement
+description: "Build a refined issue in a worktree: its branch, the change with its tests, a draft pull request from the first commit. 'implement #12', 'code this ticket', 'start on #12'."
+---
+
+# Implement an issue
+
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+`<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
+uv failing on its folders or its downloads, as in Codex's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-codexs-sandbox,
+and stop.
+Talk to the user in their language; ask them with a numbered list of choices, the recommended
+option first. What goes to git and to the host is in the repository's language, without
+personal data, credentials or internal names.
+
+Arguments: what it was given: the args of the skill that runs it, else the user's request: the issue number, then `autonomy` to take the recommended
+answers and ask only about a decision that blocks.
+`pacenotes config autonomy` printing `true` counts as `autonomy` given.
+
+Before going against a decision `pacenotes decisions` lists, say when it was taken, on
+which issue and why, then ask whether to keep it, the recommended answer, or go back on
+it; under `autonomy`, it is kept.
+
+1. **Start**: `pacenotes show <N> --comments none` is the spec. Neither
+   `status:ready` nor `status:doing`: stop, the `refine` skill comes first. Then
+   `pacenotes set <N> --status doing`.
+2. **Worktree**: `git fetch --prune`, then `pacenotes branch <N>`, the first issue's
+   number for several. When it says the work goes on the branch of the issue's open pull
+   request, continue there: in its worktree (`git worktree list`), else `git worktree add .claude/worktrees/NAME NAME`, where an issue started in either assistant goes on in the other; then `git pull --ff-only` when origin
+   has it (stop on a refusal: the two have diverged); checked out anywhere else: say so
+   instead of reusing it. When it refuses because branches are named for the issue
+   without an open pull request: stop and say so, whether their work goes on is the
+   user's to tell. Told it does: continue on it as on a pull request's branch. Told it
+   is over: name it as below, with `--new`. Otherwise its name is the one the
+   repository's `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` writes as a rule, else `pacenotes
+   branch <N> --desc WORDS`, `WORDS` a few in the repository's language (`pacenotes
+   branch <N> OTHER` for several issues on one branch); `git worktree add --no-track -b NAME .claude/worktrees/NAME origin/DEFAULT`, `DEFAULT` the default branch; refused, as the
+   name is taken: stop and say so. Set it up as the repository's docs say, and run every command of the issue in its folder from then on. Never run the
+   application against real data or services from there.
+3. **Build** every point of the spec, by the repository's `AGENTS.md`, `CLAUDE.md` files and
+   `CONTRIBUTING.md`:
+   - Each change comes with its tests and its docs. For a bug, the failing test first; a
+     race is made deterministic.
+   - Mutation-check what pins the change: break the code, see the test fail, restore it
+     from a saved copy (`git checkout` would drop the rest of the work).
+   - A migration is a new file, never an edit of an applied one.
+   - Before each commit, run the formatters, linters and tests. Messages follow the
+     history's style, attribution lines included only if it has them.
+   - At the first commit, `pacenotes pr <N> --fill ID=FILE --fill ID=FILE` opens the
+     draft PR, titled as the issue: `--title` in the repository's language when the issue
+     is in another. After later ones, `pacenotes pr <N>` alone pushes them.
+   - Its description is written from the issue, as if the change were done:
+     `pacenotes template pr` says what each section holds. Leave out those with nothing
+     to say. A template that is not pacenotes' is filled whole, with `--body FILE`.
+   - Before the first change, `pacenotes decisions --path PATH` on the files it touches.
+   - A choice of the spec that someone could reasonably question later, and that the
+     code does not explain, gets its file, committed with its code:
+     `pacenotes decisions add --issue <N> --title TITLE --why FILE --ruled-out FILE --path PATH`,
+     `--replaces NAME` when it goes back on one. Most issues have none; never an
+     implementation detail nor an open question.
+   - A decision the issue leaves open, or a scope it contradicts: ask.
+
+Report the PR, what was built and what the tests cover.

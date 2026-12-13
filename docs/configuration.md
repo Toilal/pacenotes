@@ -66,18 +66,19 @@ review:
 - `host` is the host of a repository whose remote's name says neither `github` nor
   `gitlab`, such as a self-managed GitLab; unset, the one whose CLI alone is logged in
   to it. With no remote, `host: gitlab` has `--repo` name a project on gitlab.com.
-- `merge.worktree` is what `issue-merge` does with the worktree once merged;
-  `ideate.ideas`, how many ideas `issue-ideate` keeps at most.
-- `audit` is how `issue-audit` reads the project: the model and effort of its agents,
-  one per axis, and how many findings it shows at most, the most critical first. A
-  model the session cannot run falls back to the session's, and the skill says so.
+- `merge.worktree` is what the `merge` skill does with the worktree once merged;
+  `ideate.ideas`, how many ideas the `ideate` skill keeps at most.
+- `audit` is how the `audit` skill reads the project: the model and effort of its
+  agents, one per axis, and how many findings it shows at most, the most critical
+  first. A model the session cannot run falls back to the session's, and the skill
+  says so.
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever
   clones it that they are no longer asked.
 - `advisor` is whether the skills ask for Claude Code's advisor (`/advisor`), when it is
-  on, at the three decisions that cost the most when wrong: `issue-refine` before
-  writing the issue and `issue-implement` before the first change (size `M` or more),
-  `issue-review` before committing the fix of a critical or major finding. `false`
+  on, at the three decisions that cost the most when wrong: `refine` before
+  writing the issue and `implement` before the first change (size `M` or more),
+  `review` before committing the fix of a critical or major finding. `false`
   stops them asking; Claude may still consult it by itself. No key turns the advisor on.
 - `status_block` is whether Claude ends each turn that called tools with three lines,
   in the language it talks to you in: what is still running, what comes next, what it

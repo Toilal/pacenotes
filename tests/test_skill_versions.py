@@ -181,9 +181,7 @@ def test_a_codex_skill_runs_the_cli_of_its_own_plugin(path: Path) -> None:
 
 
 def test_a_review_in_codex_has_its_native_findings_and_a_fresh_reviewer() -> None:
-    text = " ".join(
-        (ROOT / "plugin/codex-skills/issue-review/SKILL.md").read_text().split()
-    )
+    text = " ".join((ROOT / "plugin/codex-skills/review/SKILL.md").read_text().split())
 
     assert "Run `codex review --base BASE`" in text
     assert "write all its findings verbatim" in text.lower()
@@ -213,8 +211,8 @@ def test_codex_reads_its_own_skills_from_the_one_plugin_folder() -> None:
 
 def test_a_codex_skill_run_by_another_takes_the_args_it_was_given() -> None:
     skills = ROOT / "plugin" / "codex-skills"
-    ship = " ".join((skills / "issue-ship" / "SKILL.md").read_text().split())
-    refine = " ".join((skills / "issue-refine" / "SKILL.md").read_text().split())
+    ship = " ".join((skills / "ship" / "SKILL.md").read_text().split())
+    refine = " ".join((skills / "refine" / "SKILL.md").read_text().split())
     assert "with args `<N>`, plus `autonomy` when given" in ship
     assert "Arguments: what it was given: the args of the skill that runs it" in refine
 
@@ -228,11 +226,9 @@ def test_codex_is_told_to_install_the_last_release() -> None:
 
 
 def test_both_assistants_keep_an_issues_worktree_in_the_same_folder() -> None:
-    claude = " ".join(
-        (ROOT / "plugin/skills/issue-implement/SKILL.md").read_text().split()
-    )
+    claude = " ".join((ROOT / "plugin/skills/implement/SKILL.md").read_text().split())
     codex = " ".join(
-        (ROOT / "plugin/codex-skills/issue-implement/SKILL.md").read_text().split()
+        (ROOT / "plugin/codex-skills/implement/SKILL.md").read_text().split()
     )
     assert "in its worktree under `.claude/worktrees/` (`git worktree list`" in claude
     assert "`git worktree add .claude/worktrees/NAME NAME`" in codex
@@ -246,8 +242,8 @@ def test_both_assistants_keep_an_issues_worktree_in_the_same_folder() -> None:
 
 def test_codex_works_in_the_issues_worktree_and_leaves_it_to_remove_it() -> None:
     skills = ROOT / "plugin" / "codex-skills"
-    implement = " ".join((skills / "issue-implement/SKILL.md").read_text().split())
-    merge = " ".join((skills / "issue-merge/SKILL.md").read_text().split())
+    implement = " ".join((skills / "implement/SKILL.md").read_text().split())
+    merge = " ".join((skills / "merge/SKILL.md").read_text().split())
     assert "run every command of the issue in its folder from then on" in implement
     assert (
         "`git branch -D` on its branch, both run from the main checkout, the first "
@@ -255,9 +251,7 @@ def test_codex_works_in_the_issues_worktree_and_leaves_it_to_remove_it() -> None
     )
 
 
-@pytest.mark.parametrize(
-    "name", ["issue-ideate", "issue-audit", "issue-refine", "issue-implement"]
-)
+@pytest.mark.parametrize("name", ["ideate", "audit", "refine", "implement"])
 def test_codex_reads_the_repositorys_rules_in_agents_md_too(name: str) -> None:
     codex = (ROOT / "plugin/codex-skills" / name / "SKILL.md").read_text()
     claude = (ROOT / "plugin/skills" / name / "SKILL.md").read_text()

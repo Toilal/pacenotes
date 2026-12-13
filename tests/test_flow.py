@@ -131,7 +131,7 @@ def test_show_points_an_issue_on_no_template_to_adopt(
     out = capsys.readouterr().out
     assert "bug · no status" in out
     assert "pacenotes adopt 7 --lang LANG --apply" in out
-    assert out.endswith("It crashes.\n\nnext: issue-refine, not specified yet\n")
+    assert out.endswith("It crashes.\n\nnext: refine, not specified yet\n")
 
 
 # check --ready

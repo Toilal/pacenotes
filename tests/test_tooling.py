@@ -66,9 +66,9 @@ def test_the_skills_versions_hook_runs_when_the_converter_changes() -> None:
     ]
     assert len(hooks) == 1
     for path in (
-        "skills/issue-new/SKILL.md",
-        "plugin/codex-skills/issue-new/SKILL.md",
-        "plugin/skills/issue-new/SKILL.md",
+        "skills/new/SKILL.md",
+        "plugin/codex-skills/new/SKILL.md",
+        "plugin/skills/new/SKILL.md",
         "plugin/src/pacenotes/skill_versions.py",
     ):
         assert re.search(hooks[0]["files"], path), path

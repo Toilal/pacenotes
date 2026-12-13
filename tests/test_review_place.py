@@ -777,22 +777,22 @@ def _fixed(review: Review) -> Review:
     [
         ("CLOSED", "doing", None, VERIFIED, "nothing, the issue is closed"),
         ("OPEN", "blocked", None, VERIFIED, "nothing until it is unblocked"),
-        ("OPEN", "refine", None, VERIFIED, "issue-refine, not specified yet"),
-        ("OPEN", None, None, VERIFIED, "issue-refine, not specified yet"),
-        ("OPEN", "ready", [[]], VERIFIED, "issue-implement, ready to build"),
-        ("OPEN", "doing", None, VERIFIED, "issue-implement, not reviewed yet"),
-        ("OPEN", "doing", [[BUG]], VERIFIED, "issue-review, F1 open"),
-        ("OPEN", "doing", [[NIT]], VERIFIED, "issue-review, F1 to settle"),
+        ("OPEN", "refine", None, VERIFIED, "refine, not specified yet"),
+        ("OPEN", None, None, VERIFIED, "refine, not specified yet"),
+        ("OPEN", "ready", [[]], VERIFIED, "implement, ready to build"),
+        ("OPEN", "doing", None, VERIFIED, "implement, not reviewed yet"),
+        ("OPEN", "doing", [[BUG]], VERIFIED, "review, F1 open"),
+        ("OPEN", "doing", [[NIT]], VERIFIED, "review, F1 to settle"),
         (
             "OPEN",
             "doing",
             "fixed",
             VERIFIED,
-            "issue-review, F1 fixed, not reviewed again",
+            "review, F1 fixed, not reviewed again",
         ),
-        ("OPEN", "doing", [[]], PENDING, "issue-verify, AC-1 pending"),
-        ("OPEN", "doing", [[]], "", "issue-verify, no acceptance criteria"),
-        ("OPEN", "doing", [[]], VERIFIED, "issue-merge, reviewed clean and accepted"),
+        ("OPEN", "doing", [[]], PENDING, "verify, AC-1 pending"),
+        ("OPEN", "doing", [[]], "", "verify, no acceptance criteria"),
+        ("OPEN", "doing", [[]], VERIFIED, "merge, reviewed clean and accepted"),
     ],
 )
 def test_show_ends_with_the_step_of_the_first_case_that_holds(
@@ -815,7 +815,7 @@ def test_show_ends_with_the_step_of_the_first_case_that_holds(
 
     assert main(["show", "7", "--json"]) == 0
     skill, _, why = (
-        said.partition(", ") if said.startswith("issue-") else ("", "", said)
+        ("", "", said) if said.startswith("nothing") else said.partition(", ")
     )
     assert json.loads(capsys.readouterr().out)["next"] == {
         "skill": skill or None,
@@ -846,7 +846,7 @@ def test_show_sends_a_first_pass_under_way_to_the_review(
 
     assert main(["show", "7"]) == 0
 
-    assert capsys.readouterr().out.endswith("\nnext: issue-review, pass 1 under way\n")
+    assert capsys.readouterr().out.endswith("\nnext: review, pass 1 under way\n")
 
 
 def _reopened() -> Review:
