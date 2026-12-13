@@ -10,6 +10,13 @@ them chain the others. Install it from Claude Code:
 /plugin install pacenotes --marketplace Toilal/pacenotes
 ```
 
+or from Codex, which reads its own version of the skills, in `codex-skills/`:
+
+```
+codex plugin marketplace add Toilal/pacenotes
+codex plugin add pacenotes@pacenotes
+```
+
 See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.md).
 
 ## What it runs, reads and stores
@@ -89,3 +96,20 @@ its Python folder. So that the skills run in the sandbox:
 2. At the first run, allow the hosts uv downloads from when Claude Code asks about
    them, or list them in `sandbox.network.allowedDomains`. The runs after it need no
    network of their own.
+
+## In Codex's sandbox
+
+Codex's `workspace-write` sandbox lets a command write only in the working directory,
+with no network. uv writes to its cache at every run, and at the first one downloads
+what is missing. So that the skills run in the sandbox, add uv's two folders, those
+`uv cache dir` and `uv python dir` print, as absolute paths to `writable_roots`, and
+allow the network for the first run, in `~/.codex/config.toml`:
+
+```toml
+[sandbox_workspace_write]
+writable_roots = ["/home/you/.cache/uv", "/home/you/.local/share/uv/python"]
+network_access = true
+```
+
+The runs after the first need no network of their own: `network_access` can go back to
+`false` then.

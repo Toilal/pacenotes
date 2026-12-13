@@ -65,11 +65,12 @@ url = "https://pypi.org/simple"
 # breaking change jumps to it; on 0.x, it bumps the minor version.
 allow_zero_version = true
 major_on_zero = false
-# Claude Code caches an installed plugin by the version in plugin.json: a release that
-# does not bump it never reaches the users of the plugin.
+# Claude Code and Codex cache an installed plugin by the version in its plugin.json: a
+# release that does not bump it never reaches the users of the plugin.
 version_variables = [
     "plugin/src/pacenotes/__init__.py:__version__",
     "plugin/.claude-plugin/plugin.json:version",
+    "plugin/.codex-plugin/plugin.json:version",
 ]
 version_toml = ["pyproject.toml:project.version"]
 commit_message = "chore(release): release v{version}"

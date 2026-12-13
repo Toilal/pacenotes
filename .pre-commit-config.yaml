@@ -32,6 +32,12 @@ repos:
         language: system
         files: ^plugin/scripts/
         pass_filenames: false
+      - id: skill-versions
+        name: the skills' versions match their source
+        entry: uv run python -m pacenotes.skill_versions --check
+        language: system
+        files: ^skills/|^plugin/(codex-)?skills/
+        pass_filenames: false
       - id: commitizen
         name: commitizen check
         entry: uv run cz check --commit-msg-file

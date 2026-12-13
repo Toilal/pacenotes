@@ -1,0 +1,47 @@
+---
+name: issue-merge
+description: "Land an issue's pull request: branch up to date, checks green, final description, the acceptance and review gates, merge, cleanup. 'merge #12', 'finish the PR', 'land it'."
+---
+
+# Merge an issue's pull request
+
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+`<plugin>` is the folder two levels above this skill's `SKILL.md`.
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
+uv failing on its folders or its downloads, as in Codex's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-codexs-sandbox,
+and stop.
+Talk to the user in their language; ask them with a numbered list of choices, the recommended
+option first. What goes to git and to the host is in the repository's language, without
+personal data, credentials or internal names.
+
+Arguments: the user's request: the issue number, then `autonomy` to take the recommended
+answers and ask only about a decision that blocks.
+`pacenotes config autonomy` printing `true` counts as `autonomy` given.
+Run in the worktree of the issue's branch.
+
+1. **Up to date**: bring in the default branch as the repository's history does (rebase
+   or merge), then `pacenotes pr <N>` pushes.
+2. **Checks**: `pacenotes checks <N> --watch`, in the background, until all are green.
+   What the CI does not run, run here. A failing test that passes when run again is
+   flaky: name it in the PR. Any other failure is fixed.
+3. **Description**: `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
+   the sections they make wrong or incomplete, and only those:
+   `pacenotes pr <N> --fill ID=FILE` (`--body FILE` when it has no section). A behaviour, a
+   decision or something to do when updating counts; a typo, a test or a fix that changes
+   nothing it says does not. It says the state of the branch, never its history, and copies
+   neither the proofs, the findings nor the test results.
+4. **Merge**: `pacenotes merge <N>` merges as the repository does, closes the issue and
+   deletes the branch on origin.
+   - It refuses while a criterion is pending (the `issue-verify` skill) or the review is
+     not clean (`issue-review`). `--force` is the user's call, never yours.
+   - A rule of the repository holds the PR: stop, and say which.
+5. **Clean up**: `pacenotes config merge.worktree` says what becomes of the worktree:
+   `ask` to remove it, `remove` it, or `keep` it. Removing it is `git worktree remove` on its folder (`--force` only when all it holds is merged), then
+   `git branch -D` on its branch. Never touch another session's.
+
+Code changed here, by a conflict or a fix, goes through the `issue-review` skill before
+the merge.
+
+Report the PR, how it was merged, and what is left open.

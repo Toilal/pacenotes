@@ -22,6 +22,32 @@ claude plugin validate --strict .                            # the marketplace
 See [`.claude/CLAUDE.md`](../.claude/CLAUDE.md) for the code layout and its
 constraints.
 
+## Writing a skill
+
+A skill is written once, in `skills/<name>/SKILL.md`; `plugin/skills/` (Claude Code's
+version) and `plugin/codex-skills/` (Codex's) are converted from it, never edited by
+hand:
+
+```sh
+uv run python -m pacenotes.skill_versions           # write both versions
+uv run python -m pacenotes.skill_versions --check   # what CI and pre-commit run
+```
+
+What only one assistant must read goes between `<!-- assistant:claude -->` and
+`<!-- /assistant:claude -->`, or the same with `codex`, on lines of their own or within
+a line. Codex's version keeps only `name` and `description` in its front matter, and
+reads "the user's request" for `$ARGUMENTS` and `<plugin>` for `${CLAUDE_PLUGIN_ROOT}`:
+anything else only Claude Code has goes in a `claude` block, next to the `codex` one
+that stands for it.
+
+To try the Codex version, add the clone as a marketplace in a throwaway Codex home:
+
+```sh
+export CODEX_HOME="$(mktemp -d)"
+codex plugin marketplace add "$PWD" && codex plugin add pacenotes@pacenotes
+codex debug prompt-input | grep -o 'pacenotes:issue-[a-z]*' | sort -u
+```
+
 ## Running your working copy as the plugin
 
 Link the clone's `plugin/` folder into the `skills/` folder of your Claude config dir

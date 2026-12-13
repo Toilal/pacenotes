@@ -46,3 +46,10 @@ def test_the_lock_matches_the_script() -> None:
 def test_an_unknown_marker_fails_the_test_run() -> None:
     with pytest.raises(pytest.fail.Exception, match="'spwans' not found in `markers`"):
         pytest.mark.spwans  # noqa: B018
+
+
+def test_lint_and_the_pre_commit_hook_check_the_skills_versions() -> None:
+    for config in (".github/workflows/ci.yml", ".pre-commit-config.yaml"):
+        assert (
+            "python -m pacenotes.skill_versions --check" in (ROOT / config).read_text()
+        )

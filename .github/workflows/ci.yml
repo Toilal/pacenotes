@@ -80,6 +80,9 @@ jobs:
       - name: Mypy
         run: uv run --no-sync mypy
 
+      - name: The skills' versions match their source
+        run: uv run --no-sync python -m pacenotes.skill_versions --check
+
       - name: The script's lock matches its header
         run: |
           uv lock --script plugin/scripts/pacenotes --check

@@ -1,6 +1,6 @@
 ---
 name: issue-review
-description: "Review an issue's branch and fix what is found, in a loop: each pass is Claude Code's native review, then a fresh reviewer who sorts its findings, all in one PR comment. 'review #12', 'review and fix', 'loop the review'."
+description: "Review an issue's branch and fix what is found, in a loop: each pass is the assistant's native review, then a fresh reviewer who sorts its findings, all in one PR comment. 'review #12', 'review and fix', 'loop the review'."
 argument-hint: "<issue number> [autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes review:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---

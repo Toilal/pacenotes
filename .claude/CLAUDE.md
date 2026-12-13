@@ -7,7 +7,7 @@ Guidance for Claude Code (and humans) working in this repository.
 `pacenotes` makes a repository's issues, on GitHub or GitLab, the database of its
 development. It
 ships as a Claude Code plugin named `pacenotes` (thirteen skills, also slash commands
-`/pacenotes:…`) and as a Python CLI (PyPI `pacenotes`) the skills run:
+`/pacenotes:…`), as a Codex plugin with the same skills worded for it, and as a Python CLI (PyPI `pacenotes`) the skills run:
 
 - `issue-setup`: set a repository up (labels, issue and pull request templates, open
   issues brought to them);
@@ -48,12 +48,17 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
 ## Layout
 
 - `.claude-plugin/marketplace.json` — a single-plugin marketplace: `plugin/` from
-  `main`, a `git-subdir` source over HTTPS.
+  `main`, a `git-subdir` source over HTTPS. `.agents/plugins/marketplace.json` is
+  Codex's, `plugin/` by its local path.
+- `skills/` — the thirteen skills, written once: `pacenotes.skill_versions` converts
+  each into Claude Code's version and Codex's, in `plugin/`. What only one assistant
+  reads is between `<!-- assistant:claude|codex -->` tags (`docs/development.md`).
 - `plugin/` — the plugin, the one folder that ships; every path a skill uses stays
   inside.
-  - `.claude-plugin/plugin.json` — the manifest.
+  - `.claude-plugin/plugin.json` — the manifest; `.codex-plugin/plugin.json` Codex's,
+    its `skills` in `codex-skills/`, the same version.
   - `README.md` — what the plugin runs, reads and stores.
-  - `skills/` — the thirteen skills. Each tells how to run
+  - `skills/` — the skills as Claude Code reads them, converted. Each tells how to run
     `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
     `allowed-tools` rules match. Only read-only commands, `set`, `check`,
     `section --fill`, `ac`, `review` (one issue each) and `decisions` (a file of the
@@ -61,6 +66,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     each named in `tests/test_skills.py`. Descriptions stay under 250
     characters, without `<` or `>`: Claude Code lists every plugin's skills within one
     budget.
+  - `codex-skills/` — the skills as Codex reads them, converted: `<plugin>` for the
+    plugin's folder, a numbered list for `AskUserQuestion`, `codex review` for the native
+    review, `codex exec` or a subagent for a fresh context.
   - `hooks/hooks.json` — the hooks: `pacenotes hook session-start|stop` ask for the
     status block that ends a working turn (`status_block.py`).
   - `scripts/pacenotes` — the entry point the skills run, a uv script: its header
@@ -117,6 +125,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       remote, else the `host` key, else the CLI logged in to that host.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.
+    - `skill_versions.py` — the skills' two versions, from their source in `skills/`.
     - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
 
 ## Commands

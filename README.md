@@ -51,6 +51,15 @@ From Claude Code:
 /plugin install pacenotes --marketplace Toilal/pacenotes
 ```
 
+From Codex, whose skills are the same, worded for it:
+
+```
+codex plugin marketplace add Toilal/pacenotes
+codex plugin add pacenotes@pacenotes
+```
+
+An issue started in one can be finished in the other: its state is on the issue.
+
 It needs, logged in, the [GitHub CLI](https://cli.github.com) 2.94 or newer
 (`gh auth login`) for a repository on GitHub, or the
 [GitLab CLI](https://gitlab.com/gitlab-org/cli) (`glab auth login`) for a project on

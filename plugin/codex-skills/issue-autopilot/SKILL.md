@@ -1,0 +1,41 @@
+---
+name: issue-autopilot
+description: "Run issues all the way without stopping: refine, implement, review, verify, merge, then the next one. 'autopilot #12', 'do #12 and #13 end to end', 'ship #12 in autonomy', 'clear the next 3 issues'."
+---
+
+# Issues on autopilot
+
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+`<plugin>` is the folder two levels above this skill's `SKILL.md`.
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
+uv failing on its folders or its downloads, as in Codex's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-codexs-sandbox,
+and stop.
+Talk to the user in their language; ask them with a numbered list of choices, the recommended
+option first.
+
+Run each step by its skill, `pacenotes:<name>` (its `SKILL.md` in `<plugin>/codex-skills/<name>/`), always with `autonomy` at the
+end of its args. Its rules are in it, not here. Autonomy never lowers a gate: no
+`--force`, no criterion marked nor finding dismissed without its proof.
+
+Arguments: the user's request, the issues to take:
+
+- numbers: those, in that order;
+- a description: the one `issue-new` opens from it;
+- a count: `pacenotes next --limit 3`, in its order; nothing given, the first one.
+
+Say which ones, then take them one after the other. The `next:` line of
+`pacenotes show <N> --comments none` says what to run for each:
+
+- `issue-refine`: it, then `issue-ship` if it is now ready. If it is not, a decision is
+  the user's: leave it, go on to the next one;
+- any other skill, a step of a ready issue: `issue-ship`;
+- `nothing`, closed or blocked: leave it, go on to the next one;
+- `cannot tell`: stop the series, and say why.
+
+A run that stops before its merge stops the series: the next issues may build on it.
+
+Report one table, a row per issue: its PR, the review (passes, findings fixed), the
+criteria (proved, deferred), the outcome (merged, left, or stopped and why). Then what is
+left to the user: decisions, criteria to check after deployment, issues filed.

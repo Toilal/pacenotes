@@ -1,0 +1,29 @@
+---
+name: issue-next
+description: "Pick the next issue to work on from the labels: refined first, then by priority, bugs first, smaller first. 'what should I work on', 'next ticket', 'what is left to do', 'show the backlog'."
+---
+
+# The next issue
+
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+`<plugin>` is the folder two levels above this skill's `SKILL.md`.
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
+uv failing on its folders or its downloads, as in Codex's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-codexs-sandbox,
+and stop.
+Talk to the user in their language; ask them with a numbered list of choices, the recommended
+option first.
+
+Arguments: the user's request: how many to list; by default, as many as the configuration says.
+
+1. `pacenotes next`, with `--limit N` only when a count is given: the issues to take,
+   best first, then those being built and those blocked. When none has a label,
+   `pacenotes labels` says whether the repository is set up: any to create (`+`), offer
+   the `issue-setup` skill.
+2. Show them, one line each with why it ranks there, then the work to finish before
+   starting more, and what is blocked. A question about the backlog alone stops here.
+3. Ask which to take, then run its skill:
+   - `ready`, or `doing` to resume it: `issue-ship`;
+   - `refine` or no status: `issue-refine`, or `issue-autopilot` to go all the way
+     without stopping.
