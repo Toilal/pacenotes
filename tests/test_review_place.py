@@ -21,6 +21,10 @@ from pacenotes.templates import render as template
 
 from .conftest import FakeGh, FakeGit
 
+SKILLS = {
+    p.name for p in (Path(__file__).parent.parent / "plugin" / "skills").iterdir()
+}
+
 REPO = "https://github.com/o/r"
 HEAD, BASE = "a" * 40, "b" * 40
 BUG = {
@@ -814,9 +818,9 @@ def test_show_ends_with_the_step_of_the_first_case_that_holds(
     assert capsys.readouterr().out.endswith(f"\nnext: {said}\n")
 
     assert main(["show", "7", "--json"]) == 0
-    skill, _, why = (
-        ("", "", said) if said.startswith("nothing") else said.partition(", ")
-    )
+    skill, _, why = said.partition(", ")
+    if skill not in SKILLS:
+        skill, why = "", said
     assert json.loads(capsys.readouterr().out)["next"] == {
         "skill": skill or None,
         "why": why,
