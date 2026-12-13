@@ -171,18 +171,25 @@ class TemplateError(Exception):
 
 class Inherits:
     """What the repository inherits, read from the host once, when first needed: when
-    it cannot be read, nothing, and one line on stderr says why."""
+    it cannot be read, nothing, and one line on stderr says why. `whole` is it with
+    none of its templates left out."""
 
     def __init__(
-        self, read: Callable[[], Inheritance], left_out: frozenset[str] = frozenset()
+        self,
+        read: Callable[[], Inheritance],
+        left_out: frozenset[str] = frozenset(),
+        whole: Inherits | None = None,
     ) -> None:
         self._read = read
         self._found: Inheritance | None = None
         self._left_out = left_out
+        self.whole = whole or self
 
     def leaving_out(self, kinds: Iterable[str]) -> Inherits:
         """The same inheritance, without the templates of these kinds."""
-        return Inherits(lambda: self.found, self._left_out | frozenset(kinds))
+        return Inherits(
+            lambda: self.found, self._left_out | frozenset(kinds), self.whole
+        )
 
     @property
     def found(self) -> Inheritance:
@@ -464,9 +471,11 @@ def inherited(
 def inherited_language(
     root: Path | None, layout: Layout | None, inherits: Inherits | None
 ) -> str:
-    """The language the first template the repository inherits to tell one tells."""
+    """The language the first template the repository inherits to tell one tells,
+    those left out included."""
+    whole = inherits.whole if inherits else None
     for kind in (*KINDS, PR):
-        found = inherited(root, kind, layout, inherits)
+        found = inherited(root, kind, layout, whole)
         if found and told_in(found.text):
             return told_in(found.text)
     return ""

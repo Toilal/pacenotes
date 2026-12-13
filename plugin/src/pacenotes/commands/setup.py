@@ -101,7 +101,7 @@ def _keep_inherited(
             [p for p in kinds if kinds[p] != PR],
             [p for p in kinds if kinds[p] == PR],
         ):
-            if any(found[p] is None for p in family):
+            if any(found[p] is None or p in hiding for p in family):
                 hiding |= {p for p in family if found[p]}
     hiding = {path for path in hiding if not path.exists()}
     kept, outdated = set(), False

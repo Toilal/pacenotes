@@ -610,3 +610,90 @@ def test_setup_previews_the_issues_on_the_templates_it_would_write(
     out = capsys.readouterr().out
     assert f"+ {ISSUES.as_posix()}/bug.md (hides o/.github's)\n" in out
     assert "+ #4 on the bug template, in Français (fr): Crash\n" in out
+
+
+@pytest.mark.parametrize(
+    ("given", "argv", "shown"),
+    [
+        ({f"{ISSUES.as_posix()}/bug.md": render("bug", "fr")}, [], "Français (fr)"),
+        (current("en"), ["--lang", "fr"], "Français (fr)"),
+        (current("fr"), [], "Français (fr)"),
+        ({}, [], "English (en)"),
+    ],
+)
+def test_setup_previews_the_issues_in_the_language_of_the_templates_it_shows(
+    checkout: Path,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    given: dict[str, str],
+    argv: list[str],
+    shown: str,
+) -> None:
+    owner_gives(fake_gh, given)
+    listed = [
+        issue(4, "type:feature", title="Trips"),
+        issue(5, "type:bug", title="Crash"),
+    ]
+    fake_gh.on("issue", "list", returns=listed)
+
+    assert main(["setup", *argv]) == 0
+
+    out = capsys.readouterr().out
+    assert f"Templates, in {shown}\n" in out
+    assert f"+ #4 on the feature template, in {shown}: Trips\n" in out
+    assert f"+ #5 on the bug template, in {shown}: Crash\n" in out
+
+
+def test_setup_previews_its_own_templates_in_the_language_they_tell(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_git.on("status")
+    owner_gives(fake_gh, {})
+    for kind in KINDS:
+        own = checkout / ISSUES / f"{kind}.md"
+        own.parent.mkdir(parents=True, exist_ok=True)
+        untold = render(kind, "fr").replace("<!-- pacenotes:lang fr -->\n", "")
+        own.write_text(re.sub(r"^### (.*)$", r"### \1 !", untold, flags=re.M))
+    fake_gh.on("issue", "list", returns=[issue(4, "type:feature", title="Trips")])
+
+    assert main(["setup"]) == 0
+
+    out = capsys.readouterr().out
+    assert "+ #4 on the feature template, in a language it does not say: Trips\n" in out
+
+
+def test_setup_previews_a_template_it_keeps_in_its_own_language(
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    given = current("en")
+    bug = f"{ISSUES.as_posix()}/bug.md"
+    given[bug] = render("bug", "fr", GITHUB_LAYOUT).replace(
+        "<!-- pacenotes:lang fr -->\n", ""
+    )
+    owner_gives(fake_gh, given)
+    fake_gh.on("issue", "list", returns=[issue(5, "type:bug", title="Crash")])
+
+    assert main(["setup"]) == 0
+
+    out = capsys.readouterr().out
+    assert f"= {bug} (from o/.github)\n" in out
+    assert "+ #5 on the bug template, in Français (fr): Crash\n" in out
+
+
+def test_setup_writes_the_family_whole_when_github_would_hide_one_kept_by_language(
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    given = current("en")
+    bug = f"{ISSUES.as_posix()}/bug.md"
+    given[bug] = render("bug", "fr", GITHUB_LAYOUT)
+    owner_gives(fake_gh, given)
+    fake_gh.on("issue", "list", returns=[issue(5, "type:bug", title="Crash")])
+
+    assert main(["setup", "--lang", "fr", "--apply", "--no-commit"]) == 0
+
+    out = capsys.readouterr().out
+    assert f"+ {bug} (hides o/.github's)\n" in out
+    assert (checkout / bug).read_text(encoding="utf-8") == render("bug", "fr")
