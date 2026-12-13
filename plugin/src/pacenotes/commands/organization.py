@@ -100,15 +100,15 @@ def _templates(org: Organization, lang: str, host: Host, force: bool) -> dict[st
                 f"answers the same for both, and --apply then says so"
             )
     there = {t.name: t.text for t in shared.templates}
-    change_request = next(
-        (t.name for t in shared.templates if t.change_request),
-        layout.change_request.as_posix(),
-    )
+    change_requests = [t for t in shared.templates if t.change_request]
+    ours = next((t.name for t in change_requests if marked(t.text) == PR), None)
+    foreign = None if ours else next((t.name for t in change_requests), None)
     wanted = {
         (PurePosixPath(layout.issues.as_posix()) / f"{kind}.md").as_posix(): kind
         for kind in KINDS
     }
-    wanted[change_request] = PR
+    if not foreign:
+        wanted[ours or layout.change_request.as_posix()] = PR
     unsaid = lang_comment(lang) + "\n"
     to_write = {}
     for path, kind in wanted.items():
@@ -126,6 +126,8 @@ def _templates(org: Organization, lang: str, host: Host, force: bool) -> dict[st
             print(f"~ {path} (differs: customized, or another language)")
             if force:
                 to_write[path] = text
+    if foreign:
+        print(f"Pull request template kept: {foreign} (not pacenotes')")
     return to_write
 
 

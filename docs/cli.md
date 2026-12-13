@@ -87,7 +87,8 @@ rewriting the open issues, mapping a repository's own labels and the line in eac
 - pacenotes' templates, in `LANG` (by default, that of pacenotes' templates already in
   `.github`, else the checkout's repository's), against those of the organization's
   `.github` repository, every repository's without templates of its own: `+`, `=` and
-  `~` as above. `--apply` proposes them by a pull request there, from the branch
+  `~` as above, a pull request template that is not pacenotes' kept. `--apply`
+  proposes them by a pull request there, from the branch
   `pacenotes-templates`, committed without cloning anything; one still open is updated,
   not opened again, and the same files make no commit. The templates apply once it is
   merged, which `setup` leaves to the organization. A `.github` missing is shown

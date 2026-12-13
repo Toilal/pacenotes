@@ -577,3 +577,39 @@ def test_an_empty_github_repository_holds_no_template_and_gets_a_first_commit(
     ]
     assert f"sha={BASE}" in branched[0]
     assert f"Templates proposed: {PROPOSED}" in capsys.readouterr().out
+
+
+def test_a_pull_request_template_not_pacenotes_is_kept_even_with_force(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a")
+    named = ".github/PULL_REQUEST_TEMPLATE/feature.md"
+    issues = {p: t for p, t in current().items() if p != PR_TEMPLATE}
+    org.shared(files={**issues, named: "## What\n"})
+
+    assert main(["setup", "--org", "--apply", "--force"]) == 0
+
+    out = capsys.readouterr().out
+    assert f"Pull request template kept: {named} (not pacenotes')\n" in out
+    assert "Templates proposed" not in out
+    trees = [
+        c
+        for c in org.fake.calls
+        if c[:4] == ["api", "-X", "POST", "repos/o/.github/git/trees"]
+    ]
+    assert trees == []
+
+
+def test_pacenotes_pull_request_template_is_compared_where_it_is(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a")
+    moved = "docs/pull_request_template.md"
+    issues = {p: t for p, t in current().items() if p != PR_TEMPLATE}
+    org.shared(files={**issues, moved: current()[PR_TEMPLATE]})
+
+    assert main(["setup", "--org"]) == 0
+
+    out = capsys.readouterr().out
+    assert f"= {moved}\n" in out
+    assert PR_TEMPLATE not in out
