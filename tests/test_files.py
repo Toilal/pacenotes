@@ -4,6 +4,7 @@ is committed."""
 
 from __future__ import annotations
 
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -404,3 +405,31 @@ def test_setup_files_refuses_a_configuration_that_is_not_a_mapping(
 
     assert "must be a mapping of keys" in capsys.readouterr().err
     assert (repo / config.REPO_FILE).read_text(encoding="utf-8") == "- host\n"
+
+
+def test_setup_files_from_a_worktree_leaves_the_folder_out_of_the_main_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main_checkout = tmp_path / "repo"
+    main_checkout.mkdir()
+    files_repo.identity(monkeypatch)
+    git.run(["init", "--quiet", "-b", "main"], main_checkout)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "start"], main_checkout)
+    tree = tmp_path / "tree"
+    git.run(["worktree", "add", "--quiet", "-b", "feat-1", str(tree)], main_checkout)
+
+    files.create(tree)
+
+    assert (main_checkout / files.FOLDER).is_dir()
+    status = git.run(["status", "--porcelain", "--untracked-files=all"], main_checkout)
+    assert status == ""
+
+
+def test_setup_files_makes_again_a_folder_deleted_by_hand(repo: Path) -> None:
+    folder = repo / files.FOLDER
+    Files(folder).open_issue("One", "", [])
+    shutil.rmtree(folder)
+
+    files.create(repo)
+
+    assert Files(folder).issue(1).title == "One"

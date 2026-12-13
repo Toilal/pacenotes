@@ -9,11 +9,16 @@ import pytest
 from pacenotes import files, git
 
 
-def made(root: Path, monkeypatch: pytest.MonkeyPatch) -> files.Files:
-    """A repository at `root`, one commit on `main`, its issues' worktree made."""
+def identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Who git commits as, whatever the machine's configuration."""
     for who in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{who}_NAME", "t")
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.org")
+
+
+def made(root: Path, monkeypatch: pytest.MonkeyPatch) -> files.Files:
+    """A repository at `root`, one commit on `main`, its issues' worktree made."""
+    identity(monkeypatch)
     root.mkdir(parents=True, exist_ok=True)
     git.run(["init", "--quiet", "-b", "main"], root)
     git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], root)
