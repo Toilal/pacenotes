@@ -763,13 +763,15 @@ def test_autopilot_builds_several_issues_at_once_and_merges_them_one_at_a_time(
         "starts" in body
     )
     assert "`NEEDS DECISION #N` with the question and its recommended answer" in body
-    held = ", or that folder," if version == "codex-skills" else ""
+    codex = version == "codex-skills"
     assert (
-        f"An issue whose branch{held} a worktree holds already (`git worktree list`) "
-        "is left, the report naming that worktree: whether it goes is the user's to "
-        "tell." in body
+        "A worktree already on the issue's branch"
+        f"{', or in that folder,' if codex else ''} (`git worktree list`) is removed "
+        "when an earlier run of this skill made it"
+        f"{'' if codex else ' (`.claude/worktrees/agent-…`)'}, `git worktree remove` "
+        "on its folder, never forced; any other, or one git refuses to remove, leaves "
+        "the issue, the report naming that worktree for the user to remove." in body
     )
-    assert "git worktree remove" not in body
     assert (
         "Its task: when `pacenotes branch <N>` says the work goes on the branch of "
         "the issue's open pull request, `git switch` to it there, then "

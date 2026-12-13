@@ -48,9 +48,10 @@ others go on.
 
 - **An issue's run**: one background subagent, in a worktree of its own made for it
   before it starts (the `Agent` tool with `isolation: "worktree"`; never
-  `EnterWorktree`, which would move the whole session). An issue whose branch a worktree holds already
-  (`git worktree list`) is left, the report naming that worktree: whether it goes is
-  the user's to tell. Its task: when
+  `EnterWorktree`, which would move the whole session). A worktree already on the issue's branch (`git worktree list`) is removed when an earlier run of this skill made
+  it (`.claude/worktrees/agent-…`), `git worktree remove` on its folder, never forced; any other,
+  or one git refuses to remove, leaves the issue, the report naming that worktree for
+  the user to remove. Its task: when
   `pacenotes branch <N>` says the work goes on the branch of the issue's open pull
   request, `git switch` to it there, then `git pull --ff-only` when origin has it;
   then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge, and
