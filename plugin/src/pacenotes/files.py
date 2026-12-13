@@ -882,7 +882,7 @@ class Files:
         with self._locked():
             change = self._open_change(number)
             self._ending(change)
-            head, subject = self._head(change), self._subject(change, method)
+        head, subject = self._head(change), self._subject(change, method)
         pushed = _merged_by_git(
             self._root(), change.base, head, method, subject, message or "", number
         )
