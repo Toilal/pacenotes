@@ -3,6 +3,8 @@ templates, a merge a pipeline holds."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from pacenotes.gitlab import GitLab, GitLabAddresses
@@ -181,3 +183,31 @@ def test_a_trigger_job_is_a_check(fake_glab: FakeGlab) -> None:
     fake_glab.on("GET", f"{world.BASE}/pipelines/90/bridges", returns=[bridge])
 
     assert Check("child", "failed", "https://h/5") in world.host().checks(9)
+
+
+def test_issues_listed_are_the_newest_read_up_to_the_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    from pacenotes import glab
+
+    asked: list[dict[str, list[str]]] = []
+    newest = list(range(250, 0, -1))
+
+    def run(args: list[str], hostname: str) -> str:
+        query = parse_qs(urlsplit(args[0]).query)
+        asked.append(query)
+        size, page = int(query["per_page"][0]), int(query["page"][0])
+        items = newest[(page - 1) * size : page * size]
+        return json.dumps(
+            [{"iid": n, "title": "", "labels": [], "web_url": ""} for n in items]
+        )
+
+    monkeypatch.setattr(glab, "run", run)
+
+    found = GitLab("o/r", "gitlab.com").issues(limit=150)
+
+    assert [issue.number for issue in found] == newest[:150]
+    assert [q["page"] for q in asked] == [["1"], ["2"]]
+    assert all(q["sort"] == ["desc"] for q in asked)

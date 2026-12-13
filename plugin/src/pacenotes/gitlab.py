@@ -199,14 +199,24 @@ class GitLab:
     def issues(
         self, *, closed: bool = False, words: str = "", limit: int = 500
     ) -> list[Issue]:
-        found = self._pages(
-            "issues",
-            state=None if closed else "opened",
-            search=words or None,
-            order_by="created_at",
-            sort="asc",
-            with_labels_details="true",
-        )
+        size = max(1, min(limit, 100))
+        found: list[Any] = []
+        page = 1
+        while len(found) < limit:
+            listed = self._get(
+                "issues",
+                state=None if closed else "opened",
+                search=words or None,
+                order_by="created_at",
+                sort="desc",
+                with_labels_details="true",
+                per_page=size,
+                page=page,
+            )
+            found += listed or []
+            if len(listed or []) < size:
+                break
+            page += 1
         return [self._issue_of(item) for item in found[:limit]]
 
     def open_issue(self, title: str, body: str, labels: Sequence[str]) -> Issue:
