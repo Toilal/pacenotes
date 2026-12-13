@@ -336,14 +336,14 @@ def repo_language(root: Path | None, inherited: str = "") -> str:
 
 def told_in(template: str) -> str:
     """The language a template tells, '' for none."""
-    return _told(split_meta(template)[1])
+    return _told(body_of(template))
 
 
 def _repo_told(root: Path | None) -> str:
     """What the first of the repository's own templates to tell one tells, else ''."""
     found = [repo_template(root, kind) for kind in (*KINDS, PR)] if root else []
     for own in filter(None, found):
-        told = _told(split_meta(glance(own))[1])
+        told = _told(body_of(glance(own)))
         if told:
             return told
     return ""
@@ -418,32 +418,47 @@ def _frontmatter(kind: str, words_in: str) -> list[str]:
     ]
 
 
-def split_meta(text: str) -> tuple[dict[str, Any], str]:
-    """The front matter's `labels`, `name` and `about`, and the body after it; without
-    one, the labels the body's `/label` lines set, and the body without them."""
+def split_meta(text: str, source: str = "the template") -> tuple[dict[str, Any], str]:
+    """The front matter, read as YAML, and the body after it; without one, the labels
+    the body's `/label` lines set, and the body without them. A front matter that is
+    not a YAML mapping is refused, naming `source`."""
+    front, quick, body = _cut(text)
+    if front is None:
+        return ({"labels": quick} if quick else {}), body
+    from ruamel.yaml import YAML
+
+    try:
+        meta = YAML(typ="safe", pure=True).load(front)
+    except Exception as error:
+        raise TemplateError(
+            f"{source}: its front matter is not valid YAML: {error}"
+        ) from None
+    if meta is None:
+        return {}, body
+    if not isinstance(meta, dict):
+        raise TemplateError(f"{source}: its front matter is not a YAML mapping")
+    return meta, body
+
+
+def body_of(text: str) -> str:
+    """A template's body, its front matter or its `/label` lines cut, not read."""
+    return _cut(text)[2]
+
+
+def _cut(text: str) -> tuple[str | None, list[str], str]:
+    """A template's front matter, None for none; the labels its `/label` lines set
+    when it has none; and its body without either."""
     found = FRONTMATTER.match(text)
-    if not found:
-        actions = markdown.outside_code(QUICK_LABELS, text)
-        if not actions:
-            return {}, text
-        quick = [
-            a or b for action in actions for a, b in QUICK_LABEL.findall(action[1])
-        ]
-        body = text
-        for action in reversed(actions):
-            body = body[: action.start()] + body[action.end() :]
-        return {"labels": quick}, body.rstrip("\n") + "\n"
-    meta: dict[str, Any] = {}
-    for line in found.group(1).splitlines():
-        key, _, value = line.partition(":")
-        value = value.strip()
-        if not key or not value:
-            continue
-        try:
-            meta[key.strip()] = json.loads(value)
-        except ValueError:
-            meta[key.strip()] = value
-    return meta, text[found.end() :]
+    if found:
+        return found.group(1), [], text[found.end() :]
+    actions = markdown.outside_code(QUICK_LABELS, text)
+    if not actions:
+        return None, [], text
+    quick = [a or b for action in actions for a, b in QUICK_LABEL.findall(action[1])]
+    body = text
+    for action in reversed(actions):
+        body = body[: action.start()] + body[action.end() :]
+    return None, quick, body.rstrip("\n") + "\n"
 
 
 def _template(
@@ -513,8 +528,8 @@ def body_for(
     lang = asked(lang)
     found = _template(root, kind, layout, inherits)
     if found is not None:
-        meta, body = split_meta(found[0])
         source = found[1]
+        meta, body = split_meta(found[0], source)
         told = lang or _told(body) or _repo_told(root)
         header = parse(body)[0]
         if told and not markdown.outside_code(LANG, header):
@@ -524,11 +539,17 @@ def body_for(
             body = f"{body[:at]}\n{line}{body[at:]}" if marker else f"{line}\n{body}"
     else:
         lang = lang or repo_language(root, inherited_language(root, layout, inherits))
-        meta, body = split_meta(render(kind, lang))
         source = f"pacenotes ({lang})"
-    labels = meta.get("labels", list(KINDS.get(kind, PULL_REQUEST).labels))
-    if isinstance(labels, str):
+        meta, body = split_meta(render(kind, lang), source)
+    labels = meta.get("labels")
+    if labels is None:
+        labels = list(KINDS.get(kind, PULL_REQUEST).labels)
+    elif isinstance(labels, str):
         labels = [label.strip() for label in labels.split(",") if label.strip()]
+    elif not isinstance(labels, list):
+        raise TemplateError(
+            f"{source}: its labels are neither a list nor a comma-separated string"
+        )
     return body, [str(label) for label in labels], source
 
 
@@ -554,7 +575,7 @@ def sections_of(
     found = _template(root, kind, layout, inherits)
     if found is None:
         return KINDS[kind].sections
-    return tuple(section.id for section in parse(split_meta(found[0])[1])[1])
+    return tuple(section.id for section in parse(body_of(found[0]))[1])
 
 
 def with_section(body: str, labels: Iterable[str], section: str) -> str | None:

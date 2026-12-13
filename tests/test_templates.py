@@ -701,6 +701,74 @@ def test_a_templates_label_lines_set_its_labels_and_leave_its_body() -> None:
     )
 
 
+OWN_BUG = (
+    "<!-- pacenotes:template bug -->\n<!-- pacenotes:lang fr -->\n\n"
+    "<!-- pacenotes:section context -->\n### 🧩 Contexte\n"
+)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        "labels: ['type:bug', 'area:api']",
+        'labels: ["type:bug", "area:api"]',
+        "labels:\n  - type:bug\n  - area:api",
+        "labels: type:bug, area:api",
+    ],
+)
+def test_a_template_s_labels_are_read_as_yaml(
+    repo: Path, fake_gh: FakeGh, labels: str
+) -> None:
+    _own(repo, "bug.md", f"---\nname: Bug\n{labels}\n---\n{OWN_BUG}")
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/9\n")
+
+    assert main(["new", "bug", "--title", "T"]) == 0
+
+    create = fake_gh.calls[-1]
+    assert create[create.index("--label") + 1] == "type:bug,area:api"
+
+
+@pytest.mark.parametrize(
+    "front",
+    ["- type:bug\n- area:api", "labels: [type:bug", "just words", "labels: {a: b}"],
+)
+def test_a_template_s_front_matter_pacenotes_cannot_read_is_refused(
+    repo: Path,
+    fake_gh: FakeGh,
+    labelled: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    front: str,
+) -> None:
+    _own(repo, "bug.md", f"---\n{front}\n---\n{OWN_BUG}")
+
+    assert main(["new", "bug", "--title", "T"]) == 1
+    assert main(["template", "bug"]) == 1
+    err = capsys.readouterr().err
+    assert err.count("pacenotes: .github/ISSUE_TEMPLATE/bug.md: ") == 2
+    assert not any(call[:2] == ["issue", "create"] for call in fake_gh.calls)
+
+    assert main(["setup"]) == 0
+    assert "Templates, in Français (fr)\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_pacenotes_templates_front_matter_loads_as_yaml(kind: str, lang: str) -> None:
+    from ruamel.yaml import YAML
+
+    from pacenotes.templates import FRONTMATTER
+
+    found = FRONTMATTER.match(render(kind, lang))
+    assert found is not None
+    words = _load(locale_for(lang))["kinds"][kind]
+
+    assert YAML(typ="safe", pure=True).load(found.group(1)) == {
+        "name": words["name"],
+        "about": words["about"],
+        "labels": list(KINDS[kind].labels),
+    }
+
+
 def test_a_merge_request_template_is_not_a_github_repository_s(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
