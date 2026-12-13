@@ -27,8 +27,9 @@ Arguments: what it was given: the args of the skill that runs it, else the user'
 
 `pacenotes next N OTHER`, with their numbers in that order, gives the series: how many
 run at once, and when each issue starts, `now`, `after` issues of the series, or `left`
-and why. Say which ones, then take those it starts `now`, and run it again after each
-merge for those it starts then that this run has not taken yet. The `next:` line of
+and why. Say which ones, then take those it starts `now`, and run it again each time
+a run ends, merged, stopped or left, for those it starts then that this run has not
+taken yet. The `next:` line of
 `pacenotes show <N> --comments none` says what to run for each:
 
 - `refine`: the `pacenotes:refine` skill, here, a question being the user's, then its
