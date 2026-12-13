@@ -11,7 +11,6 @@ from pacenotes.commands import labels
 from pacenotes.host import ORGANIZATIONS, Host, HostError, Organization, need
 from pacenotes.schema import LABELS
 from pacenotes.templates import (
-    DEFAULT_LANG,
     KINDS,
     PR,
     TemplateError,
@@ -193,7 +192,7 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
     if asked_lang:
         locale(asked_lang.split("-")[0])
     told = next((told_in(t.text) for t in org.shared.templates if marked(t.text)), "")
-    lang = asked_lang or repo_language(root, told or DEFAULT_LANG)
+    lang = asked_lang or told or repo_language(root)
     to_write = _templates(org, lang, host, args.force)
     _hidden(names, host)
     print("\nLabels")

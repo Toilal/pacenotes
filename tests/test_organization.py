@@ -464,3 +464,31 @@ def test_setup_org_on_gitlab_is_refused_before_anything_is_read(
         capsys.readouterr().err
     )
     assert fake_glab.calls == []
+
+
+def test_the_templates_language_is_github_s_before_the_checkout_s(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a")
+    org.shared(files=current())
+    own = Path(ISSUES) / "feature.md"
+    own.parent.mkdir(parents=True)
+    own.write_text(render("feature", "fr", GITHUB_LAYOUT))
+
+    assert main(["setup", "--org"]) == 0
+
+    out = capsys.readouterr().out
+    assert "Templates, in English (en), in o/.github\n" in out
+    assert "~ " not in out
+
+
+def test_without_templates_in_github_the_configured_language_is_taken(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a")
+    Path(".pacenotes").mkdir()
+    Path(".pacenotes/config.yaml").write_text("language: fr\n")
+
+    assert main(["setup", "--org"]) == 0
+
+    assert "Templates, in Français (fr), in o/.github\n" in capsys.readouterr().out
