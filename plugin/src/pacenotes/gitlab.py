@@ -419,7 +419,8 @@ class GitLab:
     def checks(self, number: int) -> list[Check]:
         item = self._get(f"merge_requests/{number}")
         pipeline = item.get("head_pipeline") or {}
-        if not pipeline or pipeline.get("sha") != item.get("sha"):
+        ran_on = {pipeline.get("sha"), pipeline.get("source_sha")}
+        if not pipeline or item.get("sha") not in ran_on:
             return []
         held = pipeline.get("status") == "manual"
         return [

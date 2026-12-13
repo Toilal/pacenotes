@@ -12,7 +12,7 @@ from pacenotes.glab import GlabError
 from pacenotes.host import Check, Settings
 from pacenotes.schema import Label
 from tests.conftest import FakeGlab
-from tests.test_host import SHA, GitLabWorld
+from tests.test_host import HEAD_SHA, SHA, GitLabWorld
 
 URL = "https://gitlab.com/o/r"
 
@@ -211,3 +211,18 @@ def test_issues_listed_are_the_newest_read_up_to_the_limit(
     assert [issue.number for issue in found] == newest[:150]
     assert [q["page"] for q in asked] == [["1"], ["2"]]
     assert all(q["sort"] == ["desc"] for q in asked)
+
+
+@pytest.mark.parametrize(
+    ("sha", "source_sha", "found"),
+    [(HEAD_SHA, None, True), ("d" * 40, HEAD_SHA, True), ("d" * 40, SHA, False)],
+)
+def test_a_pipeline_on_the_last_commit_or_its_merge_is_its_checks(
+    fake_glab: FakeGlab, sha: str, source_sha: str | None, found: bool
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", "passed"))
+    world.requests[9]["head_pipeline"].update(sha=sha, source_sha=source_sha)
+
+    assert (Check("tests", "passed") in world.host().checks(9)) is found
