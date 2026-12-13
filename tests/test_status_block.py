@@ -411,6 +411,17 @@ def test_the_hooks_answer_whatever_the_encoding_of_stdout(
     assert "進行中" in json.dumps(answer, ensure_ascii=False)
 
 
+def test_the_stop_hook_reads_its_event_as_utf8_whatever_the_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    payload = json.dumps(_stop_event(tmp_path, "Ý fini."), ensure_ascii=False)
+    stdin = io.TextIOWrapper(io.BytesIO(payload.encode()), encoding="cp1252")
+    monkeypatch.setattr("sys.stdin", stdin)
+
+    assert main(["hook", "stop"]) == 0
+    assert json.loads(capsys.readouterr().out)["decision"] == "block"
+
+
 def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None:
     event = _stop_event(tmp_path)
     Path(event["cwd"], ".pacenotes", "config.yaml").write_text("status_block: true\n")

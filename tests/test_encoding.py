@@ -1,9 +1,12 @@
-"""The programs pacenotes runs write UTF-8, whatever the locale's encoding."""
+"""pacenotes reads and writes UTF-8, whatever the locale's encoding: the programs it
+runs as its own standard streams."""
 
 from __future__ import annotations
 
 import ast
+import io
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -11,6 +14,7 @@ from typing import Any
 import pytest
 
 from pacenotes import gh, glab, hosts
+from pacenotes.cli import main
 
 PACKAGE = Path(__file__).parent.parent / "plugin" / "src" / "pacenotes"
 NON_ASCII = "Résumé ✅ 🧪 — naïve"
@@ -59,6 +63,35 @@ def test_an_ssh_config_naming_a_non_ascii_host_is_read_as_utf8(
     monkeypatch.setattr(subprocess, "run", _on_a_windows_locale("hostname hôte.fr\n"))
 
     assert SSH_HOST("alias") == "hôte.fr"
+
+
+def _a_windows_stream(monkeypatch: pytest.MonkeyPatch, name: str) -> io.BytesIO:
+    """The bytes written to `sys.<name>`, a stream in cp1252 as a pipe is on Windows."""
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, name, io.TextIOWrapper(raw, encoding=LOCALE_ENCODING))
+    return raw
+
+
+def test_what_pacenotes_prints_is_written_in_utf8(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = _a_windows_stream(monkeypatch, "stdout")
+
+    assert main(["template", "pr"]) == 0
+    sys.stdout.flush()
+
+    assert "### 🗣️ In short" in raw.getvalue().decode("utf-8")
+
+
+def test_what_pacenotes_says_on_stderr_is_written_in_utf8(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = _a_windows_stream(monkeypatch, "stderr")
+
+    assert main(["config", "clé"]) == 1
+    sys.stderr.flush()
+
+    assert raw.getvalue() == "pacenotes: no key clé\n".encode()
 
 
 def _keyword(call: ast.Call, name: str) -> ast.expr | None:

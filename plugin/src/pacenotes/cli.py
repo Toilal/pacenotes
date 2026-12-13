@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import io
 import sys
 from collections.abc import Sequence
 
@@ -539,7 +540,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _streams_in_utf8() -> None:
+    """The skills, the hooks and the host CLIs speak UTF-8; Python's standard streams
+    take the locale's encoding, cp1252 on Windows."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _streams_in_utf8()
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "command", None):
