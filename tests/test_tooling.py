@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from ruamel.yaml import YAML
 
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "plugin" / "scripts" / "pacenotes"
@@ -60,9 +60,7 @@ def test_lint_and_the_pre_commit_hook_check_the_skills_versions() -> None:
 def test_the_skills_versions_hook_runs_when_the_converter_changes() -> None:
     hooks = [
         hook
-        for repo in yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text())[
-            "repos"
-        ]
+        for repo in YAML(typ="safe").load(ROOT / ".pre-commit-config.yaml")["repos"]
         for hook in repo["hooks"]
         if hook["id"] == "skill-versions"
     ]
