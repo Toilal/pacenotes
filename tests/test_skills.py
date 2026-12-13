@@ -755,6 +755,10 @@ def test_autopilot_builds_several_issues_at_once_and_merges_them_one_at_a_time(
     assert "`pacenotes next N OTHER`, with their numbers in that order, gives" in body
     assert "**One at a time**, when the series runs 1 at once" in body
     assert (
+        "run it again after each merge for those it starts then that this run has not "
+        "taken yet." in body
+    )
+    assert (
         "one background subagent, in a worktree of its own made for it before it "
         "starts" in body
     )
