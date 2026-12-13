@@ -19,11 +19,17 @@ work on the current branch's pull request (`pr`, `merge`).
 ## Setting a repository up
 
 ```
-pacenotes setup [--lang LANG] [--map OLD=NEW]… [--apply [--adopt] [--force] [--no-commit]]
+pacenotes setup [--lang LANG] [--map OLD=NEW]… [--files] [--apply [--adopt] [--force] [--no-commit]]
 ```
 
 Everything at once, from a checkout of the repository; without `--apply`, the plan of it
 all:
+
+- with `--files`, the [issues in files](#issues-in-files), whatever the remote: the
+  worktree of their branch at `.pacenotes/issues/`, the line that leaves it out of
+  `.gitignore`, and `host: files` in `.pacenotes/config.yaml`, committed together unless
+  `--no-commit`. The templates then go to `.pacenotes/templates/`, without a pull
+  request template, and the labels to `.pacenotes/issues/labels.yaml`;
 
 - pacenotes' [templates](templates.md) in `LANG` (by default, the language of the
   repository's own templates, else `en`), against the checkout's
@@ -84,6 +90,43 @@ kept, quoted, in the context section, and shows the language each is then said t
 (`--lang` to give it); adds `status:refine` to those without a status.
 Issues already on a template are left alone, those without a kind label listed.
 
+
+## Issues in files
+
+With `host: files` in the repository's `.pacenotes/config.yaml` (`setup --files`
+writes it), the issues are Markdown files, with no issue tracker, whatever the remote:
+
+```
+.pacenotes/
+  config.yaml          host: files
+  templates/           the issue templates
+  issues/              the worktree of the branch pacenotes-issues
+    labels.yaml
+    12-trips-on-the-map.md
+```
+
+- **One copy**: the issues are on a branch of their own, `pacenotes-issues`, with no
+  history in common with the code, checked out as a worktree at `.pacenotes/issues/` of
+  the main checkout. Every worktree of the repository reads and writes that copy, so an
+  issue set to `doing` in one is `doing` everywhere. The code's branches leave the
+  folder out (`.gitignore`): none carries the issues, and they never conflict at a merge.
+- **An issue** is one file, `<number>-<words>.md`, readable and editable by hand: a YAML
+  front matter (`number`, `title`, `state` `open` or `closed`, `labels`, `waits_on`
+  issue numbers, `created`, `updated`, and once closed `closed`), then its body, as on
+  any host: the same templates, anchors and criteria. The file is found by its number:
+  the words are for the reader, and may be renamed. A new issue takes the number after
+  the highest one ever given on the branch: none is given twice. It has no comments.
+- **Each change is one commit** of the branch `pacenotes-issues`, touching only what
+  changed; the code's branch and its index are left alone. pacenotes never pushes it:
+  push it to share the issues, or keep them to yourself.
+- **Writers take turns**: two commands writing at once, as two runs of the autopilot,
+  take a lock in git's folder, so no number is given twice; each file is written whole,
+  aside then renamed.
+- **A file that cannot be read** (its front matter broken, a number given to two files,
+  a name without one) is named, and the command changes nothing.
+- **No links**: a reference to the code, a test or a commit stays as it was written.
+- **No change requests**: `pr`, `review`, `checks` and `merge` say so, and change
+  nothing.
 ## Working on issues
 
 ```

@@ -81,7 +81,11 @@ GITLAB_LAYOUT = Layout(
     quick_labels=True,
     default_folders=(MR_FOLDER.as_posix(),),
 )
-LAYOUTS = (GITHUB_LAYOUT, GITLAB_LAYOUT)
+FILES_LAYOUT = Layout(
+    Path(".pacenotes") / "templates",
+    Path(".pacenotes") / "templates" / "change_request.md",
+)
+LAYOUTS = (GITHUB_LAYOUT, GITLAB_LAYOUT, FILES_LAYOUT)
 
 EMOJIS = {
     "brief": "🗣️",

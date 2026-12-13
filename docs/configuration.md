@@ -45,7 +45,7 @@ review:
 | `merge.method` | `auto`, `squash`, `rebase`, `merge` | `auto`: the allowed one the history uses most |
 | `merge.worktree` | `ask`, `remove`, `keep` | `ask` |
 | `language` | a language pacenotes has words for | the one of the repository's templates, else `en` |
-| `host` | `github`, `gitlab` | the one the remote's name says |
+| `host` | `github`, `gitlab`, `files` | the one the remote's name says |
 | `next.limit` | a number | 5 |
 | `autopilot.parallel` | a number | 3 |
 | `ideate.ideas` | a number | 7 |
@@ -75,6 +75,9 @@ review:
   agents, one per axis, and how many findings it shows at most, the most critical
   first. A model the session cannot run falls back to the session's, and the skill
   says so.
+- `host: files` keeps the issues as Markdown files, with no issue tracker, whatever the
+  remote ([docs/cli.md](cli.md#issues-in-files)); `setup --files` writes it. Only the
+  repository's file chooses it: it changes where everyone's issues are.
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever
   clones it that they are no longer asked. It goes further in the `refine` skill: given

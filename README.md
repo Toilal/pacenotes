@@ -4,7 +4,7 @@
 
 In a rally, the co-driver reads the pace notes and the driver takes each bend as they
 say. pacenotes gives Claude Code the same notes: the repository's issues, on GitHub or
-GitLab. An
+GitLab, or as Markdown files in the repository itself, with no issue tracker. An
 issue's description is the spec of a piece of work, with what was decided, its labels say
 what it is and where it stands, and one comment on its pull request keeps how the work
 was reviewed. Fourteen skills read and write them:

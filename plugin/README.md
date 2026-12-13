@@ -66,7 +66,11 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   sessions running on the machine (`sessions/*.json` in its folder): their process and
   the folder each works in, to tell whether one holds the issue.
 - **Stores** nothing else on the machine: the state is the issues on their host, and the
-  decisions are files of the repository, versioned with its code.
+  decisions are files of the repository, versioned with its code. With `host: files`,
+  the host is the repository itself: the issues are Markdown files on its branch
+  `pacenotes-issues`, checked out at `.pacenotes/issues/`, committed there and never
+  pushed by pacenotes
+  ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#issues-in-files)).
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
   `.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the
   line `setup` adds to its `CLAUDE.md`): at session

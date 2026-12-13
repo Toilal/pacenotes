@@ -7,7 +7,7 @@ from typing import Any
 from pacenotes import acceptance, comments, review_place, templates
 from pacenotes.commands.next import Holding
 from pacenotes.commands.set import _group
-from pacenotes.host import Host, HostError
+from pacenotes.host import CHANGE_REQUESTS, Host, HostError
 from pacenotes.issues import Issue
 from pacenotes.links import unlinked
 from pacenotes.review import CLEAN, Review, ReviewError, verdict
@@ -64,6 +64,8 @@ def _reviewed(
     """The link of the issue's pull request, where its review stands and the review,
     or why it cannot be read and no review: the issue is shown all the same."""
     url = ""
+    if CHANGE_REQUESTS in host.lacks:
+        return "", "", Review()
     try:
         pr = review_place.pull_request(item.number, item, host)
         url = pr.url if pr else ""

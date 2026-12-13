@@ -1,6 +1,6 @@
 """Which host a command goes through, chosen the first time it reaches the host: the
-name of the checkout's remote, else the configuration's `host` key, else the CLI logged
-in to it."""
+issues in files when the configuration's `host` key says so, else the name of the
+checkout's remote, else that key, else the CLI logged in to it."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Any, cast
 from pacenotes import config, git, templates
 from pacenotes.host import Host, HostError
 
-GITHUB, GITLAB = "github", "gitlab"
+GITHUB, GITLAB, FILES = "github", "gitlab", "files"
 ADDRESS = re.compile(
     r"^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?[:/](.+?)(?:\.git)?/?$",
     re.I,
@@ -83,9 +83,16 @@ def find(repo: str | None) -> Host:
     """The adapter of the host the command goes through, `repo` naming the repository
     by its path or its address: the one its remote's name says, else the `host` key,
     else the one whose CLI alone is logged in to it. With no remote, GitHub, unless
-    the key says GitLab for `repo`."""
+    the key says GitLab for `repo`. The key saying `files`, the issues in files of
+    the checkout, whatever its remote."""
+    root = templates.repo_root(Path.cwd())
+    in_files = root is not None and (root / config.REPO_FILE).is_file()
+    if in_files and config.for_checkout(repo).get("host") == FILES:
+        from pacenotes.files import Files
+
+        return Files.at(root or Path.cwd())
     given = _reached(repo) if repo and "://" in repo else None
-    remote = given or _reached(_remote(templates.repo_root(Path.cwd())))
+    remote = given or _reached(_remote(root))
     if remote is None:
         if repo and config.for_checkout(repo).get("host") == GITLAB:
             return _gitlab(repo, "gitlab.com")

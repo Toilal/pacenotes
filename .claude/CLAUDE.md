@@ -123,8 +123,12 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `gitlab.py` — GitLab, the second adapter: the only code that knows GitLab's REST
       API, its fields and its links.
     - `glab.py` — how that adapter runs `glab api`, with the user's login and host.
-    - `hosts.py` — which adapter a command is given: the name of the checkout's
-      remote, else the `host` key, else the CLI logged in to that host.
+    - `files.py` — the issues as Markdown files, the third adapter: on the branch
+      `pacenotes-issues`, checked out at `.pacenotes/issues/` of the main checkout,
+      one commit per change; it lacks change requests.
+    - `hosts.py` — which adapter a command is given: the files when the repository's
+      `host` key says so, else the name of the checkout's remote, else the `host` key,
+      else the CLI logged in to that host.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.
     - `skill_versions.py` — the skills' two versions, from their source in `skills/`.

@@ -1,0 +1,287 @@
+"""The issues as Markdown files, with no issue tracker: setting them up, where they
+are from any worktree, what a file edited by hand or broken does, and how each change
+is committed."""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from pacenotes import config, files, git, hosts
+from pacenotes.cli import main
+from pacenotes.files import Files
+from pacenotes.github import GitHub
+from pacenotes.host import HostError
+
+from . import files_repo
+
+pytestmark = [pytest.mark.spawns, pytest.mark.real_host]
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "repo"
+    files_repo.made(root, monkeypatch)
+    git.run(["remote", "add", "origin", "git@github.com:o/r.git"], root)
+    (root / config.REPO_FILE).parent.mkdir(exist_ok=True)
+    (root / config.REPO_FILE).write_text("host: files\n", encoding="utf-8")
+    monkeypatch.chdir(root)
+    return root
+
+
+def _log(folder: Path) -> list[str]:
+    try:
+        return git.run(["log", "--format=%s"], folder).splitlines()
+    except git.GitError:
+        return []
+
+
+def test_setup_keeps_the_issues_in_files_whatever_the_remote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "repo"
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.org")
+    root.mkdir()
+    git.run(["init", "--quiet", "-b", "main"], root)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], root)
+    git.run(["remote", "add", "origin", "git@github.com:o/r.git"], root)
+    monkeypatch.chdir(root)
+
+    assert main(["setup", "--files", "--apply"]) == 0
+
+    folder = root / files.FOLDER
+    assert git.run(["branch", "--show-current"], folder).strip() == files.BRANCH
+    assert "host: files" in (root / config.REPO_FILE).read_text(encoding="utf-8")
+    assert files.IGNORED in (root / ".gitignore").read_text(encoding="utf-8")
+    assert sorted(p.name for p in (root / ".pacenotes/templates").iterdir()) == [
+        "bug.md",
+        "feature.md",
+        "tech.md",
+    ]
+    assert not (root / ".github").exists()
+    assert (
+        git.run(["status", "--porcelain", "--", ".gitignore", ".pacenotes"], root) == ""
+    )
+    assert "status:ready" in (folder / files.LABELS).read_text(encoding="utf-8")
+    capsys.readouterr()
+
+    assert main(["new", "bug", "--title", "Trips on the map"]) == 0
+    assert "#1 .pacenotes/issues/1-trips-on-the-map.md" in capsys.readouterr().out
+    assert main(["setup", "--files", "--apply"]) == 0
+
+
+def test_without_host_files_the_host_is_chosen_as_before(repo: Path) -> None:
+    (repo / config.REPO_FILE).write_text("next: {limit: 3}\n", encoding="utf-8")
+    config._loaded.clear()
+
+    assert isinstance(hosts.find(None), GitHub)
+
+
+def test_host_files_is_the_repositorys_to_choose(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    personal = Path.home() / ".pacenotes" / "config.yaml"
+    personal.parent.mkdir(parents=True)
+    personal.write_text("host: files\n", encoding="utf-8")
+    config._loaded.clear()
+
+    with pytest.raises(config.ConfigError, match="the repository's to choose"):
+        config.for_checkout()
+
+
+def test_a_new_issue_is_one_more_file_numbered_after_the_highest(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = repo / files.FOLDER
+    files_repo.write(folder, 7, title="Old")
+    git.commit(folder, [folder / "7-issue.md"], "seven")
+    (folder / "7-issue.md").unlink()
+    git.commit(folder, [folder / "7-issue.md"], "seven deleted")
+
+    assert main(["new", "bug", "--title", "Trips", "--priority", "high"]) == 0
+
+    stored = Files(folder)._read(folder / "8-trips.md")
+    assert (stored.number, stored.title, stored.state) == (8, "Trips", "open")
+    assert {"priority:high", "type:bug"} <= set(stored.labels)
+    assert "<!-- pacenotes:template bug -->" in stored.body
+
+
+def test_a_file_edited_by_hand_is_read_as_it_is_now(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = repo / files.FOLDER
+    path = files_repo.write(folder, 3, title="Before", labels=["status:refine"])
+    assert main(["new", "bug", "--title", "Other"]) == 0
+    path.write_text(
+        path.read_text(encoding="utf-8")
+        .replace("Before", "After")
+        .replace("status:refine", "status:ready"),
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+
+    assert main(["show", "3", "--comments", "none"]) == 0
+    shown = capsys.readouterr().out
+    assert "#3 After (open)" in shown
+    assert "next: implement, ready to build" in shown
+    assert main(["next"]) == 0
+    assert "After" in capsys.readouterr().out
+    assert main(["set", "3", "--priority", "low"]) == 0
+    assert "title: After" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "said"),
+    [
+        (
+            "2-bad.md",
+            "---\nnumber: 2\ntitle: [broken\n---\n",
+            "2-bad.md cannot be read",
+        ),
+        ("2-bad.md", "no front matter\n", "2-bad.md has no front matter"),
+        ("1-copy.md", None, "are both issue #1"),
+        ("notes.md", "", "notes.md is not named"),
+    ],
+)
+def test_a_file_that_cannot_be_read_is_named_and_nothing_changes(
+    repo: Path,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    text: str | None,
+    said: str,
+) -> None:
+    folder = repo / files.FOLDER
+    first = files_repo.write(folder, 1, title="One")
+    git.commit(folder, [first], "one")
+    (folder / name).write_text(
+        text if text is not None else first.read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    before = _log(folder)
+    capsys.readouterr()
+
+    assert main(["next"]) == 1
+    assert main(["new", "bug", "--title", "T"]) in (0, 1)
+
+    assert said in capsys.readouterr().err
+    if name.endswith("bad.md"):
+        assert _log(folder)[1:] == before
+    else:
+        assert _log(folder) == before
+
+
+def test_a_worktree_of_a_branch_reads_and_writes_the_main_checkouts_issues(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git.run(["add", "--", str(config.REPO_FILE)], repo)
+    git.run(["commit", "--quiet", "-m", "files"], repo)
+    tree = repo.parent / "tree"
+    git.run(["worktree", "add", "--quiet", "-b", "feat-1", str(tree)], repo)
+    monkeypatch.chdir(tree)
+
+    assert main(["new", "bug", "--title", "From the tree"]) == 0
+    assert main(["set", "1", "--status", "doing"]) == 0
+
+    assert not (tree / files.FOLDER).exists()
+    stored = Files(repo / files.FOLDER)._read(
+        repo / files.FOLDER / "1-from-the-tree.md"
+    )
+    assert "status:doing" in stored.labels
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["pr", "1"],
+        ["review", "1"],
+        ["checks", "1"],
+        ["merge", "1"],
+    ],
+)
+def test_what_needs_a_change_request_is_refused_by_name(
+    repo: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    folder = repo / files.FOLDER
+    files_repo.write(folder, 1, title="One", labels=["status:doing"])
+    before = _log(folder)
+
+    assert main(argv) == 1
+
+    assert "Files has no change requests, which " in capsys.readouterr().err
+    assert _log(folder) == before
+
+
+def test_two_issues_opened_at_once_get_two_numbers(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = Files(repo / files.FOLDER)
+    highest = Files._highest
+
+    def slow(self: Files) -> int:
+        found = highest(self)
+        time.sleep(0.3)
+        return found
+
+    monkeypatch.setattr(Files, "_highest", slow)
+    opened: list[int] = []
+    runs = [
+        threading.Thread(
+            target=lambda t=t: opened.append(host.open_issue(t, "", []).number)
+        )
+        for t in ("One", "Two")
+    ]
+    for run in runs:
+        run.start()
+    for run in runs:
+        run.join()
+
+    assert sorted(opened) == [1, 2]
+
+
+def test_each_change_is_one_commit_of_the_issues_branch_alone(repo: Path) -> None:
+    folder = repo / files.FOLDER
+    host = Files(folder)
+    opened = host.open_issue("One", "Body", ["type:bug"])
+    (repo / "staged.txt").write_text("mine", encoding="utf-8")
+    git.run(["add", "staged.txt"], repo)
+    head = git.head(repo)
+    before = _log(folder)
+
+    host.label(opened.number, add=["size:S"])
+
+    assert _log(folder) == ["#1: labels +size:S", *before]
+    touched = git.run(["show", "--format=", "--name-only", "HEAD"], folder).split()
+    assert touched == ["1-one.md"]
+    assert git.head(repo) == head
+    assert git.run(["diff", "--cached", "--name-only"], repo).split() == ["staged.txt"]
+
+
+def test_the_files_link_nothing_and_their_settings_are_gits(repo: Path) -> None:
+    host = Files(repo / files.FOLDER)
+    addresses = host.links()
+
+    assert addresses.home == ""
+    assert addresses.file("a" * 40, "src/a.py", 3) == ""
+    assert host.settings().default_branch == "main"
+    assert host.has_commit(git.head(repo))
+    assert not host.has_commit("f" * 40)
+
+
+def test_a_folder_in_the_way_of_the_issues_worktree_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.org")
+    root.mkdir()
+    git.run(["init", "--quiet", "-b", "main"], root)
+    (root / files.FOLDER).mkdir(parents=True)
+
+    with pytest.raises(HostError, match="is not the worktree of pacenotes-issues"):
+        files.create(root)

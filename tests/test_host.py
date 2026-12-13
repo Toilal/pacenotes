@@ -13,10 +13,11 @@ from urllib.parse import unquote
 
 import pytest
 
-from pacenotes import github, gitlab, host, hosts, proof
+from pacenotes import git, github, gitlab, host, hosts, proof
 from pacenotes.cli import main
 from pacenotes.host import (
     CHANGE_REQUESTS,
+    DISCUSSIONS,
     WAITS_ON,
     Check,
     Host,
@@ -27,10 +28,11 @@ from pacenotes.host import (
 from pacenotes.issues import Comment
 from pacenotes.links import unlinked
 from pacenotes.schema import Label
+from tests import files_repo
 from tests.conftest import FakeGh, FakeGit, FakeGlab
 
 SOURCE = Path(github.__file__).parent
-ADAPTERS = {"github.py", "gh.py", "gitlab.py", "glab.py"}
+ADAPTERS = {"github.py", "gh.py", "gitlab.py", "glab.py", "files.py"}
 HOST_WORDS = re.compile(
     r"\bgh\.|from pacenotes import [^\n]*\bgh\b|pacenotes\.gh\b|`gh "
     r"|blockedBy|closedBy|stateReason|createdAt|closedAt|viewerDidAuthor"
@@ -66,6 +68,10 @@ class World(Protocol):
     ) -> None: ...
 
     def labels(self, *labels: Label) -> None: ...
+
+    def number_opened(self) -> int:
+        """The number the next issue opened gets."""
+        ...
 
     def owner_labels(self, *labels: Label) -> list[Label]:
         """The owner has these labels: those the repository inherits of them."""
@@ -193,6 +199,9 @@ class GitHubWorld:
         self.fake.on("issue", "view", str(number), returns=item)
         self.fake.on("issue", "list", returns=list(self.items.values()))
         self.fake.on("issue", "create", returns=f"{self.URL}/issues/{number}\n")
+
+    def number_opened(self) -> int:
+        return max(self.items)
 
     def labels(self, *labels: Label) -> None:
         self.fake.on("label", "list", returns=[vars(label) for label in labels])
@@ -478,6 +487,9 @@ class GitLabWorld:
         self.fake.on("GET", path, returns=list(self.items.values()))
         self.fake.on("POST", path, returns={"iid": number, "web_url": url})
 
+    def number_opened(self) -> int:
+        return max(self.items)
+
     def labels(self, *labels: Label) -> None:
         listed = [
             {"name": x.name, "color": f"#{x.color}", "description": x.description}
@@ -722,10 +734,146 @@ class GitLabWorld:
         return "rebase" if self.project["merge_method"] == "ff" else "merge"
 
 
-@pytest.fixture(params=["github", "gitlab"])
+class FilesWorld:
+    """The issues in files of a real git repository: what was written is read back
+    from the commits of the issues' branch, one a change."""
+
+    LACKING = "the files have no change requests"
+
+    def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.files = files_repo.made(root, monkeypatch)
+        self.folder = self.files.folder
+        self.start = self._log()
+
+    def _log(self) -> list[str]:
+        try:
+            listed = git.run(["log", "--reverse", "--format=%H %s"], self.folder)
+        except git.GitError:
+            return []
+        return listed.splitlines()
+
+    def host(self) -> Host:
+        return self.files
+
+    def issue(
+        self,
+        number: int,
+        *,
+        title: str = "",
+        labels: Sequence[Label] = (),
+        body: str = "",
+        state: str = "open",
+        waits_on: Sequence[tuple[int, str]] = (),
+        closed_by: Sequence[int] = (),
+        comments: Sequence[Comment] = (),
+    ) -> None:
+        for other, other_state in waits_on:
+            files_repo.write(self.folder, other, title="other", state=other_state)
+        if labels:
+            self.labels(*self.files._definitions().values(), *labels)
+        files_repo.write(
+            self.folder,
+            number,
+            title=title,
+            labels=[label.name for label in labels],
+            body=body,
+            state=state,
+            waits_on=[other for other, _ in waits_on],
+        )
+
+    def number_opened(self) -> int:
+        return self.files._highest() + 1
+
+    def labels(self, *labels: Label) -> None:
+        self.files._put_labels(labels, "labels: set")
+        self.start = self._log()
+
+    def owner_labels(self, *labels: Label) -> list[Label]:
+        return []
+
+    def inherits(self, issue: str, change_request: str) -> Inheritance:
+        return Inheritance()
+
+    def inherits_unreadable(self) -> None:
+        pytest.skip("the files inherit nothing")
+
+    def carrying(self, name: str, *issues: tuple[int, list[str]]) -> None:
+        for number, names in issues:
+            files_repo.write(self.folder, number, labels=names)
+
+    def commit(self, sha: str, there: bool) -> None:
+        pytest.skip(
+            "a commit of a real repository has its own sha: tests/test_files.py"
+        )
+
+    def run_link(self) -> str:
+        pytest.skip("the files link nothing: tests/test_files.py")
+
+    def settings(self, settings: Settings) -> None:
+        pytest.skip("the files' settings are git's: tests/test_files.py")
+
+    def change_request(self, number: int, **given: Any) -> None:
+        pytest.skip(self.LACKING)
+
+    def merge_text(self, text: str) -> str:
+        pytest.skip(self.LACKING)
+
+    def checks(self, number: int, *checks: Check) -> None:
+        pytest.skip(self.LACKING)
+
+    def behind(self, number: int, lacking: int) -> None:
+        pytest.skip(self.LACKING)
+
+    def ran_before(self, number: int) -> None:
+        pytest.skip(self.LACKING)
+
+    def _at(self, sha: str, path: str) -> str:
+        return git.run(["show", f"{sha}:{path}"], self.folder)
+
+    def written(self) -> list[tuple[Any, ...]]:
+        found: list[tuple[Any, ...]] = []
+        for line in self._log()[len(self.start) :]:
+            sha, subject = line.split(" ", 1)
+            changed = git.run(
+                ["show", "--format=", "--name-only", sha], self.folder
+            ).split()
+            if subject.endswith(" on issues"):
+                continue
+            if match := re.fullmatch(r"#(\d+): opened, (.*)", subject):
+                stored = self.files._read(self.folder / changed[0])
+                found.append(("open", match[2], stored.labels, stored.body))
+            elif match := re.fullmatch(r"#(\d+): body", subject):
+                text = self._at(sha, changed[0])
+                found.append(("body", int(match[1]), text.split("---\n", 2)[2]))
+            elif match := re.fullmatch(r"#(\d+): (labels|waits on) (.*)", subject):
+                what = "label" if match[2] == "labels" else "wait"
+                for sign in "+-":
+                    names = [w[1:] for w in match[3].split() if w[0] == sign]
+                    if names:
+                        found.append((what, int(match[1]), sign, names))
+            elif match := re.fullmatch(r"labels: -(\S+)", subject):
+                found.append(("delete", match[1]))
+            elif match := re.fullmatch(r"labels: (\S+) to (\S+)", subject):
+                known = self.files._definitions()
+                found.append(("rename", match[1], known[match[2]]))
+            elif match := re.fullmatch(r"labels: (\S+)", subject):
+                known = self.files._definitions()
+                found.append(("put", known[match[1]]))
+        return found
+
+
+@pytest.fixture(
+    params=["github", "gitlab", pytest.param("files", marks=pytest.mark.spawns)]
+)
 def world(
-    request: pytest.FixtureRequest, fake_gh: FakeGh, fake_glab: FakeGlab
+    request: pytest.FixtureRequest,
+    fake_gh: FakeGh,
+    fake_glab: FakeGlab,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> World:
+    if request.param == "files":
+        return FilesWorld(tmp_path / "repo", monkeypatch)
     if request.param == "gitlab":
         return GitLabWorld(fake_glab)
     return GitHubWorld(fake_gh)
@@ -755,9 +903,10 @@ def test_an_issue_is_read_in_pacenotes_words(world: World) -> None:
     assert found.body == "text\nmore"
     waits = ((), ()) if WAITS_ON in host.lacks else (("#2",), (2, 3))
     assert (found.waits_on, found.blockers) == waits
-    assert found.closed_by == (9,)
+    assert found.closed_by == (() if CHANGE_REQUESTS in host.lacks else (9,))
+    told = () if DISCUSSIONS in host.lacks else (mine, theirs)
     assert [(c.author, c.created_at, c.body, c.own) for c in found.comments] == [
-        (c.author, c.created_at, c.body, c.own) for c in (mine, theirs)
+        (c.author, c.created_at, c.body, c.own) for c in told
     ]
     assert all(c.url for c in found.comments)
 
@@ -784,11 +933,12 @@ def test_issues_are_listed_in_pacenotes_words(world: World) -> None:
 
 def test_an_issue_opened_gives_its_number_and_address(world: World) -> None:
     world.issue(12)
+    number = world.number_opened()
 
     opened = world.host().open_issue("Title", "Body", ["type:bug", "size:S"])
 
-    assert opened.number == 12
-    assert opened.url.endswith("12")
+    assert opened.number == number
+    assert str(number) in opened.url.rsplit("/", 1)[-1]
     assert world.written() == [("open", "Title", ["type:bug", "size:S"], "Body")]
 
 
@@ -801,35 +951,38 @@ def test_an_issue_is_written_label_wait_and_body(world: World) -> None:
     host.label(5, add=["size:S"], remove=["size:M"])
     if waits:
         host.wait_on(5, add=[2, 3])
-        host.wait_on(5, remove=[4])
+        host.wait_on(5, remove=[2])
     host.edit_body(5, "new text")
 
     assert world.written() == [
         ("label", 5, "+", ["size:S"]),
         ("label", 5, "-", ["size:M"]),
-        *([("wait", 5, "+", ["2", "3"]), ("wait", 5, "-", ["4"])] if waits else []),
+        *([("wait", 5, "+", ["2", "3"]), ("wait", 5, "-", ["2"])] if waits else []),
         ("body", 5, "new text"),
     ]
 
 
 def test_the_repositorys_labels_are_read_and_written(world: World) -> None:
     ours = Label("size:S", "c2e0c6", "One module")
-    world.labels(ours, Label("area:ui", "000000", ""))
+    small, old = Label("small", "eeeeee", ""), Label("old", "dddddd", "")
+    world.labels(ours, Label("area:ui", "000000", ""), small, old)
     world.carrying("old", (3, ["old", "bug"]))
     host = world.host()
+    medium = Label("size:M", "fbca04", "Several modules")
+    tiny = Label("size:XS", "c5def5", "One spot")
 
-    assert host.labels() == [ours, Label("area:ui", "000000", "")]
+    assert host.labels() == [ours, Label("area:ui", "000000", ""), small, old]
     assert host.carrying("old", closed=True, change_requests=True) == [
         (3, ["old", "bug"], False)
     ]
-    host.put_label(ours)
-    host.rename_label("small", ours)
+    host.put_label(medium)
+    host.rename_label("small", tiny)
     host.give_label(3, "size:S", change_request=False)
     host.delete_label("old")
 
     assert world.written() == [
-        ("put", ours),
-        ("rename", "small", ours),
+        ("put", medium),
+        ("rename", "small", tiny),
         ("label", 3, "+", ["size:S"]),
         ("delete", "old"),
     ]
@@ -876,6 +1029,7 @@ def test_whether_a_commit_is_on_the_host(world: World) -> None:
 
 
 def test_a_link_into_the_code_reads_back_as_it_was_given(world: World) -> None:
+    run = world.run_link()
     world.issue(1)
     host = world.host()
     addresses = host.links(host.issue(1).url)
@@ -891,7 +1045,7 @@ def test_a_link_into_the_code_reads_back_as_it_was_given(world: World) -> None:
     )
     assert addresses.compare(SHA, SHA) == ""
     assert addresses.compare(SHA, "b" * 40)
-    assert addresses.is_run(world.run_link())
+    assert addresses.is_run(run)
     assert not addresses.is_run(addresses.commit(SHA))
 
 

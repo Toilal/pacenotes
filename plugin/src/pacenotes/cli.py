@@ -85,6 +85,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="overwrite templates that differ"
     )
     setup.add_argument(
+        "--files",
+        action="store_true",
+        help="keep the issues as Markdown files in .pacenotes/issues, with no "
+        "issue tracker, whatever the remote",
+    )
+    setup.add_argument(
         "--no-commit",
         dest="commit",
         action="store_false",

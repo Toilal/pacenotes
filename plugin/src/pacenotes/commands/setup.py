@@ -3,10 +3,13 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import git, label_map
+from ruamel.yaml import YAML
+from ruamel.yaml.comments import CommentedMap
+
+from pacenotes import config, files, git, label_map
 from pacenotes.commands import adopt, labels
 from pacenotes.decisions import CLAUDE_MD_LINE, CLAUDE_MD_MARKER, claude_md
-from pacenotes.host import Host
+from pacenotes.host import CHANGE_REQUESTS, Host
 from pacenotes.templates import (
     DEFAULT_LANG,
     KINDS,
@@ -33,6 +36,7 @@ from pacenotes.templates import (
 
 ADDED = "chore: add pacenotes' templates"
 UPDATED = "chore: update pacenotes' templates"
+IN_FILES = "chore: keep pacenotes' issues in files"
 
 
 def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
@@ -129,6 +133,7 @@ def _templates(
     commit: bool,
     inherits: Inherits,
     asked_lang: str | None = None,
+    change_requests: bool = True,
 ) -> tuple[int, set[str]]:
     """Shows the templates to write where the host reads them and, with `apply`,
     writes them (and commits them, with `commit`), but those the repository inherits.
@@ -137,7 +142,7 @@ def _templates(
     foreign = foreign_pr_template(root, layout)
     unsaid = lang_comment(lang) + "\n"
     kinds = {folder / f"{kind}.md": kind for kind in KINDS}
-    if not foreign:
+    if not foreign and change_requests:
         kinds[repo_template(root, PR, layout) or root / layout.change_request] = PR
     kept, hiding = _keep_inherited(root, kinds, asked_lang, layout, inherits)
     wanted = {
@@ -202,8 +207,38 @@ def _templates(
     return len(to_write) + len(left) + (1 if told else 0), hidden
 
 
+def _in_files(root: Path, apply: bool, commit: bool) -> Host:
+    """Shows what keeping the issues in files takes and, with `apply`, does it: the
+    issues' worktree, `.gitignore`, the configuration's `host` key. Returns the files'
+    adapter."""
+    path = root / config.REPO_FILE
+    yaml = YAML()
+    data = yaml.load(path.read_text(encoding="utf-8")) if path.exists() else None
+    data = data if data is not None else CommentedMap()
+    folder = files.folder_of(root)
+    made = "=" if folder.is_dir() else "+"
+    print(f"{made} {files.FOLDER.as_posix()}/: a worktree of {files.BRANCH}")
+    told = data.get("host") == files.Files.name.lower()
+    print(f"{'=' if told else '+'} {config.REPO_FILE.as_posix()}: host: files")
+    if apply:
+        for done in files.create(root):
+            print(f"Made {done}")
+        if not told:
+            data["host"] = "files"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("w", encoding="utf-8") as out:
+                yaml.dump(data, out)
+        if commit and git.commit(root, [path, root / ".gitignore"], IN_FILES):
+            print(f"Committed: {IN_FILES}")
+    return files.Files(folder)
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     root = _checkout(args.repo)
+    if args.files:
+        print("Issues in files")
+        host = _in_files(root, args.apply, args.commit)
+        print()
     mappings: list[label_map.LabelMap] = []
     renamed: dict[str, str] = {}
     if args.map:
@@ -228,6 +263,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         args.commit,
         inherits,
         asked_lang,
+        CHANGE_REQUESTS not in host.lacks,
     )
     print("\nLabels")
     pending += labels.step(host, args.apply)
@@ -236,7 +272,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print("\nThe repository's labels mapped")
         given = label_map.step(mappings, host, args.apply, renamed)
         pending += len(given)
-    if not args.apply or args.adopt:
+    unmade = args.files and not files.folder_of(root).is_dir()
+    if (not args.apply or args.adopt) and not unmade:
         print("\nOpen issues")
         pending += adopt.step(
             host,

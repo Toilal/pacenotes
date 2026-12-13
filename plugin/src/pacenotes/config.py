@@ -20,7 +20,7 @@ LIGHT = ("XS", "S")
 MODELS = ("sonnet", "opus", "haiku", "fable")
 METHODS = ("auto", "squash", "rebase", "merge")
 WORKTREE = ("ask", "remove", "keep")
-HOSTS = ("github", "gitlab")
+HOSTS = ("github", "gitlab", "files")
 REPO_FILE = Path(".pacenotes") / "config.yaml"
 DEFAULT = "default"
 
@@ -36,6 +36,8 @@ class Key:
     allowed: str
     valid: Callable[[Any], bool]
     personal: bool = False
+    repo_values: tuple[Any, ...] = ()
+    """Values only the repository's file gives: they change where its issues are."""
 
 
 def _one_of(*values: Any) -> Callable[[Any], bool]:
@@ -78,7 +80,7 @@ KEYS: tuple[Key, ...] = (
     Key("merge.method", "auto", ", ".join(METHODS), _one_of(*METHODS)),
     Key("merge.worktree", "ask", ", ".join(WORKTREE), _one_of(*WORKTREE)),
     Key("language", None, "a language pacenotes has words for", _language),
-    Key("host", None, ", ".join(HOSTS), _one_of(*HOSTS)),
+    Key("host", None, ", ".join(HOSTS), _one_of(*HOSTS), repo_values=("files",)),
     Key("next.limit", 5, "a number from 1", _number(1)),
     Key("autopilot.parallel", 3, "a number from 1", _number(1)),
     Key("ideate.ideas", 7, "a number from 1", _number(1)),
@@ -224,6 +226,11 @@ def load(root: Path | None) -> Config:
         for name, value in _leaves(data, shown, config.warnings):
             key = BY_NAME[name]
             _check(key, value, shown)
+            if value in key.repo_values and not of_repo:
+                raise ConfigError(
+                    f"{shown}: {key.name}: {value} is the repository's to choose: "
+                    f"set it in its {REPO_FILE.as_posix()}"
+                )
             if key.personal and of_repo:
                 config.ignored[name] = shown
             elif value is None:

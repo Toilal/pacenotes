@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 WAITS_ON = "issues waiting on others"
 CHANGE_REQUESTS = "change requests"
+DISCUSSIONS = "comments on issues"
 OPEN, CLOSED, MERGED = "open", "closed", "merged"
 PASSED, FAILED, PENDING, SKIPPED = "passed", "failed", "pending", "skipped"
 BLOCKED = "blocked"
