@@ -96,7 +96,8 @@ is never among those to take: it is listed with the blocked ones, followed by wh
 until its blockers are closed. Each issue being built is followed by who holds it
 (`held by:`), from Claude Code's sessions running on this machine (one file a session,
 `sessions/<pid>.json` in `$CLAUDE_CONFIG_DIR`, else `~/.claude`, the current session
-left out) and the folders its branch is checked out in (`git worktree list`): its
+left out) and the folders its branch is checked out or being rebased in (`git worktree
+list`, but those whose folder is gone): its
 branches are those named for it as `branch` names them, else the heads of its open pull
 requests. One of four answers:
 
