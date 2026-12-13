@@ -51,10 +51,10 @@ From Claude Code:
 /plugin install pacenotes --marketplace Toilal/pacenotes
 ```
 
-From Codex, whose skills are the same, worded for it:
+From Codex, whose skills are the same, worded for it, from the last release (`@main`):
 
 ```
-codex plugin marketplace add Toilal/pacenotes
+codex plugin marketplace add Toilal/pacenotes@main
 codex plugin add pacenotes@pacenotes
 ```
 

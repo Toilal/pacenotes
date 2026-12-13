@@ -13,7 +13,7 @@ them chain the others. Install it from Claude Code:
 or from Codex, which reads its own version of the skills, in `codex-skills/`:
 
 ```
-codex plugin marketplace add Toilal/pacenotes
+codex plugin marketplace add Toilal/pacenotes@main
 codex plugin add pacenotes@pacenotes
 ```
 

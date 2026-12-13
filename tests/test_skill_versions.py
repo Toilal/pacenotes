@@ -215,3 +215,11 @@ def test_a_codex_skill_run_by_another_takes_the_args_it_was_given() -> None:
     refine = " ".join((skills / "issue-refine" / "SKILL.md").read_text().split())
     assert "with args `<N>`, plus `autonomy` when given" in ship
     assert "Arguments: what it was given: the args of the skill that runs it" in refine
+
+
+def test_codex_is_told_to_install_the_last_release() -> None:
+    for doc in ("README.md", "plugin/README.md"):
+        commands = re.findall(
+            r"codex plugin marketplace add \S+", (ROOT / doc).read_text()
+        )
+        assert commands == ["codex plugin marketplace add Toilal/pacenotes@main"], doc
