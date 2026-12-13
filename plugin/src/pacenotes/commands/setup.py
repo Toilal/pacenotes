@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from pacenotes import git, label_map
 from pacenotes.commands import adopt, labels
 from pacenotes.decisions import CLAUDE_MD_LINE, CLAUDE_MD_MARKER, claude_md
-from pacenotes.host import Host, InheritedTemplate
+from pacenotes.host import Host
 from pacenotes.templates import (
     DEFAULT_LANG,
     KINDS,
@@ -72,13 +72,6 @@ def _is_current(template: str, kind: str, layout: Layout) -> bool:
     return template in (current, current.replace(lang_comment(lang) + "\n", "", 1))
 
 
-def _fills_by_default(template: InheritedTemplate, layout: Layout) -> bool:
-    """Whether the host fills new pull requests with that template: named as the one
-    it reads by default, its case aside."""
-    name = PurePosixPath(template.name).stem.lower()
-    return name == layout.change_request.stem.lower()
-
-
 def _keep_inherited(
     root: Path,
     kinds: dict[Path, str],
@@ -95,8 +88,9 @@ def _keep_inherited(
         path: inherited(root, kind, layout, inherits) for path, kind in kinds.items()
     }
     for path, template in found.items():
-        if template and kinds[path] == PR and not _fills_by_default(template, layout):
-            found[path] = None
+        if template and kinds[path] == PR:
+            filling = layout.filling(inherits.found.templates)
+            found[path] = filling if filling and marked(filling.text) == PR else None
     hiding = set()
     for path, template in found.items():
         told = told_in(template.text) or DEFAULT_LANG if template else ""

@@ -522,18 +522,22 @@ def test_setup_in_another_language_than_english_writes_over_untold_ones(
     assert f"+ {FEATURE} (hides o/.github's)\n" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("name", "kept"), [("Default", True), ("pacenotes", False)])
+@pytest.mark.parametrize(
+    ("names", "kept"),
+    [(["Default"], True), (["pacenotes"], False), (["A-pacenotes", "Default"], True)],
+)
 def test_setup_on_gitlab_keeps_a_merge_request_template_gitlab_fills_with(
     fake_glab: FakeGlab,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    name: str,
+    names: list[str],
     kept: bool,
 ) -> None:
     (tmp_path / ".git").mkdir()
     monkeypatch.setattr(hosts, "find", lambda repo: gitlab.GitLab("o/r", "gitlab.com"))
-    _group_gives(fake_glab, {}, merge_requests={name: render(PR, "en", GITLAB_LAYOUT)})
+    ours = render(PR, "en", GITLAB_LAYOUT)
+    _group_gives(fake_glab, {}, merge_requests=dict.fromkeys(names, ours))
     fake_glab.on("GET", f"{BASE}/labels", returns=[])
     fake_glab.on("GET", f"{BASE}/issues", returns=[])
 
@@ -541,22 +545,58 @@ def test_setup_on_gitlab_keeps_a_merge_request_template_gitlab_fills_with(
 
     out = capsys.readouterr().out
     folder = ".gitlab/merge_request_templates"
-    assert (f"= {folder}/{name}.md (from o/templates)\n" in out) == kept
+    assert (f"= {folder}/Default.md (from o/templates)\n" in out) == kept
     assert (f"+ {folder}/Default.md\n" in out) != kept
 
 
-def test_setup_writes_a_pull_request_template_github_fills_with_none_of(
-    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+OURS = "ours"
+
+
+@pytest.mark.parametrize(
+    ("files", "kept"),
+    [
+        (
+            {".github/pull_request_template.md": OURS},
+            ".github/pull_request_template.md",
+        ),
+        ({"PULL_REQUEST_TEMPLATE.md": OURS}, "PULL_REQUEST_TEMPLATE.md"),
+        ({"docs/pull_request_template.md": OURS}, "docs/pull_request_template.md"),
+        ({"docs/PULL_REQUEST_TEMPLATE/pacenotes.md": OURS}, None),
+        ({".github/PULL_REQUEST_TEMPLATE/pull_request_template.md": OURS}, None),
+        (
+            {
+                ".github/PULL_REQUEST_TEMPLATE/pacenotes.md": OURS,
+                ".github/pull_request_template.md": OURS,
+            },
+            ".github/pull_request_template.md",
+        ),
+        (
+            {
+                ".github/pull_request_template.md": "Theirs.\n",
+                "docs/pull_request_template.md": OURS,
+            },
+            None,
+        ),
+    ],
+)
+def test_setup_keeps_a_pull_request_template_github_fills_with(
+    checkout: Path,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    files: dict[str, str],
+    kept: str | None,
 ) -> None:
-    chosen = {
-        "docs/PULL_REQUEST_TEMPLATE/pacenotes.md": render(PR, "en", GITHUB_LAYOUT)
-    }
-    issues = {path: text for path, text in current().items() if path != PR_TEMPLATE}
-    owner_gives(fake_gh, {**issues, **chosen})
+    ours = render(PR, "en", GITHUB_LAYOUT)
+    issues = {name: text for name, text in current().items() if name != PR_TEMPLATE}
+    given = {path: ours if text == OURS else text for path, text in files.items()}
+    owner_gives(fake_gh, {**issues, **given})
 
     assert main(["setup"]) == 0
 
-    assert f"+ {PR_TEMPLATE}\n" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    if kept:
+        assert f"= {kept} (from o/.github)\n" in out
+    assert (f"+ {PR_TEMPLATE}\n" in out) == (kept is None)
 
 
 def test_setup_previews_the_issues_on_the_templates_it_would_write(

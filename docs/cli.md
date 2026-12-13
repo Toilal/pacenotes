@@ -39,7 +39,9 @@ all:
   `= NAME (from WHERE)`, `WHERE` the owner's `.github` repository or the group's
   template project, and `LANG` is by default theirs: a copy would hide them. Inherited
   ones that are not this version's say so, and that `setup --org` updates them. With a
-  `--lang` other than theirs, the repository's own are written, `(hides WHERE's)`;
+  `--lang` other than theirs, the repository's own are written, `(hides WHERE's)`. An
+  inherited pull request template counts only when the host fills new pull requests
+  with it;
 - one line in the repository's `CLAUDE.md` (the root's, else `.claude/CLAUDE.md`, else a
   new one at the root), in `LANG`: where the [decisions](#decisions) are, and to ask
   before going against one. `+` to add, `=` there already: a line that ends with its

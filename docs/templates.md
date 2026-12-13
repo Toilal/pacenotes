@@ -168,7 +168,10 @@ repository private or missing), pacenotes' own is used and one line on stderr sa
 `setup` in such a repository writes none of its own, which would hide the inherited
 ones from then on, even when they are not the current version (`setup --org` updates
 them), unless `--lang` asks for another language than theirs, or on GitHub, where one
-of its own would hide them all, one of their family is not inherited. On GitLab, the
+of its own would hide them all, one of their family is not inherited. An inherited pull
+request template counts only when the host fills new pull requests with it: the first
+`pull_request_template` of `.github/`, the root and `docs/` on GitHub, `Default` on
+GitLab, carrying pacenotes' marker. On GitLab, the
 group's labels count as the project's: `setup` creates in the project only those the
 group lacks.
 

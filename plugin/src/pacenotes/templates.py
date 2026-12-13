@@ -10,7 +10,7 @@ import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from pacenotes import git, markdown
@@ -41,21 +41,45 @@ class Layout:
     """Where a host reads a repository's templates: its issue templates' folder, its
     pull request template, whether a template sets its labels by a quick action
     rather than in its front matter, and whether any template of the repository's own
-    hides every one it inherits of that family, issues' or pull requests'."""
+    hides every one it inherits of that family, issues' or pull requests'; the
+    folders where the host takes a file named as `change_request` to fill new pull
+    requests with."""
 
     issues: Path
     change_request: Path
     quick_labels: bool = False
     own_hides_inherited: bool = False
+    default_folders: tuple[str, ...] = ()
+
+    def filling(
+        self, templates: Iterable[InheritedTemplate]
+    ) -> InheritedTemplate | None:
+        """The pull request template the host fills new pull requests with, among
+        those given: named as `change_request`, its case aside, in the first of the
+        default folders that holds one."""
+        folders = [PurePosixPath(x).as_posix().lower() for x in self.default_folders]
+        named = [
+            (folders.index(path.parent.as_posix().lower()), template.name, template)
+            for template in templates
+            if template.change_request
+            for path in [PurePosixPath(template.name)]
+            if path.stem.lower() == self.change_request.stem.lower()
+            and path.parent.as_posix().lower() in folders
+        ]
+        return min(named)[2] if named else None
 
 
 GITHUB_LAYOUT = Layout(
     Path(".github") / "ISSUE_TEMPLATE",
     Path(".github") / "pull_request_template.md",
     own_hides_inherited=True,
+    default_folders=PR_FOLDERS,
 )
 GITLAB_LAYOUT = Layout(
-    Path(".gitlab") / "issue_templates", MR_FOLDER / "Default.md", quick_labels=True
+    Path(".gitlab") / "issue_templates",
+    MR_FOLDER / "Default.md",
+    quick_labels=True,
+    default_folders=(MR_FOLDER.as_posix(),),
 )
 LAYOUTS = (GITHUB_LAYOUT, GITLAB_LAYOUT)
 
