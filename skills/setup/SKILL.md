@@ -48,10 +48,11 @@ pacenotes setup --org [--only NAME… | --except NAME…] [--apply]    # the who
    issue listed without a kind, `pacenotes set <N> --kind bug` (or another) then
    `pacenotes adopt <N> --lang LANG --apply`.
 
-**An organization**: when the repository belongs to one, offer to set it up whole, its
-labels in each repository and its templates once, by a pull request on the repository
-it shares them from. Run `pacenotes setup --org` and show its plan as it is; ask which
-repositories to take (all, `--only NAME…` or `--except NAME…`) and whether to apply, then
-apply and show the output. Say what is left: merging the templates' pull request, the
-default labels to enter on the page the plan gives, the rights missing, and the command
-to run again for the repositories that failed.
+**An organization**: when the repository belongs to one, offer to set it up whole: its
+labels once where it shares them, else in each repository, and its templates by a pull
+request on the repository it shares them from, else on each repository. Run
+`pacenotes setup --org` and show its plan as it is; ask which repositories to take
+(all, `--only NAME…` or `--except NAME…`) and whether to apply, then apply and show the
+output. Say what is left: merging the templates' pull requests, the default labels to
+enter on the page the plan gives, if it gives one, the labels a repository keeps of its
+own, the rights missing, and the command to run again for the repositories that failed.

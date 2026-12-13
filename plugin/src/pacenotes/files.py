@@ -41,6 +41,7 @@ from pacenotes.host import (
     Check,
     HostError,
     Inheritance,
+    InheritedTemplate,
     Organization,
     Settings,
     Words,
@@ -478,6 +479,14 @@ class Files:
         raise HostError(f"{self.name} has no {ORGANIZATIONS}")
 
     def share_templates(
+        self, files: Mapping[str, str], message: str, title: str, body: str
+    ) -> str:
+        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+
+    def templates(self) -> tuple[InheritedTemplate, ...]:
+        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+
+    def propose_templates(
         self, files: Mapping[str, str], message: str, title: str, body: str
     ) -> str:
         raise HostError(f"{self.name} has no {ORGANIZATIONS}")

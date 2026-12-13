@@ -76,7 +76,7 @@ all:
 pacenotes setup --org [--lang LANG] [--only NAME… | --except NAME…] [--apply [--force]]
 ```
 
-The organization that owns the checkout's repository, on GitHub, at once; without
+The organization that owns the checkout's repository at once; without
 `--apply`, the plan of it all. It does the labels and the templates, nothing else:
 rewriting the open issues, mapping a repository's own labels and the line in each
 `CLAUDE.md` stay with `setup` in each repository's checkout, so `--adopt`, `--map`,
@@ -107,10 +107,29 @@ rewriting the open issues, mapping a repository's own labels and the line in eac
   labels; pushing to `.github`; creating a public repository, when `.github` is
   missing. With `--apply`, one missing refuses before any change.
 
+On GitLab, the group that owns the checkout's project, its subgroups included, the same
+way, but for what GitLab shares otherwise:
+
+- The projects: those of the group and its subgroups the user can see, but the archived
+  ones and the forks; `--only` and `--except` name them by their path within the group
+  (`app`, `tools/cli`).
+- pacenotes' labels once, in the group (`Labels, in GROUP, for all its repositories`),
+  which its projects and subgroups have, and the projects to come: no label is created
+  in a project, and nothing is to enter for those to come. A label an ancestor group
+  has counts as there. A project's own label of the same name is kept, the plan naming
+  it with the project's labels page, where it can be promoted to the group's.
+- pacenotes' templates in the group's template project, its own or its closest
+  ancestor's, by a merge request from the branch `pacenotes-templates`, as on GitHub,
+  and the projects whose own templates hide them named. Without a template project, the
+  templates go to each project chosen, each by a merge request of its own; none is
+  created nor set.
+- The rights missing: Reporter or more in the group, to create its labels; Developer or
+  more where the templates go.
+
 Once the changes have started, a repository failing leaves the others done: the end
 names each failure and the command to run again, `--only` the repositories that failed.
-A repository that belongs to a person is refused, as there is no organization; on
-GitLab, `--org` is refused before anything is read.
+A repository that belongs to a person is refused, as there is no organization; with
+the issues in files, `--org` is refused before anything is read.
 
 ```
 pacenotes labels

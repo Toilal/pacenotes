@@ -11,11 +11,11 @@ from urllib.parse import quote
 
 import pytest
 
-from pacenotes import gh, github, gitlab, hosts
+from pacenotes import files, gh, github, hosts
 from pacenotes.cli import main
 from pacenotes.schema import LABELS
 from pacenotes.templates import GITHUB_LAYOUT, KINDS, PR, render
-from tests.conftest import FakeGh, FakeGit, FakeGlab
+from tests.conftest import FakeGh, FakeGit
 
 pytestmark = pytest.mark.inherits
 
@@ -462,22 +462,22 @@ def test_a_repository_not_to_take_is_refused_by_name(
     assert "o has no repository to take named old, zz" in capsys.readouterr().err
 
 
-def test_setup_org_on_gitlab_is_refused_before_anything_is_read(
+def test_setup_org_with_the_issues_in_files_is_refused_before_anything_is_read(
     tmp_path: Path,
-    fake_glab: FakeGlab,
+    fake_gh: FakeGh,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     (tmp_path / ".git").mkdir()
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(hosts, "find", lambda repo: gitlab.GitLab("o/r", "gitlab.com"))
+    monkeypatch.setattr(hosts, "find", lambda repo: files.Files(tmp_path / "issues"))
 
     assert main(["setup", "--org"]) == 1
 
-    assert "GitLab has no organizations, which setup --org needs" in (
+    assert "Files has no organizations, which setup --org needs" in (
         capsys.readouterr().err
     )
-    assert fake_glab.calls == []
+    assert fake_gh.calls == []
 
 
 def test_the_templates_language_is_github_s_before_the_checkout_s(

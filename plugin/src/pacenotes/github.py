@@ -454,6 +454,28 @@ class GitHub:
                     f"{source} exists, private and out of your reach: its templates "
                     f"reach no repository, and none is written there"
                 ) from None
+        return GitHub(source)._propose(about, files, message, title, body)
+
+    def templates(self) -> tuple[InheritedTemplate, ...]:
+        source = gh.repo_name(self.repo)
+        return _templates_in(source, gh.run_json(["api", f"repos/{source}"]))
+
+    def propose_templates(
+        self, files: Mapping[str, str], message: str, title: str, body: str
+    ) -> str:
+        about = gh.run_json(["api", f"repos/{gh.repo_name(self.repo)}"])
+        return self._propose(about, files, message, title, body)
+
+    def _propose(
+        self,
+        about: Mapping[str, Any],
+        files: Mapping[str, str],
+        message: str,
+        title: str,
+        body: str,
+    ) -> str:
+        """`propose_templates`, `about` the repository's own JSON."""
+        source = gh.repo_name(self.repo)
         default = str(about["default_branch"])
         refs = f"repos/{source}/git/refs"
         moved = ["api", "-X", "PATCH", f"{refs}/heads/{TEMPLATES_BRANCH}"]

@@ -81,19 +81,21 @@ class Inheritance:
 @dataclass(frozen=True)
 class Repository:
     """A repository of an organization, OWNER/NAME: whether it is archived, a fork,
-    and whether the user can push to it."""
+    whether the user can push to it, and the page of its labels."""
 
     name: str
     archived: bool = False
     fork: bool = False
     can_push: bool = False
+    labels_page: str = ""
 
 
 @dataclass(frozen=True)
 class Shared:
     """The repository an organization shares its templates from, OWNER/NAME: whether
     it exists, is private, whether the user can push to it, the templates in it, and,
-    when it seems missing, whether it may be a private one out of the user's reach."""
+    when it seems missing, whether it may be a private one out of the user's reach,
+    and whether it is made then, else the templates go to each repository."""
 
     name: str
     exists: bool = False
@@ -101,19 +103,26 @@ class Shared:
     can_push: bool = False
     templates: tuple[InheritedTemplate, ...] = ()
     maybe_hidden: bool = False
+    made_when_missing: bool = True
 
 
 @dataclass(frozen=True)
 class Organization:
     """The organization that owns the repository: its name, its repositories, the
     repository it shares templates from, whether the user can create a public
-    repository in it, and the page to enter its default labels on."""
+    repository in it, the page to enter its default labels on ('' when its labels
+    reach the repositories to come), the adapter of the labels it gives its
+    repositories (None when each has its own), whether the user can change them, and
+    what the host calls it."""
 
     name: str
     repositories: tuple[Repository, ...]
     shared: Shared
     can_create: bool = False
     defaults: str = ""
+    labels: Host | None = None
+    can_label: bool = True
+    kind: str = "organization"
 
 
 @dataclass(frozen=True)
@@ -223,9 +232,21 @@ class Host(Protocol):
         self, files: Mapping[str, str], message: str, title: str, body: str
     ) -> str:
         """Proposes these files, by their path, in the repository the organization
-        shares templates from, created public when it is missing: on one branch of
-        pacenotes', committed with that message, by a change request of that title and
-        body, the one still open on it if there is one. Returns its address."""
+        shares templates from, created public when it is missing, as
+        `propose_templates` does. Returns the change request's address."""
+        ...
+
+    def templates(self) -> tuple[InheritedTemplate, ...]:
+        """The repository's own templates, on its default branch."""
+        ...
+
+    def propose_templates(
+        self, files: Mapping[str, str], message: str, title: str, body: str
+    ) -> str:
+        """Proposes these files, by their path, in the repository: on one branch of
+        pacenotes', committed with that message when they change it, by a change
+        request of that title and body, the one still open on it if there is one.
+        Returns its address."""
         ...
 
     def put_label(self, label: Label) -> None:

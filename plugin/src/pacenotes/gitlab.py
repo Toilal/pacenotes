@@ -17,7 +17,6 @@ from pacenotes.host import (
     FAILED,
     MERGED,
     OPEN,
-    ORGANIZATIONS,
     PASSED,
     PENDING,
     SKIPPED,
@@ -28,12 +27,14 @@ from pacenotes.host import (
     Inheritance,
     InheritedTemplate,
     Organization,
+    Repository,
     Settings,
+    Shared,
     Words,
 )
 from pacenotes.issues import Comment, Issue
 from pacenotes.schema import Label
-from pacenotes.templates import GITLAB_LAYOUT, MR_FOLDER
+from pacenotes.templates import GITLAB_LAYOUT, KINDS, MR_FOLDER
 
 STATES = {"opened": OPEN, "closed": CLOSED, "merged": MERGED, "locked": OPEN}
 JOBS = {
@@ -47,6 +48,8 @@ DRAFT = re.compile(r"^\s*(?:\[draft\]|\(draft\)|draft:)\s*", re.I)
 NOTE = re.compile(r"/-/(issues|merge_requests)/(\d+)#note_(\d+)$")
 RUN = re.compile(r"https://\S+/-/(?:pipelines|jobs)/\d+")
 DESCRIPTION = "%{description}"
+TEMPLATES_BRANCH = "pacenotes-templates"
+REPORTER, DEVELOPER = 20, 30
 TEMPLATES = (
     ("issues", GITLAB_LAYOUT.issues.as_posix(), False),
     ("merge_requests", MR_FOLDER.as_posix(), True),
@@ -137,7 +140,7 @@ class GitLab:
 
     name = "GitLab"
     comment_limit = 1_000_000
-    lacks = frozenset({WAITS_ON, ORGANIZATIONS})
+    lacks = frozenset({WAITS_ON})
     words = Words("merge request", "MR", "!")
     layout = GITLAB_LAYOUT
 
@@ -262,18 +265,194 @@ class GitLab:
         raise HostError(f"{self.name} has no {WAITS_ON}")
 
     def organization(self) -> Organization | None:
-        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+        namespace = self._project.get("namespace") or {}
+        if namespace.get("kind") != "group":
+            return None
+        group = str(namespace["full_path"])
+        try:
+            projects = self._group_projects(group)
+            pushing = {
+                str(item["path_with_namespace"])
+                for item in self._group_projects(group, min_access_level=DEVELOPER)
+            }
+            level = self._level_in(group)
+            shared = self._shared(int(namespace["id"]))
+        except glab.GlabError as error:
+            raise HostError(f"{group}'s projects cannot be read: {error}") from None
+        repositories = tuple(
+            Repository(
+                str(item["path_with_namespace"]),
+                bool(item.get("archived")),
+                bool(item.get("forked_from_project")),
+                str(item["path_with_namespace"]) in pushing,
+                f"{item['web_url']}/-/labels",
+            )
+            for item in projects
+        )
+        return Organization(
+            group,
+            repositories,
+            shared,
+            labels=GitLabGroup(group, self.hostname),
+            can_label=level >= REPORTER,
+            kind="group",
+        )
+
+    def _group_projects(self, group: str, **query: Any) -> list[Any]:
+        asked = {"include_subgroups": "true", "per_page": 100, **query}
+        found = f"groups/{quote(group, safe='')}/projects?{urlencode(asked)}"
+        return glab.pages(found, self.hostname)
+
+    def _level_in(self, group: str) -> int:
+        """The user's role in the group, as GitLab numbers it, 0 for none."""
+        member = f"groups/{quote(group, safe='')}/members/all/{self._user}"
+        try:
+            return int(glab.get(member, self.hostname).get("access_level") or 0)
+        except glab.GlabError as error:
+            if "404" in str(error):
+                return 0
+            raise
+
+    def _shared(self, group: int) -> Shared:
+        """The template project the group's projects get their templates from, else
+        none: the templates go to each project."""
+        project, where = self._template_item(group)
+        if not where:
+            return Shared("", made_when_missing=False)
+        if project is None:
+            return Shared(f"the template project of {where}", exists=True)
+        access = project.get("permissions") or {}
+        level = max(
+            int((access.get(kind) or {}).get("access_level") or 0)
+            for kind in ("project_access", "group_access")
+        )
+        name = str(project["path_with_namespace"])
+        return Shared(
+            name,
+            exists=True,
+            can_push=level >= DEVELOPER,
+            templates=GitLab(name, self.hostname).templates(),
+            made_when_missing=False,
+        )
 
     def sibling(self, repository: str) -> GitLab:
         return GitLab(repository, self.hostname)
 
     def own_templates(self) -> tuple[bool, bool]:
-        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+        try:
+            issues = self._own_templates(GITLAB_LAYOUT.issues.as_posix())
+            requests = self._own_templates(MR_FOLDER.as_posix())
+        except glab.GlabError as error:
+            raise HostError(f"its templates cannot be read: {error}") from None
+        return (
+            any(kind in issues for kind in KINDS),
+            GITLAB_LAYOUT.change_request.stem in requests,
+        )
 
     def share_templates(
         self, files: Mapping[str, str], message: str, title: str, body: str
     ) -> str:
-        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+        namespace = self._project.get("namespace") or {}
+        project, _ = self._template_item(int(namespace.get("id") or 0))
+        if project is None:
+            raise HostError(
+                f"{self.project}'s group has no template project you can reach"
+            )
+        source = GitLab(str(project["path_with_namespace"]), self.hostname)
+        return source.propose_templates(files, message, title, body)
+
+    def templates(self) -> tuple[InheritedTemplate, ...]:
+        ref = str(self._project.get("default_branch") or "")
+        return self._templates_at(ref) if ref else ()
+
+    def _templates_at(self, ref: str) -> tuple[InheritedTemplate, ...]:
+        """The templates of the project on that branch."""
+        found = []
+        for _, folder, change_request in TEMPLATES:
+            asked = {"path": folder, "ref": ref, "per_page": 100}
+            try:
+                tree = glab.pages(self._path("repository/tree", asked), self.hostname)
+            except glab.GlabError as error:
+                if "404" in str(error):
+                    continue
+                raise
+            for item in tree:
+                name = str(item["name"])
+                if item.get("type") != "blob" or not name.endswith(".md"):
+                    continue
+                path = f"{folder}/{name}"
+                raw = f"repository/files/{quote(path, safe='')}/raw"
+                text = glab.run([self._path(raw, {"ref": ref})], self.hostname)
+                found.append(
+                    InheritedTemplate(path, text.replace("\r\n", "\n"), change_request)
+                )
+        return tuple(found)
+
+    def propose_templates(
+        self, files: Mapping[str, str], message: str, title: str, body: str
+    ) -> str:
+        project = self._project
+        default = str(project.get("default_branch") or "main")
+        opened = self._pages(
+            "merge_requests", state="opened", source_branch=TEMPLATES_BRANCH
+        )
+        if not opened:
+            if project.get("empty_repo"):
+                first = {"action": "create", "file_path": "README.md"}
+                first["content"] = f"# {project.get('name') or self.project}\n"
+                self._send(
+                    "POST",
+                    "repository/commits",
+                    {
+                        "branch": default,
+                        "commit_message": "Initial commit",
+                        "actions": [first],
+                    },
+                )
+            try:
+                self._send("DELETE", f"repository/branches/{TEMPLATES_BRANCH}")
+            except glab.GlabError as error:
+                if "404" not in str(error):
+                    raise
+            self._send(
+                "POST",
+                "repository/branches",
+                {"branch": TEMPLATES_BRANCH, "ref": default},
+            )
+        there = {t.name: t.text for t in self._templates_at(TEMPLATES_BRANCH)}
+        actions = [
+            {
+                "action": "update" if path in there else "create",
+                "file_path": path,
+                "content": text,
+            }
+            for path, text in files.items()
+            if there.get(path) != text
+        ]
+        if actions:
+            self._send(
+                "POST",
+                "repository/commits",
+                {
+                    "branch": TEMPLATES_BRANCH,
+                    "commit_message": message,
+                    "actions": actions,
+                },
+            )
+        if opened:
+            return str(opened[0]["web_url"])
+        made = self._send(
+            "POST",
+            "merge_requests",
+            {
+                "source_branch": TEMPLATES_BRANCH,
+                "target_branch": default,
+                "title": title,
+                "description": body,
+                "remove_source_branch": True,
+            },
+        )
+        return str(made["web_url"])
 
     def labels(self) -> list[Label]:
         found = self._pages("labels", include_ancestor_groups="false")
@@ -319,6 +498,15 @@ class GitLab:
         """The path of the template project of the group, else of its closest
         ancestor's, '' when none has one: the group's own path when the user cannot
         read that project, which still gives its templates."""
+        project, where = self._template_item(group)
+        if project is None:
+            return f"the template project of {where}" if where else ""
+        return str(project["path_with_namespace"])
+
+    def _template_item(self, group: int) -> tuple[Mapping[str, Any] | None, str]:
+        """The template project of the group, else of its closest ancestor's, with
+        the path of the group that has it: None for a project the user cannot read,
+        and '' as the path when no group has one."""
         while group:
             item = glab.get(f"groups/{group}?with_projects=false", self.hostname)
             project = item.get("file_template_project_id")
@@ -326,10 +514,10 @@ class GitLab:
                 try:
                     found = glab.get(f"projects/{project}", self.hostname)
                 except glab.GlabError:
-                    return f"the template project of {item.get('full_path')}"
-                return str(found["path_with_namespace"])
+                    return None, str(item.get("full_path"))
+                return dict(found), str(item.get("full_path"))
             group = int(item.get("parent_id") or 0)
-        return ""
+        return None, ""
 
     def _own_templates(self, folder: str) -> set[str]:
         """The names of the project's own templates in that folder."""
@@ -562,3 +750,31 @@ class GitLab:
             )
             for job in [*jobs, *bridges]
         ]
+
+
+class GitLabGroup(GitLab):
+    """The labels of a GitLab group, which its projects and subgroups get."""
+
+    def __init__(self, group: str, hostname: str) -> None:
+        super().__init__(group, hostname)
+        self.base = f"groups/{quote(group, safe='')}"
+
+    def labels(self) -> list[Label]:
+        found = self._pages("labels", include_ancestor_groups="false")
+        return [label_of(item) for item in found]
+
+    def inherited_labels(self) -> list[Label]:
+        own = {
+            item["id"]
+            for item in self._pages("labels", include_ancestor_groups="false")
+        }
+        found = self._pages("labels", include_ancestor_groups="true")
+        return [label_of(item) for item in found if item["id"] not in own]
+
+    def carrying(
+        self, name: str, *, closed: bool, change_requests: bool
+    ) -> list[tuple[int, list[str], bool]]:
+        raise HostError(
+            f"{self.project}'s label {name} is merged into another in each project, "
+            f"by `pacenotes setup` there"
+        )
