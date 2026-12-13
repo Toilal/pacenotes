@@ -3,6 +3,7 @@ templates, read before pacenotes' own, and on GitLab its labels."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from urllib.parse import quote
 
@@ -496,3 +497,19 @@ def test_a_kind_not_inherited_is_in_the_language_of_those_inherited(
     assert fake_gh.body_files[-1].startswith(
         "<!-- pacenotes:template tech -->\n<!-- pacenotes:lang fr -->"
     )
+
+
+def test_setup_in_another_language_than_english_writes_over_untold_ones(
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    untold = {
+        path: re.sub(r"^### .*$", "### Ours", text, flags=re.M).replace(
+            "<!-- pacenotes:lang en -->\n", ""
+        )
+        for path, text in current().items()
+    }
+    owner_gives(fake_gh, untold)
+
+    assert main(["setup", "--lang", "fr"]) == 0
+
+    assert f"+ {FEATURE} (hides o/.github's)\n" in capsys.readouterr().out

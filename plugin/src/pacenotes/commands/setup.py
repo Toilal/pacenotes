@@ -88,8 +88,8 @@ def _keep_inherited(
     }
     hiding = set()
     for path, template in found.items():
-        told = told_in(template.text) if template else ""
-        if template and asked_lang and told and asked_lang != told:
+        told = told_in(template.text) or DEFAULT_LANG if template else ""
+        if template and asked_lang and asked_lang != told:
             hiding.add(path)
     if layout.own_hides_inherited:
         for family in (
