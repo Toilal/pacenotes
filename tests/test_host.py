@@ -523,6 +523,7 @@ class GitLabWorld:
         )
         self.fake.on("GET", f"{self.BASE}/merge_requests/{number}", returns=item)
         self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/jobs", returns=jobs)
+        self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/bridges", returns=[])
 
     def written(self) -> list[tuple[Any, ...]]:
         found: list[tuple[Any, ...]] = []

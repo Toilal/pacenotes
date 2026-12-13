@@ -130,3 +130,13 @@ def test_a_job_that_waits_on_someone_is_blocked(
     )
 
     assert world.host().checks(9) == [Check("deploy", state)]
+
+
+def test_a_trigger_job_is_a_check(fake_glab: FakeGlab) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", "passed"))
+    bridge = {"name": "child", "status": "failed", "web_url": "https://h/5"}
+    fake_glab.on("GET", f"{world.BASE}/pipelines/90/bridges", returns=[bridge])
+
+    assert Check("child", "failed", "https://h/5") in world.host().checks(9)

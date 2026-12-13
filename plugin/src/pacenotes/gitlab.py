@@ -412,5 +412,6 @@ class GitLab:
         held = pipeline.get("status") == "manual"
         return [
             Check(str(job["name"]), _state(job, held), str(job.get("web_url") or ""))
-            for job in self._pages(f"pipelines/{pipeline['id']}/jobs")
+            for kind in ("jobs", "bridges")
+            for job in self._pages(f"pipelines/{pipeline['id']}/{kind}")
         ]
