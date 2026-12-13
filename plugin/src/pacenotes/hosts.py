@@ -68,34 +68,53 @@ def _remote(root: Path | None) -> str:
         return ""
 
 
-def _given(repo: str) -> tuple[str, str]:
-    """The host `--repo` names, '' for none, and the repository's path, lowercase."""
-    found = where(repo) if "://" in repo else None
-    if found:
-        return found[0], found[1].lower()
-    return "", repo.strip("/").removesuffix(".git").lower()
-
-
-def refuse_other(repo: str | None, cwd: Path) -> None:
-    """Refuses a `repo` that is not the repository of one of the checkout's remotes,
-    by its whole path and the host it names: a command that writes reaches no other
-    repository than the checkout's."""
-    if not repo:
-        return
-    host, path = _given(repo)
+def _remotes(cwd: Path) -> tuple[list[tuple[tuple[str, ...], str]], int | None]:
+    """Each remote's host names and repository path, lowercase, and which one `find`
+    takes a host from: `origin`, else the only remote."""
     try:
         listed = git.run(["remote", "-v"], cwd).splitlines()
     except git.GitError:
         listed = []
+    found, named = [], []
     for line in listed:
         fields = line.split()
         reached = _reached(fields[1]) if len(fields) > 1 else None
-        if reached is None:
-            continue
-        names, own = reached[0], reached[1].lower()
-        if path == own and (not host or host in names):
+        if reached is not None:
+            found.append((reached[0], reached[1].lower()))
+            named.append(fields[0])
+    taken = named.index("origin") if "origin" in named else None
+    if taken is None and len(set(named)) == 1:
+        taken = 0
+    return found, taken
+
+
+def _reached_by_path(names: tuple[str, ...]) -> bool:
+    """Whether a `--repo` given by its path alone reaches the host of that remote:
+    GitLab's adapter goes to it, GitHub's CLI to github.com whatever the remote."""
+    kind = next(filter(None, map(_named, names)), "") or config.for_checkout(None).get(
+        "host"
+    )
+    return kind == GITLAB or (kind == GITHUB and "github.com" in names)
+
+
+def refuse_other(repo: str | None, cwd: Path) -> None:
+    """Refuses a `repo` whose repository, as the adapter `find` gives reaches it, is
+    not one of the checkout's remotes: an address by its host and whole path, a path
+    alone on the host `find` takes from the checkout. A command that writes reaches
+    no other repository than the checkout's."""
+    if not repo:
+        return
+    remotes, taken = _remotes(cwd)
+    if "://" in repo:
+        found = where(repo)
+        if found and any(
+            found[1].lower() == path and found[0] in names for names, path in remotes
+        ):
             return
-        if not host and any(path == f"{name}/{own}" for name in names):
+    elif taken is not None and _reached_by_path(remotes[taken][0]):
+        path = repo.strip("/").removesuffix(".git").lower()
+        on = set(remotes[taken][0])
+        if any(path == own and on & set(names) for names, own in remotes):
             return
     raise git.GitError(
         f"--repo {repo} is not a remote of this checkout: a command that writes goes "

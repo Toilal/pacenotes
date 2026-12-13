@@ -130,7 +130,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `hosts.py` — which adapter a command is given: the files when the repository's
       `host` key says so, else the name of the checkout's remote, else the `host` key,
       else the CLI logged in to that host; a command that writes refuses a `--repo`
-      that is not, by its whole path and the host it names, one of the checkout's
+      whose repository, as the adapter reaches it, is not one of the checkout's
       remotes (`refuse_other`).
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.

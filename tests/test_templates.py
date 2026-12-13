@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import sections
+from pacenotes import hosts, sections
 from pacenotes.cli import TEMPLATE_KINDS, main
 from pacenotes.schema import LABELS
 from pacenotes.templates import (
@@ -255,8 +255,14 @@ def test_setup_outside_a_repository_says_so(
     ],
 )
 def test_setup_takes_a_repository_the_checkout_has_as_a_remote(
-    repo: Path, labelled: FakeGh, fake_git: FakeGit, url: str
+    repo: Path,
+    labelled: FakeGh,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    url: str,
 ) -> None:
+    aliases = {"github-perso": "github.com"}
+    monkeypatch.setattr(hosts, "ssh_host", lambda alias: aliases.get(alias, alias))
     remotes = f"origin\thttps://github.com/me/b.git (fetch)\nupstream\t{url} (fetch)\n"
     fake_git.on("remote", "-v", returns=remotes)
 
