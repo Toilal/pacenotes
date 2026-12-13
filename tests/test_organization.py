@@ -113,8 +113,10 @@ class Org:
         files: dict[str, str] | None,
         private: bool = False,
         push: bool = True,
+        empty: bool = False,
     ) -> None:
-        """The organization's `.github`, holding these files; None: it is missing."""
+        """The organization's `.github`, holding these files; None: it is missing;
+        `empty`: it has no commit yet."""
         source = "repos/o/.github"
         self.fake.on(
             "api",
@@ -132,6 +134,15 @@ class Org:
             "permissions": {"push": push},
         }
         self.fake.on("api", source, returns=about)
+        if empty:
+            no_commit = "gh: Git Repository is empty. (HTTP 409)"
+            self.fake.on("api", f"{source}/git/trees/main?recursive=1", fails=no_commit)
+            self.fake.on("api", f"{source}/git/ref/heads/main", fails=no_commit)
+            first = {"commit": {"sha": BASE}}
+            self.fake.on(
+                "api", "-X", "PUT", f"{source}/contents/README.md", returns=first
+            )
+            return
         tree = [{"path": path, "type": "blob"} for path in files]
         self.fake.on(
             "api", f"{source}/git/trees/main?recursive=1", returns={"tree": tree}
@@ -542,3 +553,27 @@ def test_an_owner_is_told_a_missing_github_repository_without_doubt(
     assert main(["setup", "--org"]) == 0
 
     assert "out of your reach" not in capsys.readouterr().out
+
+
+def test_an_empty_github_repository_holds_no_template_and_gets_a_first_commit(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a")
+    org.shared(files={}, empty=True)
+
+    assert main(["setup", "--org"]) == 0
+    out = capsys.readouterr().out
+    for path in current():
+        assert f"+ {path}\n" in out
+
+    assert main(["setup", "--org", "--apply"]) == 0
+
+    puts = [c for c in org.fake.calls if c[:3] == ["api", "-X", "PUT"]]
+    assert [c[3] for c in puts] == ["repos/o/.github/contents/README.md"]
+    branched = [
+        c
+        for c in org.fake.calls
+        if c[:4] == ["api", "-X", "POST", "repos/o/.github/git/refs"]
+    ]
+    assert f"sha={BASE}" in branched[0]
+    assert f"Templates proposed: {PROPOSED}" in capsys.readouterr().out

@@ -3,6 +3,7 @@ and GitHub's links."""
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -205,7 +206,14 @@ def _templates_in(
             for path, change_request in inherited_paths(_blobs(source, ref))
         )
     except gh.GhError as error:
+        if _empty(error):
+            return ()
         raise HostError(f"{source} cannot be read: {error}") from None
+
+
+def _empty(error: gh.GhError) -> bool:
+    """Whether GitHub refused because the repository has no commit yet."""
+    return "HTTP 409" in str(error)
 
 
 def _shared(org: str, admin: bool) -> Shared:
@@ -227,6 +235,22 @@ def _shared(org: str, admin: bool) -> Shared:
 def _ref(source: str, branch: str) -> str:
     found = gh.run_json(["api", f"repos/{source}/git/ref/heads/{quote(branch)}"])
     return str(found["object"]["sha"])
+
+
+def _head(source: str, branch: str) -> str:
+    """The commit `branch` is at, an empty repository given its first one, the README
+    GitHub gives a repository it creates: a branch starts only from a commit."""
+    try:
+        return _ref(source, branch)
+    except gh.GhError as error:
+        if not _empty(error):
+            raise
+    readme = base64.b64encode(f"# {source.split('/')[1]}\n".encode()).decode()
+    put = ["api", "-X", "PUT", f"repos/{source}/contents/README.md"]
+    made = gh.run_json(
+        [*put, "-f", "message=Initial commit", "-f", f"content={readme}"]
+    )
+    return str(made["commit"]["sha"])
 
 
 def _post(path: str, data: Mapping[str, Any]) -> Any:
@@ -436,7 +460,7 @@ class GitHub:
         if still_open:
             parent = _ref(source, TEMPLATES_BRANCH)
         else:
-            parent = _ref(source, default)
+            parent = _head(source, default)
             try:
                 made_ref = ["api", "-X", "POST", refs]
                 made_ref += ["-f", f"ref=refs/heads/{TEMPLATES_BRANCH}"]
