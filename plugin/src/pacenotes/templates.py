@@ -431,13 +431,21 @@ def split_meta(text: str, source: str = "the template") -> tuple[dict[str, Any],
         meta = YAML(typ="safe", pure=True).load(front)
     except Exception as error:
         raise TemplateError(
-            f"{source}: its front matter is not valid YAML: {error}"
+            f"{source}: its front matter is not valid YAML: {_yaml_problem(error)}"
         ) from None
     if meta is None:
         return {}, body
     if not isinstance(meta, dict):
         raise TemplateError(f"{source}: its front matter is not a YAML mapping")
     return meta, body
+
+
+def _yaml_problem(error: Exception) -> str:
+    """ruamel's error on one line, at its line of the template's file, which the
+    front matter starts on the second of."""
+    problem = getattr(error, "problem", None) or str(error).strip().splitlines()[0]
+    mark = getattr(error, "problem_mark", None)
+    return f"{problem} (line {mark.line + 2})" if mark is not None else problem
 
 
 def body_of(text: str) -> str:

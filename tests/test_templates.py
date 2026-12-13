@@ -728,6 +728,19 @@ def test_a_template_s_labels_are_read_as_yaml(
     assert create[create.index("--label") + 1] == "type:bug,area:api"
 
 
+def test_a_template_s_invalid_yaml_is_told_on_one_line_at_its_line_in_the_file(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _own(repo, "bug.md", f"---\nname: Bug\nlabels: [type:bug\n---\n{OWN_BUG}")
+
+    assert main(["template", "bug"]) == 1
+
+    assert capsys.readouterr().err == (
+        "pacenotes: .github/ISSUE_TEMPLATE/bug.md: its front matter is not valid "
+        "YAML: expected ',' or ']', but got '<stream end>' (line 3)\n"
+    )
+
+
 def test_an_empty_front_matter_sets_no_label_and_keeps_the_body(repo: Path) -> None:
     own = OWN_BUG + "\n---\n\n<!-- pacenotes:section expected -->\n### ✅ Attendu\n"
     _own(repo, "bug.md", f"---\n---\n{own}")
