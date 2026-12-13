@@ -112,13 +112,24 @@ def live() -> list[Session]:
 
 
 def worktrees(cwd: Path) -> list[tuple[Path, str]]:
-    """Each folder of the checkout with the branch checked out there, '' for none."""
+    """Each folder of the checkout with the branch checked out there, '' for none;
+    not those whose folder is gone, which git calls prunable."""
     found: list[tuple[Path, str]] = []
-    for line in git.run(["worktree", "list", "--porcelain"], cwd).splitlines():
-        if line.startswith("worktree "):
-            found.append((Path(line.removeprefix("worktree ")), ""))
-        elif line.startswith("branch refs/heads/") and found:
-            found[-1] = (found[-1][0], line.removeprefix("branch refs/heads/"))
+    for entry in git.run(["worktree", "list", "--porcelain"], cwd).split("\n\n"):
+        lines = entry.splitlines()
+        if not lines or not lines[0].startswith("worktree "):
+            continue
+        if any(line.startswith("prunable") for line in lines):
+            continue
+        branch = next(
+            (
+                line.removeprefix("branch refs/heads/")
+                for line in lines
+                if line.startswith("branch refs/heads/")
+            ),
+            "",
+        )
+        found.append((Path(lines[0].removeprefix("worktree ")), branch))
     return found
 
 

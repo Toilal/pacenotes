@@ -37,10 +37,17 @@ def _session(
     path.write_text(json.dumps({**found, **more}), encoding="utf-8")
 
 
-def _worktrees(fake_git: FakeGit, *trees: tuple[Path, str]) -> None:
+def _worktrees(
+    fake_git: FakeGit, *trees: tuple[Path, str], gone: tuple[Path, ...] = ()
+) -> None:
     listed = "".join(
         f"worktree {path}\nHEAD abc\n"
         + (f"branch refs/heads/{branch}\n" if branch else "detached\n")
+        + (
+            "prunable gitdir file points to non-existent location\n"
+            if path in gone
+            else ""
+        )
         + "\n"
         for path, branch in trees
     )
@@ -376,3 +383,11 @@ def test_a_process_that_took_an_ended_sessions_pid_holds_nothing(
 
     _session(claude, "ended", TREE, procStart=started)
     assert Holders(MAIN).of(_owns, _no_heads).answer == HELD
+
+
+def test_a_worktree_whose_folder_is_gone_holds_the_issue_nowhere(
+    claude: Path, fake_git: FakeGit
+) -> None:
+    _worktrees(fake_git, (MAIN, "develop"), (TREE, "feat-3-underway"), gone=(TREE,))
+
+    assert Holders(MAIN).of(_owns, _no_heads).answer == NOT_HERE
