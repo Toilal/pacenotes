@@ -207,10 +207,18 @@ def _templates(
     return len(to_write) + len(left) + (1 if told else 0), hidden
 
 
+def _checked_out(root: Path) -> str | None:
+    """The branch of the main checkout, none when its HEAD is detached."""
+    try:
+        return git.branch(git.main_checkout(root))
+    except git.GitError:
+        return None
+
+
 def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     """Shows what keeping the issues in files takes and, with `apply`, does it: the
-    issues' worktree, `.gitignore`, the configuration's `host` key. Returns the files'
-    adapter."""
+    issues' worktree, `.gitignore`, the configuration's `host` key and its
+    `base_branch`, the main checkout's branch. Returns the files' adapter."""
     path = root / config.REPO_FILE
     yaml = YAML()
     data = yaml.load(path.read_text(encoding="utf-8")) if path.exists() else None
@@ -223,11 +231,18 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     print(f"{made} {files.FOLDER.as_posix()}/: a worktree of {files.BRANCH}")
     told = data.get("host") == files.Files.name.lower()
     print(f"{'=' if told else '+'} {config.REPO_FILE.as_posix()}: host: files")
+    named = bool(data.get("base_branch"))
+    default = data.get("base_branch") or _checked_out(root)
+    if default:
+        shown = config.REPO_FILE.as_posix()
+        print(f"{'=' if named else '+'} {shown}: base_branch: {default}")
     if apply:
         for done in files.create(root):
             print(f"Made {done}")
-        if not told:
+        if not told or (default and not named):
             data["host"] = "files"
+            if default:
+                data["base_branch"] = default
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("w", encoding="utf-8") as out:
                 yaml.dump(data, out)

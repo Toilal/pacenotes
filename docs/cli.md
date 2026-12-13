@@ -27,7 +27,8 @@ all:
 
 - with `--files`, the [issues in files](#issues-in-files), whatever the remote: the
   worktree of their branch at `.pacenotes/issues/`, the line that leaves it out of
-  `.gitignore`, and `host: files` in `.pacenotes/config.yaml`, committed together unless
+  `.gitignore`, and `host: files` in `.pacenotes/config.yaml` with `base_branch`, the
+  branch checked out (the [configuration](configuration.md)), committed together unless
   `--no-commit`. The templates then go to `.pacenotes/templates/`, the change
   request's as `change_request.md`, and the labels to `.pacenotes/issues/labels.yaml`;
 

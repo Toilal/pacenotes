@@ -867,3 +867,27 @@ def test_a_remote_not_named_origin_is_still_pushed_to_and_refused_by_name(
     assert main(["pr", "1"]) == 1
 
     assert "origin" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("main_checkout_on", ["feat-9-other", "feat-1-trips"])
+def test_with_no_remote_change_requests_go_into_the_branch_setup_wrote(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    main_checkout_on: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    assert config.at(root).get("base_branch") == "main"
+    assert main(["new", "feature", "--title", "Trips"]) == 0
+    git.run(["switch", "--quiet", "-c", main_checkout_on], root)
+    if main_checkout_on == "feat-1-trips":
+        tree = root
+    else:
+        tree = tmp_path / "tree"
+        git.run(["worktree", "add", "--quiet", "-b", "feat-1-trips", str(tree)], root)
+    monkeypatch.chdir(tree)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "feat: trips"], tree)
+
+    assert main(["pr", "1"]) == 0
+
+    assert Files(root / files.FOLDER)._one_change(2).base == "main"

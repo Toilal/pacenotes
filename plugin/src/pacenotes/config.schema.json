@@ -186,6 +186,14 @@
       "default": null,
       "description": "The host the repository's issues are on, when the name of its remote does not say it; unset, told by that name, else by the CLI logged in to it. `files`: the issues as Markdown files in `.pacenotes/issues/`, whatever the remote (`pacenotes setup --files`)."
     },
+    "base_branch": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null,
+      "description": "With `host: files`, the branch change requests are opened against and merged into when the remote names no default branch, as with no remote at all. `pacenotes setup --files` writes the branch checked out then; unset, the branch of the main checkout."
+    },
     "next": {
       "type": [
         "object",

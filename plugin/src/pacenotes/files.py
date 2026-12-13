@@ -28,7 +28,7 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
-from pacenotes import git
+from pacenotes import config, git
 from pacenotes.description import closes
 from pacenotes.host import (
     CHECKS,
@@ -571,6 +571,8 @@ class Files:
             )
             default = remote.strip().removeprefix("origin/")
         except git.GitError:
+            default = config.at(root).get("base_branch")
+        if not default:
             try:
                 default = git.branch(root)
             except git.GitError as error:

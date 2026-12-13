@@ -46,6 +46,7 @@ review:
 | `merge.worktree` | `ask`, `remove`, `keep` | `ask` |
 | `language` | a language pacenotes has words for | the one of the repository's templates, else `en` |
 | `host` | `github`, `gitlab`, `files` | the one the remote's name says |
+| `base_branch` | a branch name | the remote's default branch, else the main checkout's branch |
 | `next.limit` | a number | 5 |
 | `autopilot.parallel` | a number | 3 |
 | `ideate.ideas` | a number | 7 |
@@ -78,6 +79,10 @@ review:
 - `host: files` keeps the issues as Markdown files, with no issue tracker, whatever the
   remote ([docs/cli.md](cli.md#issues-in-files)); `setup --files` writes it. Only the
   repository's file chooses it: it changes where everyone's issues are.
+- `base_branch` is, with `host: files`, the branch change requests are opened against
+  and merged into when the remote names no default branch, as with no remote at all;
+  `setup --files` writes the branch checked out then, and the remote's default branch
+  wins over it.
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever
   clones it that they are no longer asked. It goes further in the `refine` skill: given

@@ -61,6 +61,10 @@ def _language(value: Any) -> bool:
     return value in languages()
 
 
+def _branch(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _levels(name: str, default: Callable[[str], str]) -> list[Key]:
     return [
         Key(f"{name}.{size}", default(size), LEVELS_ALLOWED, _one_of(*LEVELS))
@@ -81,6 +85,7 @@ KEYS: tuple[Key, ...] = (
     Key("merge.worktree", "ask", ", ".join(WORKTREE), _one_of(*WORKTREE)),
     Key("language", None, "a language pacenotes has words for", _language),
     Key("host", None, ", ".join(HOSTS), _one_of(*HOSTS), repo_values=("files",)),
+    Key("base_branch", None, "a branch name", _branch),
     Key("next.limit", 5, "a number from 1", _number(1)),
     Key("autopilot.parallel", 3, "a number from 1", _number(1)),
     Key("ideate.ideas", 7, "a number from 1", _number(1)),
