@@ -53,10 +53,10 @@ it; under `autonomy`, it is kept.
    which starts again from 2 with what they said. For each one kept, argue against it:
    the strongest reason not to do it, a simpler way to the same end, the smallest
    version that would prove it. Settle with the user what is in and what is out.
-6. **Open** the ones the user confirms, with the `new` skill and `autonomy`: the
-   need, the idea, what was settled, what is still open. One too big for an issue
+6. **Open** the ones the user confirms, with the `pacenotes:new` skill and `autonomy`:
+   the need, the idea, what was settled, what is still open. One too big for an issue
    becomes several, the smallest useful version first. One that only adds to an open
    issue is offered as a change to that issue, not as a new one.
 
 Give the issues opened and the ideas set aside, each with its reason, then offer the
-`refine` skill on the first one.
+`pacenotes:refine` skill on the first one.

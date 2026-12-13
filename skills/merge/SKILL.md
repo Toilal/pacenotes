@@ -38,15 +38,16 @@ Run in the worktree of the issue's branch.
    neither the proofs, the findings nor the test results.
 4. **Merge**: `pacenotes merge <N>` merges as the repository does, closes the issue and
    deletes the branch on origin.
-   - It refuses while a criterion is pending (the `verify` skill) or the review is
-     not clean (the `review` skill). `--force` is the user's call, never yours.
+   - It refuses while a criterion is pending (the `pacenotes:verify` skill) or the
+     review is not clean (the `pacenotes:review` skill). `--force` is the user's call,
+     never yours.
    - A rule of the repository holds the PR: stop, and say which.
 5. **Clean up**: `pacenotes config merge.worktree` says what becomes of the worktree:
    `ask` to remove it, `remove` it, or `keep` it. Removing it is <!-- assistant:claude -->`ExitWorktree` with
    `remove` (`discard_changes: true` only when all it holds is merged)<!-- /assistant:claude --><!-- assistant:codex -->`git worktree remove` on its folder (`--force` only when all it holds is merged)<!-- /assistant:codex -->, then
    `git branch -D` on its branch<!-- assistant:codex -->, both run from the main checkout, the first folder `git worktree list` gives, where the session goes on<!-- /assistant:codex -->. Never touch another session's.
 
-Code changed here, by a conflict or a fix, goes through the `review` skill before
-the merge.
+Code changed here, by a conflict or a fix, goes through the `pacenotes:review` skill
+before the merge.
 
 Report the PR, how it was merged, and what is left open.

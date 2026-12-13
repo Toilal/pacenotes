@@ -67,9 +67,9 @@ nor its files. Nothing is written to the host before the user has chosen, and no
    open first, and why.
 5. **Choose**: ask which to open; the user keeps, drops or merges them, or asks for the
    others.
-6. **Open** each one kept with the `new` skill and `autonomy`: the finding, where
-   it is, what it costs, the remedy. Findings with one remedy go into one issue.
+6. **Open** each one kept with the `pacenotes:new` skill and `autonomy`: the finding,
+   where it is, what it costs, the remedy. Findings with one remedy go into one issue.
 
 Give the axes audited, and the `ux` axis left out when the project has no interface; the
 issues opened and the findings set aside, each with its reason. Then offer the
-`refine` skill on the first one.
+`pacenotes:refine` skill on the first one.

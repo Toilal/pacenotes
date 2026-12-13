@@ -25,7 +25,7 @@ that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 
 1. `pacenotes labels`: the labels and what each means. Any to create (`+`): the
-   repository is not set up, offer the `setup` skill first.
+   repository is not set up, offer the `pacenotes:setup` skill first.
 2. `pacenotes search WORDS`: an open issue that already covers it is shown to the user;
    offer to comment on it instead.
 3. Decide, from what the labels mean: the kind, the priority, the size (the largest of
@@ -47,6 +47,6 @@ that blocks.
 pacenotes new KIND --title TITLE --priority medium --size M --label LABEL --fill ID=FILE --fill ID=FILE
 ```
 
-7. **Show** its card: the `card` skill (its `SKILL.md` in `<plugin>/codex-skills/card/`), with args `<N>`.
+7. **Show** its card: the `pacenotes:card` skill (its `SKILL.md` in `<plugin>/codex-skills/card/`), with args `<N>`.
 
-Then offer the `refine` skill.
+Then offer the `pacenotes:refine` skill.

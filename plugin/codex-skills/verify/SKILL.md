@@ -34,7 +34,8 @@ format: `pacenotes ac <N> --format`. For each one pending:
 - **Only a deployment can check it**:
   `pacenotes ac <N> AC-3 --defer "where, when, what is measured"`.
 - **Nothing proves it**: work is left. Write the missing test, or the missing code and
-  have it reviewed with the `review` skill; commit, then `pacenotes pr <N>` pushes.
+  have it reviewed with the `pacenotes:review` skill; commit, then `pacenotes pr <N>`
+  pushes.
 - **It is wrong**: ask, then rewrite the whole list, one criterion a line:
   `pacenotes section <N> --fill acceptance=FILE`. Those kept word for word keep their
   status.

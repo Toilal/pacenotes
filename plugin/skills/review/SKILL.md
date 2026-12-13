@@ -64,7 +64,7 @@ neither the proofs, the findings nor the test results.
     without the fix, but those that worked, which pass with and without it. When the
     rule comes from the issue and is what goes wrong: ask, never patch around it.
   - There before the change: fix it when it is the issue's own subject; otherwise open
-    an issue with the `new` skill, then
+    an issue with the `pacenotes:new` skill, then
     `pacenotes review <N> file F2 --issue OTHER`.
   - Minor: fix it only when cheap and clearly right, else `pacenotes review <N> skip F3`:
     each fix is new code to review.

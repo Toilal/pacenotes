@@ -25,8 +25,8 @@ which issue and why, then ask whether to keep it, the recommended answer, or go 
 it; under `autonomy`, it is kept.
 
 1. **Start**: `pacenotes show <N> --comments none` is the spec. Neither
-   `status:ready` nor `status:doing`: stop, the `refine` skill comes first. Then
-   `pacenotes set <N> --status doing`.
+   `status:ready` nor `status:doing`: stop, the `pacenotes:refine` skill comes first.
+   Then `pacenotes set <N> --status doing`.
 2. **Worktree**: `git fetch --prune`, then `pacenotes branch <N>`, the first issue's
    number for several. When it says the work goes on the branch of the issue's open pull
    request, continue there: in its worktree (`git worktree list`), else `git worktree add .claude/worktrees/NAME NAME`, where an issue started in either assistant goes on in the other; then `git pull --ff-only` when origin

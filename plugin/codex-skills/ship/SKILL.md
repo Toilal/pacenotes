@@ -22,16 +22,17 @@ answers and ask only about a decision that blocks.
 The `next:` line of `pacenotes show <N> --comments none` says where to start:
 
 - one of the four steps below: at that step, in the issue's worktree once started;
-- `refine`: stop, and offer it, or `autopilot` to go all the way;
+- `refine`: stop, and offer the `pacenotes:refine` skill, or `pacenotes:autopilot` to go
+  all the way;
 - no skill: stop, and say why it gives.
 
 Run each step by its skill, `pacenotes:<name>` (its `SKILL.md` in `<plugin>/codex-skills/<name>/`), with args `<N>`, plus
 `autonomy` when given. Its rules are in it, not here.
 
-1. `implement`: the worktree, the change and its tests, the draft PR.
-2. `review`: the review and its fixes, until it is clean.
-3. `verify`: the proof of each acceptance criterion.
-4. `merge`: the checks, the merge, the cleanup.
+1. `pacenotes:implement`: the worktree, the change and its tests, the draft PR.
+2. `pacenotes:review`: the review and its fixes, until it is clean.
+3. `pacenotes:verify`: the proof of each acceptance criterion.
+4. `pacenotes:merge`: the checks, the merge, the cleanup.
 
 A step that fails or waits on the user stops the run: never skip it. The issue stays
 `status:doing`, to resume later.

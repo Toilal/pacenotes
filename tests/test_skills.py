@@ -381,7 +381,7 @@ def test_the_cli_reference_says_what_each_skill_runs_and_hands_off_to() -> None:
     assert listed == {
         p.parent.name: (
             {line.split()[1] for line in _shown(p)},
-            set(re.findall(r"`([a-z]+)`", _body(p))) & names,
+            set(re.findall(r"`pacenotes:([a-z]+)`", _body(p))) & names,
         )
         for p in SKILLS
     }
@@ -551,7 +551,7 @@ def test_the_audit_shows_the_new_findings_and_opens_only_those_kept() -> None:
     assert "drop it if an issue covers it or turned it down" in body[sort:show]
     assert "`pacenotes config audit.findings`" in body[show:choose]
     assert "the most critical first" in body[show:choose]
-    assert "Open** each one kept with the `new` skill" in body
+    assert "Open** each one kept with the `pacenotes:new` skill" in body
 
 
 def test_the_audit_changes_nothing_and_writes_nothing_before_the_user_chose() -> None:

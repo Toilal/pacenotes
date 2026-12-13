@@ -64,7 +64,7 @@ it; under `autonomy`, it is kept.
      change's scope, uncertainty and risk; `XL`: offer to split it.
    - An open issue it needs first, as its text or the code shows:
      `pacenotes set <N> --blocked-by OTHER`, and tell the user which.
-4. **Show** its card: the `card` skill (`Skill` tool), with args `<N>`.
+4. **Show** its card: the `pacenotes:card` skill (`Skill` tool), with args `<N>`.
 5. **Validate**: one question per decision, each standing on its own; with none, one
    question on the issue as a whole. The answers (the recommended ones taken under
    `autonomy`) go into the description.
@@ -72,4 +72,4 @@ it; under `autonomy`, it is kept.
    - Otherwise tick only the boxes that hold (`pacenotes check <N> context acceptance`),
      and the issue stays `status:refine`.
 
-Once ready, offer the `ship` skill.
+Once ready, offer the `pacenotes:ship` skill.

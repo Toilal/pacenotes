@@ -22,15 +22,15 @@ end of its args. Its rules are in it, not here. Autonomy never lowers a gate: no
 Arguments: what it was given: the args of the skill that runs it, else the user's request, the issues to take:
 
 - numbers: those, in that order;
-- a description: the one the `new` skill opens from it;
+- a description: the one the `pacenotes:new` skill opens from it;
 - a count: `pacenotes next --limit 3`, in its order; nothing given, the first one.
 
 Say which ones, then take them one after the other. The `next:` line of
 `pacenotes show <N> --comments none` says what to run for each:
 
-- `refine`: it, then `ship` if it is now ready. If it is not, a decision is
-  the user's: leave it, go on to the next one;
-- any other skill, a step of a ready issue: `ship`;
+- `refine`: the `pacenotes:refine` skill, then `pacenotes:ship` if it is now ready. If
+  it is not, a decision is the user's: leave it, go on to the next one;
+- any other skill, a step of a ready issue: `pacenotes:ship`;
 - `nothing`, closed or blocked: leave it, go on to the next one;
 - `cannot tell`: stop the series, and say why.
 
