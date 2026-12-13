@@ -42,12 +42,14 @@ def ssh_host(alias: str) -> str:
 
 def _reached(address: str) -> tuple[str, str] | None:
     """The host's name and the repository's path git reaches at that address: an SSH
-    one's alias read as the host it stands for."""
+    alias, a name without a dot, read as the host it stands for; a host's own name
+    kept, whatever HostName `~/.ssh/config` gives it."""
     found = where(address)
     if found is None:
         return None
     ssh = address.startswith("ssh://") or "://" not in address
-    return (ssh_host(found[0]), found[1]) if ssh else found
+    alias = ssh and "." not in found[0]
+    return (ssh_host(found[0]), found[1]) if alias else found
 
 
 def _remote(root: Path | None) -> str:

@@ -323,3 +323,27 @@ def test_without_ssh_an_alias_stands_for_itself(
     monkeypatch.setattr(subprocess, "run", missing)
 
     assert SSH_HOST("gitlab-work") == "gitlab-work"
+
+
+@pytest.mark.parametrize(
+    ("address", "hostname"),
+    [
+        ("git@gitlab.com:team/app.git", "gitlab.com"),
+        ("ssh://git@gitlab.example.org/team/app.git", "gitlab.example.org"),
+        ("git@gitlab-work:team/app.git", "altssh.gitlab.com"),
+    ],
+)
+def test_only_an_alias_is_read_through_ssh(
+    checkout: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    address: str,
+    hostname: str,
+) -> None:
+    _remote(fake_git, address)
+    monkeypatch.setattr(hosts, "ssh_host", lambda alias: "altssh.gitlab.com")
+
+    found = hosts.find(None)
+
+    assert isinstance(found, gitlab.GitLab)
+    assert found.hostname == hostname
