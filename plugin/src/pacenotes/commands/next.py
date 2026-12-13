@@ -85,6 +85,22 @@ def _starts(series: list[Issue]) -> list[tuple[str, list[int], str]]:
             starts[issue.number] = (NOW, [], "")
         else:
             waiting[issue.number] = inside
+    _settle(starts, waiting)
+    for number in list(waiting):
+        cycle = _cycle(number, waiting)
+        if cycle:
+            shown = ", ".join(f"#{n}" for n in sorted(cycle))
+            starts[number] = (LEFT, [], f"waits on each other: {shown}")
+    waiting = {n: inside for n, inside in waiting.items() if n not in starts}
+    _settle(starts, waiting)
+    return [starts[issue.number] for issue in series]
+
+
+def _settle(
+    starts: dict[int, tuple[str, list[int], str]], waiting: dict[int, list[int]]
+) -> None:
+    """Moves to `starts` each waiting issue whose issues of the series all have their
+    start: `after` them, or `left` after one left."""
     changed = True
     while changed:
         changed = False
@@ -99,10 +115,25 @@ def _starts(series: list[Issue]) -> list[tuple[str, list[int], str]]:
                 continue
             del waiting[number]
             changed = True
-    for number in waiting:
-        cycle = ", ".join(f"#{n}" for n in sorted(waiting))
-        starts[number] = (LEFT, [], f"waits on each other: {cycle}")
-    return [starts[issue.number] for issue in series]
+
+
+def _reach(number: int, waiting: dict[int, list[int]]) -> set[int]:
+    seen: set[int] = set()
+    todo = list(waiting.get(number, []))
+    while todo:
+        n = todo.pop()
+        if n not in seen:
+            seen.add(n)
+            todo += waiting.get(n, [])
+    return seen
+
+
+def _cycle(number: int, waiting: dict[int, list[int]]) -> set[int]:
+    """The issues waiting on each other with this one, none when it is on no cycle."""
+    reached = _reach(number, waiting)
+    if number not in reached:
+        return set()
+    return {n for n in reached if number in _reach(n, waiting)}
 
 
 def _series(args: argparse.Namespace, host: Host) -> int:

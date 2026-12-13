@@ -313,9 +313,13 @@ def test_a_series_leaves_what_cannot_start_and_says_why(
         _waiting(6, _blocker(2)),
         _waiting(7, _blocker(8)),
         issue(8),
+        _waiting(10, _blocker(4)),
+        _waiting(11, _blocker(12)),
+        _waiting(12, _blocker(13)),
+        _waiting(13, _blocker(11)),
     )
 
-    assert _series(capsys, 1, 2, 3, 4, 5, 6, 7, 8) == {
+    assert _series(capsys, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13) == {
         1: ("left", [], "blocked"),
         2: ("left", [], "after #1, left"),
         3: ("left", [], "waits on #9"),
@@ -324,6 +328,10 @@ def test_a_series_leaves_what_cannot_start_and_says_why(
         6: ("left", [], "after #2, left"),
         7: ("after", [8], ""),
         8: ("now", [], ""),
+        10: ("left", [], "after #4, left"),
+        11: ("left", [], "waits on each other: #11, #12, #13"),
+        12: ("left", [], "waits on each other: #11, #12, #13"),
+        13: ("left", [], "waits on each other: #11, #12, #13"),
     }
 
 
