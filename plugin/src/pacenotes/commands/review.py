@@ -524,15 +524,15 @@ def _check(
             f"{finding.id} was never fixed: there is no fix that did not hold to "
             f"check, the next pass reads its first one"
         )
-    if not any(done.checked[finding.id] for done in read):
+    if not read:
         raise ReviewError(
             f"{finding.id} was never reopened: the next pass reads its fix"
         )
     last = read[-1]
     if not last.checked[finding.id]:
         raise ReviewError(
-            f"pass {last.number} found {finding.id}'s new fix to hold: there is "
-            f"nothing left to check"
+            f"pass {last.number} found {finding.id}'s fix to hold: there is nothing "
+            f"left to check"
         )
     try:
         rule = rule_file.read_text(encoding="utf-8")

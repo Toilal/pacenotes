@@ -867,7 +867,6 @@ def _refixed(review: Review) -> Review:
 
 
 def _held(review: Review) -> Review:
-    _refixed(review)
     report = {"reopened": {}, "findings": []}
     review.record("f" * 40, BASE, "2026-12-11 11:00", report)
     return review
@@ -943,7 +942,18 @@ def test_check_takes_a_reopened_fix_again_once_its_new_fix_is_recorded(
     [
         (lambda: _review([BUG]), " M a.py\n", "r", "F1 was never fixed"),
         (lambda: _fixed(_review([BUG])), " M a.py\n", "r", "F1 was never reopened"),
-        (lambda: _held(_reopened()), " M a.py\n", "r", "nothing left to check"),
+        (
+            lambda: _held(_refixed(_reopened())),
+            " M a.py\n",
+            "r",
+            "pass 3 found F1's fix to hold",
+        ),
+        (
+            lambda: _held(_fixed(_review([BUG]))),
+            " M a.py\n",
+            "r",
+            "pass 2 found F1's fix to hold",
+        ),
         (lambda: _dismissed(_reopened()), " M a.py\n", "r", "F1 is dismissed"),
         (_reopened, "", "r", "nothing is changed since the last commit"),
         (_reopened, " M a.py\n", "  \n", "the rule's file is empty"),
