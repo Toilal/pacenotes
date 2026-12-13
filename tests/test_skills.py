@@ -679,7 +679,11 @@ def test_merge_brings_the_branch_up_to_date_through_update_first(
 ) -> None:
     body = " ".join(_body(PLUGIN / version / "merge" / "SKILL.md").split())
 
-    assert "1. **Up to date**: the `pacenotes:update` skill brings the branch" in body
+    assert "1. **Up to date**: the `pacenotes:update` skill" in body
+    assert (
+        "with args `<N>`, plus `autonomy` when given, brings the branch up to date"
+        in body
+    )
     assert "It refuses a branch behind its base" in body
     assert "back to step 1." in body
     assert "pacenotes checks" not in body

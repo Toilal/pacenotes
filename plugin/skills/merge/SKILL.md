@@ -22,8 +22,9 @@ answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 Run in the worktree of the issue's branch.
 
-1. **Up to date**: the `pacenotes:update` skill brings the branch up to date, reviews
-   what its conflicts changed, pushes it and waits for its checks to be green.
+1. **Up to date**: the `pacenotes:update` skill (`Skill` tool), with args `<N>`, plus
+   `autonomy` when given, brings the branch up to date, reviews what its conflicts
+   changed, pushes it and waits for its checks to be green.
 2. **Description**: `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
    the sections they make wrong or incomplete, and only those:
    `pacenotes pr <N> --fill ID=FILE` (`--body FILE` when it has no section). A behaviour, a
