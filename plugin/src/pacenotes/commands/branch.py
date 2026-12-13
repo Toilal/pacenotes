@@ -47,6 +47,13 @@ def _linked(item: Issue, host: Host) -> list[ChangeRequest]:
     return [host.change_request(number) for number in item.closed_by]
 
 
+def named_for(number: int) -> re.Pattern[str]:
+    """A branch named for the issue in any kind, with or without the `worktree-`
+    Claude Code puts before a worktree's."""
+    kinds = "|".join(PREFIXES.values())
+    return re.compile(rf"(worktree-)?({kinds})-{number}(-.*)?")
+
+
 def _unsettled(number: int) -> list[str]:
     """The branches, here or on origin as last fetched, named for the issue in any kind,
     with or without the `worktree-` Claude Code puts before a worktree's."""
@@ -62,8 +69,7 @@ def _unsettled(number: int) -> list[str]:
         )
     except git.GitError:
         return []
-    kinds = "|".join(PREFIXES.values())
-    own = re.compile(rf"(worktree-)?({kinds})-{number}(-.*)?")
+    own = named_for(number)
     names = {re.sub(r"^refs/(heads|remotes/origin)/", "", n) for n in listed.split()}
     return sorted(n for n in names if own.fullmatch(n))
 

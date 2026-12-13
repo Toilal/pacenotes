@@ -22,13 +22,15 @@ Arguments: `$ARGUMENTS`: how many to list; by default, as many as the configurat
    best first, then those being built and those blocked. When none has a label,
    `pacenotes labels` says whether the repository is set up: any to create (`+`), offer
    the `pacenotes:setup` skill.
-2. Show them, one line each with why it ranks there, then those being built apart, maybe
-   in another session, not offered, and what is blocked. A question about the backlog
+2. Show them, one line each with why it ranks there, then those being built apart, each
+   with who holds it (its `held by:`), and what is blocked. A question about the backlog
    alone stops here.
-3. Ask which of the issues ranked to take, then run its skill:
-   - `ready`: the `pacenotes:deliver` skill;
+3. Ask which to take, among the issues ranked and those being built left (`held by: no
+   session, left`), then run its skill:
+   - `ready`, or being built and left: the `pacenotes:deliver` skill;
    - `refine` or no status: the `pacenotes:refine` skill, or `pacenotes:autopilot` to
      go all the way without stopping.
 
-   None ranked: say there is nothing new to take, and stop. A `doing` issue is resumed
-   only when the user names it: the `pacenotes:deliver` skill.
+   None to take: say there is nothing new to take, and stop. Any other issue being built
+   (held by a session, not here, or who holds it cannot be told) is not offered: resumed
+   only when the user names it, with the `pacenotes:deliver` skill.

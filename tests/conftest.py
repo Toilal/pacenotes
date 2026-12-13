@@ -21,9 +21,11 @@ def isolated_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A test reads no configuration of the user's own, and none another test read."""
+    """A test reads no configuration of the user's own, and none another test read,
+    nor the sessions running on the machine: its Claude Code folder has none."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     monkeypatch.setattr(config, "_loaded", {})
 
 

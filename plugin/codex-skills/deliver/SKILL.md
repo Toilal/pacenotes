@@ -19,6 +19,10 @@ Arguments: what it was given: the args of the skill that runs it, else the user'
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 
+In `pacenotes show <N> --comments none`, its `held by:` line naming a session: say
+which, and ask whether to go on, the recommended answer being to leave it; under
+`autonomy`, leave it.
+
 The `next:` line of `pacenotes show <N> --comments none` says where to start:
 
 - one of the four steps below: at that step, in the issue's worktree once started;

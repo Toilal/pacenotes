@@ -62,6 +62,9 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `pacenotes.yaml` in Claude Code's folder and `.pacenotes/config.yaml` in the
   repository
   ([docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md)).
+  For an issue being built (`next`, `show`), the files Claude Code keeps of its
+  sessions running on the machine (`sessions/*.json` in its folder): their process and
+  the folder each works in, to tell whether one holds the issue.
 - **Stores** nothing else on the machine: the state is the issues on their host, and the
   decisions are files of the repository, versioned with its code.
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its

@@ -463,18 +463,32 @@ def test_issue_next_leaves_its_default_limit_to_the_configuration() -> None:
     assert "pacenotes next`, with `--limit N` only when a count is given" in body
 
 
-def test_next_never_offers_an_issue_being_built_unless_the_user_names_it() -> None:
+def test_next_offers_an_issue_being_built_only_when_left() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "next" / "SKILL.md").split())
 
     assert "`doing` to resume it" not in body
     assert "the work to finish before starting more" not in body
-    assert "those being built apart, maybe in another session, not offered" in body
-    assert "Ask which of the issues ranked to take" in body
+    assert "each with who holds it (its `held by:`)" in body
     assert (
-        "A `doing` issue is resumed only when the user names it: the "
-        "`pacenotes:deliver` skill." in body
+        "among the issues ranked and those being built left (`held by: no session, "
+        "left`)" in body
     )
-    assert "None ranked: say there is nothing new to take, and stop." in body
+    assert "`ready`, or being built and left: the `pacenotes:deliver` skill" in body
+    assert (
+        "Any other issue being built (held by a session, not here, or who holds it "
+        "cannot be told) is not offered: resumed only when the user names it" in body
+    )
+    assert "None to take: say there is nothing new to take, and stop." in body
+
+
+@pytest.mark.parametrize("name", ["deliver", "implement"])
+def test_a_skill_resuming_an_issue_leaves_one_a_session_holds(name: str) -> None:
+    body = " ".join(_body(PLUGIN / "skills" / name / "SKILL.md").split())
+
+    assert (
+        "`held by:` line naming a session: say which, and ask whether to go on, the "
+        "recommended answer being to leave it; under `autonomy`, leave it." in body
+    )
 
 
 def test_issue_review_leaves_the_answer_to_its_reviewer() -> None:

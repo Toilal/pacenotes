@@ -347,8 +347,9 @@ def test_next_lists_the_best_first_then_those_in_progress(
         "Crash",
     ]
     assert lines[2].split() == ["#1", "-", "priority:low", "-", "-", "Later"]
-    assert lines[3] == "Being built:"
+    assert lines[3].startswith("Being built, and who holds each")
     assert lines[4].split()[0] == "#3"
+    assert lines[5].split("held by: ")[1].startswith("cannot tell, no Claude Code")
 
 
 def test_next_json_and_limit(

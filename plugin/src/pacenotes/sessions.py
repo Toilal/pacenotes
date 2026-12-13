@@ -1,0 +1,189 @@
+"""The assistant's sessions running on this machine, and who holds an issue being built.
+
+Claude Code keeps one file a running session, `sessions/<pid>.json` in its
+configuration folder, with the folder the session works in. Its format is no public
+interface: anything in it this module cannot read means the sessions cannot be listed,
+never an error.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from pacenotes import git
+
+HELD = "held"
+LEFT = "left"
+NOT_HERE = "not here"
+CANNOT_TELL = "cannot tell"
+
+
+class Unlisted(Exception):
+    """Why the sessions cannot be listed."""
+
+
+@dataclass(frozen=True)
+class Session:
+    name: str
+    pid: int
+    cwd: Path
+
+    def as_json(self) -> dict[str, Any]:
+        return {"name": self.name, "pid": self.pid, "cwd": str(self.cwd)}
+
+
+def folder() -> Path:
+    configured = os.environ.get("CLAUDE_CONFIG_DIR")
+    base = Path(configured) if configured else Path.home() / ".claude"
+    return base / "sessions"
+
+
+def _running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _read(path: Path) -> dict[str, Any] | None:
+    """A session's file, None once its session has ended and taken it away."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        raise Unlisted(f"{path} cannot be read: {error}") from None
+    if not (
+        isinstance(found, dict)
+        and isinstance(found.get("pid"), int)
+        and isinstance(found.get("cwd"), str)
+    ):
+        raise Unlisted(f"{path} is not a Claude Code session as pacenotes reads one")
+    return found
+
+
+def live() -> list[Session]:
+    """The other Claude Code sessions running on this machine, under the current
+    configuration folder."""
+    if sys.platform == "win32":
+        raise Unlisted("on Windows, a process cannot be tested without ending it")
+    where = folder()
+    if not where.is_dir():
+        raise Unlisted(f"no Claude Code session folder at {where}")
+    current = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    found = []
+    for path in sorted(where.glob("*.json")):
+        session = _read(path)
+        if session is None or not _running(session["pid"]):
+            continue
+        if current and session.get("sessionId") == current:
+            continue
+        name = session.get("name")
+        found.append(
+            Session(
+                name if isinstance(name, str) and name else f"pid {session['pid']}",
+                session["pid"],
+                Path(session["cwd"]),
+            )
+        )
+    return found
+
+
+def worktrees(cwd: Path) -> list[tuple[Path, str]]:
+    """Each folder of the checkout with the branch checked out there, '' for none."""
+    found: list[tuple[Path, str]] = []
+    for line in git.run(["worktree", "list", "--porcelain"], cwd).splitlines():
+        if line.startswith("worktree "):
+            found.append((Path(line.removeprefix("worktree ")), ""))
+        elif line.startswith("branch refs/heads/") and found:
+            found[-1] = (found[-1][0], line.removeprefix("branch refs/heads/"))
+    return found
+
+
+def _within(path: Path, folder: Path) -> bool:
+    return path == folder or folder in path.parents
+
+
+def _deepest(path: Path, folders: Iterable[Path]) -> Path | None:
+    """The folder that holds `path` most closely: a worktree under
+    `.claude/worktrees/` lies inside the main checkout."""
+    holding = [f for f in folders if _within(path, f)]
+    return max(holding, key=lambda f: len(f.parts), default=None)
+
+
+@dataclass(frozen=True)
+class Hold:
+    """Who holds an issue being built, as this machine can tell."""
+
+    answer: str
+    sessions: tuple[Session, ...] = ()
+    folders: tuple[Path, ...] = ()
+    why: str = ""
+
+    def said(self) -> str:
+        if self.answer == HELD:
+            return ", ".join(
+                f"session {s.name} (pid {s.pid}) in {s.cwd}" for s in self.sessions
+            )
+        if self.answer == LEFT:
+            return f"no session, left in {', '.join(map(str, self.folders))}"
+        if self.answer == NOT_HERE:
+            return (
+                "no session here, its branch is checked out in no folder of this "
+                "machine"
+            )
+        return f"cannot tell, {self.why}"
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "answer": self.answer,
+            "said": self.said(),
+            "sessions": [s.as_json() for s in self.sessions],
+            "folders": [str(f) for f in self.folders],
+            "why": self.why,
+        }
+
+
+class Holders:
+    """Who holds each issue being built: the sessions and the checkout's folders read
+    once, the issues' branches given one by one."""
+
+    def __init__(self, cwd: Path) -> None:
+        self.why = ""
+        self.sessions: list[Session] = []
+        self.folders: list[tuple[Path, str]] = []
+        try:
+            self.sessions = live()
+            self.folders = worktrees(cwd)
+        except Unlisted as error:
+            self.why = str(error)
+        except git.GitError as error:
+            self.why = f"the checkout's folders cannot be read: {error}"
+
+    def of(
+        self, owns: Callable[[str], bool], heads: Callable[[], Sequence[str]]
+    ) -> Hold:
+        """`owns` tells a branch named for the issue; `heads`, asked only when none
+        is checked out here, gives the branches of its open pull requests."""
+        if self.why:
+            return Hold(CANNOT_TELL, why=self.why)
+        mine = [path for path, branch in self.folders if branch and owns(branch)]
+        if not mine:
+            others = set(heads())
+            mine = [path for path, branch in self.folders if branch in others]
+        if not mine:
+            return Hold(NOT_HERE)
+        everywhere = [path for path, _ in self.folders]
+        holding = tuple(s for s in self.sessions if _deepest(s.cwd, everywhere) in mine)
+        if holding:
+            return Hold(HELD, sessions=holding, folders=tuple(mine))
+        return Hold(LEFT, folders=tuple(mine))

@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 from pacenotes import acceptance, comments, review_place, templates
+from pacenotes.commands.next import Holding
 from pacenotes.commands.set import _group
 from pacenotes.host import Host, HostError
 from pacenotes.issues import Issue
@@ -120,6 +121,8 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
     present, criteria, malformed = acceptance.of_issue(body)
     pr, reviewed, review = _reviewed(issue, host, repo)
     state = issue.state
+    doing = state != "closed" and issue.status == "doing"
+    hold = Holding(repo, host).of(issue) if doing else None
     return {
         "number": issue.number,
         "title": issue.title,
@@ -136,6 +139,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
         "acceptance": acceptance.summary(criteria) if criteria else "",
         "pull_request": pr,
         "review": reviewed,
+        "held_by": hold.as_json() if hold else None,
         "readiness": {
             "ticked": [box for box, ticked in boxes if ticked],
             "unticked": [box for box, ticked in boxes if not ticked],
@@ -191,6 +195,8 @@ def _text(found: dict[str, Any]) -> str:
         lines.append(f"{found['change_request']}: {found['pull_request']}")
     if found["review"]:
         lines.append(f"review: {found['review']}")
+    if found["held_by"]:
+        lines.append(f"held by: {found['held_by']['said']}")
     sections = found["sections"]
     if not found["template"]:
         lines.append(

@@ -93,10 +93,26 @@ pacenotes next [--limit N] [--json]
 The open issues to take, best first (`next.limit`, 5 by default), then those being built and those
 blocked. An issue blocked by an open one on GitHub (*blocked by*; GitLab has none here)
 is never among those to take: it is listed with the blocked ones, followed by what it waits on (`waits on #2`),
-until its blockers are closed. `--json` prints
-`{"next": [...], "doing": [...], "blocked": [...]}`, each issue with its `number`,
-`title`, `status`, `priority`, `kind`, `size`, `url` and `waits_on`, its open blockers
-(`#2`, `owner/repo#9` for another repository's).
+until its blockers are closed. Each issue being built is followed by who holds it
+(`held by:`), from Claude Code's sessions running on this machine (one file a session,
+`sessions/<pid>.json` in `$CLAUDE_CONFIG_DIR`, else `~/.claude`, the current session
+left out) and the folders its branch is checked out in (`git worktree list`): its
+branches are those named for it as `branch` names them, else the heads of its open pull
+requests. One of four answers:
+
+- a session, by its name, its process and its folder: one works in a folder of its branch;
+- `no session, left in FOLDER`: its branch is checked out here, where no session works;
+- `no session here`: its branch is checked out in no folder of this machine: built on
+  another, or its worktree removed;
+- `cannot tell` and why: no session folder, a session file it cannot read (their format
+  is Claude Code's, not a public one), Windows, or `--repo` naming another repository
+  than this folder's.
+
+`--json` prints `{"next": [...], "doing": [...], "blocked": [...]}`, each issue with its
+`number`, `title`, `status`, `priority`, `kind`, `size`, `url` and `waits_on`, its open
+blockers (`#2`, `owner/repo#9` for another repository's); those being built also with
+`held_by`: its `answer` (`held`, `left`, `not here`, `cannot tell`), the line it is
+`said` as, its `sessions` (`name`, `pid`, `cwd`), its `folders` and `why`.
 
 ```
 pacenotes show NUMBER [--comments {all,none}] [--json]
@@ -104,7 +120,8 @@ pacenotes show NUMBER [--comments {all,none}] [--json]
 
 An issue in one read: its kind, priority, size, status and other labels, its language,
 the open issues it waits on (`waits on #2`), its readiness boxes, the pull request that
-closes it and where its review stands, its
+closes it and where its review stands, who holds it when it is being built (`held by:`,
+as `next` says it; `held_by` in `--json`, `null` otherwise), its
 sections without their hints (the empty ones only named), and its comments unless
 `--comments none`. An issue on no template is printed as it is.
 
