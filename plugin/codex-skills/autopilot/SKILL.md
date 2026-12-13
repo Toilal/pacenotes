@@ -49,8 +49,13 @@ others go on.
   before it starts
   (`git worktree add --detach .claude/worktrees/issue-N origin/DEFAULT` from the main
   checkout, `DEFAULT` the default branch, every command of the subagent run in that
-  folder). Its task: the `pacenotes:deliver` skill with args `<N> autonomy`, all
-  but its merge, then one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
+  folder). A worktree an earlier run left on the issue's branch is removed
+  first, `git worktree remove` on its folder; refused, as it holds changes or is
+  locked, the issue is left, and the report says why. Its task: when
+  `pacenotes branch <N>` says the work goes on the branch of the issue's open pull
+  request, `git switch` to it there, then `git pull --ff-only` when origin has it;
+  then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge, and
+  one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
   question and its recommended answer, or `STOPPED #N` and why.
 - **A decision that blocks**: ask the user, then give the answer to the same subagent, which goes on where it stopped; the others keep running. One
   that cannot be resumed stops there, and the report says why.

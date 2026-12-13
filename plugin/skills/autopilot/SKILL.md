@@ -48,8 +48,13 @@ others go on.
 
 - **An issue's run**: one background subagent, in a worktree of its own made for it
   before it starts (the `Agent` tool with `isolation: "worktree"`; never
-  `EnterWorktree`, which would move the whole session). Its task: the `pacenotes:deliver` skill with args `<N> autonomy`, all
-  but its merge, then one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
+  `EnterWorktree`, which would move the whole session). A worktree an earlier run left on the issue's branch is removed
+  first, `git worktree remove` on its folder; refused, as it holds changes or is
+  locked, the issue is left, and the report says why. Its task: when
+  `pacenotes branch <N>` says the work goes on the branch of the issue's open pull
+  request, `git switch` to it there, then `git pull --ff-only` when origin has it;
+  then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge, and
+  one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
   question and its recommended answer, or `STOPPED #N` and why.
 - **A decision that blocks**: ask the user, then give the answer to the same subagent
   (`SendMessage`), which goes on where it stopped; the others keep running. One

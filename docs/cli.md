@@ -570,7 +570,7 @@ on any error.
 | `card` | `show` | |
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
 | `refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `card`, `deliver` |
-| `autopilot` | `next`, `show` | `new`, `refine`, `deliver`, `merge` |
+| `autopilot` | `next`, `show`, `branch` | `new`, `refine`, `deliver`, `merge` |
 | `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
 | `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |

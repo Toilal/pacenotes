@@ -763,6 +763,17 @@ def test_autopilot_builds_several_issues_at_once_and_merges_them_one_at_a_time(
         "starts" in body
     )
     assert "`NEEDS DECISION #N` with the question and its recommended answer" in body
+    assert (
+        "A worktree an earlier run left on the issue's branch is removed first, "
+        "`git worktree remove` on its folder; refused, as it holds changes or is "
+        "locked, the issue is left, and the report says why." in body
+    )
+    assert (
+        "Its task: when `pacenotes branch <N>` says the work goes on the branch of "
+        "the issue's open pull request, `git switch` to it there, then "
+        "`git pull --ff-only` when origin has it; then the `pacenotes:deliver` skill"
+        in body
+    )
     assert "give the answer to the same subagent" in body
     assert "the others keep running" in body
     assert (

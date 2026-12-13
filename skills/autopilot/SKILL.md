@@ -54,8 +54,13 @@ others go on.
   `EnterWorktree`, which would move the whole session)<!-- /assistant:claude --><!-- assistant:codex -->
   (`git worktree add --detach .claude/worktrees/issue-N origin/DEFAULT` from the main
   checkout, `DEFAULT` the default branch, every command of the subagent run in that
-  folder)<!-- /assistant:codex -->. Its task: the `pacenotes:deliver` skill with args `<N> autonomy`, all
-  but its merge, then one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
+  folder)<!-- /assistant:codex -->. A worktree an earlier run left on the issue's branch is removed
+  first, `git worktree remove` on its folder; refused, as it holds changes or is
+  locked, the issue is left, and the report says why. Its task: when
+  `pacenotes branch <N>` says the work goes on the branch of the issue's open pull
+  request, `git switch` to it there, then `git pull --ff-only` when origin has it;
+  then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge, and
+  one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
   question and its recommended answer, or `STOPPED #N` and why.
 - **A decision that blocks**: ask the user, then give the answer to the same subagent<!-- assistant:claude -->
   (`SendMessage`)<!-- /assistant:claude -->, which goes on where it stopped; the others keep running. One
