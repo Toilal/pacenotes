@@ -218,7 +218,7 @@ def test_an_unnamed_session_is_named_by_its_process(
 
     held = Holders(MAIN).of(_owns, _no_heads)
 
-    assert held.said().startswith(f"session pid {os.getpid()} (pid {os.getpid()})")
+    assert held.said() == f"session of pid {os.getpid()} in {TREE}"
 
 
 def test_another_repository_than_this_folders_cannot_tell(

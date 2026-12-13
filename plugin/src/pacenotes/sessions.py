@@ -104,7 +104,7 @@ def live() -> list[Session]:
         name = session.get("name")
         found.append(
             Session(
-                name if isinstance(name, str) and name else f"pid {session['pid']}",
+                name if isinstance(name, str) else "",
                 session["pid"],
                 Path(session["cwd"]),
             )
@@ -157,7 +157,10 @@ class Hold:
     def said(self) -> str:
         if self.answer == HELD:
             return ", ".join(
-                f"session {s.name} (pid {s.pid}) in {s.cwd}" for s in self.sessions
+                f"session {s.name} (pid {s.pid}) in {s.cwd}"
+                if s.name
+                else f"session of pid {s.pid} in {s.cwd}"
+                for s in self.sessions
             )
         if self.answer == LEFT:
             return f"no session, left in {', '.join(map(str, self.folders))}"
