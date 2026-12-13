@@ -7,7 +7,7 @@ import pytest
 
 from pacenotes.gitlab import GitLab, GitLabAddresses
 from pacenotes.glab import GlabError
-from pacenotes.host import Settings
+from pacenotes.host import Check, Settings
 from pacenotes.schema import Label
 from tests.conftest import FakeGlab
 from tests.test_host import SHA, GitLabWorld
@@ -94,3 +94,12 @@ def test_another_refusal_of_a_label_is_said(fake_glab: FakeGlab) -> None:
 
     with pytest.raises(GlabError, match="403"):
         GitLab("o/r", "gitlab.com").put_label(Label("size:S", "c2e0c6", ""))
+
+
+def test_a_pipeline_of_an_older_commit_is_no_check(fake_glab: FakeGlab) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", "passed"))
+    world.requests[9]["head_pipeline"]["sha"] = SHA
+
+    assert world.host().checks(9) == []

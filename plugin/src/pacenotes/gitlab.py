@@ -396,8 +396,9 @@ class GitLab:
         self._send("DELETE", self._note(comment))
 
     def checks(self, number: int) -> list[Check]:
-        pipeline = self._get(f"merge_requests/{number}").get("head_pipeline") or {}
-        if not pipeline:
+        item = self._get(f"merge_requests/{number}")
+        pipeline = item.get("head_pipeline") or {}
+        if not pipeline or pipeline.get("sha") != item.get("sha"):
             return []
         return [
             Check(

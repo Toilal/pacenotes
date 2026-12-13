@@ -35,6 +35,7 @@ HOST_WORDS = re.compile(
 # A closing line names an issue by its link as every host of issues writes it.
 CLOSING_LINK = "https?://[^\\s,]+/issues/\\d+"
 SHA = "a" * 40
+HEAD_SHA = "c" * 40
 
 
 class World(Protocol):
@@ -480,6 +481,7 @@ class GitLabWorld:
             "source_project_id": 2 if from_fork else 1,
             "target_project_id": 1,
             "description": body,
+            "sha": HEAD_SHA,
             "head_pipeline": None,
         }
         self.requests[number] = item
@@ -506,7 +508,7 @@ class GitLabWorld:
         item = self.requests[number]
         pipeline = number * 10
         item["head_pipeline"] = (
-            {"id": pipeline, "status": "running"} if checks else None
+            {"id": pipeline, "status": "running", "sha": HEAD_SHA} if checks else None
         )
         jobs = [
             {

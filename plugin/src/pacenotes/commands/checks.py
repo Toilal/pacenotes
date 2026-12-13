@@ -15,6 +15,7 @@ from pacenotes.host import (
 )
 
 WAIT = 15
+FIRST_TRIES = 20
 
 
 def _shown(checks: list[Check]) -> str:
@@ -32,11 +33,18 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if pull is None:
         raise HostError(f"#{args.number} has no {host.words.change_request}")
     checks = host.checks(pull.number)
-    while args.watch and any(check.state == PENDING for check in checks):
+    tries = 1
+    while args.watch and (
+        any(check.state == PENDING for check in checks)
+        or (not checks and tries < FIRST_TRIES)
+    ):
         time.sleep(WAIT)
         checks = host.checks(pull.number)
-    if checks:
-        print(_shown(checks))
+        tries += 1
+    if not checks:
+        print(f"{host.words.of(pull.number)}: no check on its last commit yet")
+        return 1
+    print(_shown(checks))
     states = {check.state for check in checks}
     held = sorted(states & {FAILED, PENDING})
     print(

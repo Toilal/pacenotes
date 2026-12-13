@@ -64,14 +64,50 @@ def test_watch_waits_until_none_is_pending(
     assert capsys.readouterr().out.startswith("passed  tests")
 
 
-def test_no_checks_is_none_failed(
+def test_no_check_yet_is_not_green(
     world: GitHubWorld, capsys: pytest.CaptureFixture[str]
 ) -> None:
     world.checks(9)
 
-    assert main(["checks", "5"]) == 0
+    assert main(["checks", "5"]) == 1
 
-    assert capsys.readouterr().out == "PR #9: 0 check(s), none failed nor pending\n"
+    assert capsys.readouterr().out == "PR #9: no check on its last commit yet\n"
+
+
+def test_watch_waits_for_the_first_check(
+    world: GitHubWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    world.checks(9)
+    waited: list[float] = []
+
+    def wait(seconds: float) -> None:
+        waited.append(seconds)
+        if len(waited) == 2:
+            world.checks(9, Check("tests", "passed"))
+
+    monkeypatch.setattr(checks.time, "sleep", wait)
+
+    assert main(["checks", "5", "--watch"]) == 0
+
+    assert waited == [checks.WAIT, checks.WAIT]
+    assert capsys.readouterr().out.startswith("passed  tests")
+
+
+def test_watch_stops_waiting_for_a_check_that_never_comes(
+    world: GitHubWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    world.checks(9)
+    waited: list[float] = []
+    monkeypatch.setattr(checks.time, "sleep", waited.append)
+
+    assert main(["checks", "5", "--watch"]) == 1
+
+    assert len(waited) == checks.FIRST_TRIES - 1
+    assert capsys.readouterr().out == "PR #9: no check on its last commit yet\n"
 
 
 def test_an_issue_without_a_pull_request_is_said(

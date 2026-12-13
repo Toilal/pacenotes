@@ -437,10 +437,11 @@ Other details of the actions:
 pacenotes checks NUMBER [--watch]
 ```
 
-Prints each check of the issue's pull request (on GitLab, the jobs of its merge
-request's last pipeline), its state, `passed`, `failed`, `pending` or `skipped`, and its
-link, then how many and what is left. Exits 0 only when none failed nor is pending;
-`--watch` waits until none is pending.
+Prints each check of the last commit of the issue's pull request (on GitLab, the jobs of
+its merge request's pipeline for that commit), its state, `passed`, `failed`, `pending`
+or `skipped`, and its link, then how many and what is left. Exits 0 only when there are
+checks and none failed nor is pending: no check on that commit yet is not green.
+`--watch` waits until none is pending, and for the first check up to five minutes.
 
 ```
 pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
