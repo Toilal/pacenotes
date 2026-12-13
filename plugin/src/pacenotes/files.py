@@ -426,12 +426,19 @@ class Files:
     def inherited(self) -> Inheritance:
         return Inheritance()
 
-    def _put_labels(self, labels: Sequence[Label], message: str) -> None:
-        path = self.folder / LABELS
+    def _put_labels(
+        self, labels: Sequence[Label], message: str, issues: Sequence[_Stored] = ()
+    ) -> None:
+        """Writes the labels and the issues given, then commits them together."""
         out = StringIO()
         _yaml().dump([vars(label) for label in labels], out)
-        self._write(path, out.getvalue())
-        self._commit([path], message)
+        texts = {self.folder / LABELS: out.getvalue()}
+        for stored in issues:
+            stored.updated = _now()
+            texts[stored.path] = self._text(stored)
+        for path, text in texts.items():
+            self._write(path, text)
+        self._commit(list(texts), message)
 
     def put_label(self, label: Label) -> None:
         with self._locked():
@@ -439,8 +446,10 @@ class Files:
             known[label.name] = label
             self._put_labels(list(known.values()), f"labels: {label.name}")
 
-    def _relabel(self, old: str, new: str | None, message: str) -> None:
-        changed: list[_Stored] = []
+    def _relabeled(self, old: str, new: str | None) -> list[_Stored]:
+        """The issues carrying `old`, given `new` in its place: every issue is read
+        first, so that one that cannot be read changes nothing."""
+        changed = []
         for stored in self._all().values():
             if old in stored.labels:
                 kept = [n for n in stored.labels if n != old]
@@ -448,26 +457,22 @@ class Files:
                     kept.append(new)
                 stored.labels = kept
                 changed.append(stored)
-        if changed:
-            self._save(changed, message)
+        return changed
 
     def rename_label(self, old: str, label: Label) -> None:
         with self._locked():
-            known = {
-                name: given
-                for name, given in self._definitions().items()
-                if name != old
-            }
+            issues = self._relabeled(old, label.name)
+            known = {n: x for n, x in self._definitions().items() if n != old}
             known[label.name] = label
-            self._put_labels(list(known.values()), f"labels: {old} to {label.name}")
-            self._relabel(old, label.name, f"labels: {old} to {label.name} on issues")
+            told = f"labels: {old} to {label.name}"
+            self._put_labels(list(known.values()), told, issues)
 
     def delete_label(self, name: str) -> None:
         with self._locked():
+            issues = self._relabeled(name, None)
             known = self._definitions()
             known.pop(name, None)
-            self._put_labels(list(known.values()), f"labels: -{name}")
-            self._relabel(name, None, f"labels: -{name} on issues")
+            self._put_labels(list(known.values()), f"labels: -{name}", issues)
 
     def carrying(
         self, name: str, *, closed: bool, change_requests: bool

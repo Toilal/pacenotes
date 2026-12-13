@@ -15,6 +15,7 @@ from pacenotes.cli import main
 from pacenotes.files import Files
 from pacenotes.github import GitHub
 from pacenotes.host import HostError
+from pacenotes.schema import Label
 
 from . import files_repo
 
@@ -315,3 +316,38 @@ def test_issues_cut_at_a_limit_are_the_newest(repo: Path) -> None:
     found = Files(folder).issues(words="map", limit=2)
 
     assert [issue.number for issue in found] == [4, 3]
+
+
+@pytest.mark.parametrize("change", ["rename", "delete"])
+def test_a_label_renamed_or_deleted_is_written_whole_or_not_at_all(
+    repo: Path, change: str
+) -> None:
+    folder = repo / files.FOLDER
+    host = Files(folder)
+    host.put_label(Label("Bug", "ff0000", ""))
+    first = files_repo.write(folder, 1, labels=["Bug"])
+    second = files_repo.write(folder, 2, labels=["Bug", "size:S"])
+    git.commit(folder, [first, second], "issues")
+    broken = folder / "3-broken.md"
+    broken.write_text("no front matter\n", encoding="utf-8")
+    before, labels = _log(folder), (folder / files.LABELS).read_text(encoding="utf-8")
+
+    def changed() -> None:
+        if change == "rename":
+            host.rename_label("Bug", Label("type:bug", "d73a4a", ""))
+        else:
+            host.delete_label("Bug")
+
+    with pytest.raises(HostError, match=r"3-broken\.md has no front matter"):
+        changed()
+
+    assert (_log(folder), (folder / files.LABELS).read_text(encoding="utf-8")) == (
+        before,
+        labels,
+    )
+    broken.unlink()
+    changed()
+    touched = git.run(["show", "--format=", "--name-only", "HEAD"], folder).split()
+    assert sorted(touched) == ["1-issue.md", "2-issue.md", files.LABELS]
+    assert _log(folder)[1:] == before
+    assert "Bug" not in host._read(second).labels
