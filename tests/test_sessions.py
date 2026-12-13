@@ -361,3 +361,18 @@ def test_a_pull_request_that_cannot_be_read_makes_it_unable_to_tell(
     assert held["why"] == (
         "its pull requests cannot be read: gh: API rate limit exceeded"
     )
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="Linux's /proc")
+def test_a_process_that_took_an_ended_sessions_pid_holds_nothing(
+    claude: Path, fake_git: FakeGit
+) -> None:
+    started = sessions._started(os.getpid())
+    _session(claude, "ended", TREE, procStart="1")
+    _worktrees(fake_git, (TREE, "feat-3-underway"))
+
+    assert started is not None
+    assert Holders(MAIN).of(_owns, _no_heads).answer == LEFT
+
+    _session(claude, "ended", TREE, procStart=started)
+    assert Holders(MAIN).of(_owns, _no_heads).answer == HELD

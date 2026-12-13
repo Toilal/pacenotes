@@ -44,14 +44,27 @@ def folder() -> Path:
     return base / "sessions"
 
 
-def _running(pid: int) -> bool:
+def _started(pid: int) -> str | None:
+    """When the process started, as Linux counts it and Claude Code writes it in
+    `procStart`; None where it cannot be read."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    fields = stat[stat.rfind(")") + 2 :].split()
+    return fields[19] if len(fields) > 19 else None
+
+
+def _running(pid: int, started: object) -> bool:
+    """Whether the session's process runs, and not another that took its pid."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
-    return True
+        pass
+    now = _started(pid)
+    return not (isinstance(started, str) and now is not None and now != started)
 
 
 def _read(path: Path) -> dict[str, Any] | None:
@@ -83,7 +96,7 @@ def live() -> list[Session]:
     found = []
     for path in sorted(where.glob("*.json")):
         session = _read(path)
-        if session is None or not _running(session["pid"]):
+        if session is None or not _running(session["pid"], session.get("procStart")):
             continue
         if current and session.get("sessionId") == current:
             continue
