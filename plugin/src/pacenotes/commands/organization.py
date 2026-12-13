@@ -232,7 +232,8 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
             "rights missing, listed above: nothing changed; --except leaves those "
             "repositories out"
         )
-    told_again = [*(["--lang", args.lang] if args.lang else [])]
+    told_again = [*(["--repo", args.repo] if args.repo else [])]
+    told_again += ["--lang", args.lang] if args.lang else []
     told_again += ["--force"] if args.force else []
     chosen = [*(["--only", *args.only] if args.only else [])]
     chosen += ["--except", *args.excluding] if args.excluding else []
@@ -249,8 +250,8 @@ def _apply(
 ) -> int:
     """Proposes the templates and creates the labels, each repository on its own: one
     failing leaves the others done, and the command to run again keeps `told_again`,
-    the options that chose the templates, and takes the repositories that failed, else
-    those `chosen`."""
+    the options that chose the organization and the templates, and takes the
+    repositories that failed, else those `chosen`."""
     failed: list[tuple[str, str]] = []
     if to_write:
         message = UPDATED if org.shared.templates else ADDED

@@ -15,7 +15,7 @@ from pacenotes import gh, github, gitlab, hosts
 from pacenotes.cli import main
 from pacenotes.schema import LABELS
 from pacenotes.templates import GITHUB_LAYOUT, KINDS, PR, render
-from tests.conftest import FakeGh, FakeGlab
+from tests.conftest import FakeGh, FakeGit, FakeGlab
 
 pytestmark = pytest.mark.inherits
 
@@ -677,3 +677,24 @@ def test_the_templates_failing_alone_run_again_on_the_repositories_chosen(
 
     err = capsys.readouterr().err
     assert f"Run again: pacenotes setup --org --apply{again}" in err
+
+
+@pytest.mark.parametrize(
+    ("told", "again"),
+    [(["--repo", "o/r"], " --repo o/r --only a\n"), ([], " --only a\n")],
+)
+def test_the_command_to_run_again_keeps_the_repository_that_chose_the_organization(
+    org: Org,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    told: list[str],
+    again: str,
+) -> None:
+    fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
+    org.repo("a", labels=[])
+    org.failing["o/a"] = "HTTP 403: forbidden"
+    org.fake.on("repo", "view", "o/r", returns={"nameWithOwner": "o/r"})
+
+    assert main(["setup", "--org", "--apply", *told]) == 1
+
+    assert f"Run again: pacenotes setup --org --apply{again}" in capsys.readouterr().err
