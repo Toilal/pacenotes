@@ -299,7 +299,8 @@ class GitLab:
         )
 
     def _group_projects(self, group: str, **query: Any) -> list[Any]:
-        asked = {"include_subgroups": "true", "per_page": 100, **query}
+        asked = {"include_subgroups": "true", "with_shared": "false", "per_page": 100}
+        asked |= query
         found = f"groups/{quote(group, safe='')}/projects?{urlencode(asked)}"
         return glab.pages(found, self.hostname)
 

@@ -88,7 +88,9 @@ class Group:
         self.projects.append(item)
         if push:
             self.pushing.append(item)
-        listed = "groups/g/projects?include_subgroups=true&per_page=100"
+        listed = (
+            "groups/g/projects?include_subgroups=true&with_shared=false&per_page=100"
+        )
         self.fake.on("GET", listed, returns=self.projects)
         self.fake.on("GET", f"{listed}&min_access_level=30", returns=self.pushing)
         base = _project(full)
@@ -388,3 +390,21 @@ def test_run_again_leaves_out_the_template_project_when_proposing_there_fails(
     err = capsys.readouterr().err
     assert "  g/templates: 502 Bad Gateway" in err
     assert err.endswith("Run again: pacenotes setup --org --apply --except a\n")
+
+
+def test_a_project_only_shared_with_the_group_is_not_taken(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.project("a")
+    shared = {"path_with_namespace": "other/x", "web_url": "https://gitlab.com/other/x"}
+    group.fake.on(
+        "GET",
+        "groups/g/projects?include_subgroups=true&per_page=100",
+        returns=[*group.projects, shared],
+    )
+
+    assert main(["setup", "--org"]) == 0
+
+    out = capsys.readouterr().out
+    assert "\na\n" in out
+    assert "other/x" not in out
