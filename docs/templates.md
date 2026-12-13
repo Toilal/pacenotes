@@ -188,8 +188,10 @@ Then change them as you like: a repository's template carrying
 `<!-- pacenotes:template KIND -->` is used before pacenotes' own, whatever its file
 name, and GitHub offers it in its *New issue* page. Its front matter is YAML, as GitHub
 reads it: `labels` is a list, flow (`['type:bug', 'area:api']`) or block, or a
-comma-separated string. `new` and `template` refuse a front matter that is not a YAML
-mapping, naming the template.
+comma-separated string. A front matter that is not a YAML mapping is refused, naming the
+template, by every command that writes from the template (`new`, `template`, `adopt`,
+`pr`, and `setup` when it brings open issues to it); finding the template's language
+reads its body all the same.
 
 On GitLab, the issue templates are in `.gitlab/issue_templates/`, with the same file
 names. GitLab reads no front matter: a template sets its labels by a last line,
