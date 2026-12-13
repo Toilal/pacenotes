@@ -270,3 +270,14 @@ def test_codex_writes_its_temporary_files_outside_the_checkout() -> None:
     texts = [" ".join(p.read_text().split()) for p in skills]
     assert not [t for t in texts if "scratchpad" in t]
     assert sum(t.count("temporary file outside the checkout") for t in texts) == 4
+
+
+def test_the_converter_works_on_its_own_repository_wherever_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "skills" / "issue-x").mkdir(parents=True)
+    (tmp_path / "skills" / "issue-x" / "SKILL.md").write_text(SKILL)
+    monkeypatch.chdir(tmp_path)
+
+    assert skill_versions.main(["--check"]) == 0
+    assert not (tmp_path / "plugin").exists()

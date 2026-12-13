@@ -19,6 +19,7 @@ from pathlib import Path
 
 ASSISTANTS = ("claude", "codex")
 COMMAND = "uv run python -m pacenotes.skill_versions"
+REPOSITORY = Path(__file__).resolve().parents[3]
 CODEX_FRONT_MATTER = ("name", "description")
 CODEX_WORDS = {
     "`$ARGUMENTS`": (
@@ -103,7 +104,11 @@ def stale(root: Path) -> list[Path]:
     wanted = expected(root)
     there = {p for folder in VERSIONS for p in (root / folder).glob("*/SKILL.md")}
     return sorted(
-        {p for p, text in wanted.items() if not p.is_file() or p.read_text() != text}
+        {
+            p
+            for p, text in wanted.items()
+            if not p.is_file() or p.read_text(encoding="utf-8") != text
+        }
         | (there - set(wanted))
     )
 
@@ -125,7 +130,7 @@ def write(root: Path) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=COMMAND, description=__doc__)
     parser.add_argument("--check", action="store_true", help="change nothing")
-    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--root", type=Path, default=REPOSITORY)
     args = parser.parse_args(argv)
     if args.check:
         late = stale(args.root)
