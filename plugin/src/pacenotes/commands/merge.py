@@ -127,7 +127,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"#{args.number}: {held} (forced)")
     settings = host.settings()
     if state != MERGED:
-        lacking = host.behind(number)
+        try:
+            lacking = host.behind(number)
+        except HostError as error:
+            if not args.force:
+                raise
+            print(f"{host.words.of(number)} behind {base}: unknown, {error} (forced)")
+            lacking = 0
         if lacking:
             commits = f"{lacking} commit{'s' if lacking > 1 else ''} of {base}"
             if not args.force:

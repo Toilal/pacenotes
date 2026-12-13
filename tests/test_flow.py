@@ -465,6 +465,32 @@ def test_merge_force_merges_a_branch_behind_its_base_and_says_so(
     assert "PR #9 merged (rebase)" in out
 
 
+@pytest.mark.parametrize("force", [False, True])
+def test_a_behind_count_the_host_fails_stops_the_merge_unless_forced(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    force: bool,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    behind(fake_gh, 0)
+    compared = "repos/o/r/compare/develop..." + "e" * 40
+    slow = "this diff is taking too long to generate"
+    fake_gh.on("api", compared, "--jq", ".behind_by", fails=slow)
+    fake_gh.on("pr", "view", "9", "--json", "state", returns={"state": "MERGED"})
+
+    assert main(["merge", "7", "--repo", "o/r", *(["--force"] * force)]) == 1 - force
+
+    merged = ["pr", "merge", "9", "--rebase", "--repo", "o/r"] in fake_gh.calls
+    assert merged == force
+    said = capsys.readouterr()
+    assert slow in (said.out if force else said.err)
+    if force:
+        assert "PR #9 behind develop: unknown" in said.out
+
+
 def test_merge_does_not_ask_how_far_behind_a_merged_pr_is(
     fake_gh: FakeGh, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
 ) -> None:
