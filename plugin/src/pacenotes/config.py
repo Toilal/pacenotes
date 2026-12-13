@@ -80,6 +80,7 @@ KEYS: tuple[Key, ...] = (
     Key("language", None, "a language pacenotes has words for", _language),
     Key("host", None, ", ".join(HOSTS), _one_of(*HOSTS)),
     Key("next.limit", 5, "a number from 1", _number(1)),
+    Key("autopilot.parallel", 3, "a number from 1", _number(1)),
     Key("ideate.ideas", 7, "a number from 1", _number(1)),
     Key("audit.model", "fable", ", ".join(MODELS), _one_of(*MODELS)),
     Key("audit.effort", None, LEVELS_ALLOWED, _one_of(*LEVELS)),

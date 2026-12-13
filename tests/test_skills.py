@@ -744,3 +744,49 @@ def test_the_plugin_keeps_the_network_on_in_codexs_sandbox() -> None:
     assert "network_access = true" in section
     assert "`false`" not in section
     assert "keeps `.git` read-only" in section
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_autopilot_builds_several_issues_at_once_and_merges_them_one_at_a_time(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "autopilot" / "SKILL.md").split())
+
+    assert "`pacenotes next N OTHER`, with their numbers in that order, gives" in body
+    assert "**One at a time**, when the series runs 1 at once" in body
+    assert (
+        "one background subagent, in a worktree of its own made for it before it "
+        "starts" in body
+    )
+    assert "`NEEDS DECISION #N` with the question and its recommended answer" in body
+    assert "give the answer to the same subagent" in body
+    assert "the others keep running" in body
+    assert (
+        "**The merges**, here, one at a time, as each is ready: the `pacenotes:merge` "
+        "skill with args `<N> autonomy`" in body
+    )
+    assert (
+        "A run that stops before its merge leaves the issues the series starts after "
+        "it; the others go on." in body
+    )
+    if version == "skills":
+        assert '`isolation: "worktree"`; never `EnterWorktree`' in body
+    else:
+        assert "git worktree add --detach .claude/worktrees/issue-N" in body
+        assert "EnterWorktree" not in body
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_implement_takes_the_worktree_made_for_the_issue_as_it_is(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "implement" / "SKILL.md").split())
+
+    assert (
+        "Started in a worktree made for the issue, still empty, as a run of several "
+        "issues at once starts each one: the branch goes there, `git switch NAME` when "
+        "it exists, else `git switch --no-track -c NAME origin/DEFAULT`" in body
+    )
+    assert ("never `EnterWorktree`, which would move the whole session" in body) == (
+        version == "skills"
+    )

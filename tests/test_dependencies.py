@@ -258,3 +258,96 @@ def test_set_failing_before_any_change_says_the_error_alone(
     assert main(["set", "7", "--blocked-by", "99"]) == 1
 
     assert capsys.readouterr().err.rstrip().endswith("issue #99 not found")
+
+
+def _viewed(fake_gh: FakeGh, *issues: dict[str, Any]) -> None:
+    for item in issues:
+        answer = {"state": "OPEN", "comments": [], **item}
+        fake_gh.on("issue", "view", str(item["number"]), returns=answer)
+
+
+def _series(capsys: pytest.CaptureFixture[str], *numbers: int) -> dict[int, Any]:
+    assert main(["next", *map(str, numbers), "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    return {i["number"]: (i["start"], i["after"], i["why"]) for i in found["series"]}
+
+
+def test_a_series_starts_its_independent_issues_together(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _viewed(fake_gh, issue(4, "status:ready"), issue(7, "status:refine"))
+
+    assert main(["next", "7", "4"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "Series of 2, up to 3 at once (autopilot.parallel):"
+    assert [line.split()[0] for line in lines[1:]] == ["#7", "#4"]
+    assert all(line.endswith("→ now") for line in lines[1:])
+
+
+def test_a_series_starts_an_issue_once_the_one_it_waits_on_is_closed(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _viewed(fake_gh, issue(2, "status:ready"), _waiting(5, _blocker(2)))
+
+    assert _series(capsys, 5, 2) == {5: ("after", [2], ""), 2: ("now", [], "")}
+    assert main(["next", "5", "2"]) == 0
+    assert "Issue 5 (waits on #2) → after #2" in capsys.readouterr().out
+
+    _viewed(
+        fake_gh, {**issue(2), "state": "CLOSED"}, _waiting(5, _blocker(2, "CLOSED"))
+    )
+
+    assert _series(capsys, 5, 2) == {5: ("now", [], ""), 2: ("left", [], "closed")}
+
+
+def test_a_series_leaves_what_cannot_start_and_says_why(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _viewed(
+        fake_gh,
+        issue(1, "status:blocked"),
+        _waiting(2, _blocker(1)),
+        _waiting(3, _blocker(9)),
+        _waiting(4, _blocker(5)),
+        _waiting(5, _blocker(4)),
+        _waiting(6, _blocker(2)),
+        _waiting(7, _blocker(8)),
+        issue(8),
+    )
+
+    assert _series(capsys, 1, 2, 3, 4, 5, 6, 7, 8) == {
+        1: ("left", [], "blocked"),
+        2: ("left", [], "after #1, left"),
+        3: ("left", [], "waits on #9"),
+        4: ("left", [], "waits on each other: #4, #5"),
+        5: ("left", [], "waits on each other: #4, #5"),
+        6: ("left", [], "after #2, left"),
+        7: ("after", [8], ""),
+        8: ("now", [], ""),
+    }
+
+
+@pytest.mark.parametrize(("written", "parallel"), [("", 3), ("1", 1), ("5", 5)])
+def test_a_series_says_how_many_run_at_once(
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    written: str,
+    parallel: int,
+) -> None:
+    if written:
+        config = tmp_path / "home" / ".pacenotes" / "config.yaml"
+        config.parent.mkdir(parents=True)
+        config.write_text(f"autopilot: {{parallel: {written}}}\n")
+    _viewed(fake_gh, issue(4))
+
+    assert main(["next", "4", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["parallel"] == parallel
+
+
+def test_a_series_takes_no_limit(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["next", "4", "--limit", "2"]) == 2
+    assert "not both" in capsys.readouterr().err
+    assert fake_gh.calls == []

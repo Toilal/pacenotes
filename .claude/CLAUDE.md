@@ -21,8 +21,9 @@ ships as a Claude Code plugin named `pacenotes` (fourteen skills, also slash com
 - `refine`: settle what an issue leaves open, write it into its description (never a
   comment), have the user validate it;
 - `next`: rank the open issues and pick the next one;
-- `autopilot`: run issues all the way without stopping: `refine`, then `deliver`, one
-  issue after the other;
+- `autopilot`: run issues all the way without stopping: `refine`, then `deliver`,
+  several at once (`autopilot.parallel`), each in a subagent and a worktree of its own,
+  merged one at a time;
 - `deliver`: take a ready issue to its merge, through the four skills below;
 - `implement`: build it in a Claude worktree, with tests and a draft PR;
 - `review`: the review loop: at each pass, Claude Code's native `code-review`,

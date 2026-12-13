@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: "Run issues all the way without stopping: refine, implement, review, verify, merge, then the next one. 'autopilot #12', 'do #12 and #13 end to end', 'clear the next 3 issues'."
+description: "Run issues all the way without stopping, several at once: refine, implement, review, verify, merge. 'autopilot #12', 'do #12 and #13 end to end', 'clear the next 3 issues'."
 argument-hint: "<issue numbers, a description to open one from, or how many of the next ones>"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
 ---
@@ -26,16 +26,37 @@ Arguments: `$ARGUMENTS`, the issues to take:
 - a description: the one the `pacenotes:new` skill opens from it;
 - a count: `pacenotes next --limit 3`, in its order; nothing given, the first one.
 
-Say which ones, then take them one after the other. The `next:` line of
+`pacenotes next N OTHER`, with their numbers in that order, gives the series: how many
+run at once, and when each issue starts, `now`, `after` issues of the series, or `left`
+and why. Say which ones, then take those it starts `now`, and run it again after each
+merge for those it starts then. The `next:` line of
 `pacenotes show <N> --comments none` says what to run for each:
 
-- `refine`: the `pacenotes:refine` skill, then `pacenotes:deliver` if it is now ready. If
-  it is not, a decision is the user's: leave it, go on to the next one;
-- any other skill, a step of a ready issue: `pacenotes:deliver`;
+- `refine`: the `pacenotes:refine` skill, here, a question being the user's, then its
+  run if it is now ready. If it is not, a decision is the user's: leave it;
+- any other skill, a step of a ready issue: its run;
 - `nothing`, closed or blocked: leave it, go on to the next one;
 - `cannot tell`: stop the series, and say why.
 
-A run that stops before its merge stops the series: the next issues may build on it.
+A run that stops before its merge leaves the issues the series starts after it; the
+others go on.
+
+**One at a time**, when the series runs 1 at once: an issue's run is the
+`pacenotes:deliver` skill, here, merged before the next one starts.
+
+**Several at once**, up to as many as the series runs:
+
+- **An issue's run**: one background subagent, in a worktree of its own made for it
+  before it starts (the `Agent` tool with `isolation: "worktree"`; never
+  `EnterWorktree`, which would move the whole session). Its task: the `pacenotes:deliver` skill with args `<N> autonomy`, all
+  but its merge, then one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
+  question and its recommended answer, or `STOPPED #N` and why.
+- **A decision that blocks**: ask the user, then give the answer to the same subagent
+  (`SendMessage`), which goes on where it stopped; the others keep running. One
+  that cannot be resumed stops there, and the report says why.
+- **The merges**, here, one at a time, as each is ready: the `pacenotes:merge` skill
+  with args `<N> autonomy`, in the issue's worktree (`EnterWorktree` with its path).
+  Its first step brings the branch up to date with what merged before it.
 
 Report one table, a row per issue: its PR, the review (passes, findings fixed), the
 criteria (proved, deferred), the outcome (merged, left, or stopped and why). Then what is

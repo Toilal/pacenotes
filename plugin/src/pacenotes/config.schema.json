@@ -203,6 +203,24 @@
       },
       "additionalProperties": false
     },
+    "autopilot": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "parallel": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "default": 3,
+          "description": "How many issues the autopilot skill builds at once; 1 builds them one after another."
+        }
+      },
+      "additionalProperties": false
+    },
     "ideate": {
       "type": [
         "object",

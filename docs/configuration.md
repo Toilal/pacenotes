@@ -47,6 +47,7 @@ review:
 | `language` | a language pacenotes has words for | the one of the repository's templates, else `en` |
 | `host` | `github`, `gitlab` | the one the remote's name says |
 | `next.limit` | a number | 5 |
+| `autopilot.parallel` | a number | 3 |
 | `ideate.ideas` | a number | 7 |
 | `audit.model` | `sonnet`, `opus`, `haiku`, `fable` | `fable` |
 | `audit.effort` | `low` to `max` | the session's |
@@ -68,6 +69,8 @@ review:
   to it. With no remote, `host: gitlab` has `--repo` name a project on gitlab.com.
 - `merge.worktree` is what the `merge` skill does with the worktree once merged;
   `ideate.ideas`, how many ideas the `ideate` skill keeps at most.
+- `autopilot.parallel` is how many issues the `autopilot` skill builds at once, each in
+  a worktree of its own; `1` builds them one after another.
 - `audit` is how the `audit` skill reads the project: the model and effort of its
   agents, one per axis, and how many findings it shows at most, the most critical
   first. A model the session cannot run falls back to the session's, and the skill

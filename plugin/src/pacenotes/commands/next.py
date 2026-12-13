@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from pacenotes import git
@@ -43,6 +44,9 @@ class Holding:
             return Hold(CANNOT_TELL, why=f"its {words}s cannot be read: {error}")
 
 
+NOW, AFTER, LEFT = "now", "after", "left"
+
+
 def _line(issue: Issue) -> str:
     columns = (
         f"#{issue.number}",
@@ -59,7 +63,82 @@ def _line(issue: Issue) -> str:
     return f"  {cells}  {issue.title}{waits}"
 
 
+def _starts(series: list[Issue]) -> list[tuple[str, list[int], str]]:
+    """When each issue of the series starts: `now`, `after` the issues of the series
+    it waits on, or `left`, with why."""
+    numbers = {issue.number for issue in series}
+    starts: dict[int, tuple[str, list[int], str]] = {}
+    waiting: dict[int, list[int]] = {}
+    for issue in series:
+        inside = [int(w[1:]) for w in issue.waits_on if w[1:].isdigit()]
+        inside = [n for n in inside if n in numbers]
+        outside = [
+            w for w in issue.waits_on if not (w[1:].isdigit() and int(w[1:]) in numbers)
+        ]
+        if issue.state == "closed":
+            starts[issue.number] = (LEFT, [], "closed")
+        elif issue.status == "blocked":
+            starts[issue.number] = (LEFT, [], "blocked")
+        elif outside:
+            starts[issue.number] = (LEFT, [], f"waits on {', '.join(outside)}")
+        elif not inside:
+            starts[issue.number] = (NOW, [], "")
+        else:
+            waiting[issue.number] = inside
+    changed = True
+    while changed:
+        changed = False
+        for number, inside in list(waiting.items()):
+            left = [n for n in inside if starts.get(n, ("",))[0] == LEFT]
+            if left:
+                shown = ", ".join(f"#{n}" for n in left)
+                starts[number] = (LEFT, [], f"after {shown}, left")
+            elif all(n in starts for n in inside):
+                starts[number] = (AFTER, inside, "")
+            else:
+                continue
+            del waiting[number]
+            changed = True
+    for number in waiting:
+        cycle = ", ".join(f"#{n}" for n in sorted(waiting))
+        starts[number] = (LEFT, [], f"waits on each other: {cycle}")
+    return [starts[issue.number] for issue in series]
+
+
+def _series(args: argparse.Namespace, host: Host) -> int:
+    numbers = list(dict.fromkeys(args.numbers))
+    series = [host.issue(number) for number in numbers]
+    parallel = for_checkout(args.repo).get("autopilot.parallel")
+    starts = _starts(series)
+    if args.json:
+        found = [
+            {
+                **issue.as_json(),
+                "state": issue.state,
+                "start": start,
+                "after": after,
+                "why": why,
+            }
+            for issue, (start, after, why) in zip(series, starts, strict=True)
+        ]
+        print(json.dumps({"parallel": parallel, "series": found}, indent=2))
+        return 0
+    print(f"Series of {len(series)}, up to {parallel} at once (autopilot.parallel):")
+    for issue, (start, after, why) in zip(series, starts, strict=True):
+        if start == AFTER:
+            when = f"after {', '.join(f'#{n}' for n in after)}"
+        else:
+            when = f"{start}, {why}" if why else start
+        print(f"{_line(issue)} → {when}")
+    return 0
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
+    if args.numbers:
+        if args.limit is not None:
+            print("pacenotes: give issue numbers or --limit, not both", file=sys.stderr)
+            return 2
+        return _series(args, host)
     issues = host.issues()
     limit = (
         args.limit

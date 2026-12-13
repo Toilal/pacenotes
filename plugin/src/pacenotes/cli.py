@@ -112,7 +112,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--kind", choices=TEMPLATE_KINDS, help="the template (default: from the labels)"
     )
 
-    next_ = _add_command(sub, "next", "The open issues to take next, best first.", repo)
+    next_ = _add_command(
+        sub,
+        "next",
+        "The open issues to take next, best first; or when each issue of a series "
+        "starts.",
+        repo,
+    )
+    next_.add_argument(
+        "numbers",
+        nargs="*",
+        type=int,
+        metavar="N",
+        help="the issues of a series, in their order: when each starts",
+    )
     next_.add_argument(
         "--limit", type=int, help="how many to list (default: next.limit, 5)"
     )

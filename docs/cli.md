@@ -88,6 +88,7 @@ Issues already on a template are left alone, those without a kind label listed.
 
 ```
 pacenotes next [--limit N] [--json]
+pacenotes next N [N ...] [--json]
 ```
 
 The open issues to take, best first (`next.limit`, 5 by default), then those being built and those
@@ -114,6 +115,14 @@ requests. One of four answers:
 blockers (`#2`, `owner/repo#9` for another repository's); those being built also with
 `held_by`: its `answer` (`held`, `left`, `not here`, `cannot tell`), the line it is
 `said` as, its `sessions` (`name`, `pid`, `cwd`), its `folders` and `why`.
+
+Given issue numbers, the series the `autopilot` skill takes, in that order: how many of
+them run at once (`autopilot.parallel`, 3 by default), then each one with when it
+starts: `now`; `after` the issues of the series it waits on, until they are closed; or
+`left`, and why: closed, `status:blocked`, waiting on an issue outside the series, after
+one left, or waiting on each other. `--json` prints `{"parallel": 3, "series": [...]}`,
+each issue with its `state`, `start`, `after` (their numbers) and `why`. Not with
+`--limit`.
 
 ```
 pacenotes show NUMBER [--comments {all,none}] [--json]
@@ -561,7 +570,7 @@ on any error.
 | `card` | `show` | |
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
 | `refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `card`, `deliver` |
-| `autopilot` | `next`, `show` | `new`, `refine`, `deliver` |
+| `autopilot` | `next`, `show` | `new`, `refine`, `deliver`, `merge` |
 | `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
 | `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
