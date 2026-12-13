@@ -221,7 +221,9 @@ def _own_labels(org: Organization, names: list[str], host: Host) -> None:
     for name in names:
         try:
             own = [
-                x.name for x in host.sibling(name).labels() if x.name.lower() in ours
+                x.name
+                for x in host.sibling(name).own_labels()
+                if x.name.lower() in ours
             ]
         except HostError as error:
             print(f"? {_short(org, name)}: its labels cannot be read: {error}")

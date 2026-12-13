@@ -463,6 +463,10 @@ class GitLab:
 
     def labels(self) -> list[Label]:
         found = self._pages("labels", include_ancestor_groups="false")
+        return [label_of(item) for item in found]
+
+    def own_labels(self) -> list[Label]:
+        found = self._pages("labels", include_ancestor_groups="false")
         return [label_of(item) for item in found if item.get("is_project_label", True)]
 
     def inherited_labels(self) -> list[Label]:

@@ -364,6 +364,9 @@ class GitHub:
         listed = ["label", "list", "--limit", "10000", "--json", LABEL_FIELDS]
         return [label_of(label) for label in gh.run_json(listed, self.repo)]
 
+    def own_labels(self) -> list[Label]:
+        return self.labels()
+
     def inherited_labels(self) -> list[Label]:
         return []
 

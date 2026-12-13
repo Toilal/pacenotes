@@ -212,6 +212,10 @@ class Host(Protocol):
         host where labels are not inherited."""
         ...
 
+    def own_labels(self) -> list[Label]:
+        """The labels the repository holds itself, none it has from its owner."""
+        ...
+
     def inherited(self) -> Inheritance:
         """The templates the repository inherits, read from the host without cloning
         anything, its own left out; HostError when they cannot be read."""

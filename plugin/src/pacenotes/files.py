@@ -494,6 +494,9 @@ class Files:
     def labels(self) -> list[Label]:
         return list(self._definitions().values())
 
+    def own_labels(self) -> list[Label]:
+        return self.labels()
+
     def inherited_labels(self) -> list[Label]:
         return []
 

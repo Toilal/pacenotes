@@ -585,3 +585,20 @@ def test_an_old_group_label_on_an_archived_project_s_issue_is_not_merged(
         capsys.readouterr().err
     )
     assert group.writes() == []
+
+
+def test_a_project_s_labels_keep_its_group_s_and_its_own_labels_leave_them_out(
+    fake_glab: FakeGlab,
+) -> None:
+    fake_glab.on(
+        "GET",
+        f"{_project('g/a')}/labels?per_page=100&include_ancestor_groups=false",
+        returns=[
+            {"name": "P1", "is_project_label": False},
+            {"name": "mine", "is_project_label": True},
+        ],
+    )
+    project = gitlab.GitLab("g/a", "gitlab.com")
+
+    assert [x.name for x in project.labels()] == ["P1", "mine"]
+    assert [x.name for x in project.own_labels()] == ["mine"]
