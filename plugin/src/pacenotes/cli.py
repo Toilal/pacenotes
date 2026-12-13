@@ -489,8 +489,8 @@ def build_parser() -> argparse.ArgumentParser:
     merge.add_argument(
         "--force",
         action="store_true",
-        help="merge even with acceptance criteria pending or out of format, or "
-        "the review not clean",
+        help="merge even with acceptance criteria pending or out of format, the "
+        "review not clean, or the branch behind its base",
     )
     merge.add_argument(
         "--method",

@@ -185,6 +185,11 @@ class Host(Protocol):
 
     def mark_ready(self, number: int) -> None: ...
 
+    def behind(self, number: int) -> int:
+        """How many commits of its base the change request's branch lacks, as the host
+        sees what it would merge."""
+        ...
+
     def merge_message(self, number: int, method: str) -> str:
         """The message the host would write in the commit of that merge."""
         ...

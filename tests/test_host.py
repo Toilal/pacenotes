@@ -92,6 +92,10 @@ class World(Protocol):
         """The checks of the change request's last commit."""
         ...
 
+    def behind(self, number: int, lacking: int) -> None:
+        """The change request's branch lacks that many commits of its base."""
+        ...
+
     def ran_before(self, number: int) -> None:
         """A CI ran on an earlier commit of the change request, none on its last."""
         ...
@@ -248,6 +252,7 @@ class GitHubWorld:
             "mergedAt": merged_at or None,
             "baseRefName": "develop",
             "headRefName": head,
+            "headRefOid": f"{number:c>40}",
             "isCrossRepository": from_fork,
             "body": body,
             "comments": notes,
@@ -285,6 +290,10 @@ class GitHubWorld:
         else:
             self.fake.on("pr", "checks", str(number), fails="no checks reported")
             self.earlier_checks(None)
+
+    def behind(self, number: int, lacking: int) -> None:
+        path = f"repos/o/r/compare/develop...{self.pulls[number]['headRefOid']}"
+        self.fake.on("api", path, "--jq", ".behind_by", returns=f"{lacking}\n")
 
     def ran_before(self, number: int) -> None:
         self.fake.on("pr", "checks", str(number), fails="no checks reported")
@@ -540,6 +549,12 @@ class GitLabWorld:
         self.fake.on("GET", f"{self.BASE}/merge_requests/{number}", returns=item)
         self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/jobs", returns=jobs)
         self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/bridges", returns=[])
+
+    def behind(self, number: int, lacking: int) -> None:
+        item = {**self.requests[number], "diverged_commits_count": lacking}
+        asked = "include_diverged_commits_count=true"
+        path = f"{self.BASE}/merge_requests/{number}?{asked}"
+        self.fake.on("GET", path, returns=item)
 
     def ran_before(self, number: int) -> None:
         self.checks(number, Check("tests", "passed"))
@@ -890,6 +905,16 @@ def test_the_checks_of_a_change_request(world: World) -> None:
     assert host.checks(10) == []
 
 
+def test_how_far_a_change_requests_branch_is_behind_its_base(world: World) -> None:
+    world.change_request(9, head="trips")
+    world.change_request(10, head="other")
+    world.behind(9, 3)
+    world.behind(10, 0)
+    host = world.host()
+
+    assert (host.behind(9), host.behind(10)) == (3, 0)
+
+
 def _sources() -> Iterator[tuple[str, str]]:
     for path in sorted(SOURCE.rglob("*.py")):
         name = path.relative_to(SOURCE).as_posix()
@@ -992,6 +1017,7 @@ def test_the_commands_reach_the_host_through_the_adapter_alone(
     world.labels(Label("type:bug", "", ""))
     world.settings(Settings("develop", frozenset({"squash"}), frozenset({"squash"})))
     world.change_request(9, head="trips", body="Closes #5", closes=[5])
+    world.behind(9, 1)
     world.merge_text("Body.")
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r", "url": world.URL})
     fake_git.on()

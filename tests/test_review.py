@@ -36,7 +36,7 @@ from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.templates import KINDS, language_of, languages, locale
 from pacenotes.templates import render as template
 
-from .conftest import FakeGh, FakeGit
+from .conftest import FakeGh, FakeGit, behind
 
 HEAD = "a" * 40
 BASE = "b" * 40
@@ -972,6 +972,7 @@ def _world(
     size: str = "size:M",
     body: str = "",
 ) -> None:
+    behind(fake_gh, 0)
     fake_gh.on(
         "issue",
         "view",

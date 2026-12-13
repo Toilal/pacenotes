@@ -387,6 +387,11 @@ class GitLab:
         title = str(self._get(f"merge_requests/{number}")["title"])
         self._send("PUT", f"merge_requests/{number}", {"title": DRAFT.sub("", title)})
 
+    def behind(self, number: int) -> int:
+        asked = {"include_diverged_commits_count": "true"}
+        item = self._get(f"merge_requests/{number}", **asked)
+        return int(item.get("diverged_commits_count") or 0)
+
     def merge_message(self, number: int, method: str) -> str:
         return ""
 

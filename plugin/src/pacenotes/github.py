@@ -349,6 +349,12 @@ class GitHub:
     def mark_ready(self, number: int) -> None:
         gh.run(["pr", "ready", str(number)], self.repo)
 
+    def behind(self, number: int) -> int:
+        view = ["pr", "view", str(number), "--json", "baseRefName,headRefOid"]
+        pull = gh.run_json(view, self.repo)
+        compared = f"compare/{quote(pull['baseRefName'])}...{pull['headRefOid']}"
+        return int(gh.api(compared, self.repo, "--jq", ".behind_by"))
+
     def merge_message(self, number: int, method: str) -> str:
         node = gh.run_json(["pr", "view", str(number), "--json", "id"], self.repo)
         asked = {"query": MERGE_TEXT, "id": node["id"], "method": method.upper()}

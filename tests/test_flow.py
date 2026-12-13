@@ -16,7 +16,7 @@ from pacenotes.host import Settings
 from pacenotes.sections import fill, tick
 from pacenotes.templates import render, split_meta
 
-from .conftest import FakeGh, FakeGit, issue
+from .conftest import FakeGh, FakeGit, behind, issue
 
 FEATURE = split_meta(render("feature"))[1]
 ACCEPTED = fill(
@@ -366,6 +366,7 @@ _PR = {
 
 
 def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") -> None:
+    behind(fake_gh, 0)
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("fetch")
     fake_git.on("log", returns="a\tfeat: x\n")
@@ -412,6 +413,7 @@ def test_merge_merges_closes_and_cleans_up(
 
     assert main(["merge", "7", "--repo", "o/r"]) == 0
 
+    assert any(".behind_by" in call for call in fake_gh.calls)
     assert ["pr", "ready", "9", "--repo", "o/r"] in fake_gh.calls
     assert ["pr", "merge", "9", "--rebase", "--repo", "o/r"] in fake_gh.calls
     assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
@@ -419,6 +421,62 @@ def test_merge_merges_closes_and_cleans_up(
     assert "PR #9 merged (rebase)" in out
     assert "#7 closed, -status:doing" in out
     assert "trips deleted on origin" in out
+
+
+@pytest.mark.parametrize(("lacking", "said"), [(1, "1 commit"), (3, "3 commits")])
+def test_merge_refuses_a_branch_behind_its_base_and_names_the_update_skill(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    lacking: int,
+    said: str,
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    behind(fake_gh, lacking)
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 1
+
+    assert capsys.readouterr().err == (
+        f"pacenotes: PR #9 lacks {said} of develop: the `pacenotes:update` skill "
+        f"brings it up to date (--force to merge anyway)\n"
+    )
+    written = {("pr", "ready"), ("pr", "merge"), ("issue", "edit")}
+    assert not any(tuple(call[:2]) in written for call in fake_gh.calls)
+    assert not any(call[0] in {"push", "pull"} for call in fake_git.calls)
+
+
+def test_merge_force_merges_a_branch_behind_its_base_and_says_so(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    behind(fake_gh, 2)
+    fake_gh.on("pr", "view", "9", "--json", "state", returns={"state": "MERGED"})
+    fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
+
+    assert main(["merge", "7", "--repo", "o/r", "--force"]) == 0
+
+    assert ["pr", "merge", "9", "--rebase", "--repo", "o/r"] in fake_gh.calls
+    out = capsys.readouterr().out
+    assert "PR #9 lacks 2 commits of develop (forced)" in out
+    assert "PR #9 merged (rebase)" in out
+
+
+def test_merge_does_not_ask_how_far_behind_a_merged_pr_is(
+    fake_gh: FakeGh, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    behind(fake_gh, 4)
+    fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
+    fake_gh.on("issue", "view", returns={"state": "CLOSED", "labels": [], "body": ""})
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 0
+
+    assert not any("--jq" in call for call in fake_gh.calls)
 
 
 def test_merge_refuses_a_pr_that_does_not_close_the_issue(

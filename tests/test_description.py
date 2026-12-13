@@ -14,7 +14,7 @@ from pacenotes.cli import main
 from pacenotes.sections import SectionError
 from pacenotes.templates import PR, body_for, languages, pr_templates, render
 
-from .conftest import FakeGh, FakeGit
+from .conftest import FakeGh, FakeGit, behind
 
 HEAD, OLD = "a" * 40, "b" * 40
 IDS = ["brief", "cause", "changes", "decisions", "to_know"]
@@ -1043,6 +1043,7 @@ def _merged(
     body: str = "Trips.\r\n\r\nCloses #7",
 ) -> list[str]:
     """Merges the pull request 9, whose own message GitHub would write as `githubs`."""
+    behind(fake_gh, 0)
     pull = {
         "number": 9,
         "url": "u",

@@ -127,6 +127,15 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"#{args.number}: {held} (forced)")
     settings = host.settings()
     if state != MERGED:
+        lacking = host.behind(number)
+        if lacking:
+            commits = f"{lacking} commit{'s' if lacking > 1 else ''} of {base}"
+            if not args.force:
+                raise HostError(
+                    f"{host.words.of(number)} lacks {commits}: the `pacenotes:update` "
+                    f"skill brings it up to date (--force to merge anyway)"
+                )
+            print(f"{host.words.of(number)} lacks {commits} (forced)")
         configured = str(for_checkout(args.repo).get("merge.method"))
         chosen = args.method or (
             method(settings, base, root) if configured == "auto" else configured

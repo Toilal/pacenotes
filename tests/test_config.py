@@ -19,7 +19,7 @@ from pacenotes.cli import main
 from pacenotes.config import BY_NAME, KEYS, SIZES, ConfigError, load
 from pacenotes.templates import languages
 
-from .conftest import FakeGh, FakeGit
+from .conftest import FakeGh, FakeGit, behind
 
 ROOT = Path(__file__).parent.parent
 SCHEMA = ROOT / "plugin" / "src" / "pacenotes" / "config.schema.json"
@@ -453,6 +453,7 @@ def test_next_lists_as_many_as_configured_unless_told(
 
 
 def _merging(fake_gh: FakeGh, fake_git: FakeGit) -> None:
+    behind(fake_gh, 0)
     pull = {
         "number": 9,
         "url": "u",

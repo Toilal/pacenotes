@@ -91,6 +91,15 @@ class FakeGh:
         raise AssertionError(f"unexpected gh call: {call}")
 
 
+def behind(fake: FakeGh, lacking: int, number: int = 9, base: str = "develop") -> None:
+    """The pull request's branch lacks that many commits of its base."""
+    head = "e" * 40
+    view = ("pr", "view", str(number), "--json", "baseRefName,headRefOid")
+    fake.on(*view, returns={"baseRefName": base, "headRefOid": head})
+    compared = f"repos/o/r/compare/{base}...{head}"
+    fake.on("api", compared, "--jq", ".behind_by", returns=f"{lacking}\n")
+
+
 @pytest.fixture
 def fake_gh(monkeypatch: pytest.MonkeyPatch) -> FakeGh:
     fake = FakeGh()

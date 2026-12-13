@@ -465,9 +465,13 @@ every acceptance criterion of the issue is verified or deferred and its review h
 critical or major finding of the change open, nor the fix of one waiting to be reviewed
 again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
-reviewed is merged, and `merge` says so. Where the host is set to write the description
-in the commit (GitLab: a commit template holding `%{description}`), `merge` gives it
-without its comments nor the sections left empty, and with the co-authors GitHub names.
+reviewed is merged, and `merge` says so. It refuses, before changing anything, a pull
+request whose branch lacks a commit of its base, as the host counts them for what it
+would merge (a fork's branch included): it says how many and that the `update` skill
+brings it up to date (`--force` to merge anyway; it says so). Where the host is set to
+write the description in the commit (GitLab: a commit template holding
+`%{description}`), `merge` gives it without its comments nor the sections left empty,
+and with the co-authors GitHub names.
 On GitLab, the methods are the project's (`merge`, semi-linear as `merge`, fast-forward
 as `rebase`) and `squash` unless it never squashes; a running pipeline has the merge
 request merge once it passes, and `merge` says it is not merged yet. It marks it ready,
