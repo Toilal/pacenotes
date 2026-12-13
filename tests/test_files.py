@@ -891,6 +891,109 @@ def test_a_merge_git_cannot_make_changes_nothing(
     assert Files(root / files.FOLDER)._one_change(2).state == "open"
 
 
+@pytest.mark.parametrize("method", ["squash", "merge"])
+def test_a_merge_with_an_issue_file_unreadable_refuses_before_git_merges(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    folder = root / files.FOLDER
+    (folder / "3-broken.md").write_text("---\nnumber: [\n---\n", encoding="utf-8")
+    before = git.head(root)
+    capsys.readouterr()
+
+    assert main(["merge", "1", "--method", method]) == 1
+
+    assert "3-broken.md" in capsys.readouterr().err
+    assert git.head(root) == before
+    assert Files(folder)._one_change(2).state == "open"
+
+
+def _record_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The change request cannot be recorded merged, once git has merged it."""
+    saved = Files._save_change
+
+    def failing(
+        self: Files, change: files._Change, message: str, *rest: object
+    ) -> None:
+        if message.startswith("merged"):
+            raise HostError("disk full")
+        saved(self, change, message, *rest)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Files, "_save_change", failing)
+
+
+@pytest.mark.parametrize(
+    ("first", "again"), [("squash", "merge"), ("merge", "squash"), ("rebase", "squash")]
+)
+def test_a_merge_stopped_after_git_merged_is_finished_by_running_it_again(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    first: str,
+    again: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    folder = root / files.FOLDER
+    with monkeypatch.context() as failed:
+        _record_fails(failed)
+        assert main(["merge", "1", "--method", first]) == 1
+    assert "disk full" in capsys.readouterr().err
+    merged = git.head(root)
+    assert Files(folder)._one_change(2).state == "open"
+    assert Files(folder).behind(2) == 0
+
+    assert main(["merge", "1", "--method", again]) == 0
+
+    assert git.head(root) == merged
+    assert Files(folder)._one_change(2).state == "merged"
+    assert Files(folder).issue(1).state == "closed"
+
+
+@pytest.mark.parametrize("method", ["squash", "merge"])
+def test_a_refused_push_records_nothing_and_running_merge_again_pushes_then_records(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare = tmp_path / "origin.git"
+    hook = bare / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\necho refused >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    published = git.resolve("main", bare)
+    folder = root / files.FOLDER
+
+    assert main(["merge", "1", "--method", method]) == 1
+
+    err = capsys.readouterr().err
+    assert "merged into main here, not pushed to origin" in err
+    assert "`pacenotes merge 1` again pushes it" in err
+    merged = git.head(root)
+    assert merged != published
+    assert git.resolve("main", bare) == published
+    assert Files(folder)._one_change(2).state == "open"
+    assert Files(folder).issue(1).state == "open"
+    assert git.resolve("feat-1-trips", bare)
+
+    hook.unlink()
+    assert main(["merge", "1", "--method", method]) == 0
+
+    assert git.head(root) == merged
+    assert git.resolve("main", bare) == merged
+    assert Files(folder)._one_change(2).state == "merged"
+    assert Files(folder).issue(1).state == "closed"
+
+
 def test_the_change_request_template_of_the_files_is_the_one_pr_fills(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

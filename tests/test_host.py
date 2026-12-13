@@ -854,7 +854,11 @@ class FilesWorld:
                 self.root,
             )
             git.run(["branch", "-f", "develop", "HEAD"], self.root)
-        git.run(["branch", "-f", head, f"develop~{lacking}"], self.root)
+        start = f"develop~{lacking}"
+        own = git.run(
+            ["commit-tree", f"{start}^{{tree}}", "-p", start, "-m", "own"], self.root
+        ).strip()
+        git.run(["branch", "-f", head, own], self.root)
 
     def ran_before(self, number: int) -> None:
         pytest.skip("the files run no checks")

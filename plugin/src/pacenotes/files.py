@@ -813,10 +813,10 @@ class Files:
         change = self._one_change(number)
         root = self._root()
         try:
-            base = git.upstream(change.base, root)
-            counted = git.run(
-                ["rev-list", "--count", f"{self._head(change)}..{base}"], root
-            )
+            base, head = git.upstream(change.base, root), self._head(change)
+            if _holds(root, base, head, number):
+                return 0
+            counted = git.run(["rev-list", "--count", f"{head}..{base}"], root)
         except git.GitError as error:
             raise HostError(f"how far behind cannot be told: {error}") from None
         return int(counted.strip())
@@ -846,7 +846,7 @@ class Files:
         `#N`: the remote's host would read it as one of its own."""
         if method == "squash":
             first = next(iter(self._subjects(change)), change.title or change.branch)
-            return f"{first} (change request {change.number})"
+            return f"{first} {_squashed(change.number)}"
         return f"Merge branch '{change.branch}'"
 
     def merge_message(self, number: int, method: str) -> str:
@@ -858,39 +858,47 @@ class Files:
         listed = "".join(f"* {subject}\n" for subject in self._subjects(change))
         return f"{self._subject(change, method)}\n\n{listed}"
 
-    def merge(self, number: int, method: str, message: str | None = None) -> None:
+    def _open_change(self, number: int) -> _Change:
         change = self._one_change(number)
         if change.state != OPEN:
             raise HostError(f"{self.words.of(number)} is {change.state}")
+        return change
+
+    def _ending(self, change: _Change) -> list[_Stored]:
+        """The open issues the change request's merge closes, its `closes` set from its
+        description. Every issue is read: one that cannot be read refuses the merge."""
+        issues = self._all()
+        change.closes = self._closing(change.body)
+        if change.base != self.settings().default_branch:
+            return []
+        return [issues[n] for n in change.closes if issues[n].state == OPEN]
+
+    def merge(self, number: int, method: str, message: str | None = None) -> None:
+        """Reads all the record needs, has git merge, then the base pushed, and only
+        then records the merge: a merge stopped half way is finished by running it
+        again, as the base holding the merge already is told by `_holds`."""
         if method not in METHODS:
             raise HostError(f"no merge method {method!r}")
-        pushed = _merged_by_git(
-            self._root(),
-            change.base,
-            self._head(change),
-            method,
-            self._subject(change, method),
-            message or "",
-        )
         with self._locked():
-            change = self._one_change(number)
+            change = self._open_change(number)
+            self._ending(change)
+            head, subject = self._head(change), self._subject(change, method)
+        pushed = _merged_by_git(
+            self._root(), change.base, head, method, subject, message or "", number
+        )
+        if pushed:
+            again = " ".join(["pacenotes merge", *map(str, change.closes[:1])])
+            raise HostError(
+                f"merged into {change.base} here, not pushed to origin, so not "
+                f"recorded: {pushed}; `{again}` again pushes it, then records it"
+            )
+        with self._locked():
+            change = self._open_change(number)
+            closed = self._ending(change)
             change.state, change.merged_at = MERGED, _now()
-            issues = self._all()
-            change.closes = self._closing(change.body)
-            into_default = change.base == self.settings().default_branch
-            closed = [
-                issues[n]
-                for n in change.closes
-                if into_default and issues[n].state == OPEN
-            ]
             for stored in closed:
                 stored.state, stored.closed = CLOSED, change.merged_at
             self._save_change(change, f"merged ({method})", closed)
-        if pushed:
-            raise HostError(
-                f"{self.words.of(number)} merged into {change.base} here, but not "
-                f"pushed to origin: {pushed}"
-            )
 
     def comment(self, number: int, body: str) -> str:
         if number not in self._change_paths():
@@ -1018,12 +1026,54 @@ def _checkout_of(root: Path, branch: str) -> Path | None:
     return None
 
 
+def _squashed(number: int) -> str:
+    """The end of the subject a squash of the change request is committed with."""
+    return f"(change request {number})"
+
+
+def _holds(root: Path, base: str, head: str, number: int) -> bool:
+    """Whether `base` holds change request `number`'s merge already, whatever the
+    method: `head` is one of its commits, or one of its first-parent commits since
+    the two parted has the subject of a squash of it."""
+    try:
+        git.run(["merge-base", "--is-ancestor", head, base], root)
+        return True
+    except git.GitError:
+        pass
+    try:
+        parted = git.run(["merge-base", base, head], root).strip()
+        subjects = git.run(
+            [
+                "log",
+                "--no-show-signature",
+                "--first-parent",
+                "--format=%s",
+                f"{parted}..{base}",
+            ],
+            root,
+        )
+    except git.GitError:
+        return False
+    return any(s.endswith(_squashed(number)) for s in subjects.splitlines())
+
+
+def _merge_by(method: str, head: str, message: Sequence[str], there: Path) -> None:
+    if method == "rebase":
+        git.run(["merge", "--ff-only", "--quiet", head], there)
+    elif method == "squash":
+        git.run(["merge", "--squash", "--quiet", head], there)
+        git.run(["commit", "--quiet", *message], there)
+    else:
+        git.run(["merge", "--no-ff", "--quiet", *message, head], there)
+
+
 def _merged_by_git(
-    root: Path, base: str, head: str, method: str, subject: str, body: str
+    root: Path, base: str, head: str, method: str, subject: str, body: str, number: int
 ) -> str:
-    """Merges `head` into `base` by the method, in the checkout that has the base
-    checked out, else in one made for it: then, with an origin, pushes the base. Why
-    it was not pushed, '' when it was or there is no origin."""
+    """Merges `head` into `base` by the method, unless the base holds change request
+    `number`'s merge already, in the checkout that has the base checked out, else in
+    one made for it: then, with an origin, pushes the base. Why it was not pushed, ''
+    when it was or there is no origin."""
     target = git.upstream(base, root)
     there = _checkout_of(root, base)
     made = None
@@ -1040,13 +1090,8 @@ def _merged_by_git(
         try:
             if target != base:
                 git.run(["merge", "--ff-only", "--quiet", target], there)
-            if method == "rebase":
-                git.run(["merge", "--ff-only", "--quiet", head], there)
-            elif method == "squash":
-                git.run(["merge", "--squash", "--quiet", head], there)
-                git.run(["commit", "--quiet", *message], there)
-            else:
-                git.run(["merge", "--no-ff", "--quiet", *message, head], there)
+            if not _holds(there, "HEAD", head, number):
+                _merge_by(method, head, message, there)
         except git.GitError as error:
             with contextlib.suppress(git.GitError):
                 git.run(["reset", "--merge"], there)
