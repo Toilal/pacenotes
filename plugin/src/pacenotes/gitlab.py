@@ -353,7 +353,7 @@ class GitLab:
             raise HostError(f"its templates cannot be read: {error}") from None
         return (
             any(kind in issues for kind in KINDS),
-            GITLAB_LAYOUT.change_request.stem in requests,
+            GITLAB_LAYOUT.change_request.stem.lower() in {x.lower() for x in requests},
         )
 
     def share_templates(

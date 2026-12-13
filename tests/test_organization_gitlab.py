@@ -524,3 +524,22 @@ def test_a_project_with_only_a_foreign_template_gets_its_first_templates_added(
 
     [made] = group.posted(f"{_project('g/a')}/merge_requests")
     assert made["title"] == "Add pacenotes' templates"
+
+
+def test_a_project_s_own_lowercase_default_template_is_named_as_hiding_the_group_s(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.template_project(templates=current())
+    group.project("a")
+    folder = quote(".gitlab/merge_request_templates", safe="")
+    group.fake.on(
+        "GET",
+        f"{_project('g/a')}/repository/tree?path={folder}&per_page=100",
+        returns=[{"name": "default.md", "type": "blob"}],
+    )
+
+    assert main(["setup", "--org"]) == 0
+
+    assert (
+        "Their own templates hide the group's in: a (merge request template)"
+    ) in capsys.readouterr().out
