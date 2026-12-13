@@ -408,3 +408,20 @@ def test_a_project_only_shared_with_the_group_is_not_taken(
     out = capsys.readouterr().out
     assert "\na\n" in out
     assert "other/x" not in out
+
+
+def test_the_group_s_labels_are_not_taken_for_a_project_s_own(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.labels(OURS)
+    group.project("a")
+    given = [{"name": x.name, "is_project_label": False} for x in LABELS]
+    group.fake.on(
+        "GET",
+        f"{_project('g/a')}/labels?per_page=100&include_ancestor_groups=false",
+        returns=[*given, {"name": LABELS[1].name, "is_project_label": True}],
+    )
+
+    assert main(["setup", "--org"]) == 0
+
+    assert f"~ a keeps its own {LABELS[1].name}: promote" in capsys.readouterr().out
