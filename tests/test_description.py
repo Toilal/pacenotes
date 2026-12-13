@@ -182,8 +182,12 @@ def labelled(tmp_path: Path, fake_gh: FakeGh) -> Path:
 
 
 def test_setup_writes_the_pull_request_template_and_commits_it_with_the_others(
-    labelled: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    labelled: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_git: FakeGit,
 ) -> None:
+    fake_git.on("status")
     committed: list[list[str]] = []
     monkeypatch.setattr(
         git, "commit", lambda root, paths, _: committed.append([*map(str, paths)])
@@ -206,8 +210,9 @@ def test_setup_writes_the_pull_request_template_and_commits_it_with_the_others(
 
 
 def test_setup_overwrites_a_customized_one_with_force_only(
-    labelled: Path, capsys: pytest.CaptureFixture[str]
+    labelled: Path, capsys: pytest.CaptureFixture[str], fake_git: FakeGit
 ) -> None:
+    fake_git.on("status")
     own = labelled / "docs" / "pull_request_template.md"
     own.parent.mkdir()
     custom = render(PR).replace("To know", "Watch out")

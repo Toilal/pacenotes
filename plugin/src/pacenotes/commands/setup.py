@@ -82,11 +82,15 @@ def _templates(
         own = repo_template(root, PR, layout) or root / layout.change_request
         wanted[own] = render(PR, lang, layout)
     to_write = []
+    current = [p for p, text in wanted.items() if p.exists() and glance(p) == text]
+    left = git.uncommitted(root, current)
     for path, text in wanted.items():
         name = path.relative_to(root)
         if not path.exists():
             print(f"+ {name}")
             to_write.append(path)
+        elif path in left:
+            print(f"= {name} (not committed)")
         elif glance(path) == text:
             print(f"= {name}")
         elif glance(path) == text.replace(unsaid, "", 1):
@@ -114,19 +118,22 @@ def _templates(
     except TemplateError as error:
         told = None
         print(f"~ {shown} (where the decisions are: {error}, left as it is)")
+    to_commit = [path for path in wanted if path in to_write or path in left]
+    committed = [path for path in to_commit if path.exists() and path not in left]
+    message = UPDATED if committed else ADDED
     if to_write and apply:
-        message = UPDATED if any(path.exists() for path in to_write) else ADDED
         for path in to_write:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(wanted[path], encoding="utf-8")
         print(f"Wrote {len(to_write)} template(s) in {lang}.")
-        if commit and git.commit(root, to_write, message):
+    if to_commit and apply and commit:
+        if git.commit(root, to_commit, message):
             print(f"Committed: {message}")
     if told and apply:
         told[0].parent.mkdir(parents=True, exist_ok=True)
         told[0].write_text(told[1], encoding="utf-8", newline="")
         print(f"Wrote where the decisions are in {shown}, not committed.")
-    return len(to_write) + (1 if told else 0)
+    return len(to_write) + len(left) + (1 if told else 0)
 
 
 def run(args: argparse.Namespace, host: Host) -> int:

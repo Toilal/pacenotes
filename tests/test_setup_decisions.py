@@ -7,6 +7,7 @@ import pytest
 from pacenotes import git
 from pacenotes.cli import main
 from pacenotes.templates import locale
+from tests.conftest import FakeGit
 
 from .conftest import FakeGh
 
@@ -39,8 +40,9 @@ def test_setup_shows_the_line_and_changes_nothing(
 
 
 def test_setup_apply_adds_the_line_once_and_keeps_the_rest(
-    labelled: Path, capsys: pytest.CaptureFixture[str]
+    labelled: Path, capsys: pytest.CaptureFixture[str], fake_git: FakeGit
 ) -> None:
+    fake_git.on("status")
     (labelled / "CLAUDE.md").write_text("# Rules\n\nKeep it short.\n\n")
 
     assert main(["setup", "--apply"]) == 0

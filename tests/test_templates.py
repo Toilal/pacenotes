@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -163,7 +164,9 @@ def test_setup_keeps_a_customized_template_unless_forced(
     labelled: FakeGh,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
+    fake_git: FakeGit,
 ) -> None:
+    fake_git.on("status")
     folder = repo / ".github" / "ISSUE_TEMPLATE"
     folder.mkdir(parents=True)
     (folder / "bug.md").write_text("custom\n", encoding="utf-8")
@@ -291,6 +294,85 @@ def test_setup_writes_and_commits_the_templates_when_github_refuses(
 
     assert (repo / ".github" / "ISSUE_TEMPLATE" / "bug.md").exists()
     assert committed == ["chore: add pacenotes' templates"]
+
+
+def _real_git(root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True, check=True
+    ).stdout
+
+
+@pytest.fixture
+def real_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    _real_git(tmp_path, "init", "-q")
+    _real_git(tmp_path, "config", "user.name", "T")
+    _real_git(tmp_path, "config", "user.email", "t@example.com")
+    (tmp_path / "README.md").write_text("x")
+    _real_git(tmp_path, "add", "README.md")
+    _real_git(tmp_path, "commit", "-q", "-m", "first")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _refuse_commits(root: Path) -> Path:
+    hook = root / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    return hook
+
+
+@pytest.mark.spawns
+def test_setup_commits_the_templates_a_failed_commit_left(
+    real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hook = _refuse_commits(real_repo)
+    assert main(["setup", "--apply"]) == 1
+    hook.unlink()
+    capsys.readouterr()
+
+    assert main(["setup"]) == 0
+    assert "= .github/ISSUE_TEMPLATE/bug.md (not committed)" in capsys.readouterr().out
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert "Committed: chore: add pacenotes' templates" in capsys.readouterr().out
+    assert _real_git(real_repo, "status", "--porcelain", "--", ".github") == ""
+    assert _real_git(real_repo, "log", "--format=%s").splitlines() == [
+        "chore: add pacenotes' templates",
+        "first",
+    ]
+
+
+@pytest.mark.spawns
+def test_setup_commits_nothing_when_the_templates_are_committed(
+    real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["setup", "--apply"]) == 0
+    capsys.readouterr()
+
+    assert main(["setup", "--apply"]) == 0
+
+    out = capsys.readouterr().out
+    assert "= .github/ISSUE_TEMPLATE/bug.md\n" in out
+    assert "Committed" not in out
+    assert len(_real_git(real_repo, "log", "--format=%s").splitlines()) == 2
+
+
+@pytest.mark.spawns
+def test_setup_leaves_the_templates_a_failed_commit_left_with_no_commit(
+    real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hook = _refuse_commits(real_repo)
+    assert main(["setup", "--apply"]) == 1
+    hook.unlink()
+    capsys.readouterr()
+
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+
+    out = capsys.readouterr().out
+    assert "= .github/ISSUE_TEMPLATE/bug.md (not committed)" in out
+    assert "Committed" not in out
+    assert _real_git(real_repo, "log", "--format=%s").splitlines() == ["first"]
 
 
 # the language
@@ -442,7 +524,10 @@ def test_a_template_that_says_no_language_leaves_it_to_the_others(repo: Path) ->
     assert body_for("tech", None, repo)[2] == "pacenotes (fr)"
 
 
-def test_setup_adopts_in_the_language_it_found(repo: Path, labelled: FakeGh) -> None:
+def test_setup_adopts_in_the_language_it_found(
+    repo: Path, labelled: FakeGh, fake_git: FakeGit
+) -> None:
+    fake_git.on("status")
     _own(repo, "feature.md", render("feature", "fr"))
     own = (
         "<!-- pacenotes:template bug -->\n\n"

@@ -28,10 +28,12 @@ all:
 - pacenotes' [templates](templates.md) in `LANG` (by default, the language of the
   repository's own templates, else `en`), against the checkout's
   `.github/ISSUE_TEMPLATE/` and `.github/pull_request_template.md`: `+` to write, or
-  lacking only its language comment, `=` up to date, `~` differs (customized, or another
-  language; overwritten with `--force` only). A pull request template that is not
-  pacenotes' is kept, even with `--force`.
-  The templates written, and only them, are committed, unless `--no-commit`;
+  lacking only its language comment, `=` up to date (`(not committed)` when git does
+  not have it committed as it is, after a commit that failed), `~` differs (customized,
+  or another language; overwritten with `--force` only). A pull request template that
+  is not pacenotes' is kept, even with `--force`.
+  The templates written and those up to date but not committed, and only them, are
+  committed, unless `--no-commit`;
 - one line in the repository's `CLAUDE.md` (the root's, else `.claude/CLAUDE.md`, else a
   new one at the root), in `LANG`: where the [decisions](#decisions) are, and to ask
   before going against one. `+` to add, `=` there already: a line that ends with its

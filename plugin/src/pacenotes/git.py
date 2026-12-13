@@ -63,6 +63,18 @@ def commit(root: Path, paths: Sequence[Path], message: str) -> bool:
     return True
 
 
+def uncommitted(root: Path, paths: Sequence[Path]) -> set[Path]:
+    """Those of the paths git has not committed as they are: new, staged or changed."""
+    if not paths:
+        return set()
+    names = [str(path.relative_to(root)) for path in paths]
+    status = run(
+        ["status", "--porcelain", "-z", "--untracked-files=all", "--", *names], root
+    )
+    found = {entry[3:] for entry in status.split("\0") if len(entry) > 3}
+    return {path for path, name in zip(paths, names, strict=True) if name in found}
+
+
 def head(cwd: Path) -> str:
     return run(["rev-parse", "HEAD"], cwd).strip()
 
