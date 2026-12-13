@@ -208,12 +208,13 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   repository's method, chosen from the base's history (`squash` commits the subject of
   the branch's first commit, which the repository's hooks passed already, then
   `(change request N)`; `merge` a merge commit, `Merge branch 'BRANCH'`; `rebase`
-  fast-forwards the base), with the code's hooks. No commit it writes says `#N`, which
-  the remote's host would read as one of its own issues: the description it writes in
-  the commit leaves out its lines closing issues, the merge closes them itself. It
-  runs in the checkout that has the base checked out, refused while its tracked files
-  have changes not committed, or in a worktree made for it and removed after. The change
-  request is then `merged` and the issues it closes closed.
+  fast-forwards the base), with the code's hooks. What it adds to the commit names no
+  number as `#N`, which the remote's host would read as one of its own: the subject's
+  suffix, and the description without its lines closing issues, which the merge closes
+  itself; the description's sections and the branch's commit subjects stay as
+  written. It runs in the checkout that has the base checked out, refused while its
+  tracked files have changes not committed, or in a worktree made for it and removed
+  after. The change request is then `merged` and the issues it closes closed.
 - **No checks**: the files run no CI; `checks` says so and succeeds: the tests run where
   the change is built.
 - **With or without a remote**: with an `origin`, `pr` pushes the branch, `merge` brings
