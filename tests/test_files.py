@@ -117,7 +117,16 @@ def test_a_file_edited_by_hand_is_read_as_it_is_now(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     folder = repo / files.FOLDER
-    path = files_repo.write(folder, 3, title="Before", labels=["status:refine"])
+    path = files_repo.write(
+        folder,
+        3,
+        title="Before",
+        labels=["status:refine"],
+        body=(
+            "<!-- pacenotes:section readiness -->\n## Readiness\n\n"
+            "- [ ] <!-- pacenotes:check context --> Context\n"
+        ),
+    )
     assert main(["new", "bug", "--title", "Other"]) == 0
     path.write_text(
         path.read_text(encoding="utf-8")
@@ -133,8 +142,10 @@ def test_a_file_edited_by_hand_is_read_as_it_is_now(
     assert "next: implement, ready to build" in shown
     assert main(["next"]) == 0
     assert "After" in capsys.readouterr().out
-    assert main(["set", "3", "--priority", "low"]) == 0
-    assert "title: After" in path.read_text(encoding="utf-8")
+    assert main(["check", "3", "context"]) == 0
+    text = path.read_text(encoding="utf-8")
+    assert "title: After" in text
+    assert "- [x] <!-- pacenotes:check context --> Context" in text
 
 
 @pytest.mark.parametrize(
