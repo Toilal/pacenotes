@@ -37,8 +37,16 @@ def get(path: str, hostname: str, *args: str) -> Any:
 
 
 def pages(path: str, hostname: str) -> list[Any]:
-    """Every item of a list the API gives page by page."""
-    return list(get(path, hostname, "--paginate") or [])
+    """Every item of a list the API gives page by page, whether glab prints its pages
+    as one array or one after the other."""
+    shown, at = run([path, "--paginate"], hostname), 0
+    found: list[Any] = []
+    decoder = json.JSONDecoder()
+    while shown[at:].strip():
+        at += len(shown[at:]) - len(shown[at:].lstrip())
+        page, at = decoder.raw_decode(shown, at)
+        found += page or []
+    return found
 
 
 @contextmanager
@@ -57,7 +65,8 @@ def send(
 ) -> Any:
     """A change on the API, its fields sent as a JSON body: GitLab's answer."""
     with _payload(fields or {}) as body:
-        answer = run([path, "-X", method, "--input", body], hostname)
+        sent = ["-X", method, "--input", body, "-H", "Content-Type: application/json"]
+        answer = run([path, *sent], hostname)
     return json.loads(answer) if answer.strip() else None
 
 

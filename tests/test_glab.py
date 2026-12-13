@@ -30,6 +30,7 @@ def test_a_call_names_the_host_and_sends_its_fields_as_a_body(
     assert made == {"iid": 3}
     assert argv[:5] == ["glab", "api", "projects/o%2Fr/issues", "-X", "POST"]
     assert argv[-2:] == ["--hostname", "git.example.org"]
+    assert argv[argv.index("-H") + 1] == "Content-Type: application/json"
     assert body == {"t": "[a]"}
 
 
@@ -78,3 +79,19 @@ def test_whether_glab_is_logged_in_to_a_host(
     monkeypatch.setattr(subprocess, "run", status)
 
     assert glab.logged_in("git.example.org") is logged
+
+
+@pytest.mark.parametrize(
+    "shown", ["[1, 2, 3]\n", "[1, 2]\n[3]\n", "[1, 2][3]", "[1, 2]\n[]\n[3]", ""]
+)
+def test_pages_are_read_however_glab_joins_them(
+    monkeypatch: pytest.MonkeyPatch, shown: str
+) -> None:
+    def answer(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, shown, "")
+
+    monkeypatch.setattr(subprocess, "run", answer)
+
+    assert glab.pages("projects/o%2Fr/labels", "gitlab.com") == (
+        [1, 2, 3] if shown else []
+    )
