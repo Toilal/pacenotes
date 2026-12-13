@@ -403,3 +403,34 @@ def test_a_session_file_with_no_process_id_cannot_be_read(
 
     assert hold.answer == CANNOT_TELL
     assert "odd.json is not a Claude Code session" in hold.why
+
+
+@pytest.mark.parametrize(
+    ("state", "rebased", "answer"),
+    [
+        ("rebase-merge", "feat-3-underway", HELD),
+        ("rebase-apply", "feat-3-underway", HELD),
+        ("rebase-merge", "bug-9-else", NOT_HERE),
+        ("", "", NOT_HERE),
+    ],
+)
+def test_a_worktree_rebasing_the_issues_branch_is_the_issues(
+    claude: Path,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    state: str,
+    rebased: str,
+    answer: str,
+) -> None:
+    gitdir = tmp_path / "gitdir"
+    gitdir.mkdir()
+    if state:
+        (gitdir / state).mkdir()
+        (gitdir / state / "head-name").write_text(
+            f"refs/heads/{rebased}\n", encoding="utf-8"
+        )
+    fake_git.on("rev-parse", "--absolute-git-dir", returns=f"{gitdir}\n")
+    _session(claude, "rebasing", TREE)
+    _worktrees(fake_git, (MAIN, "develop"), (TREE, ""))
+
+    assert Holders(MAIN).of(_owns, _no_heads).answer == answer

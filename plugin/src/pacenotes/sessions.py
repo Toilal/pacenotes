@@ -112,9 +112,26 @@ def live() -> list[Session]:
     return found
 
 
+def _rebasing(folder: Path) -> str:
+    """The branch a rebase in that folder is rebasing, '' for none: git lists the
+    folder as detached meanwhile."""
+    try:
+        gitdir = Path(git.run(["rev-parse", "--absolute-git-dir"], folder).strip())
+    except git.GitError:
+        return ""
+    for state in ("rebase-merge", "rebase-apply"):
+        try:
+            named = (gitdir / state / "head-name").read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        return named.removeprefix("refs/heads/")
+    return ""
+
+
 def worktrees(cwd: Path) -> list[tuple[Path, str]]:
-    """Each folder of the checkout with the branch checked out there, '' for none;
-    not those whose folder is gone, which git calls prunable."""
+    """Each folder of the checkout with the branch checked out there, or being
+    rebased there, '' for none; not those whose folder is gone, which git calls
+    prunable."""
     found: list[tuple[Path, str]] = []
     for entry in git.run(["worktree", "list", "--porcelain"], cwd).split("\n\n"):
         lines = entry.splitlines()
@@ -130,7 +147,10 @@ def worktrees(cwd: Path) -> list[tuple[Path, str]]:
             ),
             "",
         )
-        found.append((Path(lines[0].removeprefix("worktree ")), branch))
+        folder = Path(lines[0].removeprefix("worktree "))
+        if not branch and "detached" in lines:
+            branch = _rebasing(folder)
+        found.append((folder, branch))
     return found
 
 
