@@ -145,7 +145,7 @@ def test_a_pipeline_of_an_older_commit_is_no_check(fake_glab: FakeGlab) -> None:
     world.checks(9, Check("tests", "passed"))
     world.requests[9]["head_pipeline"]["sha"] = SHA
 
-    assert world.host().checks(9) == []
+    assert world.host().checks(9) is None
 
 
 @pytest.mark.parametrize(
@@ -263,7 +263,13 @@ def test_a_pipeline_on_the_last_commit_or_its_merge_is_its_checks(
         commit = f"{world.BASE}/repository/commits/{sha}"
         fake_glab.on("GET", commit, returns={"id": sha, "parent_ids": parents})
 
-    assert (Check("tests", "passed") in world.host().checks(9)) is found
+    found_checks = world.host().checks(9)
+
+    assert (
+        found_checks == [Check("tests", "passed"), Check("lint", "skipped")]
+        if found
+        else found_checks is None
+    )
 
 
 def test_a_merge_request_without_a_last_commit_has_no_check(
@@ -275,7 +281,7 @@ def test_a_merge_request_without_a_last_commit_has_no_check(
     world.requests[9]["sha"] = None
     world.requests[9]["head_pipeline"]["sha"] = None
 
-    assert world.host().checks(9) == []
+    assert world.host().checks(9) is None
 
 
 def test_a_merge_commit_that_cannot_be_read_is_not_the_last_commits(
@@ -290,4 +296,19 @@ def test_a_merge_commit_that_cannot_be_read_is_not_the_last_commits(
     commit = f"{world.BASE}/repository/commits/{MERGED}"
     fake_glab.on("GET", commit, fails="404 Commit Not Found")
 
-    assert world.host().checks(9) == []
+    assert world.host().checks(9) is None
+
+
+@pytest.mark.parametrize(
+    ("status", "state"), [("failed", "failed"), ("success", "passed")]
+)
+def test_a_pipeline_without_a_job_is_one_check(
+    fake_glab: FakeGlab, status: str, state: str
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", "passed"))
+    world.requests[9]["head_pipeline"].update(status=status, web_url="https://h/p/90")
+    fake_glab.on("GET", f"{world.BASE}/pipelines/90/jobs", returns=[])
+
+    assert world.host().checks(9) == [Check("pipeline", state, "https://h/p/90")]

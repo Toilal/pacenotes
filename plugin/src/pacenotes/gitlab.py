@@ -445,15 +445,20 @@ class GitLab:
             return False
         return head in (commit.get("parent_ids") or [])
 
-    def checks(self, number: int) -> list[Check]:
+    def checks(self, number: int) -> list[Check] | None:
         item = self._get(f"merge_requests/{number}")
         pipeline = item.get("head_pipeline") or {}
-        if not pipeline or not self._on_last_commit(number, item, pipeline):
+        if not pipeline:
             return []
+        if not self._on_last_commit(number, item, pipeline):
+            return None
         held = pipeline.get("status") == "manual"
         path = f"pipelines/{pipeline['id']}"
         jobs = self._pages(f"{path}/jobs")
         bridges = self._pages(f"{path}/bridges")
+        if not jobs and not bridges:
+            url = str(pipeline.get("web_url") or "")
+            return [Check("pipeline", _state(pipeline, held=False), url)]
         return [
             Check(
                 str(job["name"]),

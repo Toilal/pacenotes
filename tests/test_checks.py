@@ -152,3 +152,20 @@ def test_watch_does_not_wait_on_a_blocked_check(
     assert capsys.readouterr().out.splitlines()[-1] == (
         "PR #9: 2 check(s), blocked left"
     )
+
+
+def test_a_ci_that_never_reports_on_the_last_commit_is_not_green(
+    world: GitHubWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from pacenotes.github import GitHub
+
+    monkeypatch.setattr(GitHub, "checks", lambda self, number: None)
+    waited: list[float] = []
+    monkeypatch.setattr(checks.time, "sleep", waited.append)
+
+    assert main(["checks", "5", "--watch"]) == 1
+
+    assert len(waited) == checks.FIRST_TRIES - 1
+    assert capsys.readouterr().out == "PR #9: no check on its last commit yet\n"

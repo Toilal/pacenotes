@@ -445,7 +445,10 @@ pipeline once it has one, as GitLab reports that pipeline's status), its state,
 as a manual job that the pipeline needs), and its link, then how many and what is left.
 Exits 0 only when there are checks and none failed, is pending nor blocked: no check on
 that commit yet is not green. `--watch` waits until none is pending, and for the first check up to five
-minutes: none by then, the repository runs none on that commit, and it exits 0.
+minutes: none by then and no CI seen on the pull request, the repository runs none, and
+it exits 0; a CI that ran on the pull request but not on that commit is not green. On
+GitLab, a pipeline without a job (as a broken `.gitlab-ci.yml` leaves it) is one check,
+`pipeline`, in its own state.
 
 ```
 pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]

@@ -36,13 +36,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
     checks = host.checks(pull.number)
     tries = 1
     while args.watch and (
-        any(check.state == PENDING for check in checks)
+        any(check.state == PENDING for check in checks or [])
         or (not checks and tries < FIRST_TRIES)
     ):
         time.sleep(WAIT)
         checks = host.checks(pull.number)
         tries += 1
-    if not checks and args.watch:
+    if checks == [] and args.watch:
         print(
             f"{host.words.of(pull.number)}: no check on its last commit after "
             f"{FIRST_TRIES * WAIT // 60} minutes: the repository runs none"

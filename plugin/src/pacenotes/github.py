@@ -372,7 +372,7 @@ class GitHub:
     def delete_comment(self, comment: Comment) -> None:
         gh.api(_comment_path(comment), self.repo, "-X", "DELETE", "--silent")
 
-    def checks(self, number: int) -> list[Check]:
+    def checks(self, number: int) -> list[Check] | None:
         listed = ["pr", "checks", str(number), "--json", "name,bucket,link"]
         try:
             found = gh.run(listed, self.repo, accept={CHECKS_FAILING, CHECKS_PENDING})

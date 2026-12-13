@@ -200,8 +200,9 @@ class Host(Protocol):
 
     def delete_comment(self, comment: Comment) -> None: ...
 
-    def checks(self, number: int) -> list[Check]:
-        """The checks of the change request's last commit."""
+    def checks(self, number: int) -> list[Check] | None:
+        """The checks of the change request's last commit: none when nothing shows a
+        CI, None when one ran on the change request but not yet on that commit."""
         ...
 
     def links(self, issue_url: str | None = None) -> Addresses:
