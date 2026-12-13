@@ -135,10 +135,10 @@ def _templates(
     commit: bool,
     inherits: Inherits,
     asked_lang: str | None = None,
-) -> int:
+) -> tuple[int, set[str]]:
     """Shows the templates to write where the host reads them and, with `apply`,
     writes them (and commits them, with `commit`), but those the repository inherits.
-    Returns how many are to write."""
+    Returns how many are to write, and the kinds of those that hide inherited ones."""
     folder = root / layout.issues
     foreign = foreign_pr_template(root, layout)
     unsaid = lang_comment(lang) + "\n"
@@ -204,7 +204,8 @@ def _templates(
         told[0].parent.mkdir(parents=True, exist_ok=True)
         told[0].write_text(told[1], encoding="utf-8", newline="")
         print(f"Wrote where the decisions are in {shown}, not committed.")
-    return len(to_write) + len(left) + (1 if told else 0)
+    hidden = {kinds[path] for path in hiding}
+    return len(to_write) + len(left) + (1 if told else 0), hidden
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
@@ -224,7 +225,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         root, inherited_language(root, host.layout, inherits)
     )
     print(f"Templates, in {language_name(lang)}")
-    pending = _templates(
+    pending, hidden = _templates(
         root,
         lang,
         host.layout,
@@ -244,7 +245,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if not args.apply or args.adopt:
         print("\nOpen issues")
         pending += adopt.step(
-            host, args.repo, args.lang, None, [], args.apply, given, inherits
+            host,
+            args.repo,
+            args.lang,
+            None,
+            [],
+            args.apply,
+            given,
+            inherits.leaving_out(hidden),
         )
     if not args.apply and pending:
         mapped = ", give the issues the labels mapped" if mappings else ""

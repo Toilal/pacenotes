@@ -25,7 +25,7 @@ from pacenotes.templates import (
     render,
     sections_of,
 )
-from tests.conftest import FakeGh, FakeGit, FakeGlab
+from tests.conftest import FakeGh, FakeGit, FakeGlab, issue
 
 pytestmark = pytest.mark.inherits
 
@@ -557,3 +557,16 @@ def test_setup_writes_a_pull_request_template_github_fills_with_none_of(
     assert main(["setup"]) == 0
 
     assert f"+ {PR_TEMPLATE}\n" in capsys.readouterr().out
+
+
+def test_setup_previews_the_issues_on_the_templates_it_would_write(
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    owner_gives(fake_gh, current("en"))
+    fake_gh.on("issue", "list", returns=[issue(4, "type:bug", title="Crash")])
+
+    assert main(["setup", "--lang", "fr"]) == 0
+
+    out = capsys.readouterr().out
+    assert f"+ {ISSUES.as_posix()}/bug.md (hides o/.github's)\n" in out
+    assert "+ #4 on the bug template, in Français (fr): Crash\n" in out

@@ -149,9 +149,16 @@ class Inherits:
     """What the repository inherits, read from the host once, when first needed: when
     it cannot be read, nothing, and one line on stderr says why."""
 
-    def __init__(self, read: Callable[[], Inheritance]) -> None:
+    def __init__(
+        self, read: Callable[[], Inheritance], left_out: frozenset[str] = frozenset()
+    ) -> None:
         self._read = read
         self._found: Inheritance | None = None
+        self._left_out = left_out
+
+    def leaving_out(self, kinds: Iterable[str]) -> Inherits:
+        """The same inheritance, without the templates of these kinds."""
+        return Inherits(lambda: self.found, self._left_out | frozenset(kinds))
 
     @property
     def found(self) -> Inheritance:
@@ -169,6 +176,8 @@ class Inherits:
     def template(self, kind: str) -> InheritedTemplate | None:
         """The first template inherited that carries pacenotes' marker for that
         kind."""
+        if kind in self._left_out:
+            return None
         for template in self.found.templates:
             if (
                 template.change_request == (kind == PR)
