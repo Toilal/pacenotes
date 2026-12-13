@@ -185,7 +185,7 @@ def _each(
             continue
         files = _compare(there, lang, host, force)
         if files:
-            to_write[name] = (files, bool(there))
+            to_write[name] = (files, any(marked(t.text) for t in there))
     return to_write, unread
 
 

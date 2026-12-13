@@ -512,3 +512,15 @@ def test_a_template_project_pushed_to_through_a_shared_group_asks_no_right(
 
     assert "Rights missing" not in capsys.readouterr().out
     assert len(group.posted(f"{_project('g/templates')}/merge_requests")) == 1
+
+
+def test_a_project_with_only_a_foreign_template_gets_its_first_templates_added(
+    group: Group,
+) -> None:
+    release = ".gitlab/merge_request_templates/Release.md"
+    group.project("a", templates={release: "## Release\n"})
+
+    assert main(["setup", "--org", "--apply"]) == 0
+
+    [made] = group.posted(f"{_project('g/a')}/merge_requests")
+    assert made["title"] == "Add pacenotes' templates"
