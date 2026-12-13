@@ -811,7 +811,13 @@ class Files:
         try:
             base = git.upstream(change.base, root)
             listed = git.run(
-                ["log", "--reverse", "--format=%s", f"{base}..{self._head(change)}"],
+                [
+                    "log",
+                    "--no-show-signature",
+                    "--reverse",
+                    "--format=%s",
+                    f"{base}..{self._head(change)}",
+                ],
                 root,
             )
         except git.GitError as error:

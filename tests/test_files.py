@@ -927,3 +927,33 @@ def test_a_merge_passes_a_commit_hook_that_checks_the_convention(
             "rebase": "fix: trips again",
         }[method]
     )
+
+
+def test_a_squash_of_signed_commits_shown_with_their_signature_keeps_their_subject(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    key = tmp_path / "key"
+    subprocess.run(
+        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True
+    )
+    signers = tmp_path / "signers"
+    public = key.with_suffix(".pub").read_text(encoding="utf-8")
+    signers.write_text(f"a@b.c {public}", encoding="utf-8")
+    for name, value in {
+        "gpg.format": "ssh",
+        "user.signingkey": str(key),
+        "commit.gpgsign": "true",
+        "log.showSignature": "true",
+        "gpg.ssh.allowedSignersFile": str(signers),
+    }.items():
+        git.run(["config", name, value], root)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+
+    assert main(["merge", "1", "--method", "squash"]) == 0
+
+    subject = git.run(["log", "-1", "--no-show-signature", "--format=%s", "main"], root)
+    assert subject == "feat: trips (#2)\n"
