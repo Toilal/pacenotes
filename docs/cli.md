@@ -661,8 +661,9 @@ pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 ```
 
 Merges the current branch's pull request (or `--pr`), which must close the issue, once
-every acceptance criterion of each open issue it closes is verified or deferred (any of
-them is given, once for the pull request; one that holds it is named) and its review has no
+every acceptance criterion of the issue, and of each other open issue it closes, is
+verified or deferred (any of them is given, once for the pull request; one that holds
+it is named) and its review has no
 critical or major finding of the change open, nor the fix of one (or of a finding a
 pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
