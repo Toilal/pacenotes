@@ -143,7 +143,7 @@ def test_a_file_edited_by_hand_is_read_as_it_is_now(
     assert main(["show", "3", "--comments", "none"]) == 0
     shown = capsys.readouterr().out
     assert "#3 After (open)" in shown
-    assert "next: implement, ready to build" in shown
+    assert "next: refine, no acceptance section" in shown
     assert main(["next"]) == 0
     assert "After" in capsys.readouterr().out
     assert main(["check", "3", "context"]) == 0

@@ -209,6 +209,14 @@ def of_issue(body: str) -> tuple[bool, list[Criterion], list[str]]:
     return (True, *read(find(sections, ACCEPTANCE).content))
 
 
+def adding_it(number: int, body: str) -> str:
+    """What gives an issue without acceptance section one: `section --fill` on a
+    template, which adds it, else `adopt`, which puts the issue on one."""
+    if parse(body.replace("\r\n", "\n"))[1]:
+        return f"`pacenotes section {number} --fill {ACCEPTANCE}=FILE` adds it"
+    return f"`pacenotes adopt {number} --lang LANG --apply` puts it on a template"
+
+
 def render(criteria: list[Criterion]) -> str:
     """The criteria one a line, a blank line around the code kept with them: without
     it, indented code would be read as part of the line above."""

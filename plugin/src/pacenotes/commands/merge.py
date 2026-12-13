@@ -7,7 +7,13 @@ from collections import Counter
 from pathlib import Path
 
 from pacenotes import git, review_place
-from pacenotes.acceptance import AcceptanceError, blocking, of_issue, summary
+from pacenotes.acceptance import (
+    AcceptanceError,
+    adding_it,
+    blocking,
+    of_issue,
+    summary,
+)
 from pacenotes.commands.pr import pull_request
 from pacenotes.commands.set import relabel
 from pacenotes.config import for_checkout
@@ -123,11 +129,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
     present, criteria, malformed = of_issue(issue.body)
     held = blocking(present, criteria, malformed)
     if held and state != MERGED and not args.force:
+        way = (
+            f"pacenotes ac {args.number}; AC-… --proof TEXT once verified, "
+            f"--defer HOW for one checkable only once deployed"
+            if present
+            else adding_it(args.number, issue.body)
+        )
         raise AcceptanceError(
-            f"#{args.number} is not accepted: {held} "
-            f"(pacenotes ac {args.number}; AC-… --proof TEXT once verified, "
-            f"--defer HOW for one checkable only once deployed; --force to merge "
-            f"anyway)"
+            f"#{args.number} is not accepted: {held} ({way}; --force to merge anyway)"
         )
     if criteria:
         print(f"#{args.number} {summary(criteria)}{' (forced)' if held else ''}")

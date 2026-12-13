@@ -12,6 +12,7 @@ from pacenotes.acceptance import (
     PENDING,
     VERIFIED,
     AcceptanceError,
+    adding_it,
     blocking,
     mark,
     normalize,
@@ -88,8 +89,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     present, criteria, malformed = of_issue(body)
     if not present:
         raise AcceptanceError(
-            f"#{args.number} has no acceptance section: "
-            f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"
+            f"#{args.number} has no acceptance section: {adding_it(args.number, body)}"
         )
     if args.format and (malformed or any(c.note and not c.shown for c in criteria)):
         _, sections = parse(body)

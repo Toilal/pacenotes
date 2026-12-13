@@ -9,11 +9,12 @@ from typing import Any
 
 import pytest
 
+from pacenotes import sections
 from pacenotes.cli import main
 from pacenotes.commands.merge import method
 from pacenotes.description import closes, with_closes
 from pacenotes.host import Settings
-from pacenotes.sections import fill, tick
+from pacenotes.sections import fill, parse, tick
 from pacenotes.templates import render, split_meta
 
 from .conftest import FakeGh, FakeGit, behind, issue
@@ -25,6 +26,9 @@ ACCEPTED = fill(
         "acceptance": "- [x] <!-- pacenotes:ac AC-1 --> **AC-1** When x, then y.\n"
         "  proof: tests/test_x.py::test_y"
     },
+)
+NO_ACCEPTANCE = sections.render(
+    parse(ACCEPTED)[0], [s for s in parse(ACCEPTED)[1] if s.id != "acceptance"]
 )
 REPO = {
     "default_branch": "develop",
@@ -132,6 +136,19 @@ def test_show_points_an_issue_on_no_template_to_adopt(
     assert "bug · no status" in out
     assert "pacenotes adopt 7 --lang LANG --apply" in out
     assert out.endswith("It crashes.\n\nnext: refine, not specified yet\n")
+
+
+@pytest.mark.parametrize("status", ["status:ready", "status:doing"])
+def test_show_sends_an_issue_without_acceptance_section_back_to_refine(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], status: str
+) -> None:
+    fake_git.on("branch", fails="not a git repository")
+    fake_gh.on("issue", "view", returns=_issue(status, body=NO_ACCEPTANCE))
+    fake_gh.on("pr", "list", returns=[])
+
+    assert main(["show", "7", "--comments", "none"]) == 0
+
+    assert capsys.readouterr().out.endswith("\nnext: refine, no acceptance section\n")
 
 
 # check --ready
@@ -758,3 +775,19 @@ def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
     assert fake_gh.body_files == ["What.\n\nCloses #7\n"]
     out = capsys.readouterr().out
     assert out.startswith("PR #9 pushed, body updated: u\n")
+
+
+def test_merge_names_what_adds_the_acceptance_section_an_issue_lacks(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    fake_gh.on("issue", "view", returns={"body": NO_ACCEPTANCE, "state": "OPEN"})
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 1
+
+    assert capsys.readouterr().err == (
+        "pacenotes: #7 is not accepted: no acceptance section "
+        "(`pacenotes section 7 --fill acceptance=FILE` adds it; --force to merge "
+        "anyway)\n"
+    )
+    assert not any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)

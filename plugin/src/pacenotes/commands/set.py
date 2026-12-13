@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 
-from pacenotes.acceptance import of_issue
+from pacenotes.acceptance import adding_it, of_issue
 from pacenotes.host import WAITS_ON, Host, HostError, need
 from pacenotes.schema import (
     KIND_LABELS,
@@ -65,7 +65,12 @@ def relabel(
                 f"(pacenotes check {number} …, or --force)"
             )
         present, criteria, malformed = of_issue(body)
-        if present and (malformed or not criteria):
+        if not present:
+            raise HostError(
+                f"#{number} is not ready: no acceptance section "
+                f"({adding_it(number, body)}, or --force)"
+            )
+        if malformed or not criteria:
             why = (
                 f"{len(malformed)} acceptance line(s) out of format"
                 if malformed

@@ -17,7 +17,7 @@ from pacenotes import git, markdown
 from pacenotes.description import CLOSES
 from pacenotes.host import HostError, Inheritance, InheritedTemplate
 from pacenotes.schema import kind_of
-from pacenotes.sections import parse
+from pacenotes.sections import Section, insert, parse
 
 LOCALES = Path(__file__).parent / "locales"
 DEFAULT_LANG = "en"
@@ -555,6 +555,18 @@ def sections_of(
     if found is None:
         return KINDS[kind].sections
     return tuple(section.id for section in parse(split_meta(found[0])[1])[1])
+
+
+def with_section(body: str, labels: Iterable[str], section: str) -> str | None:
+    """The body with a section it lacks of pacenotes' template of its kind, empty,
+    titled in its language, where that template puts it; None when that template
+    has no such section or nothing tells the kind."""
+    kind = marked(parse(body)[0]) or kind_of(list(labels)) or ""
+    if kind not in KINDS or section not in KINDS[kind].sections:
+        return None
+    words = _words(locale_for(language_of(body)), section, kind)
+    heading = f"### {EMOJIS[section]} {words['title']}"
+    return insert(body, Section(section, heading, ""), KINDS[kind].sections)
 
 
 def repo_root(start: Path) -> Path | None:

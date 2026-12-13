@@ -342,6 +342,31 @@ def _view(fake_gh: FakeGh, body: str) -> None:
     fake_gh.on("issue", "edit")
 
 
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        (
+            render_template("bug").replace("<!-- pacenotes:section acceptance -->", ""),
+            "`pacenotes section 7 --fill acceptance=FILE` adds it",
+        ),
+        (
+            "Plain text.",
+            "`pacenotes adopt 7 --lang LANG --apply` puts it on a template",
+        ),
+    ],
+)
+def test_ac_on_an_issue_without_acceptance_section_names_what_gives_it_one(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], body: str, said: str
+) -> None:
+    _view(fake_gh, split_meta(body)[1])
+
+    assert main(["ac", "7"]) == 1
+
+    assert capsys.readouterr().err == (
+        f"pacenotes: #7 has no acceptance section: {said}\n"
+    )
+
+
 def test_ac_lists_the_criteria_and_where_each_stands(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -276,7 +276,8 @@ sections without their hints (the empty ones only named), and its comments unles
 It ends with `next:`, the skill to run now (its name, without `pacenotes:`) and why, from the first case that holds: the
 issue closed, nothing; an open blocker, nothing until it is closed; `status:blocked`,
 nothing; neither `status:ready` nor `status:doing`,
-`refine`; `status:ready` or no review pass yet, `implement`; the review not
+`refine`; no acceptance section, `refine`; `status:ready` or no review pass yet,
+`implement`; the review not
 clean (a finding open, a minor one included, a pass under way, fixes not reviewed again),
 `review`; the acceptance holding the merge back, `verify`; otherwise
 `merge`. A review that cannot be read gives no skill. `--json` gives it as
@@ -353,9 +354,9 @@ removes the links (GitLab refuses both: its blocking links are a paid plan's); t
 
 Sets labels, each replacing the issue's other label of its group (`--kind feature`
 sets `type:feature`). `--status ready` waits for every readiness box ticked and for
-acceptance criteria in pacenotes' format. `--status none`
-removes the status. `--status ready` refuses while a readiness box is unticked, unless
-`--force`.
+an acceptance section with criteria in pacenotes' format; refused, it names the command
+that adds what is missing (`section NUMBER --fill acceptance=FILE` for the section).
+`--status none` removes the status. `--force` sets `status:ready` all the same.
 
 ```
 pacenotes check NUMBER (BOX… | --all) [--uncheck] [--ready]
@@ -363,7 +364,7 @@ pacenotes check NUMBER (BOX… | --all) [--uncheck] [--ready]
 
 Ticks (or unticks) readiness boxes by their id (`context`, `specs`, `description`,
 `acceptance`, `out_of_scope`, `questions`), and says which are left. `--ready` then
-sets `status:ready`, refused while a box is unticked. The bug template has no box:
+sets `status:ready`, refused as `set --status ready` is. The bug template has no box:
 `--all --ready` sets the status alone.
 
 ```
@@ -386,6 +387,10 @@ pacenotes section NUMBER [ID] [--fill ID=FILE]…
 An issue's template sections, found by their anchors: without `ID`, each one and how
 far it is filled (`filled`, `empty`, or the boxes ticked); with `ID`, its content;
 with `--fill`, replaces the sections named, the rest of the body as it is, in one edit.
+A section the issue lacks is added when pacenotes' template of the issue's kind has it:
+its anchor and its heading in the issue's language, after the nearest section that
+template puts before it, else at the end (`acceptance added`). Any other section the
+issue lacks is refused, and nothing is written.
 A text with a code block or a comment never closed is refused, naming its file, and
 nothing is written: the host would show all that follows it as code. The same goes for
 `new --fill`.

@@ -7,7 +7,7 @@ from pacenotes.acceptance import prepared
 from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, link_sections, unlinked
 from pacenotes.sections import SectionError, fill, find, parse, read_fills
-from pacenotes.templates import Inherits, sections_of
+from pacenotes.templates import Inherits, sections_of, with_section
 
 
 def _state(section_empty: bool, checked: tuple[int, int]) -> str:
@@ -28,8 +28,16 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"
         )
     if args.fill:
+        given = read_fills(args.fill)
+        had = {section.id for section in sections}
+        added = []
+        for wanted in [wanted for wanted in given if wanted not in had]:
+            widened = with_section(body, issue.labels, wanted)
+            if widened is not None:
+                body = widened
+                added.append(wanted)
         contents = link_sections(
-            prepared(body, read_fills(args.fill)),
+            prepared(body, given),
             lambda: addresses,
             host,
             args.repo,
@@ -44,8 +52,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
             Inherits(host.inherited),
         )
         host.edit_body(args.number, fill(body, contents, template))
-        names = ", ".join(pair.partition("=")[0] for pair in args.fill)
-        print(f"#{args.number}: {names} updated")
+        updated = [wanted for wanted in given if wanted not in added]
+        said = [
+            f"{', '.join(ids)} {verb}"
+            for ids, verb in ((added, "added"), (updated, "updated"))
+            if ids
+        ]
+        print(f"#{args.number}: {', '.join(said)}")
         return 0
     if args.id is None:
         width = max(len(section.id) for section in sections)

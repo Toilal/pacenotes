@@ -42,7 +42,8 @@ own, else pacenotes'). An example quoting such an anchor is refused too: edit th
 section on GitHub.
 
 `pacenotes section NUMBER` lists an issue's sections and how far each is filled;
-`pacenotes section NUMBER --fill ID=FILE` replaces sections' content and nothing else.
+`pacenotes section NUMBER --fill ID=FILE` replaces sections' content and nothing else,
+and adds one the issue lacks that pacenotes' template of its kind has.
 The readiness boxes carry anchors too (`<!-- pacenotes:check ID -->`):
 `pacenotes check NUMBER ID…` ticks them, and `pacenotes set NUMBER --status ready`
 waits for all of them. Issues written before: `pacenotes adopt` rewrites them on their
@@ -120,8 +121,8 @@ it reads as a checklist; the anchor keeps its id whatever the words.
   A test that is not found once in the file links to the file; a name with a comma in it
   goes between backticks with its file. A proof written `proof: …` (or
   `after deployment: …`) is read too; `--format` puts it in this form.
-- Gates: `set --status ready` waits for criteria in format; `merge` waits for every
-  criterion verified or deferred.
+- Gates: `set --status ready` waits for the section and criteria in format; `merge`
+  waits for every criterion verified or deferred.
 
 ## Languages
 
@@ -193,7 +194,10 @@ names. GitLab reads no front matter: a template sets its labels by a last line,
 issues it opens from it and leaves out of their body. pacenotes reads only the templates
 of the repository's host: on GitHub, those in `.gitlab/` are not the repository's, nor
 those in `.github/` on GitLab. Keep the anchors of the sections
-you keep; the skills fill the ones they find. `setup --apply` adds the language comment
+you keep; the skills fill the ones they find. An issue opened from a template without
+the acceptance section cannot go `status:ready` nor be merged:
+`pacenotes section NUMBER --fill acceptance=FILE` adds the section to it, as pacenotes'
+template places it. `setup --apply` adds the language comment
 to a template that lacks only that; add the line yourself to one you customized.
 `--force` overwrites templates that differ from pacenotes' (customized, or in another
 language); other templates of the repository are never touched.

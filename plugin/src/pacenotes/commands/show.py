@@ -83,6 +83,7 @@ def _next(
     review: Review | None,
     held: str,
     waits: tuple[str, ...] = (),
+    accepting: bool = True,
 ) -> dict[str, str | None]:
     """The skill to run now, from the first case that holds, and why."""
     if state == "closed":
@@ -97,6 +98,8 @@ def _next(
         return {"skill": None, "why": "nothing until it is unblocked"}
     if status not in ("ready", "doing"):
         return {"skill": "refine", "why": "not specified yet"}
+    if not accepting:
+        return {"skill": "refine", "why": "no acceptance section"}
     if status == "ready":
         return {"skill": "implement", "why": "ready to build"}
     if review is None:
@@ -164,6 +167,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
             review,
             acceptance.blocking(present, criteria, malformed),
             issue.waits_on,
+            present,
         ),
     }
 

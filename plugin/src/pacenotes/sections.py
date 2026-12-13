@@ -6,7 +6,7 @@ anchor, a box or a hint in it is none."""
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -88,6 +88,19 @@ def find(sections: list[Section], wanted: str) -> Section:
             return section
     present = ", ".join(section.id for section in sections) or "none"
     raise SectionError(f"no section {wanted!r} in this issue (sections: {present})")
+
+
+def insert(body: str, section: Section, order: Sequence[str]) -> str:
+    """The body with a section it lacks, after the last one it has of those `order`
+    puts before it, else at the end."""
+    prefix, sections = parse(body)
+    before = set(order[: order.index(section.id)])
+    at = max(
+        (index + 1 for index, s in enumerate(sections) if s.id in before),
+        default=len(sections),
+    )
+    sections.insert(at, section)
+    return render(prefix, sections)
 
 
 def fill(body: str, contents: Mapping[str, str], template: Collection[str] = ()) -> str:

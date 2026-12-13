@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes import git
+from pacenotes import git, sections
 from pacenotes.cli import main
 from pacenotes.schema import LABELS
 from pacenotes.sections import checks, fill, parse, tick
@@ -20,6 +20,11 @@ ACCEPTED = fill(
     FEATURE,
     {"acceptance": "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When x, then y."},
 )
+
+
+def _without(body: str, section: str) -> str:
+    prefix, found = parse(body)
+    return sections.render(prefix, [s for s in found if s.id != section])
 
 
 @pytest.fixture
@@ -247,6 +252,48 @@ def test_set_ready_waits_for_acceptance_criteria_in_format(
     )
     assert main(["set", "7", "--status", "ready"]) == 1
     assert "1 acceptance line(s) out of format" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["set", "7", "--status", "ready"], ["check", "7", "--all", "--ready"]],
+)
+def test_ready_waits_for_an_acceptance_section_and_names_what_adds_it(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    body = tick(_without(ACCEPTED, "acceptance"), None)
+    _view(fake_gh, "status:refine", body=body)
+    fake_gh.on("issue", "edit")
+
+    assert main(argv) == 1
+
+    assert capsys.readouterr().err == (
+        "pacenotes: #7 is not ready: no acceptance section "
+        "(`pacenotes section 7 --fill acceptance=FILE` adds it, or --force)\n"
+    )
+    assert not [c for c in fake_gh.calls if "--add-label" in c]
+
+
+def test_set_ready_force_passes_an_issue_without_acceptance_section(
+    fake_gh: FakeGh,
+) -> None:
+    _view(fake_gh, "status:refine", body=tick(_without(ACCEPTED, "acceptance"), None))
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--status", "ready", "--force"]) == 0
+    assert any("status:ready" in call for call in fake_gh.calls)
+
+
+def test_set_ready_points_an_issue_on_no_template_to_adopt(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _view(fake_gh, "status:refine", body="Free text.")
+
+    assert main(["set", "7", "--status", "ready"]) == 1
+
+    err = capsys.readouterr().err
+    assert "no acceptance section" in err
+    assert "`pacenotes adopt 7 --lang LANG --apply` puts it on a template" in err
 
 
 def test_set_without_anything_to_set_says_so(
