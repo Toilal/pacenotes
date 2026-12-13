@@ -102,18 +102,40 @@ def _is_constant(node: ast.expr | None, value: object) -> bool:
     return isinstance(node, ast.Constant) and node.value == value
 
 
+SPAWNS = ("run", "Popen", "check_output")
+
+
+def _spawned_names(tree: ast.Module) -> tuple[set[str], set[str]]:
+    """The names `subprocess` goes by, and those of its `SPAWNS` imported alone."""
+    modules = {"subprocess"}
+    functions = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules |= {
+                a.asname or a.name for a in node.names if a.name == "subprocess"
+            }
+        elif isinstance(node, ast.ImportFrom) and node.module == "subprocess":
+            functions |= {a.asname or a.name for a in node.names if a.name in SPAWNS}
+    return modules, functions
+
+
 def _text_read_in_another_encoding(source: str) -> list[int]:
     """The lines of a `subprocess.run` or `Popen` that reads text other than as
     UTF-8."""
+    tree = ast.parse(source)
+    modules, functions = _spawned_names(tree)
     lines = []
-    for node in ast.walk(ast.parse(source)):
-        if not (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id == "subprocess"
-            and node.func.attr in ("run", "Popen", "check_output")
-        ):
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        spawns = (isinstance(func, ast.Name) and func.id in functions) or (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id in modules
+            and func.attr in SPAWNS
+        )
+        if not spawns:
             continue
         reads_text = any(
             _keyword(node, flag) is not None
@@ -136,6 +158,18 @@ def _text_read_in_another_encoding(source: str) -> list[int]:
 )
 def test_a_program_read_in_the_locales_encoding_is_found(call: str) -> None:
     assert _text_read_in_another_encoding(f"import subprocess\n{call}\n") == [2]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import subprocess as sp\nsp.run(['gh'], text=True)\n",
+        "from subprocess import run\nrun(['gh'], text=True)\n",
+        "from subprocess import Popen as P\nP(['gh'], text=True)\n",
+    ],
+)
+def test_a_program_read_through_another_import_is_found(source: str) -> None:
+    assert _text_read_in_another_encoding(source) == [2]
 
 
 @pytest.mark.parametrize(
