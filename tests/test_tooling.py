@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "plugin" / "scripts" / "pacenotes"
@@ -53,3 +55,22 @@ def test_lint_and_the_pre_commit_hook_check_the_skills_versions() -> None:
         assert (
             "python -m pacenotes.skill_versions --check" in (ROOT / config).read_text()
         )
+
+
+def test_the_skills_versions_hook_runs_when_the_converter_changes() -> None:
+    hooks = [
+        hook
+        for repo in yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text())[
+            "repos"
+        ]
+        for hook in repo["hooks"]
+        if hook["id"] == "skill-versions"
+    ]
+    assert len(hooks) == 1
+    for path in (
+        "skills/issue-new/SKILL.md",
+        "plugin/codex-skills/issue-new/SKILL.md",
+        "plugin/skills/issue-new/SKILL.md",
+        "plugin/src/pacenotes/skill_versions.py",
+    ):
+        assert re.search(hooks[0]["files"], path), path
