@@ -275,7 +275,10 @@ def test_a_persons_repository_is_said_and_nothing_changes(
 @pytest.mark.parametrize(
     ("make", "said"),
     [
-        (lambda o: o.repo("a", push=False), "o/a: pushing to it, to create its labels"),
+        (
+            lambda o: o.repo("a", push=False, labels=[]),
+            "o/a: pushing to it, to create its labels",
+        ),
         (
             lambda o: (o.repo("a"), o.shared(files={}, push=False)),
             "o/.github: pushing to it, to propose the templates there",
@@ -492,3 +495,16 @@ def test_without_templates_in_github_the_configured_language_is_taken(
     assert main(["setup", "--org"]) == 0
 
     assert "Templates, in Français (fr), in o/.github\n" in capsys.readouterr().out
+
+
+def test_a_read_only_repository_with_nothing_to_change_needs_no_right(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a", push=False)
+    org.repo("b", labels=[])
+    org.shared(files=current())
+
+    assert main(["setup", "--org", "--apply"]) == 0
+
+    assert "Rights missing" not in capsys.readouterr().out
+    assert org.labels_created() == {"o/b": [x.name for x in LABELS]}

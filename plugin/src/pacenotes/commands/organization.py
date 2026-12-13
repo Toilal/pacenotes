@@ -149,7 +149,8 @@ def _hidden(names: list[str], host: Host) -> list[str]:
 
 
 def _rights(org: Organization, names: list[str], writing: bool) -> list[str]:
-    """The rights the user lacks for what is to do, one line each."""
+    """The rights the user lacks for what is to do, one line each: `names` the
+    repositories whose labels change."""
     pushing = {r.name: r.can_push for r in org.repositories}
     lacking = [
         f"{name}: pushing to it, to create its labels"
@@ -196,16 +197,17 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
     to_write = _templates(org, lang, host, args.force)
     _hidden(names, host)
     print("\nLabels")
-    pending = len(to_write)
+    changing = {}
     for name in names:
         print(name)
         try:
-            pending += labels.step(host.sibling(name), apply=False, brief=True)
+            changing[name] = labels.step(host.sibling(name), apply=False, brief=True)
         except HostError as error:
             print(f"? its labels cannot be read: {error}")
-            pending += 1
+            changing[name] = 1
+    pending = len(to_write) + sum(changing.values())
     _defaults(org)
-    lacking = _rights(org, names, bool(to_write))
+    lacking = _rights(org, [n for n in names if changing[n]], bool(to_write))
     if lacking:
         print("\nRights missing:")
         for line in lacking:
