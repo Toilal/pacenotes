@@ -276,7 +276,7 @@ class GitLab:
                 for item in self._group_projects(group, min_access_level=DEVELOPER)
             }
             level = self._level_in(group)
-            shared = self._shared(int(namespace["id"]))
+            shared = self._shared(int(namespace["id"]), pushing)
         except glab.GlabError as error:
             raise HostError(f"{group}'s projects cannot be read: {error}") from None
         repositories = tuple(
@@ -314,9 +314,10 @@ class GitLab:
                 return 0
             raise
 
-    def _shared(self, group: int) -> Shared:
+    def _shared(self, group: int, pushing: set[str]) -> Shared:
         """The template project the group's projects get their templates from, else
-        none: the templates go to each project."""
+        none: the templates go to each project. `pushing` the group's projects the user
+        can push to, which counts access given by sharing a group."""
         project, where = self._template_item(group)
         if not where:
             return Shared("", made_when_missing=False)
@@ -336,7 +337,7 @@ class GitLab:
         return Shared(
             name,
             exists=True,
-            can_push=level >= DEVELOPER,
+            can_push=level >= DEVELOPER or name in pushing,
             templates=GitLab(name, self.hostname).templates(),
             made_when_missing=False,
         )

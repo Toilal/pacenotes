@@ -157,7 +157,7 @@ class Group:
                 "permissions": {"project_access": {"access_level": level}},
             },
         )
-        self.project("templates", templates=templates)
+        self.project("templates", templates=templates, push=push)
 
     def writes(self) -> list[tuple[str, str, Any]]:
         return [call for call in self.fake.calls if call[0] != "GET"]
@@ -494,3 +494,21 @@ def test_a_project_whose_templates_cannot_be_read_fails_and_is_run_again(
     assert "  g/a: its templates cannot be read: 500 Internal Server Error" in err
     assert err.endswith("Run again: pacenotes setup --org --apply --only a\n")
     assert len(group.posted(f"{_project('g/b')}/merge_requests")) == 1
+
+
+def test_a_template_project_pushed_to_through_a_shared_group_asks_no_right(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.template_project(push=False)
+    group.fake.on(
+        "GET",
+        "projects/9",
+        returns={"path_with_namespace": "g/templates", "permissions": {}},
+    )
+    group.pushing.append(group.projects[-1])
+    group.project("a")
+
+    assert main(["setup", "--org", "--apply"]) == 0
+
+    assert "Rights missing" not in capsys.readouterr().out
+    assert len(group.posted(f"{_project('g/templates')}/merge_requests")) == 1
