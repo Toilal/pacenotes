@@ -54,7 +54,7 @@ it; under `autonomy`, it is kept.
    name is taken: stop and say so. Started in a worktree made for the issue, still
    empty, as a run of several issues at once starts each one: the branch goes there,
    `git switch NAME` when it exists, else `git switch --no-track -c NAME origin/DEFAULT`,
-   then `git branch -D` on the one it was made with, if any; never `EnterWorktree`,
+   `DEFAULT` the default branch, then `git branch -D` on the one it was made with, if any; never `EnterWorktree`,
    which would move the whole session. Set it up as the repository's docs say. Never run the
    application against real data or services from there.
 3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and

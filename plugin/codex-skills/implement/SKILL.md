@@ -42,8 +42,7 @@ it; under `autonomy`, it is kept.
    branch <N> OTHER` for several issues on one branch); `git worktree add --no-track -b NAME .claude/worktrees/NAME origin/DEFAULT`, `DEFAULT` the default branch; refused, as the
    name is taken: stop and say so. Started in a worktree made for the issue, still
    empty, as a run of several issues at once starts each one: the branch goes there,
-   `git switch NAME` when it exists, else `git switch --no-track -c NAME origin/DEFAULT`,
-   then `git branch -D` on the one it was made with, if any. Set it up as the repository's docs say, and run every command of the issue in its folder from then on. Never run the
+   `git switch NAME` when it exists, else `git switch --no-track -c NAME origin/DEFAULT`, then `git branch -D` on the one it was made with, if any. Set it up as the repository's docs say, and run every command of the issue in its folder from then on. Never run the
    application against real data or services from there.
 3. **Build** every point of the spec, by the repository's `AGENTS.md`, `CLAUDE.md` files and
    `CONTRIBUTING.md`:

@@ -790,3 +790,4 @@ def test_implement_takes_the_worktree_made_for_the_issue_as_it_is(
     assert ("never `EnterWorktree`, which would move the whole session" in body) == (
         version == "skills"
     )
+    assert body.count("`DEFAULT` the default branch") == 1
