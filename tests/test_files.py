@@ -377,3 +377,19 @@ def test_link_runs_without_change_requests(
 
     assert "#1: no link to add in the issue" in capsys.readouterr().out
     assert Files(folder)._read(folder / "1-issue.md").body == body
+
+
+@pytest.mark.parametrize("blocker", [1, 9])
+def test_an_issue_waits_only_on_another_that_exists(repo: Path, blocker: int) -> None:
+    folder = repo / files.FOLDER
+    host = Files(folder)
+    host.open_issue("One", "", [])
+    host.open_issue("Two", "", [])
+    before = _log(folder)
+
+    with pytest.raises(HostError, match=f"#1 cannot wait on #{blocker}"):
+        host.wait_on(1, add=[blocker])
+
+    assert _log(folder) == before
+    host.wait_on(1, add=[2])
+    assert host.issue(1).waits_on == ("#2",)

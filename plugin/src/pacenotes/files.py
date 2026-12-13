@@ -410,6 +410,12 @@ class Files:
         told = " ".join([*(f"+{n}" for n in add), *(f"-{n}" for n in remove)])
 
         def change(stored: _Stored) -> None:
+            unknown = [n for n in add if n == number or n not in self._paths()]
+            if unknown:
+                named = ", ".join(f"#{n}" for n in unknown)
+                raise HostError(
+                    f"#{number} cannot wait on {named}: no such other issue"
+                )
             kept = [n for n in stored.waits_on if n not in remove]
             stored.waits_on = kept + [n for n in add if n not in kept]
 
