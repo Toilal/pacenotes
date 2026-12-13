@@ -36,7 +36,8 @@ what to run for each. First, every issue of the series that it does not leave an
 `next:` is `refine`: the `pacenotes:refine` skill, here, one after the other, so that
 the questions of every refinement are asked before the first run starts, and none
 after; an issue already ready is not refined again. An issue the series leaves when
-it is first worked out stays left for this run, whatever it says later: refining it
+it is first worked out and whose `next:` is `refine` stays left for this run, whatever
+the series says later: refining it
 then would ask after a run has started. Then run the series again, which
 the refinements may have changed, take those it starts `now`, and run it again each
 time a run ends, merged, stopped or left, for those it starts then that this run has
