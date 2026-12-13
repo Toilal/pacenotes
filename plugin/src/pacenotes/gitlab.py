@@ -72,6 +72,13 @@ def _state(job: dict[str, Any], held: bool) -> str:
     return JOBS.get(str(status), PENDING)
 
 
+def _downstream(bridge: dict[str, Any]) -> dict[str, Any]:
+    """A trigger job as its downstream pipeline stands, once it has one: its own status
+    is `success` as soon as that pipeline is created."""
+    downstream = bridge.get("downstream_pipeline") or {}
+    return {**bridge, "status": downstream["status"]} if downstream else bridge
+
+
 def _numbers(items: Sequence[Mapping[str, Any]], within: str) -> tuple[int, ...]:
     """The numbers of the items whose address is under `within`."""
     return tuple(
@@ -423,8 +430,14 @@ class GitLab:
         if not pipeline or item.get("sha") not in ran_on:
             return []
         held = pipeline.get("status") == "manual"
+        path = f"pipelines/{pipeline['id']}"
+        jobs = self._pages(f"{path}/jobs")
+        bridges = self._pages(f"{path}/bridges")
         return [
-            Check(str(job["name"]), _state(job, held), str(job.get("web_url") or ""))
-            for kind in ("jobs", "bridges")
-            for job in self._pages(f"pipelines/{pipeline['id']}/{kind}")
+            Check(
+                str(job["name"]),
+                _state(_downstream(job), held and not job.get("downstream_pipeline")),
+                str(job.get("web_url") or ""),
+            )
+            for job in [*jobs, *bridges]
         ]

@@ -439,11 +439,12 @@ pacenotes checks NUMBER [--watch]
 ```
 
 Prints each check of the last commit of the issue's pull request (on GitLab, the jobs of
-its merge request's pipeline for that commit, trigger jobs included), its state,
+its merge request's pipeline for that commit, a trigger job standing as its downstream
+pipeline once it has one, as GitLab reports that pipeline's status), its state,
 `passed`, `failed`, `pending`, `skipped` or `blocked` (it waits on someone to start it,
-as a manual job that the pipeline needs), and its link, then how many and what is left. Exits 0 only when there
-are checks and none failed, is pending nor blocked: no check on that commit yet is not
-green. `--watch` waits until none is pending, and for the first check up to five
+as a manual job that the pipeline needs), and its link, then how many and what is left.
+Exits 0 only when there are checks and none failed, is pending nor blocked: no check on
+that commit yet is not green. `--watch` waits until none is pending, and for the first check up to five
 minutes: none by then, the repository runs none on that commit, and it exits 0.
 
 ```

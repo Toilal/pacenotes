@@ -175,14 +175,39 @@ def test_a_job_that_waits_on_someone_is_blocked(
     assert world.host().checks(9) == [Check("deploy", state)]
 
 
-def test_a_trigger_job_is_a_check(fake_glab: FakeGlab) -> None:
+@pytest.mark.parametrize(
+    ("bridge", "downstream", "state"),
+    [
+        ({"status": "success"}, "failed", "failed"),
+        ({"status": "success"}, "running", "pending"),
+        ({"status": "success"}, "success", "passed"),
+        ({"status": "success"}, "manual", "blocked"),
+        ({"status": "success", "allow_failure": True}, "failed", "skipped"),
+        ({"status": "created"}, None, "pending"),
+        ({"status": "success"}, "created", "pending"),
+        ({"status": "failed"}, None, "failed"),
+    ],
+)
+@pytest.mark.parametrize("pipeline", ["running", "manual"])
+def test_a_trigger_job_stands_as_its_downstream_pipeline(
+    fake_glab: FakeGlab,
+    bridge: dict[str, object],
+    downstream: str | None,
+    state: str,
+    pipeline: str,
+) -> None:
+    if pipeline == "manual" and bridge["status"] == "created":
+        state = "blocked"
     world = GitLabWorld(fake_glab)
     world.change_request(9, head="trips")
     world.checks(9, Check("tests", "passed"))
-    bridge = {"name": "child", "status": "failed", "web_url": "https://h/5"}
-    fake_glab.on("GET", f"{world.BASE}/pipelines/90/bridges", returns=[bridge])
+    world.requests[9]["head_pipeline"]["status"] = pipeline
+    given = {"name": "child", "web_url": "https://h/5", **bridge}
+    if downstream:
+        given["downstream_pipeline"] = {"id": 5, "status": downstream}
+    fake_glab.on("GET", f"{world.BASE}/pipelines/90/bridges", returns=[given])
 
-    assert Check("child", "failed", "https://h/5") in world.host().checks(9)
+    assert Check("child", state, "https://h/5") in world.host().checks(9)
 
 
 def test_issues_listed_are_the_newest_read_up_to_the_limit(
