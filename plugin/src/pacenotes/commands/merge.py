@@ -22,11 +22,13 @@ from pacenotes.host import (
     CHANGE_REQUESTS,
     CLOSED,
     MERGED,
+    ChangeRequest,
     Host,
     HostError,
     Settings,
     need,
 )
+from pacenotes.issues import Issue
 from pacenotes.review import ReviewError, verdict
 from pacenotes.templates import Inherits, blank_description
 
@@ -73,6 +75,45 @@ def _issue_closed(host: Host, number: int) -> bool:
         if host.issue(number).state == "closed":
             return True
     return False
+
+
+def _close(host: Host, number: int) -> None:
+    if _issue_closed(host, number):
+        changes = relabel(host, number, status="none")
+        print(f"#{number} closed{', ' + ' '.join(changes) if changes else ''}")
+    else:
+        print(
+            f"#{number} is still open: `Closes #{number}` closes it only "
+            f"once merged into the default branch; its status is kept"
+        )
+
+
+def _others(host: Host, number: int, pr: ChangeRequest) -> list[Issue]:
+    """The issues the change request closes besides `number`."""
+    return [host.issue(n) for n in review_place.issues(number, pr)[1:]]
+
+
+def _accepted(issues: list[Issue], *, forced: bool) -> None:
+    """Refuses, unless forced, while one of the issues has a criterion that holds the
+    merge, naming each; else says where the criteria of each stand."""
+    holding: list[str] = []
+    for issue in issues:
+        present, criteria, malformed = of_issue(issue.body)
+        held = blocking(present, criteria, malformed)
+        if held and not forced:
+            way = (
+                f"pacenotes ac {issue.number}; AC-… --proof TEXT once verified, "
+                f"--defer HOW for one checkable only once deployed"
+                if present
+                else adding_it(issue.number, issue.body, issue.labels)
+            )
+            holding.append(f"#{issue.number} is not accepted: {held} ({way}")
+        elif criteria:
+            print(f"#{issue.number} {summary(criteria)}{' (forced)' if held else ''}")
+        elif held:
+            print(f"#{issue.number}: {held} (forced)")
+    if holding:
+        raise AcceptanceError(f"{'); '.join(holding)}; --force to merge anyway)")
 
 
 def _credits(host: Host, number: int, chosen: str) -> str:
@@ -126,22 +167,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"merge anyway)"
         )
     print(f"#{args.number} review: {verdict(reviewed).replace('**', '')}")
-    present, criteria, malformed = of_issue(issue.body)
-    held = blocking(present, criteria, malformed)
-    if held and state != MERGED and not args.force:
-        way = (
-            f"pacenotes ac {args.number}; AC-… --proof TEXT once verified, "
-            f"--defer HOW for one checkable only once deployed"
-            if present
-            else adding_it(args.number, issue.body, issue.labels)
-        )
-        raise AcceptanceError(
-            f"#{args.number} is not accepted: {held} ({way}; --force to merge anyway)"
-        )
-    if criteria:
-        print(f"#{args.number} {summary(criteria)}{' (forced)' if held else ''}")
-    elif held:
-        print(f"#{args.number}: {held} (forced)")
+    closing = [issue, *_others(host, args.number, pr)]
+    gated = [issue, *(other for other in closing[1:] if other.state != "closed")]
+    _accepted(gated, forced=args.force or state == MERGED)
     settings = host.settings()
     if state != MERGED:
         try:
@@ -178,14 +206,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"{host.words.of(number)} merged ({chosen}): {url}")
     else:
         print(f"{host.words.of(number)} already merged: {url}")
-    if _issue_closed(host, args.number):
-        changes = relabel(host, args.number, status="none")
-        print(f"#{args.number} closed{', ' + ' '.join(changes) if changes else ''}")
-    else:
-        print(
-            f"#{args.number} is still open: `Closes #{args.number}` closes it only "
-            f"once merged into the default branch; its status is kept"
-        )
+    for each in closing:
+        _close(host, each.number)
     if not git.has_remote(root):
         print(f"{base}: nothing pushed nor pulled, the repository has no remote")
         return 0

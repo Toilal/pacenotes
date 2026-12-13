@@ -488,7 +488,8 @@ Pushes the current branch (`--force-with-lease`) and opens its pull request as a
 against the default branch, titled as the issue, its description on the
 [pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
 With the pull request open, pushes and updates its title or description when given, and
-adds a missing `Closes #NUMBER`.
+adds a missing `Closes #NUMBER`: it reads the issue first, refuses one it cannot read
+and changes nothing then, and says that the pull request now also closes it.
 
 - **`--fill ID=FILE`** writes a section and keeps the others, what was changed by hand
   included; one the description lacks is added where the template has it. The root cause
@@ -660,7 +661,8 @@ pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 ```
 
 Merges the current branch's pull request (or `--pr`), which must close the issue, once
-every acceptance criterion of the issue is verified or deferred and its review has no
+every acceptance criterion of each open issue it closes is verified or deferred (any of
+them is given, once for the pull request; one that holds it is named) and its review has no
 critical or major finding of the change open, nor the fix of one (or of a finding a
 pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
@@ -679,7 +681,7 @@ repository offers first (on GitLab, `squash` when it squashes by default, else i
 method), else with the method it allows that the base branch's last 30 commits use most
 (merge commits, squashed `(#N)` or `(change request N)` subjects, or a linear history:
 rebase), and stops when a rule holds it.
-Then checks the issue closed and removes its status, deletes the branch on origin
+Then checks each issue it closes closed and removes its status, deletes the branch on origin
 (unless the host does, or it is a fork's) and pulls the main checkout when it is on the
 base branch. Run again on a merged pull request, it does the rest.
 

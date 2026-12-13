@@ -44,6 +44,17 @@ def pull_request(number: int | None, host: Host) -> ChangeRequest:
     return found
 
 
+def _closable(host: Host, number: int, pull: ChangeRequest) -> Issue:
+    """The issue a line of the change request is about to close, refused unread."""
+    try:
+        return host.issue(number)
+    except HostError as error:
+        raise HostError(
+            f"#{number} cannot be read, {host.words.of(pull.number)} is left without "
+            f"`Closes #{number}`: {error}"
+        ) from None
+
+
 def _filled(
     current: str,
     contents: dict[str, str],
@@ -134,7 +145,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
     found = host.change_requests(branch)
     number = args.number
     base = found[0].base if found else default
-    issue = host.issue(number) if contents or not found else None
+    adding = bool(found) and not description.closes(found[0].body, number)
+    issue = _closable(host, number, found[0]) if adding else None
+    if issue is None and (contents or not found):
+        issue = host.issue(number)
     inherits = Inherits(host.inherited)
 
     def written(current: str) -> str:
@@ -163,6 +177,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(
             f"{host.words.of(pull.number)} {', '.join(done) or 'as it was'}: {pull.url}"
         )
+        if changed and not description.closes(current, number):
+            print(f"{host.words.of(pull.number)} now also closes #{number}")
     else:
         title = args.title or (issue.title if issue else "")
         made = host.open_change_request(default, branch, title, body)

@@ -585,6 +585,111 @@ def test_merge_keeps_the_status_of_an_issue_left_open(
     assert not any(call[:2] == ["issue", "edit"] for call in fake_gh.calls)
 
 
+PENDING = fill(
+    FEATURE,
+    {"acceptance": "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When a, then b."},
+)
+
+
+def _closing_both(fake_gh: FakeGh, fake_git: FakeGit) -> None:
+    """A pull request closing #7 and #8."""
+    _merge_world(fake_gh, fake_git, body="Closes #7\nCloses #8")
+    references = [
+        {"number": n, "url": f"https://github.com/o/r/issues/{n}"} for n in (7, 8)
+    ]
+    pull = {**_PR, "body": "Closes #7\nCloses #8"}
+    fake_gh.on("pr", "view", returns={**pull, "closingIssuesReferences": references})
+
+
+@pytest.mark.parametrize("given", ["7", "8"])
+def test_merge_waits_for_the_criteria_of_every_issue_the_pr_closes(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], given: str
+) -> None:
+    _closing_both(fake_gh, fake_git)
+    fake_gh.on("issue", "view", "7", returns={"body": ACCEPTED, "state": "OPEN"})
+    fake_gh.on("issue", "view", "8", returns={"body": PENDING, "state": "OPEN"})
+
+    assert main(["merge", given, "--repo", "o/r"]) == 1
+
+    err = capsys.readouterr().err
+    assert "#8 is not accepted: AC-1 pending (pacenotes ac 8;" in err
+    assert "#7 is not accepted" not in err
+    assert err.endswith("; --force to merge anyway)\n")
+    assert not any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
+
+
+def test_merge_names_each_issue_the_pr_closes_whose_criteria_hold_it(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _closing_both(fake_gh, fake_git)
+    fake_gh.on("issue", "view", returns={"body": PENDING, "state": "OPEN"})
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 1
+
+    err = capsys.readouterr().err
+    assert "#7 is not accepted: AC-1 pending (pacenotes ac 7;" in err
+    assert "); #8 is not accepted: AC-1 pending (pacenotes ac 8;" in err
+
+
+def test_merge_leaves_out_of_its_gate_an_issue_the_pr_closes_already_closed(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _closing_both(fake_gh, fake_git)
+    fake_gh.on("issue", "view", "7", returns={"body": ACCEPTED, "state": "OPEN"})
+    fake_gh.on("issue", "view", "8", returns={"body": PENDING, "state": "CLOSED"})
+    fake_gh.on("pr", "view", "9", "--json", "state", returns={"state": "MERGED"})
+    fake_gh.on("issue", "edit")
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 0
+
+    out = capsys.readouterr().out
+    assert "PR #9 merged" in out
+    assert "#8 acceptance" not in out
+
+
+def test_merge_checks_each_issue_the_pr_closes_closed_and_removes_its_status(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _closing_both(fake_gh, fake_git)
+    fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
+    original = fake_gh.run
+
+    def run(args: Any, repo: Any = None) -> str:
+        if list(args[:2]) == ["pr", "merge"]:
+            fake_gh.on(
+                "pr", "view", "9", "--json", "state", returns={"state": "MERGED"}
+            )
+            closed = {
+                "state": "CLOSED",
+                "body": "",
+                "labels": [{"name": "status:doing"}],
+            }
+            fake_gh.on("issue", "view", returns=closed)
+        return original(args, repo)
+
+    import pacenotes.gh
+
+    monkeypatch.setattr(pacenotes.gh, "run", run)
+    fake_gh.on("issue", "edit")
+
+    assert main(["merge", "8", "--repo", "o/r"]) == 0
+
+    out = capsys.readouterr().out
+    assert "#7 acceptance 1/1 verified" in out
+    assert "#8 acceptance 1/1 verified" in out
+    assert "#8 closed, -status:doing\n#7 closed, -status:doing\n" in out
+    edited = [call[2] for call in fake_gh.calls if call[:2] == ["issue", "edit"]]
+    assert sorted(edited) == ["7", "8"]
+
+
 def test_search_says_when_nothing_matches(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -779,12 +884,56 @@ def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
         returns=[{"number": 9, "url": "u", "baseRefName": "develop", "body": "What."}],
     )
     fake_gh.on("pr", "edit")
+    fake_gh.on("issue", "view", "7", returns=_issue())
 
     assert main(["pr", "7"]) == 0
 
     assert fake_gh.body_files == ["What.\n\nCloses #7\n"]
     out = capsys.readouterr().out
-    assert out.startswith("PR #9 pushed, body updated: u\n")
+    assert out.startswith("PR #9 pushed, body updated: u\nPR #9 now also closes #7\n")
+
+
+def test_pr_refuses_to_close_an_issue_it_cannot_read_and_changes_nothing(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("push")
+    fake_gh.on("api", returns=REPO)
+    fake_gh.on(
+        "pr",
+        "list",
+        returns=[{"number": 9, "url": "u", "baseRefName": "develop", "body": "What."}],
+    )
+    missing = "Could not resolve to an issue or pull request with the number of 44."
+    fake_gh.on("issue", "view", "44", fails=missing)
+
+    assert main(["pr", "44", "--repo", "o/r"]) == 1
+
+    assert capsys.readouterr().err == (
+        f"pacenotes: #44 cannot be read, PR #9 is left without `Closes #44`: "
+        f"{missing}\n"
+    )
+    assert not any(call[:2] == ["pr", "edit"] for call in fake_gh.calls)
+    assert not any(call[0] == "push" for call in fake_git.calls)
+
+
+def test_pr_closing_the_issue_already_neither_reads_it_nor_says_it_closes_it(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("push")
+    fake_git.on("fetch")
+    fake_git.on("log", returns="feat: trips\n")
+    fake_gh.on("api", returns=REPO)
+    body = "What.\n\nCloses #7\n"
+    fake_gh.on("pr", "view", returns={"body": body})
+    listed = {"number": 9, "url": "u", "baseRefName": "develop", "body": body}
+    fake_gh.on("pr", "list", returns=[listed])
+
+    assert main(["pr", "7", "--repo", "o/r"]) == 0
+
+    assert not any(call[:2] == ["issue", "view"] for call in fake_gh.calls)
+    assert "now also closes" not in capsys.readouterr().out
 
 
 def test_merge_names_what_adds_the_acceptance_section_an_issue_lacks(
