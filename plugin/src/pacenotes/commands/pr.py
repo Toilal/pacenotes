@@ -170,5 +170,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"{host.words.of(made.number)} opened as a draft, closing #{number}: "
             f"{made.url}"
         )
+    if not pushed:
+        print(f"{branch}: not pushed, the repository has no remote")
     print(_standing(body, base, root, host.layout, inherits))
     return 0

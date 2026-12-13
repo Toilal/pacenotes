@@ -546,7 +546,10 @@ def _built(
     git.run(["commit", "--quiet", "-m", "feat: trips"], tree)
     capsys.readouterr()
     assert main(["pr", "1"]) == 0
-    assert "change request #2 opened as a draft, closing #1" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "change request #2 opened as a draft, closing #1" in out
+    pushed = git.has_remote(root)
+    assert ("feat-1-trips: not pushed, the repository has no remote" in out) != pushed
     return tree
 
 
@@ -617,6 +620,7 @@ def test_an_issue_goes_from_new_to_merge_with_no_remote_and_only_git(
     assert main(["merge", "1", "--method", method]) == 0
 
     out = capsys.readouterr().out
+    assert "main: nothing pushed nor pulled, the repository has no remote" in out
     assert f"change request #2 merged ({method})" in out
     assert "#1 closed, -status:doing" in out
     assert (root / "trips.txt").read_text(encoding="utf-8") == "trips\n"
