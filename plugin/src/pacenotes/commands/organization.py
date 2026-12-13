@@ -165,25 +165,28 @@ def _templates(org: Organization, lang: str, host: Host, force: bool) -> dict[st
 
 def _each(
     org: Organization, names: list[str], lang: str, host: Host, force: bool
-) -> dict[str, tuple[dict[str, str], bool]]:
+) -> tuple[dict[str, tuple[dict[str, str], bool]], dict[str, str]]:
     """Shows the templates of each repository, the organization sharing none, and
-    returns those to write in each, with whether it had templates already."""
+    returns those to write in each, with whether it had templates already, and why
+    those of a repository cannot be read."""
     print(
         f"\nTemplates, in {language_name(lang)}, in each repository: the {org.kind} "
         f"shares none"
     )
     to_write = {}
+    unread = {}
     for name in names:
         print(_short(org, name))
         try:
             there = host.sibling(name).templates()
         except HostError as error:
             print(f"? its templates cannot be read: {error}")
+            unread[name] = f"its templates cannot be read: {error}"
             continue
         files = _compare(there, lang, host, force)
         if files:
             to_write[name] = (files, bool(there))
-    return to_write
+    return to_write, unread
 
 
 def _hidden(org: Organization, names: list[str], host: Host) -> list[str]:
@@ -294,11 +297,12 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
     shared = org.shared
     to_write: dict[str, str] = {}
     each: dict[str, tuple[dict[str, str], bool]] = {}
+    unread: dict[str, str] = {}
     if shared.exists or shared.made_when_missing:
         to_write = _templates(org, lang, host, args.force)
         _hidden(org, names, host)
     else:
-        each = _each(org, names, lang, host, args.force)
+        each, unread = _each(org, names, lang, host, args.force)
     changing: dict[str, int] = {}
     group_changes = 0
     if org.labels is not None:
@@ -320,7 +324,9 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
             except HostError as error:
                 print(f"? its labels cannot be read: {error}")
                 changing[name] = 1
-    pending = len(to_write) + len(each) + group_changes + sum(changing.values())
+    pending = (
+        len(to_write) + len(each) + len(unread) + group_changes + sum(changing.values())
+    )
     if org.defaults:
         _defaults(org, host)
     lacking = _rights(
@@ -352,7 +358,12 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
     chosen = [*(["--only", *args.only] if args.only else [])]
     chosen += ["--except", *args.excluding] if args.excluding else []
     plan = Plan(
-        names, to_write, each, bool(group_changes), names if org.labels is None else []
+        names,
+        to_write,
+        each,
+        bool(group_changes),
+        names if org.labels is None else [],
+        unread,
     )
     return _apply(org, plan, host, told_again, chosen)
 
@@ -362,13 +373,14 @@ class Plan:
     """What `--apply` does: the repositories chosen, the templates to propose where
     the organization shares them, those for each repository (with whether it had
     some), whether the organization's labels change, and the repositories whose labels
-    are set up."""
+    are set up, and why the templates of a repository could not be read."""
 
     names: list[str]
     shared: dict[str, str]
     each: dict[str, tuple[dict[str, str], bool]]
     group_labels: bool
     labelled: list[str]
+    unread: dict[str, str]
 
 
 def _proposed(
@@ -394,7 +406,7 @@ def _apply(
     failing leaves the others done, and the command to run again keeps `told_again`,
     the options that chose the organization and the templates, and takes the
     repositories that failed, else those `chosen`."""
-    failed: list[tuple[str, str]] = []
+    failed: list[tuple[str, str]] = list(plan.unread.items())
     if plan.shared:
         whom = f"for every repository of the {org.kind} without templates of its own"
         try:

@@ -477,3 +477,20 @@ def test_an_old_group_label_is_merged_into_its_new_name_on_the_group_s_issues(
         ("PUT", "projects/4/merge_requests/3", {"add_labels": "priority:high"}),
         ("DELETE", "groups/g/labels/P1", {}),
     ]
+
+
+def test_a_project_whose_templates_cannot_be_read_fails_and_is_run_again(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.project("a")
+    group.project("b")
+    group.fake.on(
+        "GET", f"{_project('g/a')}/repository/tree", fails="500 Internal Server Error"
+    )
+
+    assert main(["setup", "--org", "--apply"]) == 1
+
+    err = capsys.readouterr().err
+    assert "  g/a: its templates cannot be read: 500 Internal Server Error" in err
+    assert err.endswith("Run again: pacenotes setup --org --apply --only a\n")
+    assert len(group.posted(f"{_project('g/b')}/merge_requests")) == 1
