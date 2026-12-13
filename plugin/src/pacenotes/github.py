@@ -10,9 +10,19 @@ from typing import Any
 from urllib.parse import quote
 
 from pacenotes import gh
-from pacenotes.host import ChangeRequest, Settings
+from pacenotes.host import (
+    FAILED,
+    PASSED,
+    PENDING,
+    SKIPPED,
+    ChangeRequest,
+    Check,
+    Settings,
+    Words,
+)
 from pacenotes.issues import Comment, Issue
 from pacenotes.schema import Label
+from pacenotes.templates import GITHUB_LAYOUT
 
 CLOSED_BY = "closedByPullRequestsReferences"
 VIEW_FIELDS = (
@@ -42,6 +52,8 @@ MERGE_TEXT = (
 )
 CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
 RUN = re.compile(r"https://\S+/actions/runs/\d+")
+BUCKETS = {"pass": PASSED, "fail": FAILED, "cancel": FAILED, "skipping": SKIPPED}
+CHECKS_FAILING, CHECKS_PENDING = 1, 8
 
 
 def repository(url: str) -> str:
@@ -164,9 +176,15 @@ class GitHub:
 
     name = "GitHub"
     lacks: frozenset[str] = frozenset()
+    words = Words("pull request", "PR", "#")
+    layout = GITHUB_LAYOUT
 
     def __init__(self, repo: str | None) -> None:
         self.repo = repo
+
+    @staticmethod
+    def logged_in(hostname: str) -> bool:
+        return gh.logged_in(hostname)
 
     def issue(self, number: int, *, comments: bool = False) -> Issue:
         fields = VIEW_FIELDS + (",comments" if comments else "")
@@ -244,7 +262,7 @@ class GitHub:
 
     def carrying(
         self, name: str, *, closed: bool, change_requests: bool
-    ) -> list[tuple[int, list[str]]]:
+    ) -> list[tuple[int, list[str], bool]]:
         # `gh issue list --label` is a search, which stops at 1000 results.
         state = "all" if closed else "open"
         kept = "" if change_requests else " | select(.pull_request == null)"
@@ -253,12 +271,16 @@ class GitHub:
             self.repo,
             "--paginate",
             "--jq",
-            f".[]{kept} | {{number, labels: [.labels[].name]}}",
+            f".[]{kept} | {{number, labels: [.labels[].name], "
+            f"pull: (.pull_request != null)}}",
         )
         found = map(json.loads, every.splitlines())
-        return [(int(issue["number"]), list(issue["labels"])) for issue in found]
+        return [
+            (int(item["number"]), list(item["labels"]), bool(item.get("pull")))
+            for item in found
+        ]
 
-    def give_label(self, number: int, name: str) -> None:
+    def give_label(self, number: int, name: str, *, change_request: bool) -> None:
         added = ["-f", f"labels[]={name}", "--silent"]
         gh.api(f"issues/{number}/labels", self.repo, *added)
 
@@ -349,3 +371,20 @@ class GitHub:
 
     def delete_comment(self, comment: Comment) -> None:
         gh.api(_comment_path(comment), self.repo, "-X", "DELETE", "--silent")
+
+    def checks(self, number: int) -> list[Check]:
+        listed = ["pr", "checks", str(number), "--json", "name,bucket,link"]
+        try:
+            found = gh.run(listed, self.repo, accept={CHECKS_FAILING, CHECKS_PENDING})
+        except gh.GhError as error:
+            if "no checks reported" in str(error):
+                return []
+            raise
+        return [
+            Check(
+                str(item["name"]),
+                BUCKETS.get(str(item.get("bucket")), PENDING),
+                str(item.get("link") or ""),
+            )
+            for item in json.loads(found)
+        ]

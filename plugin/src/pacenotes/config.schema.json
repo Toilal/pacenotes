@@ -176,6 +176,15 @@
       "default": null,
       "description": "The language of pacenotes' templates when the repository's own tell none; unset, en."
     },
+    "host": {
+      "enum": [
+        "github",
+        "gitlab",
+        null
+      ],
+      "default": null,
+      "description": "The host the repository's issues are on, when the name of its remote does not say it; unset, told by that name, else by the CLI logged in to it."
+    },
     "next": {
       "type": [
         "object",

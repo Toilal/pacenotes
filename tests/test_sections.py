@@ -6,10 +6,10 @@ import pytest
 
 from pacenotes.cli import main
 from pacenotes.sections import SectionError, parse, replace
-from pacenotes.templates import render, split_frontmatter
+from pacenotes.templates import render, split_meta
 from tests.conftest import FakeGh
 
-BODY = split_frontmatter(render("feature"))[1]
+BODY = split_meta(render("feature"))[1]
 
 
 def test_replacing_a_section_changes_it_alone() -> None:

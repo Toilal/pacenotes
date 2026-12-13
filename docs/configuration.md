@@ -45,6 +45,7 @@ review:
 | `merge.method` | `auto`, `squash`, `rebase`, `merge` | `auto`: the allowed one the history uses most |
 | `merge.worktree` | `ask`, `remove`, `keep` | `ask` |
 | `language` | a language pacenotes has words for | the one of the repository's templates, else `en` |
+| `host` | `github`, `gitlab` | the one the remote's name says |
 | `next.limit` | a number | 5 |
 | `ideate.ideas` | a number | 7 |
 | `audit.model` | `sonnet`, `opus`, `haiku`, `fable` | `fable` |
@@ -62,6 +63,9 @@ review:
   named in what `pacenotes review` says to do next.
 - `language` counts only when the repository's own templates tell none: a personal
   `language: fr` does not turn an English repository's issues French.
+- `host` is the host of a repository whose remote's name says neither `github` nor
+  `gitlab`, such as a self-managed GitLab; unset, the one whose CLI alone is logged in
+  to it. With no remote, `host: gitlab` has `--repo` name a project on gitlab.com.
 - `merge.worktree` is what `issue-merge` does with the worktree once merged;
   `ideate.ideas`, how many ideas `issue-ideate` keeps at most.
 - `audit` is how `issue-audit` reads the project: the model and effort of its agents,

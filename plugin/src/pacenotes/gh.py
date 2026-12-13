@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
@@ -21,7 +21,10 @@ class GhError(HostError):
     pass
 
 
-def run(args: Sequence[str], repo: str | None = None) -> str:
+def run(
+    args: Sequence[str], repo: str | None = None, accept: Collection[int] = ()
+) -> str:
+    """gh's output; `accept` the exit codes that still give one."""
     argv = ["gh", *args, *(["--repo", repo] if repo else [])]
     try:
         done = subprocess.run(argv, capture_output=True, text=True, check=False)
@@ -29,6 +32,8 @@ def run(args: Sequence[str], repo: str | None = None) -> str:
         raise GhError(
             "the GitHub CLI `gh` is not installed: https://cli.github.com"
         ) from None
+    if done.returncode in accept and done.stdout.strip():
+        return done.stdout
     if done.returncode != 0:
         message = done.stderr.strip() or f"`gh {' '.join(args)}` failed"
         too_old = "Unknown JSON field" in message or (
@@ -98,3 +103,17 @@ def missing_label_hint(error: GhError) -> GhError:
             "`pacenotes setup --apply` creates them."
         )
     return error
+
+
+def logged_in(hostname: str) -> bool:
+    """Whether gh is logged in to that host."""
+    try:
+        done = subprocess.run(
+            ["gh", "auth", "status", "--hostname", hostname],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        return False
+    return done.returncode == 0

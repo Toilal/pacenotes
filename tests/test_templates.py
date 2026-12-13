@@ -20,7 +20,7 @@ from pacenotes.templates import (
     locale_for,
     render,
     said,
-    split_frontmatter,
+    split_meta,
 )
 from tests.conftest import FakeGh, FakeGit, issue
 
@@ -84,7 +84,7 @@ def test_every_section_has_an_emoji_and_english_words() -> None:
 def test_a_template_anchors_its_sections_and_reads_back_empty(
     kind: str, lang: str
 ) -> None:
-    meta, body = split_frontmatter(render(kind, lang))
+    meta, body = split_meta(render(kind, lang))
 
     assert meta["labels"] == list(KINDS[kind].labels)
     assert meta["name"] == _load(lang)["kinds"][kind]["name"]
@@ -189,7 +189,7 @@ def test_template_gives_pacenotes_one_in_english_by_default(
     assert main(["template", "feature"]) == 0
 
     captured = capsys.readouterr()
-    assert captured.out == split_frontmatter(render("feature"))[1]
+    assert captured.out == split_meta(render("feature"))[1]
     assert (
         captured.err == "template: pacenotes (en)\nlanguage: English (en)\n"
         "labels: type:feature,status:refine\n"
@@ -306,7 +306,7 @@ def _unsaid(text: str, lang: str) -> str:
 
 
 def test_the_language_an_issue_says_wins_over_its_titles() -> None:
-    body = split_frontmatter(render("bug", "en"))[1]
+    body = split_meta(render("bug", "en"))[1]
 
     assert language_of(body.replace("lang en", "lang fr")) == "fr"
     assert language_of(body.replace("lang en", "lang pt-BR")) == "pt-BR"
@@ -317,7 +317,7 @@ def test_the_language_an_issue_says_wins_over_its_titles() -> None:
 
 
 def test_a_language_quoted_in_a_section_is_not_the_issues() -> None:
-    body = _unsaid(split_frontmatter(render("bug", "fr"))[1], "fr")
+    body = _unsaid(split_meta(render("bug", "fr"))[1], "fr")
     quoted = sections.fill(body, {"context": "```\n<!-- pacenotes:lang de -->\n```"})
 
     assert "\n<!-- pacenotes:lang de -->\n" in quoted
@@ -344,10 +344,10 @@ def test_a_repository_template_gives_its_language_to_the_issue(repo: Path) -> No
     fr = render("bug", "fr")
     _own(repo, "bug.md", _unsaid(fr, "fr"))
 
-    assert body_for("bug", None, repo)[0] == split_frontmatter(fr)[1]
+    assert body_for("bug", None, repo)[0] == split_meta(fr)[1]
     assert language_of(body_for("bug", "en", repo)[0]) == "en"
     _own(repo, "bug.md", fr)
-    assert body_for("bug", "en", repo)[0] == split_frontmatter(fr)[1]
+    assert body_for("bug", "en", repo)[0] == split_meta(fr)[1]
 
 
 def test_a_title_several_languages_share_tells_none(repo: Path) -> None:

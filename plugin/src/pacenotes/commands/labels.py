@@ -58,9 +58,10 @@ def plan(existing: Iterable[Label]) -> Plan:
 def _merge(old: str, label: Label, host: Host) -> None:
     """Gives the label to the issues and pull requests that have the old one and no
     priority, then deletes the old one."""
-    for number, names in host.carrying(old, closed=True, change_requests=True):
+    carrying = host.carrying(old, closed=True, change_requests=True)
+    for number, names, change_request in carrying:
         if not any(name in PRIORITY_LABELS for name in names):
-            host.give_label(number, label.name)
+            host.give_label(number, label.name, change_request=change_request)
     host.delete_label(old)
 
 

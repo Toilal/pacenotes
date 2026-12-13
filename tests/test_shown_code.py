@@ -38,13 +38,13 @@ from pacenotes.templates import (
     body_for,
     marked,
     repo_template,
-    split_frontmatter,
+    split_meta,
 )
 from pacenotes.templates import render as template
 
 from .conftest import FakeGh, FakeGit, issue
 
-BODY = split_frontmatter(template("feature"))[1]
+BODY = split_meta(template("feature"))[1]
 IDS = [section.id for section in parse(BODY)[1]]
 ANCHOR_SHOWN = "<!-- pacenotes:section changes -->"
 BLOCKS = {
@@ -275,7 +275,7 @@ def test_a_text_whose_block_is_never_closed_is_refused(
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_an_issue_without_code_is_read_as_before(kind: str) -> None:
-    body = split_frontmatter(template(kind))[1]
+    body = split_meta(template(kind))[1]
     for section in parse(body)[1]:
         body = fill(body, {section.id: f"The {section.id}, `inline` <!-- hint -->."})
 

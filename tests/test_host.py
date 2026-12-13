@@ -8,26 +8,29 @@ import re
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import unquote
 
 import pytest
 
-from pacenotes import github, host, proof
+from pacenotes import github, gitlab, host, proof
 from pacenotes.cli import main
 from pacenotes.host import CHANGE_REQUESTS, WAITS_ON, Host, Settings
 from pacenotes.issues import Comment
 from pacenotes.links import unlinked
 from pacenotes.schema import Label
-from tests.conftest import FakeGh, FakeGit
+from tests.conftest import FakeGh, FakeGit, FakeGlab
 
 SOURCE = Path(github.__file__).parent
-ADAPTERS = {"github.py", "gh.py"}
-GITHUB_WORDS = re.compile(
+ADAPTERS = {"github.py", "gh.py", "gitlab.py", "glab.py"}
+HOST_WORDS = re.compile(
     r"\bgh\.|from pacenotes import [^\n]*\bgh\b|pacenotes\.gh\b|`gh "
     r"|blockedBy|closedBy|stateReason|createdAt|closedAt|viewerDidAuthor"
     r"|nameWithOwner|headRefName|baseRefName|isCrossRepository|isDraft|mergedAt"
     r"|closingIssuesReferences|viewerMergeBodyText|graphql|\"default_branch\""
     r"|allow_\w+_merge|merge_commit_message|delete_branch_on_merge|PR_BODY"
     r"|/blob/|/issues/|/pull/|/commit/|#L\d|actions/runs|issuecomment"
+    r"|\bglab\b|/-/|merge_requests|source_branch|target_branch|squash_option"
+    r"|merge_method|closes_issues|web_url|\biid\b|#note_|head_pipeline"
 )
 # A closing line names an issue by its link as every host of issues writes it.
 CLOSING_LINK = "https?://[^\\s,]+/issues/\\d+"
@@ -79,7 +82,9 @@ class World(Protocol):
         another, with these comments: author, body, whether the user's."""
         ...
 
-    def merge_text(self, text: str) -> None: ...
+    def merge_text(self, text: str) -> str:
+        """Has the host write that text in a merge commit: what it gives of it."""
+        ...
 
     def written(self) -> list[tuple[Any, ...]]: ...
 
@@ -161,7 +166,9 @@ class GitHubWorld:
 
     def carrying(self, name: str, *issues: tuple[int, list[str]]) -> None:
         lines = "".join(
-            f'{{"number": {n}, "labels": {list(names)!r}}}\n'.replace("'", '"')
+            f'{{"number": {n}, "labels": {list(names)!r}, "pull": false}}\n'.replace(
+                "'", '"'
+            )
             for n, names in issues
         )
         for state in ("open", "all"):
@@ -252,9 +259,10 @@ class GitHubWorld:
         self.fake.on("pr", "create", returns=f"{url}\n")
         self.fake.on("pr", "comment", returns=f"{url}#issuecomment-1\n")
 
-    def merge_text(self, text: str) -> None:
+    def merge_text(self, text: str) -> str:
         answer = {"data": {"node": {"viewerMergeBodyText": text}}}
         self.fake.on("api", "graphql", returns=answer)
+        return text.replace("\r\n", "\n")
 
     def written(self) -> list[tuple[Any, ...]]:
         found: list[tuple[Any, ...]] = []
@@ -278,7 +286,7 @@ class GitHubWorld:
                     found.append(("delete", name))
                 case ["api", path, "-f", given, *_] if path.endswith("/labels"):
                     number = int(path.split("/")[-2])
-                    found.append(("give", number, given.split("=", 1)[1]))
+                    found.append(("label", number, "+", [given.split("=", 1)[1]]))
                 case ["pr", "create", "--draft", "--base", base, "--head", head, *rest]:
                     title = rest[rest.index("--title") + 1]
                     found.append(("open change", base, head, title, next(bodies)))
@@ -304,8 +312,251 @@ class GitHubWorld:
         return found
 
 
-@pytest.fixture(params=["github"])
-def world(request: pytest.FixtureRequest, fake_gh: FakeGh) -> World:
+class GitLabWorld:
+    URL = "https://gitlab.com/o/r"
+    BASE = "projects/o%2Fr"
+    USER = 1
+
+    def __init__(self, fake: FakeGlab) -> None:
+        self.fake = fake
+        self.items: dict[int, dict[str, Any]] = {}
+        self.requests: dict[int, dict[str, Any]] = {}
+        self.project: dict[str, Any] = {
+            "web_url": self.URL,
+            "default_branch": "main",
+            "merge_method": "ff",
+            "squash_option": "default_off",
+        }
+        fake.on("GET", self.BASE, returns=self.project)
+        fake.on("GET", "user", returns={"id": self.USER})
+        for method in ("PUT", "DELETE"):
+            fake.on(method, self.BASE, returns={})
+        fake.on("POST", f"{self.BASE}/labels", returns={})
+        fake.on("POST", f"{self.BASE}/merge_requests", returns={})
+
+    def host(self) -> Host:
+        return gitlab.GitLab("o/r", "gitlab.com")
+
+    def _notes(self, url: str, comments: Sequence[tuple[str, str, str, bool]]) -> list:
+        notes = [
+            {
+                "id": index,
+                "author": {"username": author, "id": self.USER if own else 2},
+                "created_at": created_at,
+                "body": body,
+                "system": False,
+            }
+            for index, (author, created_at, body, own) in enumerate(comments, 1)
+        ]
+        system = {"id": 99, "author": {}, "body": "changed", "system": True}
+        return [*notes, system]
+
+    def issue(
+        self,
+        number: int,
+        *,
+        title: str = "",
+        labels: Sequence[Label] = (),
+        body: str = "",
+        state: str = "open",
+        waits_on: Sequence[tuple[int, str]] = (),
+        closed_by: Sequence[int] = (),
+        comments: Sequence[Comment] = (),
+    ) -> None:
+        url = f"{self.URL}/-/issues/{number}"
+        item = {
+            "iid": number,
+            "title": title,
+            "labels": [
+                {"name": x.name, "color": f"#{x.color}", "description": x.description}
+                for x in labels
+            ],
+            "description": body,
+            "state": "opened" if state == "open" else "closed",
+            "web_url": url,
+            "created_at": "2026-01-01T00:00:00Z",
+        }
+        self.items[number] = item
+        path = f"{self.BASE}/issues"
+        self.fake.on("GET", f"{path}?iids%5B%5D={number}", returns=[item])
+        closing = [
+            {"iid": n, "web_url": f"{self.URL}/-/merge_requests/{n}"} for n in closed_by
+        ]
+        other = {"iid": 98, "web_url": "https://gitlab.com/x/y/-/merge_requests/98"}
+        self.fake.on("GET", f"{path}/{number}/closed_by", returns=[*closing, other])
+        shown = [(c.author, c.created_at, c.body, c.own) for c in comments]
+        self.fake.on("GET", f"{path}/{number}/notes", returns=self._notes(url, shown))
+        self.fake.on("GET", path, returns=list(self.items.values()))
+        self.fake.on("POST", path, returns={"iid": number, "web_url": url})
+
+    def labels(self, *labels: Label) -> None:
+        listed = [
+            {"name": x.name, "color": f"#{x.color}", "description": x.description}
+            for x in labels
+        ]
+        self.fake.on("GET", f"{self.BASE}/labels", returns=listed)
+
+    def carrying(self, name: str, *issues: tuple[int, list[str]]) -> None:
+        found = [{"iid": n, "labels": names} for n, names in issues]
+        for kind, answer in (("issues", found), ("merge_requests", [])):
+            path = f"{self.BASE}/{kind}?per_page=100&labels={name}"
+            self.fake.on("GET", path, returns=answer)
+
+    def commit(self, sha: str, there: bool) -> None:
+        path = f"{self.BASE}/repository/commits/{sha}"
+        if there:
+            self.fake.on("GET", path, returns={"id": sha})
+        else:
+            self.fake.on("GET", path, fails="404 Not Found")
+
+    def run_link(self) -> str:
+        return f"{self.URL}/-/pipelines/123"
+
+    def settings(self, settings: Settings) -> None:
+        methods = settings.methods
+        squash = (
+            "always"
+            if methods == {"squash"}
+            else "default_off"
+            if "squash" in methods
+            else "never"
+        )
+        template = "%{title}\n\n%{description}"
+        self.project.update(
+            {
+                "default_branch": settings.default_branch,
+                "merge_method": "ff" if "rebase" in methods else "merge",
+                "squash_option": squash,
+                "remove_source_branch_after_merge": settings.deletes_merged,
+                "squash_commit_template": template
+                if "squash" in settings.describing
+                else None,
+                "merge_commit_template": template
+                if "merge" in settings.describing
+                else None,
+            }
+        )
+
+    def change_request(
+        self,
+        number: int,
+        *,
+        head: str,
+        state: str = "open",
+        draft: bool = False,
+        merged_at: str = "",
+        from_fork: bool = False,
+        body: str = "",
+        closes: Sequence[int] = (),
+        comments: Sequence[tuple[str, str, bool]] = (),
+    ) -> None:
+        url = f"{self.URL}/-/merge_requests/{number}"
+        item = {
+            "iid": number,
+            "web_url": url,
+            "title": "Draft: Trips" if draft else "Trips",
+            "state": "opened" if state == "open" else state,
+            "draft": draft,
+            "merged_at": merged_at or None,
+            "target_branch": "develop",
+            "source_branch": head,
+            "source_project_id": 2 if from_fork else 1,
+            "target_project_id": 1,
+            "description": body,
+            "head_pipeline": None,
+        }
+        self.requests[number] = item
+        path = f"{self.BASE}/merge_requests"
+        self.fake.on("GET", f"{path}/{number}", returns=item)
+        issues = [{"iid": n, "web_url": f"{self.URL}/-/issues/{n}"} for n in closes]
+        other = {"iid": 99, "web_url": "https://gitlab.com/x/y/-/issues/99"}
+        self.fake.on("GET", f"{path}/{number}/closes_issues", returns=[*issues, other])
+        shown = [(a, "2026-01-01T00:00:00Z", b, own) for a, b, own in comments]
+        self.fake.on("GET", f"{path}/{number}/notes", returns=self._notes(url, shown))
+        listed = f"{path}?per_page=100&source_branch={head}"
+        mine = [r for r in self.requests.values() if r["source_branch"] == head]
+        opened = [r for r in mine if r["state"] == "opened"]
+        self.fake.on("GET", listed, returns=mine)
+        self.fake.on("GET", f"{listed}&state=opened", returns=opened)
+        self.fake.on("POST", path, returns={"iid": number, "web_url": url})
+        self.fake.on("POST", f"{path}/{number}/notes", returns={"id": 7})
+
+    def merge_text(self, text: str) -> str:
+        return ""
+
+    def written(self) -> list[tuple[Any, ...]]:
+        found: list[tuple[Any, ...]] = []
+        for method, path, sent in self.fake.calls:
+            if method == "GET":
+                continue
+            where = path.removeprefix(f"{self.BASE}/")
+            parts = where.split("/")
+            sent = sent or {}
+            match method, parts:
+                case "PUT", ["issues" | "merge_requests", number] if (
+                    "add_labels" in sent or "remove_labels" in sent
+                ):
+                    sign = "+" if "add_labels" in sent else "-"
+                    names = sent.get("add_labels") or sent["remove_labels"]
+                    found.append(("label", int(number), sign, names.split(",")))
+                case "PUT", ["issues", number]:
+                    found.append(("body", int(number), sent["description"]))
+                case "POST", ["issues"]:
+                    labels = sent["labels"].split(",") if sent["labels"] else []
+                    found.append(("open", sent["title"], labels, sent["description"]))
+                case "POST", ["labels"]:
+                    look = (sent["color"].lstrip("#"), sent["description"])
+                    found.append(("put", Label(sent["name"], *look)))
+                case "PUT", ["labels", old]:
+                    look = (sent["color"].lstrip("#"), sent["description"])
+                    found.append(
+                        ("rename", unquote(old), Label(sent["new_name"], *look))
+                    )
+                case "DELETE", ["labels", name]:
+                    found.append(("delete", unquote(name)))
+                case "POST", ["merge_requests"]:
+                    title = sent["title"].removeprefix("Draft: ")
+                    base, head = sent["target_branch"], sent["source_branch"]
+                    found.append(
+                        ("open change", base, head, title, sent["description"])
+                    )
+                case "PUT", ["merge_requests", number, "merge"]:
+                    squash = "squash" if sent["squash"] else None
+                    kind = squash or self._base()
+                    message = sent.get(f"{kind}_commit_message") or sent.get(
+                        "merge_commit_message"
+                    )
+                    found.append(("merge", int(number), kind, message))
+                case "PUT", ["merge_requests", number] if sent == {
+                    "title": self.requests[int(number)]["title"].removeprefix("Draft: ")
+                }:
+                    found.append(("ready", int(number)))
+                case "PUT", ["merge_requests", number]:
+                    title = sent.get("title")
+                    found.append(
+                        ("edit change", int(number), title, sent.get("description"))
+                    )
+                case "POST", ["merge_requests", number, "notes"]:
+                    found.append(("comment", int(number), sent["body"]))
+                case "PUT", [kind, number, "notes", note]:
+                    url = f"{self.URL}/-/{kind}/{number}#note_{note}"
+                    found.append(("edit comment", url, sent["body"]))
+                case "DELETE", [kind, number, "notes", note]:
+                    found.append(
+                        ("delete comment", f"{self.URL}/-/{kind}/{number}#note_{note}")
+                    )
+        return found
+
+    def _base(self) -> str:
+        return "rebase" if self.project["merge_method"] == "ff" else "merge"
+
+
+@pytest.fixture(params=["github", "gitlab"])
+def world(
+    request: pytest.FixtureRequest, fake_gh: FakeGh, fake_glab: FakeGlab
+) -> World:
+    if request.param == "gitlab":
+        return GitLabWorld(fake_glab)
     return GitHubWorld(fake_gh)
 
 
@@ -323,15 +574,21 @@ def test_an_issue_is_read_in_pacenotes_words(world: World) -> None:
         comments=[mine, theirs],
     )
 
-    found = world.host().issue(7, comments=True)
+    host = world.host()
+
+    found = host.issue(7, comments=True)
 
     assert (found.number, found.title, found.state) == (7, "Inbox", "open")
     assert found.labels == ("type:bug", "priority:high")
     assert [label.name for label in found.host_labels] == ["type:bug", "P1"]
     assert found.body == "text\nmore"
-    assert (found.waits_on, found.blockers) == (("#2",), (2, 3))
+    waits = ((), ()) if WAITS_ON in host.lacks else (("#2",), (2, 3))
+    assert (found.waits_on, found.blockers) == waits
     assert found.closed_by == (9,)
-    assert found.comments == (mine, theirs)
+    assert [(c.author, c.created_at, c.body, c.own) for c in found.comments] == [
+        (c.author, c.created_at, c.body, c.own) for c in (mine, theirs)
+    ]
+    assert all(c.url for c in found.comments)
 
 
 def test_a_closed_issue_says_so(world: World) -> None:
@@ -368,16 +625,18 @@ def test_an_issue_is_written_label_wait_and_body(world: World) -> None:
     world.issue(5)
     host = world.host()
 
+    waits = WAITS_ON not in host.lacks
+
     host.label(5, add=["size:S"], remove=["size:M"])
-    host.wait_on(5, add=[2, 3])
-    host.wait_on(5, remove=[4])
+    if waits:
+        host.wait_on(5, add=[2, 3])
+        host.wait_on(5, remove=[4])
     host.edit_body(5, "new text")
 
     assert world.written() == [
         ("label", 5, "+", ["size:S"]),
         ("label", 5, "-", ["size:M"]),
-        ("wait", 5, "+", ["2", "3"]),
-        ("wait", 5, "-", ["4"]),
+        *([("wait", 5, "+", ["2", "3"]), ("wait", 5, "-", ["4"])] if waits else []),
         ("body", 5, "new text"),
     ]
 
@@ -390,17 +649,17 @@ def test_the_repositorys_labels_are_read_and_written(world: World) -> None:
 
     assert host.labels() == [ours, Label("area:ui", "000000", "")]
     assert host.carrying("old", closed=True, change_requests=True) == [
-        (3, ["old", "bug"])
+        (3, ["old", "bug"], False)
     ]
     host.put_label(ours)
     host.rename_label("small", ours)
-    host.give_label(3, "size:S")
+    host.give_label(3, "size:S", change_request=False)
     host.delete_label("old")
 
     assert world.written() == [
         ("put", ours),
         ("rename", "small", ours),
-        ("give", 3, "size:S"),
+        ("label", 3, "+", ["size:S"]),
         ("delete", "old"),
     ]
 
@@ -435,18 +694,18 @@ def test_a_link_into_the_code_reads_back_as_it_was_given(world: World) -> None:
 
 
 def test_the_repositorys_settings_are_read(world: World) -> None:
-    every = Settings(
+    merging = Settings(
         "develop",
-        methods=frozenset({"squash", "rebase", "merge"}),
+        methods=frozenset({"squash", "merge"}),
         describing=frozenset({"squash", "merge"}),
         deletes_merged=True,
     )
-    none = Settings("main")
+    rebasing = Settings("main", methods=frozenset({"rebase"}))
+    squashing = Settings("main", frozenset({"squash"}), frozenset({"squash"}))
 
-    world.settings(every)
-    assert world.host().settings() == every
-    world.settings(none)
-    assert world.host().settings() == none
+    for settings in (merging, rebasing, squashing):
+        world.settings(settings)
+        assert world.host().settings() == settings
 
 
 def test_a_change_request_is_read_in_pacenotes_words(world: World) -> None:
@@ -507,7 +766,7 @@ def test_a_change_request_is_opened_edited_made_ready_and_merged(
     world: World,
 ) -> None:
     world.change_request(9, head="trips")
-    world.merge_text("Body.\r\n\r\nCo-authored-by: A <a@b.c>")
+    written = world.merge_text("Body.\r\n\r\nCo-authored-by: A <a@b.c>")
     host = world.host()
 
     opened = host.open_change_request("develop", "trips", "Title", "Body")
@@ -521,7 +780,7 @@ def test_a_change_request_is_opened_edited_made_ready_and_merged(
 
     assert (opened.number, opened.draft) == (9, True)
     assert opened.url.endswith("9")
-    assert message == "Body.\n\nCo-authored-by: A <a@b.c>"
+    assert message == written
     assert world.written() == [
         ("open change", "develop", "trips", "Title", "Body"),
         ("edit change", 9, "New", None),
@@ -560,18 +819,18 @@ def _sources() -> Iterator[tuple[str, str]]:
             )
 
 
-def test_no_code_outside_the_adapter_names_githubs_own_words() -> None:
+def test_no_code_outside_the_adapters_names_a_hosts_own_words() -> None:
     found = [
         f"{name}: {hit[0]}"
         for name, text in _sources()
-        for hit in GITHUB_WORDS.finditer(text)
+        for hit in HOST_WORDS.finditer(text)
     ]
 
     assert found == []
     assert len(list(_sources())) > 30
 
 
-def test_the_closing_link_is_the_one_github_word_left_out() -> None:
+def test_the_closing_link_is_the_one_host_word_left_out() -> None:
     assert CLOSING_LINK in (SOURCE / "description.py").read_text(encoding="utf-8")
 
 

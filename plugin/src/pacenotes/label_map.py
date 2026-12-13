@@ -79,7 +79,7 @@ def step(
     for mapping in mappings:
         labelled, left = [], 0
         carrying = host.carrying(mapping.old, closed=False, change_requests=False)
-        for number, labels in carrying:
+        for number, labels, _ in carrying:
             has = [renamed.get(x.lower(), x) for x in [*labels, *given.get(number, [])]]
             if any(name in OURS and group(name) == mapping.group for name in has):
                 left += 1

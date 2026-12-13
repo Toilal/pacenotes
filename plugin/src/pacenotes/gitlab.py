@@ -1,0 +1,411 @@
+"""GitLab, the second host: the only code that knows GitLab's REST API, its fields and
+its links. It goes through `glab api`, with the user's login and host."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from functools import cached_property
+from typing import Any
+from urllib.parse import quote, urlencode
+
+from pacenotes import glab
+from pacenotes.host import (
+    CLOSED,
+    FAILED,
+    MERGED,
+    OPEN,
+    PASSED,
+    PENDING,
+    SKIPPED,
+    WAITS_ON,
+    ChangeRequest,
+    Check,
+    HostError,
+    Settings,
+    Words,
+)
+from pacenotes.issues import Comment, Issue
+from pacenotes.schema import Label
+from pacenotes.templates import GITLAB_LAYOUT
+
+STATES = {"opened": OPEN, "closed": CLOSED, "merged": MERGED, "locked": OPEN}
+JOBS = {
+    "success": PASSED,
+    "failed": FAILED,
+    "canceled": FAILED,
+    "skipped": SKIPPED,
+    "manual": SKIPPED,
+}
+RUNNING = {"created", "pending", "running", "preparing", "waiting_for_resource"}
+DRAFT = re.compile(r"^\s*(?:\[draft\]|\(draft\)|draft:)\s*", re.I)
+NOTE = re.compile(r"/-/(issues|merge_requests)/(\d+)#note_(\d+)$")
+RUN = re.compile(r"https://\S+/-/(?:pipelines|jobs)/\d+")
+DESCRIPTION = "%{description}"
+
+
+def label_of(item: Mapping[str, Any] | str) -> Label:
+    if isinstance(item, str):
+        return Label(item, "", "")
+    return Label(
+        str(item["name"]),
+        str(item.get("color") or "").lstrip("#"),
+        str(item.get("description") or ""),
+    )
+
+
+def _text(value: Any) -> str:
+    return str(value or "").replace("\r\n", "\n")
+
+
+def home_of(url: str) -> str:
+    return re.split(r"/-/(?:issues|merge_requests)/", url, maxsplit=1)[0]
+
+
+def _numbers(items: Sequence[Mapping[str, Any]], within: str) -> tuple[int, ...]:
+    """The numbers of the items whose address is under `within`."""
+    return tuple(
+        int(item["iid"])
+        for item in items
+        if str(item.get("web_url", "")).startswith(within)
+    )
+
+
+def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest:
+    return ChangeRequest(
+        number=int(item.get("iid") or number),
+        url=str(item.get("web_url", "")),
+        state=STATES.get(str(item.get("state")), OPEN),
+        draft=bool(item.get("draft") or item.get("work_in_progress")),
+        merged_at=str(item.get("merged_at") or ""),
+        base=str(item.get("target_branch") or ""),
+        head=str(item.get("source_branch") or ""),
+        from_fork=item.get("source_project_id") != item.get("target_project_id"),
+        body=_text(item.get("description")),
+    )
+
+
+class GitLabAddresses:
+    def __init__(self, home: str) -> None:
+        self.home = home
+
+    def file(self, commit: str, path: str, line: int = 0, last: int = 0) -> str:
+        anchor = f"#L{line}" if line else ""
+        if line and last > line:
+            anchor += f"-{last}"
+        return f"{self.home}/-/blob/{commit}/{quote(path)}{anchor}"
+
+    def commit(self, sha: str) -> str:
+        return f"{self.home}/-/commit/{sha}" if self.home and sha else ""
+
+    def compare(self, start: str, end: str) -> str:
+        if not (self.home and start and end) or start == end:
+            return ""
+        return f"{self.home}/-/compare/{start}...{end}"
+
+    def is_run(self, text: str) -> bool:
+        return bool(RUN.search(text))
+
+
+class GitLab:
+    """The host through `glab api`: `project`, its full path, on `hostname`."""
+
+    name = "GitLab"
+    lacks = frozenset({WAITS_ON})
+    words = Words("merge request", "MR", "!")
+    layout = GITLAB_LAYOUT
+
+    def __init__(self, project: str, hostname: str) -> None:
+        self.project = project
+        self.hostname = hostname
+        self.base = f"projects/{quote(project, safe='')}"
+
+    def _get(self, path: str = "", **query: Any) -> Any:
+        return glab.get(self._path(path, query), self.hostname)
+
+    def _pages(self, path: str, **query: Any) -> list[Any]:
+        return glab.pages(self._path(path, {"per_page": 100, **query}), self.hostname)
+
+    def _send(
+        self, method: str, path: str, fields: Mapping[str, Any] | None = None
+    ) -> Any:
+        return glab.send(method, self._path(path, {}), self.hostname, fields)
+
+    def _path(self, path: str, query: Mapping[str, Any]) -> str:
+        where = f"{self.base}/{path}".rstrip("/")
+        given = {key: value for key, value in query.items() if value is not None}
+        return f"{where}?{urlencode(given)}" if given else where
+
+    @cached_property
+    def _project(self) -> Mapping[str, Any]:
+        return dict(self._get())
+
+    @cached_property
+    def _user(self) -> int:
+        return int(glab.get("user", self.hostname)["id"])
+
+    def _comments(self, path: str, url: str) -> tuple[Comment, ...]:
+        return tuple(
+            Comment(
+                author=str((note.get("author") or {}).get("username", "")),
+                created_at=str(note.get("created_at", "")),
+                body=_text(note.get("body")),
+                url=f"{url}#note_{note['id']}",
+                own=(note.get("author") or {}).get("id") == self._user,
+            )
+            for note in self._pages(f"{path}/notes", sort="asc", order_by="created_at")
+            if not note.get("system")
+        )
+
+    def _issue_of(self, item: Mapping[str, Any], number: int = 0) -> Issue:
+        state = OPEN if item.get("state") == "opened" else CLOSED
+        return Issue(
+            number=int(item.get("iid") or number),
+            title=str(item.get("title", "")),
+            host_labels=tuple(label_of(label) for label in item.get("labels") or []),
+            created_at=str(item.get("created_at", "")),
+            url=str(item.get("web_url", "")),
+            body=_text(item.get("description")),
+            state=state,
+            closed_as="" if state == OPEN else "done",
+            closed_at=str(item.get("closed_at") or ""),
+        )
+
+    @staticmethod
+    def logged_in(hostname: str) -> bool:
+        return glab.logged_in(hostname)
+
+    def issue(self, number: int, *, comments: bool = False) -> Issue:
+        asked = {"iids[]": number, "with_labels_details": "true"}
+        items = self._get("issues", **asked)
+        if not items:
+            raise HostError(f"no issue #{number} in {self.project}")
+        found = self._issue_of(items[0], number)
+        within = f"{home_of(found.url)}/-/merge_requests/"
+        closing = self._pages(f"issues/{number}/closed_by")
+        notes = self._comments(f"issues/{number}", found.url) if comments else ()
+        return replace(found, closed_by=_numbers(closing, within), comments=notes)
+
+    def issues(
+        self, *, closed: bool = False, words: str = "", limit: int = 500
+    ) -> list[Issue]:
+        found = self._pages(
+            "issues",
+            state=None if closed else "opened",
+            search=words or None,
+            order_by="created_at",
+            sort="asc",
+            with_labels_details="true",
+        )
+        return [self._issue_of(item) for item in found[:limit]]
+
+    def open_issue(self, title: str, body: str, labels: Sequence[str]) -> Issue:
+        fields = {"title": title, "description": body, "labels": ",".join(labels)}
+        item = self._send("POST", "issues", fields)
+        return Issue(
+            number=int(item["iid"]),
+            title=title,
+            host_labels=(),
+            created_at="",
+            url=str(item["web_url"]),
+        )
+
+    def edit_body(self, number: int, body: str) -> None:
+        self._send("PUT", f"issues/{number}", {"description": body})
+
+    def label(
+        self, number: int, *, add: Sequence[str] = (), remove: Sequence[str] = ()
+    ) -> None:
+        for field, names in (("add_labels", add), ("remove_labels", remove)):
+            if names:
+                self._send("PUT", f"issues/{number}", {field: ",".join(names)})
+
+    def wait_on(
+        self, number: int, *, add: Sequence[int] = (), remove: Sequence[int] = ()
+    ) -> None:
+        raise HostError(f"{self.name} has no {WAITS_ON}")
+
+    def labels(self) -> list[Label]:
+        found = self._pages("labels", include_ancestor_groups="false")
+        return [label_of(item) for item in found]
+
+    def _label_fields(self, label: Label) -> dict[str, str]:
+        return {"color": f"#{label.color}", "description": label.description}
+
+    def put_label(self, label: Label) -> None:
+        try:
+            self._send(
+                "POST", "labels", {"name": label.name, **self._label_fields(label)}
+            )
+        except glab.GlabError as error:
+            if "409" not in str(error):
+                raise
+            self._send(
+                "PUT", f"labels/{quote(label.name, safe='')}", self._label_fields(label)
+            )
+
+    def rename_label(self, old: str, label: Label) -> None:
+        fields = {"new_name": label.name, **self._label_fields(label)}
+        self._send("PUT", f"labels/{quote(old, safe='')}", fields)
+
+    def delete_label(self, name: str) -> None:
+        self._send("DELETE", f"labels/{quote(name, safe='')}")
+
+    def carrying(
+        self, name: str, *, closed: bool, change_requests: bool
+    ) -> list[tuple[int, list[str], bool]]:
+        state = None if closed else "opened"
+        found = [
+            (int(item["iid"]), [str(x) for x in item.get("labels") or []], False)
+            for item in self._pages("issues", labels=name, state=state)
+        ]
+        if change_requests:
+            found += [
+                (int(item["iid"]), [str(x) for x in item.get("labels") or []], True)
+                for item in self._pages("merge_requests", labels=name, state=state)
+            ]
+        return found
+
+    def give_label(self, number: int, name: str, *, change_request: bool) -> None:
+        kind = "merge_requests" if change_request else "issues"
+        self._send("PUT", f"{kind}/{number}", {"add_labels": name})
+
+    def has_commit(self, sha: str) -> bool:
+        try:
+            self._get(f"repository/commits/{sha}")
+        except glab.GlabError as error:
+            if "404" in str(error):
+                return False
+            raise
+        return True
+
+    def links(self, issue_url: str | None = None) -> GitLabAddresses:
+        if issue_url is None:
+            return GitLabAddresses(str(self._project["web_url"]))
+        return GitLabAddresses(home_of(issue_url))
+
+    def settings(self) -> Settings:
+        item = self._project
+        base = "rebase" if item.get("merge_method") == "ff" else "merge"
+        squash = str(item.get("squash_option") or "default_off")
+        methods = {"squash"} if squash == "always" else {base}
+        if squash not in ("always", "never"):
+            methods.add("squash")
+        templates = {
+            "squash": item.get("squash_commit_template"),
+            "merge": item.get("merge_commit_template"),
+        }
+        return Settings(
+            default_branch=str(item.get("default_branch") or ""),
+            methods=frozenset(methods),
+            describing=frozenset(
+                name
+                for name, template in templates.items()
+                if name in methods and DESCRIPTION in str(template or "")
+            ),
+            deletes_merged=bool(item.get("remove_source_branch_after_merge")),
+        )
+
+    def change_requests(
+        self, branch: str, *, closed: bool = False
+    ) -> list[ChangeRequest]:
+        state = None if closed else "opened"
+        found = self._pages("merge_requests", source_branch=branch, state=state)
+        return [change_request_of(item) for item in found]
+
+    def change_request(self, number: int) -> ChangeRequest:
+        found = change_request_of(self._get(f"merge_requests/{number}"), number)
+        within = f"{home_of(found.url)}/-/issues/"
+        closing = self._pages(f"merge_requests/{number}/closes_issues")
+        notes = self._comments(f"merge_requests/{number}", found.url)
+        return replace(found, closes=_numbers(closing, within), comments=notes)
+
+    def state(self, number: int) -> str:
+        return STATES.get(str(self._get(f"merge_requests/{number}")["state"]), OPEN)
+
+    def open_change_request(
+        self, base: str, head: str, title: str, body: str
+    ) -> ChangeRequest:
+        fields = {
+            "source_branch": head,
+            "target_branch": base,
+            "title": f"Draft: {title}",
+            "description": body,
+        }
+        item = self._send("POST", "merge_requests", fields)
+        return ChangeRequest(
+            int(item["iid"]),
+            str(item["web_url"]),
+            draft=True,
+            base=base,
+            head=head,
+            body=body,
+        )
+
+    def edit_change_request(
+        self, number: int, *, title: str | None = None, body: str | None = None
+    ) -> None:
+        fields: dict[str, str] = {}
+        if title is not None:
+            draft = self._get(f"merge_requests/{number}").get("draft")
+            fields["title"] = f"Draft: {title}" if draft else title
+        if body is not None:
+            fields["description"] = body
+        if fields:
+            self._send("PUT", f"merge_requests/{number}", fields)
+
+    def mark_ready(self, number: int) -> None:
+        title = str(self._get(f"merge_requests/{number}")["title"])
+        self._send("PUT", f"merge_requests/{number}", {"title": DRAFT.sub("", title)})
+
+    def merge_message(self, number: int, method: str) -> str:
+        return ""
+
+    def merge(self, number: int, method: str, message: str | None = None) -> None:
+        item = self._get(f"merge_requests/{number}")
+        fields: dict[str, Any] = {"squash": method == "squash"}
+        if message is not None:
+            key = (
+                "squash_commit_message"
+                if method == "squash"
+                else "merge_commit_message"
+            )
+            fields[key] = message
+        pipeline = item.get("head_pipeline") or {}
+        if pipeline.get("status") in RUNNING:
+            fields["merge_when_pipeline_succeeds"] = True
+        self._send("PUT", f"merge_requests/{number}/merge", fields)
+
+    def comment(self, number: int, body: str) -> str:
+        url = f"{self._project['web_url']}/-/merge_requests/{number}"
+        note = self._send("POST", f"merge_requests/{number}/notes", {"body": body})
+        return f"{url}#note_{note['id']}"
+
+    def _note(self, comment: Comment) -> str:
+        found = NOTE.search(comment.url)
+        if not found:
+            raise HostError(f"{comment.url} is no comment of {self.name}")
+        kind, number, note = found.groups()
+        return f"{kind}/{number}/notes/{note}"
+
+    def edit_comment(self, comment: Comment, body: str) -> None:
+        self._send("PUT", self._note(comment), {"body": body})
+
+    def delete_comment(self, comment: Comment) -> None:
+        self._send("DELETE", self._note(comment))
+
+    def checks(self, number: int) -> list[Check]:
+        pipeline = self._get(f"merge_requests/{number}").get("head_pipeline") or {}
+        if not pipeline:
+            return []
+        return [
+            Check(
+                str(job["name"]),
+                SKIPPED
+                if job.get("status") == "failed" and job.get("allow_failure")
+                else JOBS.get(str(job.get("status")), PENDING),
+                str(job.get("web_url") or ""),
+            )
+            for job in self._pages(f"pipelines/{pipeline['id']}/jobs")
+        ]

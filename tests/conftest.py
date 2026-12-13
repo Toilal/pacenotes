@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import config, gh, git
+from pacenotes import config, gh, git, github, glab, hosts
 
 
 @pytest.fixture(autouse=True)
@@ -39,6 +39,16 @@ def no_real_gh(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(subprocess, "Popen", refused)
 
 
+@pytest.fixture(autouse=True)
+def github_host(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A command goes through GitHub, without looking at a checkout, unless the test
+    is marked `real_host`."""
+    if not request.node.get_closest_marker("real_host"):
+        monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(repo))
+
+
 Answer = Callable[[list[str]], Any]
 
 
@@ -53,7 +63,9 @@ class FakeGh:
     def on(self, *prefix: str, returns: Any = "", fails: str | None = None) -> None:
         self.answers[prefix] = gh.GhError(fails) if fails is not None else returns
 
-    def run(self, args: Sequence[str], repo: str | None = None) -> str:
+    def run(
+        self, args: Sequence[str], repo: str | None = None, accept: Any = ()
+    ) -> str:
         call = [*args, *(["--repo", repo] if repo else [])]
         self.calls.append(call)
         if args[0] == "api" and args[1].endswith("/"):
@@ -105,6 +117,51 @@ class FakeGit:
 def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     fake = FakeGit()
     monkeypatch.setattr(git, "run", fake.run)
+    return fake
+
+
+@dataclass
+class FakeGlab:
+    """Answers `glab api` calls by their method and the leading part of their
+    endpoint, and records them with the fields they send."""
+
+    answers: dict[tuple[str, str], Any] = field(default_factory=dict)
+    calls: list[tuple[str, str, Any]] = field(default_factory=list)
+    hostnames: set[str] = field(default_factory=set)
+
+    def on(
+        self, method: str, path: str, returns: Any = None, fails: str | None = None
+    ) -> None:
+        self.answers[(method, path)] = (
+            glab.GlabError(fails) if fails is not None else returns
+        )
+
+    def run(self, args: Sequence[str], hostname: str) -> str:
+        path, *options = args
+        method = options[options.index("-X") + 1] if "-X" in options else "GET"
+        sent = None
+        if "--input" in options:
+            given = options[options.index("--input") + 1]
+            sent = json.loads(Path(given).read_text(encoding="utf-8"))
+        self.calls.append((method, path, sent))
+        self.hostnames.add(hostname)
+        known = [
+            (m, p)
+            for m, p in self.answers
+            if m == method and (path == p or path.startswith((f"{p}/", f"{p}?")))
+        ]
+        if not known:
+            raise AssertionError(f"unexpected glab call: {method} {path}")
+        answer = self.answers[max(known, key=lambda key: len(key[1]))]
+        if isinstance(answer, glab.GlabError):
+            raise answer
+        return answer if isinstance(answer, str) else json.dumps(answer)
+
+
+@pytest.fixture
+def fake_glab(monkeypatch: pytest.MonkeyPatch) -> FakeGlab:
+    fake = FakeGlab()
+    monkeypatch.setattr(glab, "run", fake.run)
     return fake
 
 

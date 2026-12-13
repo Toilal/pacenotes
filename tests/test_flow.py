@@ -14,11 +14,11 @@ from pacenotes.commands.merge import method
 from pacenotes.description import closes, with_closes
 from pacenotes.host import Settings
 from pacenotes.sections import fill, tick
-from pacenotes.templates import render, split_frontmatter
+from pacenotes.templates import render, split_meta
 
 from .conftest import FakeGh, FakeGit, issue
 
-FEATURE = split_frontmatter(render("feature"))[1]
+FEATURE = split_meta(render("feature"))[1]
 ACCEPTED = fill(
     FEATURE,
     {
@@ -176,7 +176,7 @@ def test_check_ready_sets_a_bug_ready_though_its_template_has_no_box(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bug = fill(
-        split_frontmatter(render("bug"))[1],
+        split_meta(render("bug"))[1],
         {"acceptance": "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When x, then y."},
     )
     fake_gh.on("issue", "view", returns={"body": bug, "labels": []})

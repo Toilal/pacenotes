@@ -19,8 +19,8 @@ from typing import Any
 from pacenotes import config
 from pacenotes.templates import (
     DEFAULT_LANG,
-    TEMPLATE_DIR,
     glance,
+    issue_templates,
     languages,
     locale,
     marked,
@@ -117,7 +117,7 @@ def asked_in(cwd: object) -> bool:
     root = repo_root(start)
     if root is None:
         return False
-    templates = sorted((root / TEMPLATE_DIR).glob("*.md"))
+    templates = issue_templates(root)
     set_up = (root / config.REPO_FILE).is_file() or any(
         marked(glance(path)) for path in templates
     )

@@ -1,6 +1,6 @@
 """The templates of the issues, one structure per kind, and of the pull requests: their
-words from a locale file, their sections anchored by comments GitHub does not show, so
-the skills find them in any language."""
+words from a locale file, their sections anchored by comments the host does not show,
+so the skills find them in any language; where each host reads them."""
 
 from __future__ import annotations
 
@@ -19,16 +19,39 @@ from pacenotes.sections import parse
 
 LOCALES = Path(__file__).parent / "locales"
 DEFAULT_LANG = "en"
-TEMPLATE_DIR = Path(".github") / "ISSUE_TEMPLATE"
 PR = "pr"
-PR_TEMPLATE = Path(".github") / "pull_request_template.md"
 PR_FOLDERS = (".github", "", "docs")
+MR_FOLDER = Path(".gitlab") / "merge_request_templates"
 MARKER = re.compile(r"^<!-- pacenotes:template ([a-z]+) -->[ \t]*$", re.M)
 LANG = re.compile(
     r"^<!-- pacenotes:lang ([A-Za-z]+(?:[-_][A-Za-z0-9]+)*) -->[ \t]*$", re.M
 )
 LANG_CODE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]+)*")
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n+", re.S)
+QUICK_LABELS = re.compile(
+    r"^/label((?:[ \t]+~(?:\"[^\"\n]+\"|[^\s\"]+))+)[ \t]*\n?", re.M
+)
+QUICK_LABEL = re.compile(r'~(?:"([^"\n]+)"|([^\s"]+))')
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Where a host reads a repository's templates: its issue templates' folder, its
+    pull request template, and whether a template sets its labels by a quick action
+    rather than in its front matter."""
+
+    issues: Path
+    change_request: Path
+    quick_labels: bool = False
+
+
+GITHUB_LAYOUT = Layout(
+    Path(".github") / "ISSUE_TEMPLATE", Path(".github") / "pull_request_template.md"
+)
+GITLAB_LAYOUT = Layout(
+    Path(".gitlab") / "issue_templates", MR_FOLDER / "Default.md", quick_labels=True
+)
+LAYOUTS = (GITHUB_LAYOUT, GITLAB_LAYOUT)
 
 EMOJIS = {
     "brief": "🗣️",
@@ -229,7 +252,7 @@ def _repo_told(root: Path | None) -> str:
     """What the first of the repository's own templates to tell one tells, else ''."""
     found = [repo_template(root, kind) for kind in (*KINDS, PR)] if root else []
     for own in filter(None, found):
-        told = _told(split_frontmatter(glance(own))[1])
+        told = _told(split_meta(glance(own))[1])
         if told:
             return told
     return ""
@@ -261,13 +284,14 @@ def _content(section: str, kind: str, words: dict[str, Any]) -> list[str]:
     return []
 
 
-def render(kind: str, lang: str = DEFAULT_LANG) -> str:
-    """The template file as GitHub reads it, an issue's with its front matter. It says
-    `lang`, in the words of its locale."""
+def render(kind: str, lang: str = DEFAULT_LANG, layout: Layout = GITHUB_LAYOUT) -> str:
+    """The template file as the host of `layout` reads it, an issue's setting its
+    labels. It says `lang`, in the words of its locale."""
     spec = KINDS.get(kind, PULL_REQUEST)
     words_in = locale_for(lang)
+    front = kind != PR and not layout.quick_labels
     lines = [
-        *([] if kind == PR else _frontmatter(kind, words_in)),
+        *(_frontmatter(kind, words_in) if front else []),
         f"<!-- pacenotes:template {kind} -->",
         lang_comment(lang),
         "",
@@ -286,6 +310,8 @@ def render(kind: str, lang: str = DEFAULT_LANG) -> str:
         lines += ["", "---", ""]
     if kind == PR:
         lines += [CLOSES, "Closes #", ""]
+    elif layout.quick_labels:
+        lines += [" ".join(["/label", *(f'~"{x}"' for x in KINDS[kind].labels)]), ""]
     return "\n".join(lines)
 
 
@@ -301,11 +327,21 @@ def _frontmatter(kind: str, words_in: str) -> list[str]:
     ]
 
 
-def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
-    """The front matter's `labels`, `name` and `about`, and the body after it."""
+def split_meta(text: str) -> tuple[dict[str, Any], str]:
+    """The front matter's `labels`, `name` and `about`, and the body after it; without
+    one, the labels the body's `/label` lines set, and the body without them."""
     found = FRONTMATTER.match(text)
     if not found:
-        return {}, text
+        actions = markdown.outside_code(QUICK_LABELS, text)
+        if not actions:
+            return {}, text
+        quick = [
+            a or b for action in actions for a, b in QUICK_LABEL.findall(action[1])
+        ]
+        body = text
+        for action in reversed(actions):
+            body = body[: action.start()] + body[action.end() :]
+        return {"labels": quick}, body.rstrip("\n") + "\n"
     meta: dict[str, Any] = {}
     for line in found.group(1).splitlines():
         key, _, value = line.partition(":")
@@ -333,7 +369,7 @@ def body_for(
     lang = asked(lang)
     own = repo_template(root, kind) if root else None
     if own is not None and root is not None:
-        meta, body = split_frontmatter(content(own))
+        meta, body = split_meta(content(own))
         source = str(own.relative_to(root))
         told = lang or _told(body) or _repo_told(root)
         header = parse(body)[0]
@@ -344,7 +380,7 @@ def body_for(
             body = f"{body[:at]}\n{line}{body[at:]}" if marker else f"{line}\n{body}"
     else:
         lang = lang or repo_language(root)
-        meta, body = split_frontmatter(render(kind, lang))
+        meta, body = split_meta(render(kind, lang))
         source = f"pacenotes ({lang})"
     labels = meta.get("labels", list(KINDS.get(kind, PULL_REQUEST).labels))
     if isinstance(labels, str):
@@ -368,7 +404,7 @@ def sections_of(
     own = repo_template(root, kind) if root else None
     if own is None:
         return KINDS[kind].sections
-    return tuple(section.id for section in parse(split_frontmatter(content(own))[1])[1])
+    return tuple(section.id for section in parse(split_meta(content(own))[1])[1])
 
 
 def repo_root(start: Path) -> Path | None:
@@ -381,8 +417,8 @@ def repo_root(start: Path) -> Path | None:
 def repo_template(root: Path, kind: str) -> Path | None:
     """The repository's own template of that kind: a file of its issue templates, or
     of its pull request ones, carrying pacenotes' marker for it."""
-    files = pr_templates(root) if kind == PR else (root / TEMPLATE_DIR).glob("*.md")
-    for path in sorted(files):
+    files = pr_templates(root) if kind == PR else issue_templates(root)
+    for path in files:
         if marked(glance(path)) == kind:
             return path
     return None
@@ -395,8 +431,14 @@ def marked(text: str) -> str:
     return found[0][1] if found else ""
 
 
+def issue_templates(root: Path) -> list[Path]:
+    """The files each host reads as issue templates."""
+    return [path for x in LAYOUTS for path in sorted((root / x.issues).glob("*.md"))]
+
+
 def pr_templates(root: Path) -> list[Path]:
-    """The files GitHub reads as pull request templates, in any case."""
+    """The files each host reads as pull request templates: GitHub's in any case,
+    then GitLab's, its default first."""
     found = []
     for folder in (root / name for name in PR_FOLDERS):
         for path in sorted(folder.iterdir()) if folder.is_dir() else []:
@@ -404,6 +446,9 @@ def pr_templates(root: Path) -> list[Path]:
                 found += sorted(path.iterdir())
             elif path.stem.lower() == "pull_request_template":
                 found.append(path)
+    found += sorted(
+        (root / MR_FOLDER).glob("*.md"), key=lambda path: (path.stem != "Default", path)
+    )
     return [p for p in found if p.suffix.lower() in (".md", ".txt") and p.is_file()]
 
 

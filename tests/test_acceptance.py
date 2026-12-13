@@ -26,11 +26,11 @@ from pacenotes.acceptance import (
 from pacenotes.cli import main
 from pacenotes.sections import fill
 from pacenotes.templates import render as render_template
-from pacenotes.templates import split_frontmatter
+from pacenotes.templates import split_meta
 
 from .conftest import FakeGh, FakeGit, issue
 
-FEATURE = split_frontmatter(render_template("feature"))[1]
+FEATURE = split_meta(render_template("feature"))[1]
 HEAD = "c" * 40
 INBOX = f"https://github.com/o/r/blob/{'a' * 40}/tests/test_inbox.py#L12"
 CRITERIA = f"""\

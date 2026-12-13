@@ -1,0 +1,91 @@
+"""Which host a command goes through, chosen once when it starts: the configuration's
+`host` key, else the name of the checkout's remote, else the CLI logged in to it."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from pacenotes import config, git, templates
+from pacenotes.host import Host, HostError
+
+GITHUB, GITLAB = "github", "gitlab"
+ADDRESS = re.compile(
+    r"^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?[:/](.+?)(?:\.git)?/?$",
+    re.I,
+)
+
+
+def where(address: str) -> tuple[str, str] | None:
+    """The host's name and the repository's path in a remote's address."""
+    found = ADDRESS.match(address.strip())
+    if not found or "/" not in found[2]:
+        return None
+    return found[1].lower(), found[2]
+
+
+def _remote(root: Path | None) -> str:
+    """The address of `origin`, else of the only remote, else ''."""
+    if root is None:
+        return ""
+    try:
+        names = git.run(["remote"], root).split()
+        name = "origin" if "origin" in names else names[0] if len(names) == 1 else ""
+        return git.run(["remote", "get-url", name], root).strip() if name else ""
+    except git.GitError:
+        return ""
+
+
+def _logged_in(hostname: str) -> str:
+    from pacenotes.github import GitHub
+    from pacenotes.gitlab import GitLab
+
+    found = [
+        kind
+        for kind, adapter in ((GITHUB, GitHub), (GITLAB, GitLab))
+        if adapter.logged_in(hostname)
+    ]
+    return found[0] if len(found) == 1 else ""
+
+
+def _named(hostname: str) -> str:
+    return next((kind for kind in (GITHUB, GITLAB) if kind in hostname), "")
+
+
+def find(repo: str | None) -> Host:
+    """The adapter of the host the command goes through, `repo` naming the repository
+    by its path or its address: the one its remote's name says, else the `host` key,
+    else the one whose CLI alone is logged in to it. With no remote, GitHub, unless
+    the key says GitLab for `repo`."""
+    given = where(repo) if repo and "://" in repo else None
+    remote = given or where(_remote(templates.repo_root(Path.cwd())))
+    if remote is None:
+        if repo and config.for_checkout(repo).get("host") == GITLAB:
+            return _gitlab(repo, "gitlab.com")
+        return _github(repo)
+    hostname, path = remote
+    kind = (
+        _named(hostname)
+        or config.for_checkout(repo).get("host")
+        or _logged_in(hostname)
+    )
+    if not kind:
+        raise HostError(
+            f"pacenotes cannot tell which host {hostname} is: set `host: gitlab` or "
+            f"`host: github` in {config.REPO_FILE}"
+        )
+    if kind == GITHUB:
+        return _github(repo)
+    return _gitlab(path if given or not repo else repo, hostname)
+
+
+def _github(repo: str | None) -> Host:
+    from pacenotes.github import GitHub
+
+    return GitHub(repo)
+
+
+def _gitlab(project: str, hostname: str) -> Host:
+    from pacenotes.gitlab import GitLab
+
+    return GitLab(project, hostname)

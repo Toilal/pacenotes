@@ -9,9 +9,9 @@ from pacenotes.commands import adopt, labels
 from pacenotes.host import Host
 from pacenotes.templates import (
     KINDS,
+    MR_FOLDER,
     PR,
-    PR_TEMPLATE,
-    TEMPLATE_DIR,
+    Layout,
     TemplateError,
     asked,
     foreign_pr_template,
@@ -70,15 +70,21 @@ def _checkout(repo: str | None) -> Path:
     return root
 
 
-def _templates(root: Path, lang: str, apply: bool, force: bool, commit: bool) -> int:
-    """Shows the templates to write into `.github/` and, with `apply`, writes them (and
-    commits them, with `commit`). Returns how many are to write."""
-    folder = root / TEMPLATE_DIR
+def _templates(
+    root: Path, lang: str, layout: Layout, apply: bool, force: bool, commit: bool
+) -> int:
+    """Shows the templates to write where the host reads them and, with `apply`,
+    writes them (and commits them, with `commit`). Returns how many are to write."""
+    folder = root / layout.issues
     foreign = foreign_pr_template(root)
     unsaid = lang_comment(lang) + "\n"
-    wanted = {folder / f"{kind}.md": render(kind, lang) for kind in KINDS}
+    wanted = {folder / f"{kind}.md": render(kind, lang, layout) for kind in KINDS}
     if not foreign:
-        wanted[repo_template(root, PR) or root / PR_TEMPLATE] = render(PR, lang)
+        own = repo_template(root, PR)
+        gitlab = layout.change_request.is_relative_to(MR_FOLDER)
+        if own is None or own.is_relative_to(root / MR_FOLDER) != gitlab:
+            own = root / layout.change_request
+        wanted[own] = render(PR, lang, layout)
     to_write = []
     for path, text in wanted.items():
         name = path.relative_to(root)
@@ -141,7 +147,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         locale(lang.split("-")[0])
     lang = lang or repo_language(root)
     print(f"Templates, in {language_name(lang)}")
-    pending = _templates(root, lang, args.apply, args.force, args.commit)
+    pending = _templates(root, lang, host.layout, args.apply, args.force, args.commit)
     print("\nLabels")
     pending += labels.step(host, args.apply)
     given: dict[int, list[str]] = {}

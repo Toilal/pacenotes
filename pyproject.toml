@@ -136,6 +136,7 @@ testpaths = ["tests"]
 addopts = ["--strict-markers"]
 markers = [
     "spawns: the test starts programs (tests/conftest.py refuses them otherwise)",
+    "real_host: the test chooses the host as a command does, not GitHub at once",
 ]
 
 [tool.coverage.run]

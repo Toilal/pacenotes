@@ -12,10 +12,10 @@ from pacenotes import git
 from pacenotes.cli import main
 from pacenotes.schema import LABELS
 from pacenotes.sections import checks, fill, parse, tick
-from pacenotes.templates import TEMPLATE_DIR, render, split_frontmatter
+from pacenotes.templates import GITHUB_LAYOUT, render, split_meta
 from tests.conftest import FakeGh, issue
 
-FEATURE = split_frontmatter(render("feature"))[1]
+FEATURE = split_meta(render("feature"))[1]
 ACCEPTED = fill(
     FEATURE,
     {"acceptance": "- [ ] <!-- pacenotes:ac AC-1 --> **AC-1** When x, then y."},
@@ -351,7 +351,7 @@ def test_setup_shows_everything_and_changes_nothing_without_apply(
     assert "+ .github/ISSUE_TEMPLATE/feature.md" in out
     assert "+ #1 on the bug template" in out
     assert "--apply" in out
-    assert not (repo / TEMPLATE_DIR).exists()
+    assert not (repo / GITHUB_LAYOUT.issues).exists()
     assert all(c[1] == "list" for c in fake_gh.calls)
 
 
@@ -373,7 +373,7 @@ def test_setup_apply_creates_labels_writes_and_commits_templates(
     assert main(["setup", "--lang", "fr", "--apply"]) == 0
 
     assert sum(c[:2] == ["label", "create"] for c in fake_gh.calls) == len(LABELS)
-    assert (repo / TEMPLATE_DIR / "bug.md").read_text() == render("bug", "fr")
+    assert (repo / GITHUB_LAYOUT.issues / "bug.md").read_text() == render("bug", "fr")
     written = ["feature.md", "bug.md", "tech.md", "pull_request_template.md"]
     assert committed == [written]
     assert not [c for c in fake_gh.calls if c[:2] == ["issue", "list"]]

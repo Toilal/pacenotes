@@ -5,14 +5,18 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from pacenotes.issues import Comment, Issue
 from pacenotes.schema import Label
 
+if TYPE_CHECKING:
+    from pacenotes.templates import Layout
+
 WAITS_ON = "issues waiting on others"
 CHANGE_REQUESTS = "change requests"
 OPEN, CLOSED, MERGED = "open", "closed", "merged"
+PASSED, FAILED, PENDING, SKIPPED = "passed", "failed", "pending", "skipped"
 
 
 class HostError(Exception):
@@ -49,6 +53,28 @@ class Settings:
     deletes_merged: bool = False
 
 
+@dataclass(frozen=True)
+class Words:
+    """How the host names a change request: `PR #12`, a pull request."""
+
+    change_request: str
+    short: str
+    sign: str
+
+    def of(self, number: int) -> str:
+        return f"{self.short} {self.sign}{number}"
+
+
+@dataclass(frozen=True)
+class Check:
+    """A check of a change request: its state one of PASSED, FAILED, PENDING and
+    SKIPPED."""
+
+    name: str
+    state: str
+    url: str = ""
+
+
 class Addresses(Protocol):
     """The host's links into one repository."""
 
@@ -70,6 +96,8 @@ class Addresses(Protocol):
 class Host(Protocol):
     name: str
     lacks: frozenset[str]
+    words: Words
+    layout: Layout
 
     def issue(self, number: int, *, comments: bool = False) -> Issue: ...
 
@@ -110,13 +138,14 @@ class Host(Protocol):
 
     def carrying(
         self, name: str, *, closed: bool, change_requests: bool
-    ) -> list[tuple[int, list[str]]]:
+    ) -> list[tuple[int, list[str], bool]]:
         """The open issues carrying the label, with `closed` the closed ones too, with
-        `change_requests` those too: each number with its labels."""
+        `change_requests` those too: each number with its labels and whether it is a
+        change request."""
         ...
 
-    def give_label(self, number: int, name: str) -> None:
-        """Adds the label to an issue or a change request."""
+    def give_label(self, number: int, name: str, *, change_request: bool) -> None:
+        """Adds the label to an issue, or to a change request."""
         ...
 
     def has_commit(self, sha: str) -> bool: ...
@@ -164,6 +193,10 @@ class Host(Protocol):
     def edit_comment(self, comment: Comment, body: str) -> None: ...
 
     def delete_comment(self, comment: Comment) -> None: ...
+
+    def checks(self, number: int) -> list[Check]:
+        """The checks of the change request's last commit."""
+        ...
 
     def links(self, issue_url: str | None = None) -> Addresses:
         """The links into the repository of the issue at that address, without one
