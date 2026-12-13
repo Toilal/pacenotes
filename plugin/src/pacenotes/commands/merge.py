@@ -84,15 +84,16 @@ def _is_closed(host: Host, number: int) -> bool:
     return host.issue(number).state == "closed"
 
 
-def _close(host: Host, numbers: list[int]) -> None:
+def _close(host: Host, numbers: list[int], body: str) -> None:
     closed = _closed(host, numbers)
     for number in numbers:
         if number in closed:
             changes = relabel(host, number, status="none")
             print(f"#{number} closed{', ' + ' '.join(changes) if changes else ''}")
         else:
+            closer = f"`Closes #{number}`" if closes(body, number) else "the host"
             print(
-                f"#{number} is still open: `Closes #{number}` closes it only "
+                f"#{number} is still open: {closer} closes it only "
                 f"once merged into the default branch; its status is kept"
             )
 
@@ -215,7 +216,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"{host.words.of(number)} merged ({chosen}): {url}")
     else:
         print(f"{host.words.of(number)} already merged: {url}")
-    _close(host, [each.number for each in closing])
+    _close(host, [each.number for each in closing], pr.body)
     if not git.has_remote(root):
         print(f"{base}: nothing pushed nor pulled, the repository has no remote")
         return 0

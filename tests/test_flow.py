@@ -710,8 +710,30 @@ def test_merge_waits_once_for_all_the_issues_the_pr_closes(
 
     assert sum(slept) == sum(CLOSE_WAIT)
     out = capsys.readouterr().out
-    assert "#7 is still open" in out
-    assert "#8 is still open" in out
+    assert "#7 is still open: `Closes #7` closes it only once merged" in out
+    assert "#8 is still open: `Closes #8` closes it only once merged" in out
+
+
+def test_an_issue_the_host_links_without_a_closing_line_is_said_open_by_the_host(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _closing_both(fake_gh, fake_git)
+    fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
+    pull = {**_PR, "state": "MERGED", "body": "Closes #7"}
+    references = [
+        {"number": n, "url": f"https://github.com/o/r/issues/{n}"} for n in (7, 8)
+    ]
+    fake_gh.on("pr", "view", returns={**pull, "closingIssuesReferences": references})
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 0
+
+    out = capsys.readouterr().out
+    assert "#7 is still open: `Closes #7` closes it only once merged" in out
+    assert "#8 is still open: the host closes it only once merged" in out
 
 
 def test_search_says_when_nothing_matches(
