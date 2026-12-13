@@ -304,6 +304,8 @@ def _real_git(root: Path, *args: str) -> str:
 
 @pytest.fixture
 def real_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "no-global-config"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     _real_git(tmp_path, "init", "-q")
     _real_git(tmp_path, "config", "user.name", "T")
     _real_git(tmp_path, "config", "user.email", "t@example.com")
