@@ -217,3 +217,12 @@ def test_a_command_in_a_gitlab_checkout_goes_through_glab_alone(
     assert fake_glab.calls
     assert fake_glab.hostnames == {"gitlab.com"}
     assert fake_gh.calls == []
+
+
+def test_the_remotes_name_goes_before_the_key(
+    checkout: Path, fake_git: FakeGit
+) -> None:
+    _remote(fake_git, "git@github.com:o/r.git")
+    _config(checkout, "host: gitlab\n")
+
+    assert isinstance(hosts.find(None), github.GitHub)

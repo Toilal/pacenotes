@@ -84,3 +84,13 @@ def test_an_issue_without_a_pull_request_is_said(
     assert main(["checks", "5"]) == 1
 
     assert capsys.readouterr().err == "pacenotes: #5 has no pull request\n"
+
+
+def test_a_check_cancelled_on_github_failed(fake_gh: FakeGh) -> None:
+    from pacenotes.github import GitHub
+
+    fake_gh.on(
+        "pr", "checks", "9", returns=[{"name": "ci", "bucket": "cancel", "link": ""}]
+    )
+
+    assert GitHub("o/r").checks(9) == [Check("ci", "failed")]

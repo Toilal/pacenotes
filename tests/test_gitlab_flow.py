@@ -321,3 +321,20 @@ def test_setup_gives_a_gitlab_project_its_labels_and_templates(
     assert "/label" not in shown.out
     assert "labels: type:feature,status:refine" in shown.err
     assert "template: .gitlab/issue_templates/feature.md" in shown.err
+
+
+@pytest.mark.real_host
+def test_setup_on_gitlab_writes_its_own_merge_request_template(
+    server: GitLabServer, fake_git: FakeGit, tmp_path: Path
+) -> None:
+    from pacenotes.templates import render
+
+    _git(fake_git, "main")
+    github = tmp_path / ".github" / "pull_request_template.md"
+    github.parent.mkdir()
+    github.write_text(render("pr"))
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert (tmp_path / ".gitlab" / "merge_request_templates" / "Default.md").exists()
+    assert github.read_text() == render("pr")

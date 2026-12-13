@@ -1,0 +1,96 @@
+"""What GitLab does its own way: its links, its drafts, its merge methods and
+templates, a merge a pipeline holds."""
+
+from __future__ import annotations
+
+import pytest
+
+from pacenotes.gitlab import GitLab, GitLabAddresses
+from pacenotes.glab import GlabError
+from pacenotes.host import Settings
+from pacenotes.schema import Label
+from tests.conftest import FakeGlab
+from tests.test_host import SHA, GitLabWorld
+
+URL = "https://gitlab.com/o/r"
+
+
+def test_links_open_a_file_its_lines_and_a_commit_on_gitlab() -> None:
+    links = GitLabAddresses(URL)
+
+    assert (
+        links.file(SHA, "src/a b.py", 3, 5) == f"{URL}/-/blob/{SHA}/src/a%20b.py#L3-5"
+    )
+    assert links.file(SHA, "src/a.py", 3) == f"{URL}/-/blob/{SHA}/src/a.py#L3"
+    assert links.commit(SHA) == f"{URL}/-/commit/{SHA}"
+    assert links.compare(SHA, "b" * 40) == f"{URL}/-/compare/{SHA}...{'b' * 40}"
+    assert links.is_run(f"{URL}/-/jobs/12")
+    assert links.is_run(f"{URL}/-/pipelines/3")
+
+
+def test_only_the_methods_allowed_write_the_description(fake_glab: FakeGlab) -> None:
+    world = GitLabWorld(fake_glab)
+    world.project.update(
+        squash_option="always",
+        merge_commit_template="%{description}",
+        squash_commit_template="%{title}",
+    )
+
+    assert world.host().settings() == Settings("main", frozenset({"squash"}))
+
+
+def test_a_draft_keeps_its_mark_when_retitled(fake_glab: FakeGlab) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips", draft=True)
+    world.change_request(10, head="other")
+    host = world.host()
+
+    host.edit_change_request(9, title="New")
+    host.edit_change_request(10, title="New")
+
+    sent = [fields for method, _, fields in fake_glab.calls if method == "PUT"]
+    assert sent == [{"title": "Draft: New"}, {"title": "New"}]
+
+
+def test_a_running_pipeline_has_the_merge_wait_for_it(fake_glab: FakeGlab) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.change_request(10, head="other")
+    world.requests[9]["head_pipeline"] = {"id": 1, "status": "running"}
+    world.requests[10]["head_pipeline"] = {"id": 2, "status": "success"}
+    host = world.host()
+
+    host.merge(9, "squash", "Message")
+    host.merge(10, "merge")
+
+    sent = [fields for method, _, fields in fake_glab.calls if method == "PUT"]
+    assert sent == [
+        {
+            "squash": True,
+            "squash_commit_message": "Message",
+            "merge_when_pipeline_succeeds": True,
+        },
+        {"squash": False},
+    ]
+
+
+def test_a_label_there_already_is_updated(fake_glab: FakeGlab) -> None:
+    GitLabWorld(fake_glab)
+    fake_glab.on("POST", "projects/o%2Fr/labels", fails="409 Label already exists")
+    label = Label("size:S", "c2e0c6", "One module")
+
+    GitLab("o/r", "gitlab.com").put_label(label)
+
+    assert fake_glab.calls[-1] == (
+        "PUT",
+        "projects/o%2Fr/labels/size%3AS",
+        {"color": "#c2e0c6", "description": "One module"},
+    )
+
+
+def test_another_refusal_of_a_label_is_said(fake_glab: FakeGlab) -> None:
+    GitLabWorld(fake_glab)
+    fake_glab.on("POST", "projects/o%2Fr/labels", fails="403 Forbidden")
+
+    with pytest.raises(GlabError, match="403"):
+        GitLab("o/r", "gitlab.com").put_label(Label("size:S", "c2e0c6", ""))
