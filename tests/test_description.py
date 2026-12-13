@@ -1050,6 +1050,16 @@ def test_the_message_of_a_commit_holds_what_github_shows() -> None:
         ("", "Closes https://example.com/o/r/issues/7", ""),
         ("", "Closes #", ""),
         ("Context line\nThe trips, also fixes o/r#7\n\n", "Closes #7", ""),
+        ("", "Closing #7", ""),
+        ("", "Implements #7", ""),
+        ("", "Fixes issue #7", ""),
+        ("", "Fixing issues #7 and #8", ""),
+        ("Context line\nThe trips, resolving #9\n\n", "Closes #7", ""),
+        (
+            "",
+            "Closes #7\nThe implementation #3 asked.",
+            "\n\nThe implementation #3 asked.",
+        ),
     ],
 )
 def test_the_message_of_a_commit_can_leave_out_what_closes_issues(

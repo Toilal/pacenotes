@@ -24,7 +24,12 @@ CLOSING_LINE = re.compile(
 STARTS_CLOSING = re.compile(
     rf"^[ \t]*(?:[-*][ \t]+)?{KEYWORD}:?[ \t]+{ISSUE}", re.I | re.M
 )
-CLOSING = re.compile(rf"\b{KEYWORD}:?\s+{ISSUE}", re.I)
+# The keywords GitHub and GitLab close an issue with, GitLab's default pattern included.
+HOSTS_KEYWORD = (
+    r"(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)"
+    r"|implement(?:s|ed|ing)?)"
+)
+CLOSING = re.compile(rf"\b{HOSTS_KEYWORD}:?\s+(?:issues?\s+)?{ISSUE}", re.I)
 UNNUMBERED = re.compile(rf"^([ \t]*{KEYWORD}:?[ \t]+#)[ \t]*$", re.I | re.M)
 RULE = re.compile(r"(?:\A|(?<=\n))[ \t]*\n---[ \t]*(?:\n|\Z)")
 ANCHOR = re.compile(r"<!-- pacenotes:(?:section ([a-z_]+)|closes) -->")
