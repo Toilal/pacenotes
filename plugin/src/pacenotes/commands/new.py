@@ -17,6 +17,7 @@ from pacenotes.templates import Inherits, body_for
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    fills = read_fills(args.fill or [])
     if args.blocked_by:
         need(host, WAITS_ON, "--blocked-by")
     inherits = Inherits(host.inherited)
@@ -24,7 +25,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         args.kind, args.lang, Path.cwd(), args.repo, host.layout, inherits
     )
     contents = link_sections(
-        prepared(body, read_fills(args.fill or [])),
+        prepared(body, fills),
         host.links,
         host,
         args.repo,

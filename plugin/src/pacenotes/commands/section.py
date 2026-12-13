@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from pacenotes import git
 from pacenotes.acceptance import prepared
 from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, link_sections, unlinked
@@ -18,6 +19,9 @@ def _state(section_empty: bool, checked: tuple[int, int]) -> str:
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    if args.fill:
+        git.refuse_other(args.repo, Path.cwd())
+    fills = read_fills(args.fill) if args.fill else {}
     issue = host.issue(args.number)
     body = issue.body
     addresses = host.links(issue.url)
@@ -28,16 +32,15 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"
         )
     if args.fill:
-        given = read_fills(args.fill)
         had = {section.id for section in sections}
         added = []
-        for wanted in [wanted for wanted in given if wanted not in had]:
+        for wanted in [wanted for wanted in fills if wanted not in had]:
             widened = with_section(body, issue.labels, wanted)
             if widened is not None:
                 body = widened
                 added.append(wanted)
         contents = link_sections(
-            prepared(body, given),
+            prepared(body, fills),
             lambda: addresses,
             host,
             args.repo,
@@ -52,7 +55,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             Inherits(host.inherited),
         )
         host.edit_body(args.number, fill(body, contents, template))
-        updated = [wanted for wanted in given if wanted not in added]
+        updated = [wanted for wanted in fills if wanted not in added]
         said = [
             f"{', '.join(ids)} {verb}"
             for ids, verb in ((added, "added"), (updated, "updated"))

@@ -32,12 +32,10 @@ class NotPushedError(AcceptanceError):
     pass
 
 
-def _locate(
-    host: Host, issue: Issue, addresses: Addresses, repo: str | None
-) -> proof.Locate:
+def _locate(host: Host, issue: Issue, addresses: Addresses) -> proof.Locate:
     """Links to the tests of this checkout's commit, which must be on the host."""
     root = repo_root(Path.cwd())
-    if root is None or (repo and not git.is_checkout_of(repo, root)):
+    if root is None:
         return proof.nowhere
     commit = git.head(root)
     at = proof.at_commit(addresses, commit, root)
@@ -59,6 +57,8 @@ def _locate(
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    if args.ids or args.format:
+        git.refuse_other(args.repo, Path.cwd())
     marks = {
         VERIFIED: args.proof,
         DEFERRED: args.defer,
@@ -96,7 +96,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         by_hand = malformed
         criteria, malformed = read(normalize(content, criteria))
         try:
-            locate = _locate(host, issue, addresses, args.repo)
+            locate = _locate(host, issue, addresses)
             criteria = shown(criteria, locate, addresses.is_run)
         except NotPushedError:
             if not by_hand:
@@ -113,7 +113,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         [(status, note)] = given.items()
         found: proof.Locate = proof.nowhere
         if status == VERIFIED:
-            found = _locate(host, issue, addresses, args.repo)
+            found = _locate(host, issue, addresses)
         criteria = mark(criteria, args.ids, status, note, found, addresses.is_run)
         host.edit_body(
             args.number, replace(body, ACCEPTANCE, render(criteria), template)

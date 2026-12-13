@@ -131,7 +131,11 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       `host` key says so, else the name of the checkout's remote, else the `host` key,
       else the CLI logged in to that host.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
-      the branch, `merge` cleans up.
+      the branch, `merge` cleans up; a command that writes refuses a `--repo` that is
+      not one of its remotes (`refuse_other`).
+    - `inputs.py` — the files a command is given to read: only inside the checkout
+      or the temporary folder, their symlinks resolved, else refused by option and
+      path.
     - `skill_versions.py` — the skills' two versions, from their source in `skills/`.
     - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
 
@@ -169,8 +173,9 @@ in CI): python-semantic-release derives versions and the changelog from them.
 
 Declare it in `cli.build_parser()` with `_add_command`, and write
 `commands/<name>.py` with `run(args: argparse.Namespace, host: Host) -> int`: `cli.py`
-gives it the host's adapter, through which alone it reaches the host. Document it in
-`docs/cli.md`. `cli.py` imports nothing of the package but `__version__`: a command's
+gives it the host's adapter, through which alone it reaches the host. A `FILE` it
+reads goes through `inputs.read`; if it writes, `git.refuse_other` checks `--repo`
+before anything else. Document it in `docs/cli.md`. `cli.py` imports nothing of the package but `__version__`: a command's
 module is imported only when it runs.
 
 ## Constraints

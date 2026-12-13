@@ -34,10 +34,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             layout=host.layout,
             inherits=Inherits(host.inherited),
         )
-    if args.output:
-        Path(args.output).write_text(body, encoding="utf-8")
-    else:
-        sys.stdout.write(body)
+    sys.stdout.write(body)
     sys.stderr.write(
         f"template: {source}\nlanguage: {said(body)}\n"
         + (f"labels: {','.join(labels)}\n" if labels else "")

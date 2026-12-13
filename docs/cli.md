@@ -16,6 +16,15 @@ change something show what they would do and wait for `--apply`, unless they cha
 single issue as asked (`new`, `set`, `check`, `section --fill`), or
 work on the current branch's pull request (`pr`, `merge`).
 
+Those that write take `--repo` only when it is a remote of the checkout, and refuse
+any other before reaching the host or git: `set`, `check`, `section --fill`, `ac`
+marking criteria or with `--format`, `review` with an action, `pr`, `merge`, `link`.
+`new`, like the commands that only read, takes any. A `FILE` a command reads (`--fill
+ID=FILE`, `--body`, `--why`, `--ruled-out`, `--rule`, `review … pass|brief FILE`) is
+read only inside the checkout or the temporary folder (the system's, and `/tmp`), its
+symlinks resolved; any other, or one missing or not UTF-8, is refused in one line
+naming the option and the path, before anything is sent or written.
+
 ## Setting a repository up
 
 ```
@@ -322,14 +331,14 @@ pacenotes search WORDS… [--limit N] [--json]
 Issues open or closed matching the words, one line each: number, state, status, title.
 
 ```
-pacenotes template {feature,bug,tech,pr} [--lang LANG] [--output FILE]
+pacenotes template {feature,bug,tech,pr} [--lang LANG]
 ```
 
 The body of a new issue: the repository's own template (in the checkout's
 `.github/ISSUE_TEMPLATE/`, any file carrying `<!-- pacenotes:template KIND -->`), else
 the one it [inherits](templates.md#inherited-from-an-organization-or-a-group), else
 pacenotes' in `LANG` (by default, the language of the repository's other templates, else
-`en`). On stderr: where it came from, its language and the labels it sets. With `pr`, the
+`en`), on stdout: redirect it to keep it in a file. On stderr: where it came from, its language and the labels it sets. With `pr`, the
 template of the [pull requests](templates.md#the-pull-request).
 
 ```

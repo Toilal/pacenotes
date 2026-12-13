@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
 
-from pacenotes import git, proof, review_place
+from pacenotes import git, inputs, proof, review_place
 from pacenotes.config import for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -511,6 +511,7 @@ def _check(
     item: Issue,
     key: str,
     rule_file: Path,
+    rule: str,
 ) -> str:
     """The task of whoever checks a reopened finding's new fix before its commit."""
     finding = review.get([key])[0]
@@ -534,10 +535,6 @@ def _check(
             f"pass {last.number} found {finding.id}'s fix to hold: there is nothing "
             f"left to check"
         )
-    try:
-        rule = rule_file.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
-        raise ReviewError(f"the rule's file cannot be read: {error}") from None
     root = Path.cwd()
     if not git.is_ancestor(last.head, root):
         raise ReviewError(
@@ -572,14 +569,19 @@ def _check(
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
-    need(host, CHANGE_REQUESTS, "review")
     number, repo, action = args.number, args.repo, args.action
+    if action:
+        git.refuse_other(repo, Path.cwd())
+    rule = inputs.read(args.rule, "--rule") if action == "check" else ""
+    given = args.file if action in ("pass", "brief") else None
+    text = inputs.read(given, f"{action} FILE") if given else ""
+    need(host, CHANGE_REQUESTS, "review")
     item = host.issue(number, comments=True)
     found = review_place.pull_request(number, item, host)
     review = review_place.load(item, found, repo)
     if action == "check":
         numbers = review_place.issues(number, found)
-        print(_check(numbers, review, item, args.id, Path(args.rule)))
+        print(_check(numbers, review, item, args.id, Path(args.rule), rule))
         return 0
     if action == "brief":
         if args.file:
@@ -595,7 +597,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 raise ReviewError(
                     f"{args.commit!r} is no sha: give the one the native review read"
                 )
-            data = loads(Path(args.file).read_text(encoding="utf-8"))
+            data = loads(text)
             base, head = _to_review(host, root)
             read = git.resolve(args.commit, root)
             if read != head:
@@ -648,7 +650,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return 0
     root = Path.cwd()
     if action == "pass":
-        data = loads(Path(args.file).read_text(encoding="utf-8"))
+        data = loads(text)
         base, head = ("", "") if review.opened else _to_review(host, root)
         at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
         review.record(head, base, at, data)

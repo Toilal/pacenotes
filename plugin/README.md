@@ -47,12 +47,14 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   comparable projects. The `audit` skill has it launch one agent per axis, on the model
   `audit.model` names (`fable` unless set), which reads the code, the docs and the
   templates, runs nothing of the application and changes nothing.
-- **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `issues …`, `show …`,
-  `search …`, `template …`, `branch …`, `section …` and `checks …` to read; `decisions …`, which
-  lists the decisions or writes one in the checkout, never on the host; `set …`, `check …`,
-  `section … --fill …`, `ac …` and `review …`, which change one issue's labels,
+- **Pre-approves** only these commands: those that only read (`labels`, `next`,
+  `issues`, `show`, `search`, `template`, `branch`, `config`, `checks`); `decisions`,
+  which lists the decisions or writes one in a file of the checkout, never on the host;
+  `set`, `check`, `section`, `ac` and `review`, which change one issue's labels,
   readiness boxes, sections, acceptance criteria, or the review comment of its pull
-  request. `pr` and `merge` always ask.
+  request. `pr` and `merge` always ask. Any command reads a file it is given only in
+  the checkout or the temporary folder, and writes to no other repository than the
+  checkout's.
 - **Needs** [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17 or newer (`uv self update`): at the first
   run, it downloads Python 3.12 or newer if the machine has none, and the libraries
   the script's header and its lock file `scripts/pacenotes.lock` name, then keeps them

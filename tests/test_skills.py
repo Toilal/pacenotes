@@ -59,6 +59,9 @@ PRE_APPROVED = {
     "verify": ["ac:*", "section:*", "config:*"],
 }
 
+# The pre-approved commands that write: to one issue, or a file of the checkout.
+PRE_APPROVED_WRITES = {"set", "check", "section", "ac", "review", "decisions"}
+
 # What several skills need to say, in the same words in each.
 ASKS = (
     "Talk to the user in their language; ask them through `AskUserQuestion`, the "
@@ -255,6 +258,26 @@ def test_a_description_is_short_and_plain(path: Path) -> None:
 @by_name
 def test_a_skill_pre_approves_only_the_command_lines_named_here(path: Path) -> None:
     assert _pre_approved(path) == PRE_APPROVED[path.parent.name]
+
+
+@pytest.mark.parametrize(
+    "doc", [ROOT / "SECURITY.md", PLUGIN / "README.md"], ids=lambda p: p.name
+)
+def test_the_documents_name_the_pre_approved_commands_and_which_only_read(
+    doc: Path,
+) -> None:
+    text = " ".join(doc.read_text().split())
+    said = re.search(r"[Pp]re-approves?\b(.+?)\. ", text)
+    assert said, doc
+    named = set(re.findall(r"`([a-z]+)`", said[1])) - {"pacenotes"}
+    reading = re.search(r"only read \(([^)]*)\)", said[1])
+    assert reading, said[1]
+    approved = {rule.split(":")[0] for rules in PRE_APPROVED.values() for rule in rules}
+
+    assert named == approved
+    assert set(re.findall(r"`([a-z]+)`", reading[1])) == (
+        approved - PRE_APPROVED_WRITES
+    )
 
 
 @by_name

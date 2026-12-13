@@ -994,7 +994,8 @@ def test_check_without_its_rule_file_says_so(
 
     assert main(["review", "7", "check", "F1", "--rule", str(rule)]) == 1
 
-    assert "the rule's file cannot be read" in capsys.readouterr().err
+    said = "no such file" if content is None else "not UTF-8"
+    assert capsys.readouterr().err == f"pacenotes: --rule {rule}: {said}\n"
 
 
 def test_check_gives_why_the_latest_fix_did_not_hold(

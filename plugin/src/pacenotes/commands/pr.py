@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import description, git
+from pacenotes import description, git, inputs
 from pacenotes.description import with_closes
 from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -114,10 +114,17 @@ def _standing(
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
-    need(host, CHANGE_REQUESTS, "pr")
     root = Path.cwd()
+    git.refuse_other(args.repo, root)
     if args.body and args.fill:
         raise SectionError("--body gives the whole description, --fill some sections")
+    given = None
+    if args.body:
+        given = description.whole(inputs.read(args.body, "--body"), "--body")
+    contents = read_fills(args.fill or [], whole=False)
+    for name, text in contents.items():
+        description.whole(text, f"--fill {name}")
+    need(host, CHANGE_REQUESTS, "pr")
     branch = git.branch(root)
     default = host.settings().default_branch
     if branch == default:
@@ -128,12 +135,6 @@ def run(args: argparse.Namespace, host: Host) -> int:
     found = host.change_requests(branch)
     number = args.number
     base = found[0].base if found else default
-    given = None
-    if args.body:
-        given = description.whole(Path(args.body).read_text("utf-8"), "--body")
-    contents = read_fills(args.fill or [], whole=False)
-    for name, text in contents.items():
-        description.whole(text, f"--fill {name}")
     issue = host.issue(number) if contents or not found else None
     inherits = Inherits(host.inherited)
 

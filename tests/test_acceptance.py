@@ -505,13 +505,14 @@ def test_ac_needs_no_commit_on_github_without_a_link(
     assert main(["ac", "7", "AC-3", "--proof", "seen on a phone"]) == 0
 
 
-def test_ac_links_no_test_of_another_repository(
-    checkout: FakeGit, fake_gh: FakeGh
+def test_ac_marks_no_criterion_of_another_repository(
+    checkout: FakeGit, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
     proof = "tests/test_net.py::test_retry"
 
-    assert main(["ac", "7", "AC-3", "--proof", proof, "--repo", "o/other"]) == 0
-    assert f"  🧪 `{proof}`\n" in fake_gh.body_files[-1]
+    assert main(["ac", "7", "AC-3", "--proof", proof, "--repo", "o/other"]) == 1
+    assert "--repo o/other is not a remote" in capsys.readouterr().err
+    assert not fake_gh.calls
 
     assert main(["ac", "7", "AC-3", "--proof", proof, "--repo", "o/r"]) == 0
     assert f"  🧪 [`test_retry`]({NET}#L4)\n" in fake_gh.body_files[-1]

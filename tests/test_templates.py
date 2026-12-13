@@ -202,18 +202,17 @@ def test_template_gives_pacenotes_one_in_english_by_default(
 
 
 def test_template_prefers_the_repository_own_whatever_its_file_name(
-    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     folder = repo / ".github" / "ISSUE_TEMPLATE"
     folder.mkdir(parents=True)
     own = render("bug", "fr").replace("### 🧩 Contexte", "### 🧩 Où ça casse")
     (folder / "1-anomalie.md").write_text(own, encoding="utf-8")
-    output = tmp_path / "body.md"
+    assert main(["template", "bug", "--lang", "en"]) == 0
 
-    assert main(["template", "bug", "--lang", "en", "--output", str(output)]) == 0
-
-    assert "### 🧩 Où ça casse" in output.read_text(encoding="utf-8")
-    assert capsys.readouterr().err == (
+    out, err = capsys.readouterr()
+    assert "### 🧩 Où ça casse" in out
+    assert err == (
         "template: .github/ISSUE_TEMPLATE/1-anomalie.md\n"
         "language: Français (fr)\n"
         "labels: type:bug,status:refine\n"

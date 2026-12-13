@@ -8,9 +8,8 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
-from pacenotes import markdown
+from pacenotes import inputs, markdown
 
 ANCHOR = re.compile(r"^<!-- pacenotes:section ([a-z_]+) -->[ \t]*\n?", re.M)
 HINT = re.compile(r"<!--(?! pacenotes:).*?-->", re.S)
@@ -150,7 +149,7 @@ def read_fills(pairs: Iterable[str], whole: bool = True) -> dict[str, str]:
         wanted, sep, path = pair.partition("=")
         if not sep or not wanted or not path:
             raise SectionError(f"--fill takes ID=FILE, not {pair!r}")
-        content = Path(path).read_text(encoding="utf-8")
+        content = inputs.read(path, "--fill")
         if whole and markdown.left_open(content.replace("\r\n", "\n")):
             raise SectionError(
                 f"{path}: a code block or a comment is never closed: GitHub would "

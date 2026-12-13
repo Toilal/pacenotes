@@ -1433,11 +1433,11 @@ def test_the_repository_given_before_the_action_is_kept(
     _world(fake_gh, fake_git, _comment(_reviewed([BUG])))
 
     assert (
-        main(["review", "7", "--repo", "x/y", "dismiss", "F1", "--reason", "No"]) == 0
+        main(["review", "7", "--repo", "O/R", "dismiss", "F1", "--reason", "No"]) == 0
     )
 
-    assert fake_gh.calls[0][-2:] == ["--repo", "x/y"]
-    assert any(call[1] == "repos/x/y/issues/comments/42" for call in fake_gh.calls)
+    assert fake_gh.calls[0][-2:] == ["--repo", "O/R"]
+    assert any(call[1] == "repos/O/R/issues/comments/42" for call in fake_gh.calls)
 
 
 @pytest.mark.parametrize(

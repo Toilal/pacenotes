@@ -16,6 +16,7 @@ from pacenotes.templates import language_of
 
 def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, cwd = args.number, args.repo, Path.cwd()
+    git.refuse_other(repo, cwd)
     item = host.issue(number, comments=True)
     addresses = host.links(item.url)
     body = item.body

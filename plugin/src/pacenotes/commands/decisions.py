@@ -6,7 +6,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from pacenotes import decisions
+from pacenotes import decisions, inputs
 from pacenotes.decisions import FOLDER, DecisionError
 from pacenotes.host import Host
 from pacenotes.templates import repo_language
@@ -14,13 +14,8 @@ from pacenotes.templates import repo_language
 ADD_ONLY = ("issue", "title", "why", "ruled_out", "replaces")
 
 
-def _text(given: str | None, what: str) -> str:
-    if given is None:
-        return ""
-    try:
-        return Path(given).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
-        raise DecisionError(f"the {what}'s file cannot be read: {error}") from None
+def _text(given: str | None, option: str) -> str:
+    return "" if given is None else inputs.read(given, option)
 
 
 def _add(args: argparse.Namespace) -> int:
@@ -33,8 +28,8 @@ def _add(args: argparse.Namespace) -> int:
         cwd,
         args.issue,
         args.title,
-        _text(args.why, "why"),
-        _text(args.ruled_out, "ruled out"),
+        _text(args.why, "--why"),
+        _text(args.ruled_out, "--ruled-out"),
         args.path or [],
         args.replaces or "",
         repo_language(decisions.top(cwd)),

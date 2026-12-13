@@ -144,8 +144,10 @@ class FakeGit:
 
 @pytest.fixture
 def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
+    """A checkout of o/r, its only remote `origin`."""
     fake = FakeGit()
     fake.on("remote", returns="origin\n")
+    fake.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
     monkeypatch.setattr(git, "run", fake.run)
     return fake
 

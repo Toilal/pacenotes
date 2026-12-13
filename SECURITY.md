@@ -20,9 +20,12 @@ steps to reproduce it.
 pacenotes runs on your machine, as you, and reaches GitHub only through `gh`, GitLab
 only through `glab`, with your login. Its skills pre-approve the `pacenotes` commands
 that only read (`labels`, `next`, `issues`, `show`, `search`, `template`, `branch`,
-`config`, `decisions`, `checks`) and those that change one issue as asked (`set`,
-`check`, `section`, `ac`, `review`); everything else Claude runs meets your permission
-rules.
+`config`, `checks`), those that change one issue as asked (`set`, `check`, `section`,
+`ac`, `review`), and `decisions`, which lists the decisions or writes one in a file of
+the checkout; everything else Claude runs meets your permission rules. Whether
+pre-approved or not, a command reads a file it is given only in the checkout or the
+temporary folder, writes no file outside the checkout, and writes to no other
+repository than the checkout's.
 
 The reviewer of a review pass, an agent of your session, reads the checkout and runs one
 command that writes: `pacenotes review NUMBER pass FILE`, which records its answer in

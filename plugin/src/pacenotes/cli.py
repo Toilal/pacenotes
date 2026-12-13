@@ -169,7 +169,6 @@ def build_parser() -> argparse.ArgumentParser:
         choices=(*TEMPLATE_KINDS, "pr"),
         help="the issue's kind, or pr for a pull request",
     )
-    template.add_argument("--output", metavar="FILE", help="write it to FILE")
 
     new = _add_command(
         sub, "new", "Open an issue from its template.", repo, lang, fills
@@ -561,6 +560,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from pacenotes.git import GitError
     from pacenotes.host import HostError
     from pacenotes.hosts import when_needed
+    from pacenotes.inputs import InputError
     from pacenotes.label_map import MappingError
     from pacenotes.review import ReviewError
     from pacenotes.sections import SectionError
@@ -575,6 +575,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         DecisionError,
         GitError,
         HostError,
+        InputError,
         MappingError,
         ReviewError,
         SectionError,

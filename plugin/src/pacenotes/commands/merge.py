@@ -101,8 +101,9 @@ def _merge(host: Host, number: int, chosen: str, settings: Settings, body: str) 
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
-    need(host, CHANGE_REQUESTS, "merge")
     root = Path.cwd()
+    git.refuse_other(args.repo, root)
+    need(host, CHANGE_REQUESTS, "merge")
     pr = pull_request(args.pr, host)
     number, url, state = pr.number, pr.url, pr.state
     base, head = pr.base, pr.head

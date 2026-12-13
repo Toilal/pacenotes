@@ -407,3 +407,87 @@ def test_a_failing_gh_call_shows_its_error(
 
     assert main(["next", "--repo", "o/r"]) == 1
     assert capsys.readouterr().err == "pacenotes: HTTP 404: Not Found\n"
+
+
+WRITING = {
+    "set": ["set", "7", "--status", "doing"],
+    "check": ["check", "7", "--all"],
+    "section --fill": ["section", "7", "--fill", "context=c.md"],
+    "ac --proof": ["ac", "7", "AC-1", "--proof", "seen"],
+    "ac --format": ["ac", "7", "--format"],
+    "review dismiss": ["review", "7", "dismiss", "F1", "--reason", "no"],
+    "review pass": ["review", "7", "pass", "p.json"],
+    "review check": ["review", "7", "check", "F1", "--rule", "r.md"],
+    "pr": ["pr", "7"],
+    "merge": ["merge", "7"],
+    "link": ["link", "7"],
+}
+
+
+@pytest.mark.parametrize("command", list(WRITING))
+@pytest.mark.parametrize("before", [False, True])
+def test_a_command_that_writes_refuses_another_repository(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    before: bool,
+) -> None:
+    argv = WRITING[command]
+    given = ["--repo", "o/other"]
+    if before and argv[0] == "review":
+        argv = [*argv[:2], *given, *argv[2:]]
+    else:
+        argv = [*argv, *given]
+
+    assert main(argv) == 1
+
+    assert capsys.readouterr().err == (
+        "pacenotes: --repo o/other is not a remote of this checkout: a command that "
+        "writes goes only to the checkout's own repository, run it from a checkout of "
+        "o/other\n"
+    )
+    assert fake_gh.calls == []
+    assert fake_git.calls == [["remote", "-v"]]
+
+
+def test_a_command_that_writes_outside_a_checkout_refuses_a_repository(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("remote", "-v", fails="fatal: not a git repository")
+
+    assert main(["set", "7", "--status", "doing", "--repo", "o/r"]) == 1
+
+    assert "--repo o/r is not a remote of this checkout" in capsys.readouterr().err
+    assert fake_gh.calls == []
+
+
+def test_decisions_add_takes_no_repository() -> None:
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(
+            ["decisions", "add", "--issue", "7", "--title", "T", "--repo", "o/other"]
+        )
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["section", "7"],
+        ["ac", "7"],
+        ["review", "7"],
+    ],
+)
+def test_a_command_that_only_reads_keeps_another_repository(
+    fake_gh: FakeGh, fake_git: FakeGit, argv: list[str]
+) -> None:
+    fake_gh.on("issue", "view", fails="gh: Could not resolve to an issue")
+
+    assert main([*argv, "--repo", "o/other"]) == 1
+
+    assert fake_gh.calls[0][-2:] == ["--repo", "o/other"]
+    assert ["remote", "-v"] not in fake_git.calls
+
+
+def test_template_writes_no_file() -> None:
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["template", "bug", "--output", "out.md"])
