@@ -993,7 +993,7 @@ def test_only_a_squash_of_this_change_request_is_its_merge(repo: Path) -> None:
 
 
 @pytest.mark.parametrize("method", ["squash", "merge"])
-def test_a_refused_push_records_nothing_and_running_merge_again_pushes_then_records(
+def test_a_refused_push_leaves_the_base_and_running_merge_again_merges_and_records(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1003,19 +1003,17 @@ def test_a_refused_push_records_nothing_and_running_merge_again_pushes_then_reco
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
     bare = tmp_path / "origin.git"
-    hook = bare / "hooks" / "pre-receive"
-    hook.write_text("#!/bin/sh\necho refused >&2\nexit 1\n", encoding="utf-8")
-    hook.chmod(0o755)
+    hook = _refusing(bare)
     published = git.resolve("main", bare)
+    before = git.head(root)
     folder = root / files.FOLDER
 
     assert main(["merge", "1", "--method", method]) == 1
 
     err = capsys.readouterr().err
-    assert "main holds the merge here, but origin refused its push" in err
-    assert "the same `merge` run again pushes it, then records it" in err
-    merged = git.head(root)
-    assert merged != published
+    assert "origin refused the push of main" in err
+    assert "main is left as it was and nothing is recorded" in err
+    assert git.head(root) == before
     assert git.resolve("main", bare) == published
     assert Files(folder)._one_change(2).state == "open"
     assert Files(folder).issue(1).state == "open"
@@ -1024,10 +1022,49 @@ def test_a_refused_push_records_nothing_and_running_merge_again_pushes_then_reco
     hook.unlink()
     assert main(["merge", "1", "--method", method]) == 0
 
-    assert git.head(root) == merged
-    assert git.resolve("main", bare) == merged
+    assert git.resolve("main", bare) == git.head(root) != published
+    assert (root / "trips.txt").read_text(encoding="utf-8") == "trips\n"
     assert Files(folder)._one_change(2).state == "merged"
     assert Files(folder).issue(1).state == "closed"
+
+
+def _refusing(bare: Path) -> Path:
+    """Origin refuses every push, until the hook returned is removed."""
+    hook = bare / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\necho refused >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    return hook
+
+
+@pytest.mark.parametrize("method", ["squash", "merge"])
+def test_a_refused_push_is_merged_again_on_origin_s_base_once_it_moved(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare = tmp_path / "origin.git"
+    hook = _refusing(bare)
+    assert main(["merge", "1", "--method", method]) == 1
+    hook.unlink()
+    other = tmp_path / "other"
+    git.run(["clone", "--quiet", "-b", "main", str(bare), str(other)], tmp_path)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "feat: other"], other)
+    git.run(["push", "--quiet", "origin", "main"], other)
+    capsys.readouterr()
+
+    assert main(["merge", "1", "--method", method]) == 1
+    assert "lacks 1 commit of main" in capsys.readouterr().err
+    git.run(["merge", "--quiet", "--no-edit", "origin/main"], tree)
+    assert main(["merge", "1", "--method", method]) == 0
+
+    subjects = git.run(["log", "--format=%s", "main"], bare).splitlines()
+    assert "feat: other" in subjects
+    assert git.resolve("main", bare) == git.head(root)
+    assert Files(root / files.FOLDER)._one_change(2).state == "merged"
 
 
 def test_the_change_request_template_of_the_files_is_the_one_pr_fills(

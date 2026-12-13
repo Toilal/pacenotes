@@ -888,9 +888,9 @@ class Files:
         )
         if pushed:
             raise HostError(
-                f"{change.base} holds the merge here, but origin refused its push "
-                f"({pushed}), so nothing is recorded: the same `merge` run again "
-                f"pushes it, then records it"
+                f"origin refused the push of {change.base} ({pushed}): {change.base} "
+                f"is left as it was and nothing is recorded; the same `merge` run "
+                f"again once origin accepts it merges, pushes, then records it"
             )
         with self._locked():
             change = self._open_change(number)
@@ -1075,8 +1075,9 @@ def _merged_by_git(
 ) -> str:
     """Merges `head` into `base` by the method, unless the base holds change request
     `number`'s merge already, in the checkout that has the base checked out, else in
-    one made for it: then, with an origin, pushes the base. Why it was not pushed, ''
-    when it was or there is no origin."""
+    one made for it: then, with an origin, pushes the base. A refused push puts the
+    base back as it was. Why it was not pushed, '' when it was or there is no
+    origin."""
     target = git.upstream(base, root)
     there = _checkout_of(root, base)
     made = None
@@ -1090,6 +1091,7 @@ def _merged_by_git(
                 f"{there}, where {base} is checked out, has changes not committed"
             )
         message = ["-m", subject, *(["-m", body] if body.strip() else [])]
+        before = git.resolve("HEAD", there)
         try:
             if target != base:
                 git.run(["merge", "--ff-only", "--quiet", target], there)
@@ -1103,8 +1105,15 @@ def _merged_by_git(
             return ""
         try:
             git.run(["push", "--quiet", "origin", base], there)
-        except git.GitError as error:
-            return str(error)
+        except git.GitError as refused:
+            try:
+                git.run(["reset", "--quiet", "--keep", before], there)
+            except git.GitError as error:
+                raise HostError(
+                    f"origin refused the push of {base} ({refused}), and {base} "
+                    f"cannot be put back to {before} here: {error}"
+                ) from None
+            return str(refused)
         return ""
     except git.GitError as error:
         raise HostError(f"{base} cannot be checked out to merge: {error}") from None
