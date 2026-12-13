@@ -281,7 +281,7 @@ class Files:
         wanted = words.lower().split()
         found = [
             self._issue(s, states)
-            for n, s in sorted(stored.items())
+            for n, s in sorted(stored.items(), reverse=True)
             if (closed or s.state == OPEN)
             and all(w in f"{s.title}\n{s.body}".lower() for w in wanted)
         ]

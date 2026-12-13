@@ -923,7 +923,7 @@ def test_issues_are_listed_in_pacenotes_words(world: World) -> None:
     world.issue(1, title="One", labels=[Label("status:ready", "", "")])
     world.issue(2, title="Two", state="closed")
 
-    found = world.host().issues(closed=True)
+    found = sorted(world.host().issues(closed=True), key=lambda i: i.number)
 
     assert [(i.number, i.title, i.state, i.status) for i in found] == [
         (1, "One", "open", "ready"),

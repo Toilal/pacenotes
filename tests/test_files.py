@@ -305,3 +305,13 @@ def test_the_codes_commit_hooks_do_not_run_on_the_issues_branch(
     (repo / "code.txt").write_text("x", encoding="utf-8")
     with pytest.raises(git.GitError):
         git.commit(repo, [repo / "code.txt"], "code")
+
+
+def test_issues_cut_at_a_limit_are_the_newest(repo: Path) -> None:
+    folder = repo / files.FOLDER
+    for number in range(1, 5):
+        files_repo.write(folder, number, title="map", body="trips on the map")
+
+    found = Files(folder).issues(words="map", limit=2)
+
+    assert [issue.number for issue in found] == [4, 3]
