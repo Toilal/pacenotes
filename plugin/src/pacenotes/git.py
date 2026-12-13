@@ -63,16 +63,21 @@ def commit(root: Path, paths: Sequence[Path], message: str) -> bool:
     return True
 
 
-def uncommitted(root: Path, paths: Sequence[Path]) -> set[Path]:
-    """Those of the paths git has not committed as they are: new, staged or changed."""
+def uncommitted(root: Path, paths: Sequence[Path]) -> dict[Path, bool]:
+    """Those of the paths git has not committed as they are: new, staged or changed,
+    each with whether git has an earlier version of it committed."""
     if not paths:
-        return set()
+        return {}
     names = [str(path.relative_to(root)) for path in paths]
     status = run(
         ["status", "--porcelain", "-z", "--untracked-files=all", "--", *names], root
     )
-    found = {entry[3:] for entry in status.split("\0") if len(entry) > 3}
-    return {path for path, name in zip(paths, names, strict=True) if name in found}
+    found = {entry[3:]: entry[:2] for entry in status.split("\0") if len(entry) > 3}
+    return {
+        path: found[name][0] not in "?A"
+        for path, name in zip(paths, names, strict=True)
+        if name in found
+    }
 
 
 def head(cwd: Path) -> str:

@@ -119,7 +119,7 @@ def _templates(
         told = None
         print(f"~ {shown} (where the decisions are: {error}, left as it is)")
     to_commit = [path for path in wanted if path in to_write or path in left]
-    committed = [path for path in to_commit if path.exists() and path not in left]
+    committed = [p for p in to_commit if (left[p] if p in left else p.exists())]
     message = UPDATED if committed else ADDED
     if to_write and apply:
         for path in to_write:

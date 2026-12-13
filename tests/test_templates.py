@@ -344,6 +344,23 @@ def test_setup_commits_the_templates_a_failed_commit_left(
 
 
 @pytest.mark.spawns
+def test_setup_commits_an_update_a_failed_commit_left_as_an_update(
+    real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = _own(real_repo, "bug.md", "<!-- pacenotes:template bug -->\nold\n")
+    _real_git(real_repo, "add", str(old))
+    _real_git(real_repo, "commit", "-q", "-m", "old template")
+    hook = _refuse_commits(real_repo)
+    assert main(["setup", "--apply", "--force"]) == 1
+    hook.unlink()
+    capsys.readouterr()
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert "Committed: chore: update pacenotes' templates" in capsys.readouterr().out
+
+
+@pytest.mark.spawns
 def test_setup_commits_nothing_when_the_templates_are_committed(
     real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
