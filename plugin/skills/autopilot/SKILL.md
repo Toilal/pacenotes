@@ -52,7 +52,7 @@ others go on.
   `EnterWorktree`, which would move the whole session). A worktree already on the issue's branch (`git worktree list`) is removed when an earlier run of this skill made
   it (`.claude/worktrees/agent-…`), `git worktree remove` on its folder, never forced; any other,
   or one git refuses to remove, leaves the issue, the report naming that worktree for
-  the user to remove. Its task: when
+  the user to remove. Its task: `git fetch --prune`; when
   `pacenotes branch <N>` says the work goes on the branch of the issue's open pull
   request, `git switch` to it there, then `git pull --ff-only` when origin has it;
   then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge, and

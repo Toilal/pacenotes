@@ -773,10 +773,10 @@ def test_autopilot_builds_several_issues_at_once_and_merges_them_one_at_a_time(
         "the issue, the report naming that worktree for the user to remove." in body
     )
     assert (
-        "Its task: when `pacenotes branch <N>` says the work goes on the branch of "
-        "the issue's open pull request, `git switch` to it there, then "
-        "`git pull --ff-only` when origin has it; then the `pacenotes:deliver` skill"
-        in body
+        "Its task: `git fetch --prune`; when `pacenotes branch <N>` says the work goes "
+        "on the branch of the issue's open pull request, `git switch` to it there, "
+        "then `git pull --ff-only` when origin has it; then the `pacenotes:deliver` "
+        "skill" in body
     )
     assert "give the answer to the same subagent" in body
     assert "the others keep running" in body
