@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes import config, files, git, hosts
+from pacenotes import config, files, git, hosts, templates
 from pacenotes.cli import main
 from pacenotes.files import Files
 from pacenotes.github import GitHub
@@ -731,3 +731,22 @@ def test_a_merge_git_cannot_make_changes_nothing(
     if trouble == "conflict":
         assert not git.dirty(root)
     assert Files(root / files.FOLDER)._one_change(2).state == "open"
+
+
+def test_the_change_request_template_of_the_files_is_the_one_pr_fills(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    template = root / ".pacenotes/templates/change_request.md"
+    template.write_text("## What it does\n\nCloses #\n", encoding="utf-8")
+    git.run(["commit", "--quiet", "-am", "our template"], root)
+
+    _built(root, tmp_path, monkeypatch, capsys)
+
+    assert "pacenotes:section" not in Files(root / files.FOLDER)._one_change(2).body
+    assert main(["template", "pr"]) == 0
+    assert "## What it does" in capsys.readouterr().out
+    kinds = [p.name for p in templates.issue_templates(root, templates.FILES_LAYOUT)]
+    assert "change_request.md" not in kinds

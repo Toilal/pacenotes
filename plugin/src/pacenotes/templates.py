@@ -585,7 +585,12 @@ def marked(text: str) -> str:
 def issue_templates(root: Path, layout: Layout | None = None) -> list[Path]:
     """The files the host of `layout` reads as issue templates, each host's for none."""
     layouts = LAYOUTS if layout is None else (layout,)
-    return [path for x in layouts for path in sorted((root / x.issues).glob("*.md"))]
+    return [
+        path
+        for x in layouts
+        for path in sorted((root / x.issues).glob("*.md"))
+        if path != root / x.change_request
+    ]
 
 
 def pr_templates(root: Path, layout: Layout | None = None) -> list[Path]:
@@ -604,6 +609,8 @@ def pr_templates(root: Path, layout: Layout | None = None) -> list[Path]:
             (root / MR_FOLDER).glob("*.md"),
             key=lambda path: (path.stem != "Default", path),
         )
+    if layout in (None, FILES_LAYOUT):
+        found.append(root / FILES_LAYOUT.change_request)
     return [p for p in found if p.suffix.lower() in (".md", ".txt") and p.is_file()]
 
 
