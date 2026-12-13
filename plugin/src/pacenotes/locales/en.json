@@ -59,7 +59,7 @@
     "title": "Review",
     "passes": "Passes",
     "pass": "Pass",
-    "native": "Claude Code's review",
+    "native": "native review",
     "fresh": "fresh reviewer",
     "whole": "the whole branch",
     "fixes": "the fixes",

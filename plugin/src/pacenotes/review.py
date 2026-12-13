@@ -1,7 +1,7 @@
 """A branch's review, kept in one comment of its pull request: the passes run, the
 findings each one reported and how each was settled, and what the loop does next.
 
-A pass is Claude Code's native review, then a reviewer with a fresh context who says
+A pass is the assistant's native review, then a reviewer with a fresh context who says
 what each native finding is worth, checks the fixes and looks for more. It is opened
 with the native findings and recorded with the reviewer's answer. The loop reviews again
 while a finding that blocks the merge was fixed since the last pass, up to its

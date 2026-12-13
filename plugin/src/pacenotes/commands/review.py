@@ -72,10 +72,10 @@ nothing of how it was made: judge it from the code.
 - The rules: the repository's `CLAUDE.md` files, those of the folders the change
   touches included.$decisions
 
-1. Claude Code's own review has just read what is to review now and gave the findings
-   below, numbered `N1`, `N2`… Its reviewer knew nothing of the earlier passes, and may
-   be wrong. Check each one against the code, by running it whenever you can, then give
-   it one place in your answer, and only one:
+1. The assistant's native review has just read what is to review now and gave the
+   findings below, numbered `N1`, `N2`… Its reviewer knew nothing of the earlier passes,
+   and may be wrong. Check each one against the code, by running it whenever you can,
+   then give it one place in your answer, and only one:
 $keeps
    - it asks for what the issue leaves out of its scope: in `dismissed`, quoting the
      issue;

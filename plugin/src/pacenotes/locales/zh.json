@@ -59,7 +59,7 @@
     "title": "审查",
     "passes": "轮次",
     "pass": "轮次",
-    "native": "Claude Code 审查",
+    "native": "原生审查",
     "fresh": "新的审查者",
     "whole": "整个分支",
     "fixes": "修复部分",

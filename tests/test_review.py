@@ -683,7 +683,7 @@ def test_the_comment_has_one_panel_a_pass_with_all_it_found() -> None:
 
     assert body.count("<details") == 3
     found = "· 🔴 1 · 🟠 1 · 🟡 0\n→ ✅ 2 · ⚪ 0\n</summary>"
-    assert f"<b>Pass 1</b> · Claude Code's review\n{found}" in first
+    assert f"<b>Pass 1</b> · native review\n{found}" in first
     assert (
         "🕐 2026-12-10 10:00 UTC · the whole branch, `bbbbbbb` → `aaaaaaa`\n" in first
     )
@@ -714,9 +714,9 @@ def test_a_panel_says_what_became_of_the_native_findings() -> None:
     review.record(HEAD, BASE, "now", _told(review, answer))
     [panel] = _panels(render(review, ADDRESSES))
 
-    assert "<b>Pass 1</b> · Claude Code's review + fresh reviewer\n" in panel
+    assert "<b>Pass 1</b> · native review + fresh reviewer\n" in panel
     assert (
-        "🔎 Claude Code's review: 4 · kept: 1 · merged with another: 1 · dismissed: 2\n"
+        "🔎 native review: 4 · kept: 1 · merged with another: 1 · dismissed: 2\n"
         in panel
     )
     assert panel.index("#### 🟠 F1") < panel.index("**Dismissed by the reviewer**")
@@ -857,7 +857,7 @@ def test_a_comment_with_severities_keeps_its_passes_and_findings() -> None:
     assert review.blocking() == "F2 open"
     assert of_comment(render(review, ADDRESSES)).to_json() == review.to_json()
     first, second = _panels(render(review, ADDRESSES))
-    assert "<b>Pass 1</b> · Claude Code's review\n" in first
+    assert "<b>Pass 1</b> · native review\n" in first
     assert "<b>Pass 2</b> · fresh reviewer\n" in second
     assert "🔎" not in first + second
 
@@ -1999,3 +1999,12 @@ def test_the_brief_names_the_decisions_in_force_on_the_files_changed(
             "its name. **Why**: a repository renames none." in out
         )
         assert "with no decision of the branch that replaces it, is a finding" in out
+
+
+def test_the_review_names_the_native_review_after_no_assistant() -> None:
+    root = Path(__file__).parent.parent / "plugin" / "src" / "pacenotes"
+    texts = [
+        (root / "commands" / "review.py").read_text(),
+        *(p.read_text() for p in (root / "locales").glob("*.json")),
+    ]
+    assert not [t for t in texts if "Claude" in t]
