@@ -28,14 +28,16 @@ Arguments: `$ARGUMENTS`, the issues to take:
 
 `pacenotes next N OTHER`, with their numbers in that order, gives the series: how many
 run at once, and when each issue starts, `now`, `after` issues of the series, or `left`
-and why. Say which ones, then take those it starts `now`, and run it again each time
-a run ends, merged, stopped or left, for those it starts then that this run has not
-taken yet. The `next:` line of
-`pacenotes show <N> --comments none` says what to run for each:
+and why. Say which ones. The `next:` line of `pacenotes show <N> --comments none` says
+what to run for each. First, every issue of the series that it does not leave and whose
+`next:` is `refine`: the `pacenotes:refine` skill, here, one after the other, so that
+the questions of every refinement are asked before the first run starts, and none
+after; an issue already ready is not refined again. Then take those the series starts
+`now`, and run it again each time a run ends, merged, stopped or left, for those it
+starts then that this run has not taken yet:
 
-- `refine`: the `pacenotes:refine` skill, here, a question being the user's, then its
-  run if it is now ready. If it is not, a decision is the user's: leave it;
-- any other skill, a step of a ready issue: its run;
+- a step of a ready issue: its run;
+- `refine`, as its refinement left it: a decision is the user's, leave it;
 - `nothing`, closed or blocked: leave it, go on to the next one;
 - `cannot tell`: stop the series, and say why.
 

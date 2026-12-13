@@ -650,6 +650,48 @@ def test_a_serious_fix_is_checked_before_its_commit() -> None:
     assert "to a fresh general-purpose agent (`Agent` tool, never a fork)" in body
 
 
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_refine_under_autonomy_asks_only_what_is_not_evident(version: str) -> None:
+    body = " ".join(_body(PLUGIN / version / "refine" / "SKILL.md").split())
+
+    assert (
+        "Under `autonomy`, a decision that is not evident blocks, and only it is "
+        "asked: one that goes against what the issue writes, its recommended answer "
+        "or its scope, or one with several reasonable answers, none of them clearly "
+        "better; nothing is asked on the issue as a whole." in body
+    )
+    assert (
+        "With `pacenotes config autonomy` printing `true`, which only the user sets, "
+        "none is asked." in body
+    )
+    assert (
+        "one question per decision, each standing on its own; with none, one question "
+        "on the issue as a whole." in body
+    )
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_autopilot_asks_every_refinement_question_before_the_first_run(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "autopilot" / "SKILL.md").split())
+
+    assert (
+        "First, every issue of the series that it does not leave and whose `next:` is "
+        "`refine`: the `pacenotes:refine` skill, here, one after the other, so that "
+        "the questions of every refinement are asked before the first run starts, and "
+        "none after; an issue already ready is not refined again." in body
+    )
+    assert (
+        "- `refine`, as its refinement left it: a decision is the user's, leave it;"
+        in body
+    )
+    assert body.index("First, every issue of the series") < body.index(
+        "Then take those the series starts `now`"
+    )
+    assert "always with `autonomy` at the end of its args" in body
+
+
 @pytest.mark.parametrize("name", ["refine", "implement"])
 def test_the_decisions_on_the_files_touched_are_read_first(name: str) -> None:
     body = " ".join(_body(PLUGIN / "skills" / name / "SKILL.md").split())
@@ -756,7 +798,7 @@ def test_autopilot_builds_several_issues_at_once_and_merges_them_one_at_a_time(
     assert "**One at a time**, when the series runs 1 at once" in body
     assert (
         "run it again each time a run ends, merged, stopped or left, for those it "
-        "starts then that this run has not taken yet." in body
+        "starts then that this run has not taken yet:" in body
     )
     assert (
         "one background subagent, in a worktree of its own made for it before it "

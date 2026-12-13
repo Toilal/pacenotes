@@ -77,7 +77,11 @@ review:
   says so.
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever
-  clones it that they are no longer asked.
+  clones it that they are no longer asked. It goes further in the `refine` skill: given
+  the `autonomy` argument alone, as the `autopilot` skill gives it, `refine` still asks
+  a decision that is not evident (one that goes against what the issue writes, or one
+  with several reasonable answers, none clearly better); with `autonomy: true`, it asks
+  nothing, for a run left unattended.
 - `advisor` is whether the skills ask for Claude Code's advisor (`/advisor`), when it is
   on, at the three decisions that cost the most when wrong: the `refine` skill before
   writing the issue, the `implement` skill before the first change (size `M` or more),

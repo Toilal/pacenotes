@@ -73,8 +73,13 @@ it; under `autonomy`, it is kept.
      `pacenotes set <N> --blocked-by OTHER`, and tell the user which.
 4. **Show** its card: the `pacenotes:card` skill <!-- assistant:claude -->(`Skill` tool)<!-- /assistant:claude --><!-- assistant:codex -->(its `SKILL.md` in `<plugin>/codex-skills/card/`)<!-- /assistant:codex -->, with args `<N>`.
 5. **Validate**: one question per decision, each standing on its own; with none, one
-   question on the issue as a whole. The answers (the recommended ones taken under
-   `autonomy`) go into the description.
+   question on the issue as a whole. Under `autonomy`, a decision that is not evident
+   blocks, and only it is asked: one that goes against what the issue writes, its
+   recommended answer or its scope, or one with several reasonable answers, none of them
+   clearly better; nothing is asked on the issue as a whole. With
+   `pacenotes config autonomy` printing `true`, which only the user sets, none is asked.
+   The answers, and the recommended ones taken without asking, with why, go into the
+   description.
    - Nothing left open: `pacenotes check <N> --all --ready`.
    - Otherwise tick only the boxes that hold (`pacenotes check <N> context acceptance`),
      and the issue stays `status:refine`.
