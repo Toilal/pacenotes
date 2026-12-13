@@ -840,7 +840,8 @@ class Files:
             change = self._one_change(number)
             change.state, change.merged_at = MERGED, _now()
             issues = self._all()
-            closed = [issues[n] for n in change.closes if n in issues]
+            change.closes = self._closing(change.body)
+            closed = [issues[n] for n in change.closes]
             for stored in closed:
                 if stored.state == OPEN:
                     stored.state, stored.closed = CLOSED, change.merged_at
