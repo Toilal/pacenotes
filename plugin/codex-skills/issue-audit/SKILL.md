@@ -15,7 +15,7 @@ and stop.
 Talk to the user in their language; ask them with a numbered list of choices, the recommended
 option first.
 
-Arguments: the user's request: one axis, or a folder, to audit alone; by default, the whole
+Arguments: what it was given: the args of the skill that runs it, else the user's request: one axis, or a folder, to audit alone; by default, the whole
 project on every axis. A word that names both an axis and a folder of the project, such
 as `tests`: ask which one is meant.
 

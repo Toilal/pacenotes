@@ -21,7 +21,9 @@ ASSISTANTS = ("claude", "codex")
 COMMAND = "uv run python -m pacenotes.skill_versions"
 CODEX_FRONT_MATTER = ("name", "description")
 CODEX_WORDS = {
-    "`$ARGUMENTS`": "the user's request",
+    "`$ARGUMENTS`": (
+        "what it was given: the args of the skill that runs it, else the user's request"
+    ),
     "${CLAUDE_PLUGIN_ROOT}": "<plugin>",
 }
 

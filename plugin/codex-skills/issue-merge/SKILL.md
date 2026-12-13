@@ -16,7 +16,7 @@ Talk to the user in their language; ask them with a numbered list of choices, th
 option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 
-Arguments: the user's request: the issue number, then `autonomy` to take the recommended
+Arguments: what it was given: the args of the skill that runs it, else the user's request: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 Run in the worktree of the issue's branch.

@@ -71,7 +71,10 @@ def test_codex_reads_its_front_matter_and_words_of_its_own() -> None:
 
     assert shown.startswith('---\nname: probe\ndescription: "A probe."\n---\n')
     assert "Run `<plugin>/scripts/pacenotes`." in shown
-    assert "Arguments: the user's request: the issue." in shown
+    assert (
+        "Arguments: what it was given: the args of the skill that runs it, else the "
+        "user's request: the issue." in shown
+    )
 
 
 @pytest.mark.parametrize(
@@ -204,3 +207,11 @@ def test_codex_reads_its_own_skills_from_the_one_plugin_folder() -> None:
     assert [p["source"] for p in marketplace["plugins"]] == [
         {"source": "local", "path": "./plugin"}
     ]
+
+
+def test_a_codex_skill_run_by_another_takes_the_args_it_was_given() -> None:
+    skills = ROOT / "plugin" / "codex-skills"
+    ship = " ".join((skills / "issue-ship" / "SKILL.md").read_text().split())
+    refine = " ".join((skills / "issue-refine" / "SKILL.md").read_text().split())
+    assert "with args `<N>`, plus `autonomy` when given" in ship
+    assert "Arguments: what it was given: the args of the skill that runs it" in refine

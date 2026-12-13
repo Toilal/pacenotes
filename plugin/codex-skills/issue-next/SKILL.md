@@ -15,7 +15,7 @@ and stop.
 Talk to the user in their language; ask them with a numbered list of choices, the recommended
 option first.
 
-Arguments: the user's request: how many to list; by default, as many as the configuration says.
+Arguments: what it was given: the args of the skill that runs it, else the user's request: how many to list; by default, as many as the configuration says.
 
 1. `pacenotes next`, with `--limit N` only when a count is given: the issues to take,
    best first, then those being built and those blocked. When none has a label,

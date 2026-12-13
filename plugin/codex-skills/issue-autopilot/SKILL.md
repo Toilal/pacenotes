@@ -19,7 +19,7 @@ Run each step by its skill, `pacenotes:<name>` (its `SKILL.md` in `<plugin>/code
 end of its args. Its rules are in it, not here. Autonomy never lowers a gate: no
 `--force`, no criterion marked nor finding dismissed without its proof.
 
-Arguments: the user's request, the issues to take:
+Arguments: what it was given: the args of the skill that runs it, else the user's request, the issues to take:
 
 - numbers: those, in that order;
 - a description: the one `issue-new` opens from it;

@@ -24,7 +24,7 @@ pacenotes setup --lang LANG [--map OLD=NEW]…                    # shows the pl
 pacenotes setup --lang LANG [--map OLD=NEW]… --apply [--adopt]   # does it
 ```
 
-1. **Language**: the user's request, else that of the repository's issues and docs, among `en`,
+1. **Language**: what it was given: the args of the skill that runs it, else the user's request, else that of the repository's issues and docs, among `en`,
    `fr`, `de`, `es`, `it`, `pt`, `nl`, `pl`, `ru`, `uk`, `tr`, `ja`, `zh`, `ko`.
 2. Run the plan and show its output as it is.
    - **The repository's own labels**, listed after pacenotes' ones: propose a mapping

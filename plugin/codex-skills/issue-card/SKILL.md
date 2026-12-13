@@ -15,7 +15,7 @@ and stop.
 Talk to the user in their language; ask them with a numbered list of choices, the recommended
 option first.
 
-Arguments: the user's request: the issue numbers; by default, the one the conversation is about.
+Arguments: what it was given: the args of the skill that runs it, else the user's request: the issue numbers; by default, the one the conversation is about.
 
 `pacenotes show <N> --comments none` is what the card is made from: nothing invented,
 nothing changed on the host. A card an issue, one screen at most:

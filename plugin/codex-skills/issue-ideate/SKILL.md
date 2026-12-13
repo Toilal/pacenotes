@@ -15,7 +15,7 @@ and stop.
 Talk to the user in their language; ask them with a numbered list of choices, the recommended
 option first.
 
-Arguments: the user's request: the theme, problem or vague idea to start from; by default, the
+Arguments: what it was given: the args of the skill that runs it, else the user's request: the theme, problem or vague idea to start from; by default, the
 whole project.
 
 Nothing is written to the host before the user has chosen.
