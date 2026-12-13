@@ -18,8 +18,11 @@ steps to reproduce it.
 ## Scope
 
 pacenotes runs on your machine, as you, and reaches GitHub only through `gh`, GitLab
-only through `glab`, with your login. Its skills pre-approve three command lines (`pacenotes labels`, `next`,
-`status`); everything else Claude runs meets your permission rules.
+only through `glab`, with your login. Its skills pre-approve the `pacenotes` commands
+that only read (`labels`, `next`, `issues`, `show`, `search`, `template`, `branch`,
+`config`, `decisions`, `checks`) and those that change one issue as asked (`set`,
+`check`, `section`, `ac`, `review`); everything else Claude runs meets your permission
+rules.
 
 The reviewer of a review pass, an agent of your session, reads the checkout and runs one
 command that writes: `pacenotes review NUMBER pass FILE`, which records its answer in
