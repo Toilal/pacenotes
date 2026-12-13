@@ -98,6 +98,7 @@ def test_an_issue_checked_out_nowhere_here_is_not_here(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _worktrees(fake_git, (MAIN, "develop"))
+    fake_gh.on("issue", "view", returns={**issue(3), "state": "OPEN", "body": ""})
 
     lines = _next(fake_gh, capsys)
 
@@ -298,3 +299,46 @@ def test_show_says_nothing_of_who_holds_an_issue_not_being_built(
 
     assert "held by" not in out
     assert ["worktree", "list", "--porcelain"] not in fake_git.calls
+
+
+def _closed_by_nine(fake_gh: FakeGh, head: str = "my-own-name") -> None:
+    fake_gh.on("issue", "list", returns=[issue(3, "status:doing")])
+    fake_gh.on(
+        "issue",
+        "view",
+        returns={
+            **issue(3, "status:doing"),
+            "state": "OPEN",
+            "body": "",
+            "closedByPullRequestsReferences": [
+                {"number": 9, "url": "https://github.com/o/r/pull/9"}
+            ],
+        },
+    )
+    fake_gh.on(
+        "pr",
+        "view",
+        returns={
+            "number": 9,
+            "url": "https://github.com/o/r/pull/9",
+            "state": "OPEN",
+            "headRefName": head,
+        },
+    )
+
+
+def test_next_finds_the_branch_of_the_issues_pull_request_as_show_does(
+    claude: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    custom = MAIN / ".claude" / "worktrees" / "custom"
+    _session(claude, "custom", custom)
+    _worktrees(fake_git, (MAIN, "develop"), (custom, "my-own-name"))
+    _closed_by_nine(fake_gh)
+
+    assert main(["next", "--json"]) == 0
+
+    held = json.loads(capsys.readouterr().out)["doing"][0]["held_by"]
+    assert (held["answer"], held["folders"]) == (HELD, [str(custom)])

@@ -32,7 +32,8 @@ class Holding:
         own = named_for(issue.number)
 
         def heads() -> list[str]:
-            pulls = [self.host.change_request(n) for n in issue.closed_by]
+            closing = issue.closed_by or self.host.issue(issue.number).closed_by
+            pulls = [self.host.change_request(n) for n in closing]
             return [p.head for p in pulls if p.state == OPEN and not p.from_fork]
 
         return self.holders.of(lambda branch: bool(own.fullmatch(branch)), heads)
