@@ -247,8 +247,11 @@ class _Comment:
         if step == SETTLE:
             ids = " ".join(f.id for f in sorted(self.review.open(), key=_gravity))
             return f"{words['to_settle']}: {ids}"
-        ids = " ".join(f.id for f in self.review.to_verify())
-        return f"{words['again' if step == AGAIN else 'stopped']}: {ids}"
+        if step == AGAIN:
+            ids = " ".join(f.id for f in self.review.to_verify())
+            return f"{words['again']}: {ids}"
+        ids = " ".join(f.id for f in self.review.unreviewed())
+        return f"{words['stopped']}: {ids}"
 
     def text(self) -> str:
         review = self.review

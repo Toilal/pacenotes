@@ -662,6 +662,6 @@ def verdict(review: Review) -> str:
         return f"**In progress**: the fixes of pass {passes} to review again."
     return (
         f"**Stopped** after {passes} passes: "
-        f"{' '.join(f.id for f in review.to_verify())} fixed but not reviewed again; "
+        f"{' '.join(f.id for f in review.unreviewed())} fixed but not reviewed again; "
         f"the user decides."
     )

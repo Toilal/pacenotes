@@ -1159,8 +1159,9 @@ def test_at_the_limit_the_user_is_given_the_ways_on(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    review = _reviewed(*([] for _ in range(MAX_PASSES - 1)), [BUG])
+    review = _reviewed(*([] for _ in range(MAX_PASSES - 1)), [BUG, NIT])
     review.fix("F1", FIX, test="t::a")
+    review.fix("F2", NEXT)
     _world(fake_gh, fake_git, _comment(review))
     native = tmp_path / "native.json"
     native.write_text("[]")
@@ -1168,6 +1169,8 @@ def test_at_the_limit_the_user_is_given_the_ways_on(
     assert main(["review", "7"]) == 0
     out = capsys.readouterr().out
     assert "Stopped after 5 passes: F1 fixed but not reviewed again" in out
+    assert "the user decides on the fixes not reviewed again, F1:" in out
+    assert "**Stopped, the user decides: F1** ·" in render(review, ADDRESSES)
     assert "`pacenotes review 7 dismiss ID --reason WHY`" in out
     assert "`pacenotes merge 7 --force`" in out
     brief = f"`pacenotes review 7 brief FILE --commit {HEAD[:12]} --extra`"

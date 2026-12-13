@@ -285,7 +285,7 @@ def _next(
             f"{_steps_if_told(number, review, item, pr, repo, host)}"
         )
     if step == CAP:
-        ids = " ".join(f.id for f in review.to_verify())
+        ids = " ".join(f.id for f in review.unreviewed())
         steps = _steps_if_told(number, review, item, pr, repo, host, " --extra")
         return (
             f"the user decides on the fixes not reviewed again, {ids}: "
