@@ -459,6 +459,19 @@ def test_issue_next_leaves_its_default_limit_to_the_configuration() -> None:
     assert "pacenotes next`, with `--limit N` only when a count is given" in body
 
 
+def test_next_never_offers_an_issue_being_built_unless_the_user_names_it() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "next" / "SKILL.md").split())
+
+    assert "`doing` to resume it" not in body
+    assert "the work to finish before starting more" not in body
+    assert "those being built apart, maybe in another session, not offered" in body
+    assert "Ask which of the issues ranked to take" in body
+    assert (
+        "A `doing` issue is resumed only when the user names it: the `pacenotes:ship` "
+        "skill." in body
+    )
+
+
 def test_issue_review_leaves_the_answer_to_its_reviewer() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "review" / "SKILL.md").split())
 

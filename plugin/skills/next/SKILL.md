@@ -22,9 +22,12 @@ Arguments: `$ARGUMENTS`: how many to list; by default, as many as the configurat
    best first, then those being built and those blocked. When none has a label,
    `pacenotes labels` says whether the repository is set up: any to create (`+`), offer
    the `pacenotes:setup` skill.
-2. Show them, one line each with why it ranks there, then the work to finish before
-   starting more, and what is blocked. A question about the backlog alone stops here.
-3. Ask which to take, then run its skill:
-   - `ready`, or `doing` to resume it: the `pacenotes:ship` skill;
+2. Show them, one line each with why it ranks there, then those being built apart, maybe
+   in another session, not offered, and what is blocked. A question about the backlog
+   alone stops here.
+3. Ask which of the issues ranked to take, then run its skill:
+   - `ready`: the `pacenotes:ship` skill;
    - `refine` or no status: the `pacenotes:refine` skill, or `pacenotes:autopilot` to
      go all the way without stopping.
+
+   A `doing` issue is resumed only when the user names it: the `pacenotes:ship` skill.
