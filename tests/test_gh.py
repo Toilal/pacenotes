@@ -45,3 +45,37 @@ def test_another_refusal_is_left_as_gh_says_it(
     with pytest.raises(gh.GhError) as raised:
         gh.run(["issue", "list"])
     assert str(raised.value) == error
+
+
+@pytest.mark.parametrize(("code", "out", "kept"), [(8, "[1]", True), (8, "", False)])
+def test_an_exit_code_accepted_still_gives_the_output(
+    monkeypatch: pytest.MonkeyPatch, code: int, out: str, kept: bool
+) -> None:
+    def pending(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, code, out, "checks pending")
+
+    monkeypatch.setattr(subprocess, "run", pending)
+
+    if kept:
+        assert gh.run(["pr", "checks", "9"], accept={8}) == out
+    else:
+        with pytest.raises(gh.GhError, match="checks pending"):
+            gh.run(["pr", "checks", "9"], accept={8})
+    with pytest.raises(gh.GhError):
+        gh.run(["pr", "checks", "9"])
+
+
+@pytest.mark.parametrize(("code", "logged"), [(0, True), (1, False)])
+def test_whether_gh_is_logged_in_to_a_host(
+    monkeypatch: pytest.MonkeyPatch, code: int, logged: bool
+) -> None:
+    asked: list[list[str]] = []
+
+    def status(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        asked.append(argv)
+        return subprocess.CompletedProcess(argv, code, "", "")
+
+    monkeypatch.setattr(subprocess, "run", status)
+
+    assert gh.logged_in("git.example.org") is logged
+    assert asked == [["gh", "auth", "status", "--hostname", "git.example.org"]]

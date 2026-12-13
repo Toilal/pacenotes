@@ -69,10 +69,10 @@ def load(item: Issue, pull: ChangeRequest | None, repo: str | None) -> Review:
     return review
 
 
-def needed(number: int, pull: ChangeRequest | None) -> ChangeRequest:
+def needed(number: int, pull: ChangeRequest | None, host: Host) -> ChangeRequest:
     if pull is None:
         raise ReviewError(
-            f"#{number} has no pull request to keep its review on: "
+            f"#{number} has no {host.words.change_request} to keep its review on: "
             f"`pacenotes pr {number}` opens it, or has the branch's own close the issue"
         )
     return pull

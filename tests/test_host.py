@@ -12,9 +12,9 @@ from urllib.parse import unquote
 
 import pytest
 
-from pacenotes import github, gitlab, host, proof
+from pacenotes import github, gitlab, host, hosts, proof
 from pacenotes.cli import main
-from pacenotes.host import CHANGE_REQUESTS, WAITS_ON, Host, Settings
+from pacenotes.host import CHANGE_REQUESTS, WAITS_ON, Check, Host, Settings
 from pacenotes.issues import Comment
 from pacenotes.links import unlinked
 from pacenotes.schema import Label
@@ -84,6 +84,10 @@ class World(Protocol):
 
     def merge_text(self, text: str) -> str:
         """Has the host write that text in a merge commit: what it gives of it."""
+        ...
+
+    def checks(self, number: int, *checks: Check) -> None:
+        """The checks of the change request's last commit."""
         ...
 
     def written(self) -> list[tuple[Any, ...]]: ...
@@ -264,6 +268,17 @@ class GitHubWorld:
         self.fake.on("api", "graphql", returns=answer)
         return text.replace("\r\n", "\n")
 
+    def checks(self, number: int, *checks: Check) -> None:
+        buckets = {"passed": "pass", "failed": "fail", "skipped": "skipping"}
+        found = [
+            {"name": c.name, "bucket": buckets.get(c.state, "pending"), "link": c.url}
+            for c in checks
+        ]
+        if found:
+            self.fake.on("pr", "checks", str(number), returns=found)
+        else:
+            self.fake.on("pr", "checks", str(number), fails="no checks reported")
+
     def written(self) -> list[tuple[Any, ...]]:
         found: list[tuple[Any, ...]] = []
         bodies = iter(self.fake.body_files)
@@ -329,6 +344,8 @@ class GitLabWorld:
         }
         fake.on("GET", self.BASE, returns=self.project)
         fake.on("GET", "user", returns={"id": self.USER})
+        for listed in ("issues", "merge_requests", "labels"):
+            fake.on("GET", f"{self.BASE}/{listed}", returns=[])
         for method in ("PUT", "DELETE"):
             fake.on(method, self.BASE, returns={})
         fake.on("POST", f"{self.BASE}/labels", returns={})
@@ -483,6 +500,27 @@ class GitLabWorld:
 
     def merge_text(self, text: str) -> str:
         return ""
+
+    def checks(self, number: int, *checks: Check) -> None:
+        statuses = {"passed": "success", "failed": "failed", "skipped": "skipped"}
+        item = self.requests[number]
+        pipeline = number * 10
+        item["head_pipeline"] = (
+            {"id": pipeline, "status": "running"} if checks else None
+        )
+        jobs = [
+            {
+                "name": c.name,
+                "status": statuses.get(c.state, "running"),
+                "web_url": c.url,
+            }
+            for c in checks
+        ]
+        jobs.append(
+            {"name": "lint", "status": "failed", "allow_failure": True, "web_url": ""}
+        )
+        self.fake.on("GET", f"{self.BASE}/merge_requests/{number}", returns=item)
+        self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/jobs", returns=jobs)
 
     def written(self) -> list[tuple[Any, ...]]:
         found: list[tuple[Any, ...]] = []
@@ -808,6 +846,26 @@ def test_the_users_comments_on_a_change_request(world: World) -> None:
     ]
 
 
+def test_the_checks_of_a_change_request(world: World) -> None:
+    every = [
+        Check("tests", "passed", "https://h/1"),
+        Check("build", "failed", "https://h/2"),
+        Check("docs", "pending", "https://h/3"),
+        Check("deploy", "skipped", "https://h/4"),
+    ]
+    world.change_request(9, head="trips")
+    world.change_request(10, head="other")
+    world.checks(9, *every)
+    world.checks(10)
+    host = world.host()
+
+    found = host.checks(9)
+
+    assert [c for c in found if c.name != "lint"] == every
+    assert all(c.state == "skipped" for c in found if c.name == "lint")
+    assert host.checks(10) == []
+
+
 def _sources() -> Iterator[tuple[str, str]]:
     for path in sorted(SOURCE.rglob("*.py")):
         name = path.relative_to(SOURCE).as_posix()
@@ -862,6 +920,29 @@ def test_what_the_host_lacks_is_named_and_nothing_changes(
 
     assert f"GitHub has no {lacking}, which " in capsys.readouterr().err
     assert fake_gh.calls == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["set", "5", "--blocked-by", "2"],
+        ["new", "feature", "--title", "T", "--blocked-by", "2"],
+    ],
+)
+def test_what_gitlab_lacks_is_named_and_nothing_changes(
+    fake_glab: FakeGlab,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+) -> None:
+    monkeypatch.setattr(hosts, "find", lambda repo: gitlab.GitLab("o/r", "gitlab.com"))
+
+    assert main(argv) == 1
+
+    assert (
+        f"GitLab has no {WAITS_ON}, which --blocked-by needs" in capsys.readouterr().err
+    )
+    assert fake_glab.calls == []
 
 
 def test_the_commands_reach_the_host_through_the_adapter_alone(

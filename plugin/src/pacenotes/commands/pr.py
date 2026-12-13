@@ -38,7 +38,7 @@ def pull_request(number: int | None, host: Host) -> ChangeRequest:
     found = of_branch(host)
     if found is None:
         branch = git.branch(Path.cwd())
-        raise HostError(f'no pull requests found for branch "{branch}"')
+        raise HostError(f'no {host.words.change_request}s found for branch "{branch}"')
     return found
 
 
@@ -111,7 +111,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     default = host.settings().default_branch
     if branch == default:
         raise git.GitError(
-            f"on {default}, the default branch: a pull request needs its own branch"
+            f"on {default}, the default branch: a {host.words.change_request} "
+            f"needs its own branch"
         )
     found = host.change_requests(branch)
     number = args.number
@@ -145,10 +146,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
             )
         names = ["title"] * bool(args.title) + ["body"] * changed
         tail = f", {' and '.join(names)} updated" if names else ""
-        print(f"PR #{pull.number} pushed{tail}: {pull.url}")
+        print(f"{host.words.of(pull.number)} pushed{tail}: {pull.url}")
     else:
         title = args.title or (issue.title if issue else "")
         made = host.open_change_request(default, branch, title, body)
-        print(f"PR #{made.number} opened as a draft, closing #{number}: {made.url}")
+        print(
+            f"{host.words.of(made.number)} opened as a draft, closing #{number}: "
+            f"{made.url}"
+        )
     print(_standing(body, base, root))
     return 0

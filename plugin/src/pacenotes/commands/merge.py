@@ -90,10 +90,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
     number, url, state = pr.number, pr.url, pr.state
     base, head = pr.base, pr.head
     if state == CLOSED:
-        raise HostError(f"PR #{number} is closed without being merged: {url}")
+        raise HostError(
+            f"{host.words.of(number)} is closed without being merged: {url}"
+        )
     if not closes(pr.body, args.number):
         raise HostError(
-            f"PR #{number} does not close #{args.number}: "
+            f"{host.words.of(number)} does not close #{args.number}: "
             f"`pacenotes pr {args.number}` adds `Closes #{args.number}`"
         )
     issue = host.issue(args.number, comments=True)
@@ -101,7 +103,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     unclean = reviewed.blocking()
     if unclean and state != MERGED and not args.force:
         raise ReviewError(
-            f"#{args.number} is not reviewed clean: {unclean}, on PR #{number} "
+            f"#{args.number} is not reviewed clean: {unclean}, "
+            f"on {host.words.of(number)} "
             f"(pacenotes review {args.number}, run on its branch {head}; --force to "
             f"merge anyway)"
         )
@@ -130,16 +133,16 @@ def run(args: argparse.Namespace, host: Host) -> int:
         try:
             _merge(host, number, chosen, settings, pr.body)
         except HostError as error:
-            raise HostError(f"PR #{number} not merged: {error}") from None
+            raise HostError(f"{host.words.of(number)} not merged: {error}") from None
         done = host.state(number)
         if done != MERGED:
             raise HostError(
-                f"PR #{number} is not merged yet ({done.upper()}): a merge queue "
-                f"or a rule holds it: {url}"
+                f"{host.words.of(number)} is not merged yet ({done.upper()}): a merge "
+                f"queue, a pipeline or a rule holds it: {url}"
             )
-        print(f"PR #{number} merged ({chosen}): {url}")
+        print(f"{host.words.of(number)} merged ({chosen}): {url}")
     else:
-        print(f"PR #{number} already merged: {url}")
+        print(f"{host.words.of(number)} already merged: {url}")
     if _issue_closed(host, args.number):
         changes = relabel(host, args.number, status="none")
         print(f"#{args.number} closed{', ' + ' '.join(changes) if changes else ''}")

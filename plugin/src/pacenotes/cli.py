@@ -29,14 +29,15 @@ def _add_command(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pacenotes",
-        description="A repository's GitHub issues as the database of its development.",
+        description="A repository's issues as the database of its development.",
     )
     parser.add_argument("--version", action="version", version=__version__)
     repo = argparse.ArgumentParser(add_help=False)
     repo.add_argument(
         "--repo",
         metavar="OWNER/NAME",
-        help="the repository (default: the one gh finds from the current directory)",
+        help="the repository, a GitLab project by its full path (default: the "
+        "checkout's)",
     )
     lang = argparse.ArgumentParser(add_help=False)
     lang.add_argument(
@@ -463,6 +464,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     hook.add_argument("event", choices=("session-start", "stop"), help="the hook")
 
+    checks = _add_command(
+        sub,
+        "checks",
+        "The checks of the issue's pull request and the state of each; exits 1 while "
+        "one failed or is pending.",
+        repo,
+    )
+    checks.add_argument("number", type=int, help="the issue it closes")
+    checks.add_argument(
+        "--watch", action="store_true", help="wait until none is pending"
+    )
     merge = _add_command(
         sub,
         "merge",

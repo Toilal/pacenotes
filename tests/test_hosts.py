@@ -1,0 +1,219 @@
+"""Which host a command goes through: the name of the checkout's remote, else the
+`host` key, else the CLI logged in to it."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from pacenotes import github, gitlab, hosts
+from pacenotes.cli import main
+from pacenotes.host import HostError
+from tests.conftest import FakeGh, FakeGit, FakeGlab
+
+pytestmark = pytest.mark.real_host
+
+
+@pytest.fixture
+def checkout(tmp_path: Path) -> Path:
+    (tmp_path / ".git").mkdir()
+    return tmp_path
+
+
+def _remote(fake_git: FakeGit, address: str, name: str = "origin") -> None:
+    fake_git.on("remote", returns=f"{name}\n")
+    fake_git.on("remote", "get-url", name, returns=f"{address}\n")
+
+
+def _logged(monkeypatch: pytest.MonkeyPatch, *kinds: str) -> list[str]:
+    asked: list[str] = []
+
+    def adapter(kind: str):  # type: ignore[no-untyped-def]
+        def logged_in(hostname: str) -> bool:
+            asked.append(f"{kind} {hostname}")
+            return kind in kinds
+
+        return logged_in
+
+    monkeypatch.setattr(github.GitHub, "logged_in", staticmethod(adapter("github")))
+    monkeypatch.setattr(gitlab.GitLab, "logged_in", staticmethod(adapter("gitlab")))
+    return asked
+
+
+def _config(root: Path, text: str) -> None:
+    (root / ".pacenotes").mkdir(exist_ok=True)
+    (root / ".pacenotes" / "config.yaml").write_text(text)
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["git@github.com:o/r.git", "https://github.com/o/r", "ssh://git@github.com/o/r"],
+)
+def test_a_remote_on_github_goes_through_gh(
+    checkout: Path, fake_git: FakeGit, address: str
+) -> None:
+    _remote(fake_git, address)
+
+    found = hosts.find(None)
+
+    assert isinstance(found, github.GitHub)
+    assert found.repo is None
+
+
+@pytest.mark.parametrize(
+    ("address", "project", "hostname"),
+    [
+        ("https://gitlab.com/g/sub/p.git", "g/sub/p", "gitlab.com"),
+        ("git@gitlab.com:g/p.git", "g/p", "gitlab.com"),
+        (
+            "ssh://git@gitlab.example.com:2222/team/p.git",
+            "team/p",
+            "gitlab.example.com",
+        ),
+    ],
+)
+def test_a_remote_on_gitlab_goes_through_glab(
+    checkout: Path, fake_git: FakeGit, address: str, project: str, hostname: str
+) -> None:
+    _remote(fake_git, address)
+
+    found = hosts.find(None)
+
+    assert isinstance(found, gitlab.GitLab)
+    assert (found.project, found.hostname) == (project, hostname)
+
+
+def test_the_only_remote_counts_when_none_is_origin(
+    checkout: Path, fake_git: FakeGit
+) -> None:
+    _remote(fake_git, "git@gitlab.com:g/p.git", name="upstream")
+
+    assert isinstance(hosts.find(None), gitlab.GitLab)
+
+
+@pytest.mark.parametrize(
+    ("logged", "kind"), [("gitlab", gitlab.GitLab), ("github", github.GitHub)]
+)
+def test_a_host_its_name_does_not_say_is_the_one_logged_in(
+    checkout: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    logged: str,
+    kind: type,
+) -> None:
+    _remote(fake_git, "git@git.example.org:team/p.git")
+    asked = _logged(monkeypatch, logged)
+
+    found = hosts.find(None)
+
+    assert isinstance(found, kind)
+    assert asked == ["github git.example.org", "gitlab git.example.org"]
+
+
+@pytest.mark.parametrize("logged", [(), ("github", "gitlab")])
+def test_a_host_nothing_tells_stops_and_says_how_to_tell_it(
+    checkout: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_gh: FakeGh,
+    fake_glab: FakeGlab,
+    logged: tuple[str, ...],
+) -> None:
+    _remote(fake_git, "git@git.example.org:team/p.git")
+    _logged(monkeypatch, *logged)
+
+    with pytest.raises(HostError, match="set `host: gitlab` or `host: github` in"):
+        hosts.find(None)
+    assert main(["show", "5"]) == 1
+    assert "cannot tell which host git.example.org is" in capsys.readouterr().err
+    assert (fake_gh.calls, fake_glab.calls) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("told", "kind"), [("gitlab", gitlab.GitLab), ("github", github.GitHub)]
+)
+def test_the_host_key_tells_a_host_its_name_does_not_say(
+    checkout: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    told: str,
+    kind: type,
+) -> None:
+    _remote(fake_git, "git@git.example.org:team/p.git")
+    _config(checkout, f"host: {told}\n")
+    asked = _logged(monkeypatch, "github", "gitlab")
+
+    assert isinstance(hosts.find(None), kind)
+    assert asked == []
+
+
+def test_without_a_remote_github(checkout: Path, fake_git: FakeGit) -> None:
+    fake_git.on("remote", returns="")
+
+    assert isinstance(hosts.find(None), github.GitHub)
+    assert isinstance(hosts.find("g/p"), github.GitHub)
+
+
+def test_without_a_remote_the_key_may_say_gitlab_for_repo(
+    checkout: Path, fake_git: FakeGit
+) -> None:
+    fake_git.on("remote", returns="")
+    home = Path.home() / ".pacenotes"
+    home.mkdir(parents=True)
+    (home / "config.yaml").write_text("host: gitlab\n")
+
+    found = hosts.find("g/p")
+
+    assert isinstance(found, gitlab.GitLab)
+    assert (found.project, found.hostname) == ("g/p", "gitlab.com")
+    assert isinstance(hosts.find(None), github.GitHub)
+
+
+def test_outside_a_checkout_github(fake_git: FakeGit) -> None:
+    assert isinstance(hosts.find(None), github.GitHub)
+    assert fake_git.calls == []
+
+
+def test_repo_given_by_its_address_names_host_and_project(
+    checkout: Path, fake_git: FakeGit
+) -> None:
+    _remote(fake_git, "git@github.com:o/r.git")
+
+    found = hosts.find("https://gitlab.example.com/team/sub/p")
+
+    assert isinstance(found, gitlab.GitLab)
+    assert (found.project, found.hostname) == ("team/sub/p", "gitlab.example.com")
+
+
+def test_repo_given_by_its_path_in_a_gitlab_checkout(
+    checkout: Path, fake_git: FakeGit
+) -> None:
+    _remote(fake_git, "git@gitlab.example.com:team/p.git")
+
+    found = hosts.find("team/other")
+
+    assert isinstance(found, gitlab.GitLab)
+    assert (found.project, found.hostname) == ("team/other", "gitlab.example.com")
+
+
+def test_a_command_in_a_gitlab_checkout_goes_through_glab_alone(
+    checkout: Path,
+    fake_git: FakeGit,
+    fake_gh: FakeGh,
+    fake_glab: FakeGlab,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from tests.test_host import GitLabWorld
+
+    _remote(fake_git, "git@gitlab.com:o/r.git")
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    GitLabWorld(fake_glab).issue(5, title="Trips")
+
+    assert main(["show", "5", "--comments", "none"]) == 0
+
+    assert capsys.readouterr().out.startswith("#5 Trips (open)")
+    assert fake_glab.calls
+    assert fake_glab.hostnames == {"gitlab.com"}
+    assert fake_gh.calls == []

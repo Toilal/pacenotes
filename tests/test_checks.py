@@ -1,0 +1,86 @@
+from __future__ import annotations
+
+import pytest
+
+from pacenotes.cli import main
+from pacenotes.commands import checks
+from pacenotes.host import Check
+from tests.conftest import FakeGh, FakeGit
+from tests.test_host import GitHubWorld
+
+
+@pytest.fixture
+def world(fake_gh: FakeGh, fake_git: FakeGit) -> GitHubWorld:
+    world = GitHubWorld(fake_gh)
+    world.issue(5, closed_by=[9])
+    world.change_request(9, head="trips", closes=[5])
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    return world
+
+
+def test_checks_all_passed_exit_zero(
+    world: GitHubWorld, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.checks(9, Check("tests", "passed", "https://h/1"), Check("docs", "skipped"))
+
+    assert main(["checks", "5"]) == 0
+
+    out = capsys.readouterr().out
+    assert "passed   tests  https://h/1" in out
+    assert "skipped  docs" in out
+    assert out.splitlines()[-1] == "PR #9: 2 check(s), none failed nor pending"
+
+
+@pytest.mark.parametrize("state", ["failed", "pending"])
+def test_a_check_failed_or_pending_exits_one(
+    world: GitHubWorld, capsys: pytest.CaptureFixture[str], state: str
+) -> None:
+    world.checks(9, Check("tests", "passed"), Check("build", state))
+
+    assert main(["checks", "5"]) == 1
+
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        f"PR #9: 2 check(s), {state} left"
+    )
+
+
+def test_watch_waits_until_none_is_pending(
+    world: GitHubWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    world.checks(9, Check("tests", "pending"))
+    waited: list[float] = []
+
+    def wait(seconds: float) -> None:
+        waited.append(seconds)
+        world.checks(9, Check("tests", "passed"))
+
+    monkeypatch.setattr(checks.time, "sleep", wait)
+
+    assert main(["checks", "5", "--watch"]) == 0
+
+    assert waited == [checks.WAIT]
+    assert capsys.readouterr().out.startswith("passed  tests")
+
+
+def test_no_checks_is_none_failed(
+    world: GitHubWorld, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.checks(9)
+
+    assert main(["checks", "5"]) == 0
+
+    assert capsys.readouterr().out == "PR #9: 0 check(s), none failed nor pending\n"
+
+
+def test_an_issue_without_a_pull_request_is_said(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    GitHubWorld(fake_gh).issue(5)
+    fake_gh.on("pr", "list", returns=[])
+    fake_git.on("branch", "--show-current", returns="trips\n")
+
+    assert main(["checks", "5"]) == 1
+
+    assert capsys.readouterr().err == "pacenotes: #5 has no pull request\n"

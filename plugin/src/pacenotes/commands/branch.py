@@ -76,13 +76,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if pull:
         if pull.from_fork:
             sys.stderr.write(
-                f"pacenotes: #{first}'s pull request #{pull.number} is on a fork's "
+                f"pacenotes: #{first}'s {host.words.named(pull.number)} is on a fork's "
                 "branch, not one of this repository\n"
             )
             return 1
         print(pull.head)
         sys.stderr.write(
-            f"the branch of #{first}'s open pull request #{pull.number}: "
+            f"the branch of #{first}'s open {host.words.named(pull.number)}: "
             "its work goes on there\n"
         )
         return 0
@@ -95,7 +95,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     unsettled = _unsettled(first)
     if unsettled and not args.new:
         sys.stderr.write(
-            f"pacenotes: #{first} has no open pull request, but branches named for it: "
+            f"pacenotes: #{first} has no open {host.words.change_request}, but "
+            f"branches named for it: "
             f"{', '.join(unsettled)}; whether their work goes on is yours to tell "
             "(over: --new)\n"
         )

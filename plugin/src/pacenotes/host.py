@@ -64,6 +64,9 @@ class Words:
     def of(self, number: int) -> str:
         return f"{self.short} {self.sign}{number}"
 
+    def named(self, number: int) -> str:
+        return f"{self.change_request} {self.sign}{number}"
+
 
 @dataclass(frozen=True)
 class Check:

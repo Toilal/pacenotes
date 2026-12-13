@@ -309,13 +309,14 @@ def _print(
     print(f"#{number} review: {verdict(review).replace('**', '')}")
     print(f"language: {said(item.body)}")
     if pr:
-        print(f"pull request: {pr.url}")
+        print(f"{host.words.change_request}: {pr.url}")
     for f in review.findings:
         where = f" {f.where}" if f.where else ""
         print(f"{f.id} {f.grade}{where} · {f.title} → {f.outcome}")
     if pr is None and review.next_step() != CLEAN:
         print(
-            f"next: `pacenotes pr {number}` opens the pull request the review is kept "
+            f"next: `pacenotes pr {number}` opens the {host.words.change_request} the "
+            f"review is kept "
             f"on, or has the branch's own close the issue"
         )
         return
@@ -569,7 +570,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return 0
     if action == "brief":
         if args.file:
-            pr = review_place.needed(number, found)
+            pr = review_place.needed(number, found, host)
             root = Path.cwd()
             if git.dirty(root):
                 raise ReviewError(
@@ -628,7 +629,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         else:
             _print(number, review, item, found, repo, host)
         return 0
-    pr = review_place.needed(number, found)
+    pr = review_place.needed(number, found, host)
     if action == "move":
         _move(number, item, pr, host)
         return 0

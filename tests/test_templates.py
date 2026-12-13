@@ -553,3 +553,25 @@ def test_adopt_says_the_language_and_how_to_give_it(
     assert main(["adopt", "7", "--lang", "fr", "--apply"]) == 0
     assert "+ #7 on the bug template, in Français (fr): " in capsys.readouterr().out
     assert language_of(fake_gh.body_files[-1]) == "fr"
+
+
+@pytest.mark.parametrize("kind", ["feature", "bug", "tech", "pr"])
+def test_a_gitlab_template_reads_as_a_github_one(kind: str) -> None:
+    from pacenotes.templates import GITLAB_LAYOUT, render, split_meta
+
+    github_meta, github_body = split_meta(render(kind, "fr"))
+    gitlab_meta, gitlab_body = split_meta(render(kind, "fr", GITLAB_LAYOUT))
+
+    assert gitlab_body == github_body
+    assert gitlab_meta.get("labels") == github_meta.get("labels")
+
+
+def test_a_templates_label_lines_set_its_labels_and_leave_its_body() -> None:
+    from pacenotes.templates import split_meta
+
+    text = 'Text\n/label ~"type:bug" ~urgent\n```\n/label ~shown\n```\n/label ~two  \n'
+
+    assert split_meta(text) == (
+        {"labels": ["type:bug", "urgent", "two"]},
+        "Text\n```\n/label ~shown\n```\n",
+    )

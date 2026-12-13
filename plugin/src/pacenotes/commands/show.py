@@ -151,6 +151,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
         ],
         "body": "" if sections else without_hints(prefix),
         "comments": _comments(issue),
+        "change_request": host.words.change_request,
         "next": _next(
             state,
             issue.status,
@@ -187,7 +188,7 @@ def _text(found: dict[str, Any]) -> str:
     if found["acceptance"]:
         lines.append(found["acceptance"])
     if found["pull_request"]:
-        lines.append(f"pull request: {found['pull_request']}")
+        lines.append(f"{found['change_request']}: {found['pull_request']}")
     if found["review"]:
         lines.append(f"review: {found['review']}")
     sections = found["sections"]
