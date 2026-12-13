@@ -276,7 +276,7 @@ class GitLab:
                 for item in self._group_projects(group, min_access_level=DEVELOPER)
             }
             level = self._level_in(group)
-            shared = self._shared(int(namespace["id"]), pushing)
+            shared = self._shared(int(namespace["id"]))
         except glab.GlabError as error:
             raise HostError(f"{group}'s projects cannot be read: {error}") from None
         repositories = tuple(
@@ -304,6 +304,17 @@ class GitLab:
         found = f"groups/{quote(group, safe='')}/projects?{urlencode(asked)}"
         return glab.pages(found, self.hostname)
 
+    def _level_on(self, project: int) -> int:
+        """The user's role on the project, its inherited memberships and those given
+        by sharing a group with it included, 0 for none."""
+        member = f"projects/{project}/members/all/{self._user}"
+        try:
+            return int(glab.get(member, self.hostname).get("access_level") or 0)
+        except glab.GlabError as error:
+            if "404" in str(error):
+                return 0
+            raise
+
     def _level_in(self, group: str) -> int:
         """The user's role in the group, as GitLab numbers it, 0 for none."""
         member = f"groups/{quote(group, safe='')}/members/all/{self._user}"
@@ -314,10 +325,9 @@ class GitLab:
                 return 0
             raise
 
-    def _shared(self, group: int, pushing: set[str]) -> Shared:
+    def _shared(self, group: int) -> Shared:
         """The template project the group's projects get their templates from, else
-        none: the templates go to each project. `pushing` the group's projects the user
-        can push to, which counts access given by sharing a group."""
+        none: the templates go to each project."""
         project, where = self._template_item(group)
         if not where:
             return Shared("", made_when_missing=False)
@@ -333,11 +343,13 @@ class GitLab:
             int((access.get(kind) or {}).get("access_level") or 0)
             for kind in ("project_access", "group_access")
         )
+        if level < DEVELOPER:
+            level = self._level_on(int(project["id"]))
         name = str(project["path_with_namespace"])
         return Shared(
             name,
             exists=True,
-            can_push=level >= DEVELOPER or name in pushing,
+            can_push=level >= DEVELOPER and not project.get("archived"),
             templates=GitLab(name, self.hostname).templates(),
             made_when_missing=False,
         )

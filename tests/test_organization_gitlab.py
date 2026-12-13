@@ -80,8 +80,9 @@ class Group:
         own_labels: list[str] | None = None,
         templates: dict[str, str] | None = None,
         opened: bool = False,
+        owner: str = "g",
     ) -> None:
-        full = f"g/{name}"
+        full = f"{owner}/{name}"
         item: dict[str, Any] = {
             "path_with_namespace": full,
             "archived": archived,
@@ -89,8 +90,9 @@ class Group:
         }
         if fork:
             item["forked_from_project"] = {"id": 1}
-        self.projects.append(item)
-        if push:
+        if owner == "g":
+            self.projects.append(item)
+        if owner == "g" and push:
             self.pushing.append(item)
         listed = (
             "groups/g/projects?include_subgroups=true&with_shared=false&per_page=100"
@@ -145,23 +147,38 @@ class Group:
                 self.fake.on("GET", raw, returns=text)
 
     def template_project(
-        self, templates: dict[str, str] | None = None, push: bool = True
+        self,
+        templates: dict[str, str] | None = None,
+        push: bool = True,
+        *,
+        path: str = "g/templates",
+        given: dict[str, Any] | None = None,
     ) -> None:
+        """The group's template project: the user's level on it is Developer, or
+        Reporter without `push`, as membership counts it; `given` the levels its own
+        `permissions` say, the same by default."""
+        level = 30 if push else 20
         self.fake.on(
             "GET",
             "groups/7?with_projects=false",
             returns={"full_path": "g", "file_template_project_id": 9},
         )
-        level = 30 if push else 20
         self.fake.on(
             "GET",
             "projects/9",
             returns={
-                "path_with_namespace": "g/templates",
-                "permissions": {"project_access": {"access_level": level}},
+                "id": 9,
+                "path_with_namespace": path,
+                "permissions": (
+                    {"project_access": {"access_level": level}}
+                    if given is None
+                    else given
+                ),
             },
         )
-        self.project("templates", templates=templates, push=push)
+        self.fake.on("GET", "projects/9/members/all/1", returns={"access_level": level})
+        owner, name = path.split("/", 1)
+        self.project(name, templates=templates, push=push, owner=owner)
 
     def writes(self) -> list[tuple[str, str, Any]]:
         return [call for call in self.fake.calls if call[0] != "GET"]
@@ -504,19 +521,52 @@ def test_a_project_whose_templates_cannot_be_read_fails_and_is_run_again(
 def test_a_template_project_pushed_to_through_a_shared_group_asks_no_right(
     group: Group, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    group.template_project(push=False)
-    group.fake.on(
-        "GET",
-        "projects/9",
-        returns={"path_with_namespace": "g/templates", "permissions": {}},
-    )
-    group.pushing.append(group.projects[-1])
+    group.template_project(given={})
+    group.pushing.clear()
     group.project("a")
 
     assert main(["setup", "--org", "--apply"]) == 0
 
     assert "Rights missing" not in capsys.readouterr().out
     assert len(group.posted(f"{_project('g/templates')}/merge_requests")) == 1
+
+
+def test_an_ancestor_s_template_project_pushed_to_through_a_share_asks_no_right(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.template_project(path="top/templates", given={})
+    group.fake.on(
+        "GET",
+        "groups/7?with_projects=false",
+        returns={"full_path": "g", "parent_id": 3},
+    )
+    group.fake.on(
+        "GET",
+        "groups/3?with_projects=false",
+        returns={"full_path": "top", "file_template_project_id": 9},
+    )
+    group.project("a")
+
+    assert main(["setup", "--org", "--apply"]) == 0
+
+    assert "Rights missing" not in capsys.readouterr().out
+    assert len(group.posted(f"{_project('top/templates')}/merge_requests")) == 1
+
+
+def test_a_template_project_the_user_is_no_member_of_is_a_right_missing(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.template_project(given={})
+    group.fake.on("GET", "projects/9/members/all/1", fails="404 Not found")
+    group.project("a")
+
+    assert main(["setup", "--org", "--apply"]) == 1
+
+    assert (
+        "  ! g/templates: pushing to it, to propose the templates there"
+        in capsys.readouterr().out
+    )
+    assert group.writes() == []
 
 
 def test_a_project_with_only_a_foreign_template_gets_its_first_templates_added(
@@ -602,3 +652,38 @@ def test_a_project_s_labels_keep_its_group_s_and_its_own_labels_leave_them_out(
 
     assert [x.name for x in project.labels()] == ["P1", "mine"]
     assert [x.name for x in project.own_labels()] == ["mine"]
+
+
+def test_an_archived_template_project_is_a_right_missing(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.template_project()
+    group.fake.on(
+        "GET",
+        "projects/9",
+        returns={
+            "id": 9,
+            "path_with_namespace": "g/templates",
+            "archived": True,
+            "permissions": {"project_access": {"access_level": 40}},
+        },
+    )
+    group.project("a")
+
+    assert main(["setup", "--org", "--apply"]) == 1
+
+    assert (
+        "  ! g/templates: pushing to it, to propose the templates there"
+        in capsys.readouterr().out
+    )
+    assert group.writes() == []
+
+
+def test_a_developer_by_permissions_needs_no_membership_lookup(group: Group) -> None:
+    group.template_project()
+    group.fake.on("GET", "projects/9/members/all/1", fails="500 Internal Server Error")
+    group.project("a")
+
+    assert main(["setup", "--org", "--apply"]) == 0
+
+    assert len(group.posted(f"{_project('g/templates')}/merge_requests")) == 1
