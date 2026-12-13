@@ -423,14 +423,14 @@ def test_the_author_of_a_review_goes_back_to_the_cause() -> None:
     assert "Out of the issue's scope: never fixed here" in text
 
 
-def _sandbox_section() -> str:
+def _sandbox_section(anchor: str = SANDBOX_ANCHOR) -> str:
     readme = (PLUGIN / "README.md").read_text()
     headings = {
         re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-"): h
         for h in re.findall(r"^## (.+)$", readme, flags=re.M)
     }
-    assert SANDBOX_ANCHOR in headings
-    section = readme.split(f"## {headings[SANDBOX_ANCHOR]}", 1)[1].split("\n## ")[0]
+    assert anchor in headings
+    section = readme.split(f"## {headings[anchor]}", 1)[1].split("\n## ")[0]
     return " ".join(section.split())
 
 
@@ -665,3 +665,11 @@ def test_a_rule_several_codex_skills_share_is_worded_the_same(sentence: str) -> 
     }
 
     assert saying == CODEX_SHARED[sentence]
+
+
+def test_the_plugin_keeps_the_network_on_in_codexs_sandbox() -> None:
+    section = _sandbox_section("in-codexs-sandbox")
+
+    assert "network_access = true" in section
+    assert "`false`" not in section
+    assert "keeps `.git` read-only" in section

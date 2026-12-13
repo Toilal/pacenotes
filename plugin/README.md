@@ -100,10 +100,11 @@ its Python folder. So that the skills run in the sandbox:
 ## In Codex's sandbox
 
 Codex's `workspace-write` sandbox lets a command write only in the working directory,
-with no network. uv writes to its cache at every run, and at the first one downloads
-what is missing. So that the skills run in the sandbox, add uv's two folders, those
-`uv cache dir` and `uv python dir` print, as absolute paths to `writable_roots`, and
-allow the network for the first run, in `~/.codex/config.toml`:
+with no network, and keeps `.git` read-only. uv writes to its cache at every run and
+downloads what is missing at the first one; almost every pacenotes command asks the
+host's CLI, over the network. So that the skills run in the sandbox, add uv's two
+folders, those `uv cache dir` and `uv python dir` print, as absolute paths to
+`writable_roots`, and allow the network, in `~/.codex/config.toml`:
 
 ```toml
 [sandbox_workspace_write]
@@ -111,5 +112,5 @@ writable_roots = ["/home/you/.cache/uv", "/home/you/.local/share/uv/python"]
 network_access = true
 ```
 
-The runs after the first need no network of their own: `network_access` can go back to
-`false` then.
+The commits, the pushes and `git worktree` write to `.git`: Codex asks before each,
+unless you approve them for the session.
