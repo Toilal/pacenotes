@@ -38,7 +38,7 @@ def method(settings: Settings, base: str, root: Path) -> str:
         raise HostError("the repository allows no merge method")
     if settings.preferred in allowed:
         return settings.preferred
-    git.run(["fetch", "--quiet", "origin", base], root)
+    git.fetch(base, root)
     log = git.run(
         ["log", "--first-parent", "--format=%P%x09%s", "-n", "30", f"origin/{base}"],
         root,

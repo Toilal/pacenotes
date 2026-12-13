@@ -52,7 +52,8 @@ it; under `autonomy`, it is kept.
    branch <N> OTHER` for several issues on one branch); `EnterWorktree` under that name,
    then `git branch -m NAME`: Claude Code puts `worktree-` before it; refused, as the
    name is taken: stop and say so. Started in a worktree made for the issue, still
-   empty, as a run of several issues at once starts each one: the branch goes there,
+   empty, as a run of several issues at once starts each one: no `git fetch`, done before
+   it started while other runs may be fetching, and the branch goes there,
    `git switch NAME` when it exists, else `git switch --no-track -c NAME origin/DEFAULT`,
    `DEFAULT` the default branch, then `git branch -D` on the one it was made with, if any; never `EnterWorktree`,
    which would move the whole session. Set it up as the repository's docs say. Never run the

@@ -773,7 +773,11 @@ def test_autopilot_builds_several_issues_at_once_and_merges_them_one_at_a_time(
         "the issue, the report naming that worktree for the user to remove." in body
     )
     assert (
-        "Its task: `git fetch --prune`; when `pacenotes branch <N>` says the work goes "
+        "Here, `git fetch --prune`, again when it fails because a run was fetching "
+        "too: the subagents never fetch, which all share the same refs." in body
+    )
+    assert (
+        "Its task: when `pacenotes branch <N>` says the work goes "
         "on the branch of the issue's open pull request, `git switch` to it there, "
         "then `git pull --ff-only` when origin has it; then the `pacenotes:deliver` "
         "skill" in body
@@ -803,7 +807,8 @@ def test_implement_takes_the_worktree_made_for_the_issue_as_it_is(
 
     assert (
         "Started in a worktree made for the issue, still empty, as a run of several "
-        "issues at once starts each one: the branch goes there, `git switch NAME` when "
+        "issues at once starts each one: no `git fetch`, done before it started while "
+        "other runs may be fetching, and the branch goes there, `git switch NAME` when "
         "it exists, else `git switch --no-track -c NAME origin/DEFAULT`" in body
     )
     assert ("never `EnterWorktree`, which would move the whole session" in body) == (

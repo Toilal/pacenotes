@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import re
 import subprocess
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -15,6 +16,10 @@ class GitError(Exception):
 
 
 REMOTE = re.compile(r"[:/]([^/:\s]+/[^/\s]+?)(?:\.git)?/?\s")
+REF_RACE = re.compile(
+    r"cannot lock ref|incorrect old value provided|Unable to create .*\.lock"
+)
+FETCH_WAIT = (0.5, 1, 2)
 
 
 def run(args: Sequence[str], cwd: Path) -> str:
@@ -29,6 +34,19 @@ def run(args: Sequence[str], cwd: Path) -> str:
     if done.returncode != 0:
         raise GitError(done.stderr.strip() or f"`git {' '.join(args)}` failed")
     return done.stdout
+
+
+def fetch(base: str, cwd: Path) -> None:
+    """Fetches `base` from origin, again when another fetch of the repository, from
+    one of its worktrees, was moving the same refs."""
+    for wait in (*FETCH_WAIT, None):
+        try:
+            run(["fetch", "--quiet", "origin", base], cwd)
+            return
+        except GitError as error:
+            if wait is None or not REF_RACE.search(str(error)):
+                raise
+            time.sleep(wait)
 
 
 def branch(cwd: Path) -> str:
@@ -143,7 +161,7 @@ def is_ancestor(commit: str, cwd: Path) -> bool:
 
 def merge_base(base: str, cwd: Path) -> str:
     """Where HEAD left `origin/<base>`, freshly fetched."""
-    run(["fetch", "--quiet", "origin", base], cwd)
+    fetch(base, cwd)
     return run(["merge-base", "HEAD", f"origin/{base}"], cwd).strip()
 
 
@@ -151,7 +169,7 @@ def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
     """The subjects of the commits made here since `start`, all of them for '', the
     oldest first: neither the merges nor what `base` has on origin. `FETCH_HEAD` is
     there even in a clone that tracks no other branch than its own."""
-    run(["fetch", "--quiet", "origin", base], cwd)
+    fetch(base, cwd)
     log = ["log", "--no-show-signature", "--no-merges", "--reverse", "--format=%s"]
     since = [f"^{start}"] if start else []
     return run([*log, "HEAD", "^FETCH_HEAD", *since], cwd).splitlines()
