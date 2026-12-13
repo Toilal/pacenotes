@@ -12,9 +12,9 @@ import pytest
 from pacenotes import git
 from pacenotes.cli import main
 from pacenotes.github import GitHub, GitHubAddresses
-from pacenotes.links import Links, for_issue, unlinked
+from pacenotes.links import Links, for_issue, review_links, unlinked
 from pacenotes.review import Review
-from pacenotes.review_comment import render
+from pacenotes.review_comment import of_comment, render
 from pacenotes.sections import fill
 from pacenotes.templates import render as template
 from tests.conftest import FakeGh, issue
@@ -300,6 +300,68 @@ def test_link_puts_the_links_in_the_issue_and_its_review_alone(
         comment_body.split("pacenotes:review-state")[1]
         == review.split("pacenotes:review-state")[1]
     )
+
+
+def _linking_a_long_review(
+    root: Path,
+    first: str,
+    second: str,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[str, Review]:
+    """`link 7` set up on an issue whose review has F1 fixed: the issue's body."""
+    monkeypatch.chdir(root)
+    body = fill(template("feature", "en"), {"specs": "Read `src/app.py:3`."})
+    review = _review(second, first)
+    review.fix("F1", "c" * 40, test="tests/t.py::test_a")
+    comment = {
+        "body": render(review, GitHubAddresses(URL)),
+        "viewerDidAuthor": True,
+        "url": f"{URL}/issues/7#issuecomment-5",
+    }
+    fake_gh.on("issue", "view", returns=_posted_issue(body, [comment]))
+    fake_gh.on("issue", "edit")
+    fake_gh.on("pr", "list", returns=[])
+    fake_gh.on("api", returns="{}")
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
+    return body, review
+
+
+@pytest.mark.spawns
+def test_link_keeps_the_review_within_its_host_limit(
+    checkout: tuple[Path, str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+) -> None:
+    root, first, second = checkout
+    _, review = _linking_a_long_review(root, first, second, fake_gh, monkeypatch)
+    links = review_links(GitHubAddresses(URL), None, root)
+    whole = render(review, GitHubAddresses(URL), links=links)
+    monkeypatch.setattr(GitHub, "comment_limit", len(whole.encode("utf-8")) - 1)
+
+    assert main(["link", "7"]) == 0
+
+    comment_body = fake_gh.body_files[-1]
+    assert len(comment_body.encode("utf-8")) < len(whole.encode("utf-8"))
+    assert "It reads" not in comment_body.split("pacenotes:review-state")[0]
+    assert of_comment(comment_body).to_json() == review.to_json()
+
+
+@pytest.mark.spawns
+def test_link_writes_nothing_when_the_review_is_too_long_for_its_host(
+    checkout: tuple[Path, str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root, first, second = checkout
+    _linking_a_long_review(root, first, second, fake_gh, monkeypatch)
+    monkeypatch.setattr(GitHub, "comment_limit", 1_000)
+
+    assert main(["link", "7"]) == 1
+
+    assert fake_gh.body_files == []
+    assert "over the 1,000 its host keeps" in capsys.readouterr().err
 
 
 @pytest.mark.spawns

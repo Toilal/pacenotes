@@ -26,6 +26,18 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"no link without a checkout of {repo or 'the repository'} and a commit "
             f"{host.name} has: run it there, after `git fetch`"
         )
+    pr = review_place.pull_request(number, item, host)
+    place = pr if pr is not None and review_place.kept_in(pr) else item
+    text = ""
+    if review_place.kept_in(place) is not None:
+        review = review_place.load(item, pr, repo)
+        text = render(
+            review,
+            addresses,
+            language_of(body),
+            review_links(addresses, repo, cwd),
+            host.comment_limit,
+        )
     changed = {
         section.id: linked
         for section in sections
@@ -37,13 +49,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"#{number}: links in {', '.join(changed)}")
     else:
         print(f"#{number}: no link to add in the issue")
-    pr = review_place.pull_request(number, item, host)
-    place = pr if pr is not None and review_place.kept_in(pr) else item
-    if review_place.kept_in(place) is None:
+    if not text:
         return 0
-    review = review_place.load(item, pr, repo)
-    lang = language_of(body)
-    text = render(review, addresses, lang, review_links(addresses, repo, cwd))
     existing = comments.own(review_place.comments_of(place), MARKER)
     if existing and existing.body.rstrip("\n") == text.rstrip("\n"):
         print(f"#{number}: no link to add in the review")
