@@ -21,7 +21,10 @@ from pacenotes.host import (
     HostError,
     Inheritance,
     InheritedTemplate,
+    Organization,
+    Repository,
     Settings,
+    Shared,
     Words,
 )
 from pacenotes.issues import Comment, Issue
@@ -66,6 +69,10 @@ CHECKS_FAILING, CHECKS_PENDING = 1, 8
 OWNERS_REPOSITORY = ".github"
 RAW = "Accept: application/vnd.github.raw"
 PR_TEMPLATE = "pull_request_template"
+TEMPLATES_BRANCH = "pacenotes-templates"
+REPOSITORY_FIELDS = (
+    ".[] | {full_name, archived, fork, push: (.permissions.push // false)}"
+)
 
 
 def repository(url: str) -> str:
@@ -174,6 +181,56 @@ def inherited_paths(paths: Iterable[str]) -> list[tuple[str, bool]]:
             if (named or inside) and path.suffix.lower() in (".md", ".txt"):
                 found.append((str(path), True))
     return found
+
+
+def _blobs(source: str, ref: str) -> list[str]:
+    """The paths of the files of a repository at that ref."""
+    tree = gh.run_json(["api", f"repos/{source}/git/trees/{ref}?recursive=1"])
+    return [str(x["path"]) for x in tree.get("tree") or [] if x["type"] == "blob"]
+
+
+def _templates_in(
+    source: str, about: Mapping[str, Any]
+) -> tuple[InheritedTemplate, ...]:
+    """The templates of an owner's `.github` repository, `about` its own JSON."""
+    ref = quote(str(about.get("default_branch") or "HEAD"), safe="")
+
+    def text(path: str) -> str:
+        raw = ["api", "-H", RAW, f"repos/{source}/contents/{quote(path)}?ref={ref}"]
+        return gh.run(raw).replace("\r\n", "\n")
+
+    try:
+        return tuple(
+            InheritedTemplate(path, text(path), change_request)
+            for path, change_request in inherited_paths(_blobs(source, ref))
+        )
+    except gh.GhError as error:
+        raise HostError(f"{source} cannot be read: {error}") from None
+
+
+def _shared(org: str) -> Shared:
+    """The organization's `.github` repository, as the user can reach it."""
+    source = f"{org}/{OWNERS_REPOSITORY}"
+    try:
+        about = gh.run_json(["api", f"repos/{source}"])
+    except gh.GhError as error:
+        if "HTTP 404" in str(error):
+            return Shared(source)
+        raise HostError(f"{source} cannot be read: {error}") from None
+    push = bool((about.get("permissions") or {}).get("push"))
+    if about.get("private"):
+        return Shared(source, exists=True, private=True, can_push=push)
+    return Shared(source, True, False, push, _templates_in(source, about))
+
+
+def _ref(source: str, branch: str) -> str:
+    found = gh.run_json(["api", f"repos/{source}/git/ref/heads/{quote(branch)}"])
+    return str(found["object"]["sha"])
+
+
+def _post(path: str, data: Mapping[str, Any]) -> Any:
+    with gh.body_file(json.dumps(data)) as given:
+        return gh.run_json(["api", "-X", "POST", path, "--input", given])
 
 
 def _comment_path(comment: Comment) -> str:
@@ -298,24 +355,108 @@ class GitHub:
             raise HostError(f"{source} cannot be read: {error}") from None
         if about.get("private"):
             raise HostError(f"{source} is private: GitHub shares none of it")
-        ref = quote(str(about.get("default_branch") or "HEAD"), safe="")
+        return Inheritance(source, _templates_in(source, about))
 
-        def text(path: str) -> str:
-            raw = ["api", "-H", RAW, f"repos/{source}/contents/{quote(path)}?ref={ref}"]
-            return gh.run(raw).replace("\r\n", "\n")
-
+    def organization(self) -> Organization | None:
+        owner = json.loads(gh.api("", self.repo)).get("owner") or {}
+        if owner.get("type") != "Organization":
+            return None
+        org = str(owner["login"])
         try:
-            tree = gh.run_json(["api", f"repos/{source}/git/trees/{ref}?recursive=1"])
-            blobs = [
-                str(x["path"]) for x in tree.get("tree") or [] if x["type"] == "blob"
-            ]
-            templates = tuple(
-                InheritedTemplate(path, text(path), change_request)
-                for path, change_request in inherited_paths(blobs)
-            )
+            paged = ["api", "--paginate", f"orgs/{org}/repos?per_page=100&type=all"]
+            listed = gh.run([*paged, "--jq", REPOSITORY_FIELDS])
+            about = gh.run_json(["api", f"orgs/{org}"])
         except gh.GhError as error:
-            raise HostError(f"{source} cannot be read: {error}") from None
-        return Inheritance(source, templates)
+            raise HostError(f"{org}'s repositories cannot be read: {error}") from None
+        repositories = tuple(
+            Repository(
+                str(item["full_name"]),
+                bool(item.get("archived")),
+                bool(item.get("fork")),
+                bool(item.get("push")),
+            )
+            for item in map(json.loads, listed.splitlines())
+        )
+        try:
+            role = gh.run_json(["api", f"user/memberships/orgs/{org}"]).get("role")
+        except gh.GhError:
+            role = ""
+        public = about.get("members_can_create_public_repositories") is True
+        return Organization(
+            org,
+            repositories,
+            _shared(org),
+            role == "admin" or (role == "member" and public),
+            f"https://github.com/organizations/{org}/settings/repository-defaults",
+        )
+
+    def sibling(self, repository: str) -> GitHub:
+        return GitHub(repository)
+
+    def own_templates(self) -> tuple[bool, bool]:
+        try:
+            blobs = _blobs(gh.repo_name(self.repo), "HEAD")
+        except gh.GhError as error:
+            if "HTTP 409" in str(error) or "HTTP 404" in str(error):
+                return False, False
+            raise HostError(f"its templates cannot be read: {error}") from None
+        issues = PurePosixPath(GITHUB_LAYOUT.issues)
+        return (
+            any(PurePosixPath(path).parent == issues for path in blobs),
+            any(change_request for _, change_request in inherited_paths(blobs)),
+        )
+
+    def share_templates(
+        self, files: Mapping[str, str], message: str, title: str, body: str
+    ) -> str:
+        org = gh.repo_name(self.repo).split("/", 1)[0]
+        source = f"{org}/{OWNERS_REPOSITORY}"
+        try:
+            about = gh.run_json(["api", f"repos/{source}"])
+        except gh.GhError as error:
+            if "HTTP 404" not in str(error):
+                raise
+            created = ["api", "-X", "POST", f"orgs/{org}/repos"]
+            created += ["-f", f"name={OWNERS_REPOSITORY}", "-F", "private=false"]
+            about = gh.run_json([*created, "-F", "auto_init=true"])
+        default = str(about["default_branch"])
+        refs = f"repos/{source}/git/refs"
+        moved = ["api", "-X", "PATCH", f"{refs}/heads/{TEMPLATES_BRANCH}"]
+        listed = ["pr", "list", "--head", TEMPLATES_BRANCH, "--state", "open"]
+        still_open = gh.run_json([*listed, "--json", "url"], source)
+        if still_open:
+            parent = _ref(source, TEMPLATES_BRANCH)
+        else:
+            parent = _ref(source, default)
+            try:
+                made_ref = ["api", "-X", "POST", refs]
+                made_ref += ["-f", f"ref=refs/heads/{TEMPLATES_BRANCH}"]
+                gh.run([*made_ref, "-f", f"sha={parent}"])
+            except gh.GhError as error:
+                if "HTTP 422" not in str(error):
+                    raise
+                gh.run([*moved, "-f", f"sha={parent}", "-F", "force=true"])
+        base = gh.run_json(["api", f"repos/{source}/git/commits/{parent}"])
+        blobs = [
+            {"path": path, "mode": "100644", "type": "blob", "content": text}
+            for path, text in files.items()
+        ]
+        tree = _post(
+            f"repos/{source}/git/trees",
+            {"base_tree": base["tree"]["sha"], "tree": blobs},
+        )
+        if tree["sha"] != base["tree"]["sha"]:
+            made = _post(
+                f"repos/{source}/git/commits",
+                {"message": message, "tree": tree["sha"], "parents": [parent]},
+            )
+            gh.run([*moved, "-f", f"sha={made['sha']}"])
+        if still_open:
+            return str(still_open[0]["url"])
+        create = ["pr", "create", "--head", TEMPLATES_BRANCH, "--base", default]
+        with gh.body_file(body) as path:
+            made_pr = gh.run([*create, "--title", title, "--body-file", path], source)
+        return made_pr.strip().splitlines()[-1]
 
     def put_label(self, label: Label) -> None:
         look = ["--color", label.color, "--description", label.description]

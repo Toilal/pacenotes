@@ -22,6 +22,7 @@ issues rewritten on theirs, their text kept.
 ```
 pacenotes setup [--lang LANG] [--map OLD=NEW]…                    # shows the plan, changes nothing
 pacenotes setup [--lang LANG] [--map OLD=NEW]… --apply [--adopt]   # does it
+pacenotes setup --org [--only NAME… | --except NAME…] [--apply]    # the whole organization
 ```
 
 1. **Language**: what it was given: the args of the skill that runs it, else the user's request; else none when the plan without `--lang` shows templates
@@ -43,3 +44,11 @@ pacenotes setup [--lang LANG] [--map OLD=NEW]… --apply [--adopt]   # does it
    line written in `CLAUDE.md` when the repository versions that file, and for each
    issue listed without a kind, `pacenotes set <N> --kind bug` (or another) then
    `pacenotes adopt <N> --lang LANG --apply`.
+
+**An organization**: when the repository belongs to one, offer to set it up whole, its
+labels in each repository and its templates once, by a pull request on the repository
+it shares them from. Run `pacenotes setup --org` and show its plan as it is; ask which
+repositories to take (all, `--only NAME…` or `--except NAME…`) and whether to apply, then
+apply and show the output. Say what is left: merging the templates' pull request, the
+default labels to enter on the page the plan gives, the rights missing, and the command
+to run again for the repositories that failed.

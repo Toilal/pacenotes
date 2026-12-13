@@ -238,6 +238,12 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
 
 def run(args: argparse.Namespace, host: Host) -> int:
     root = _checkout(args.repo)
+    if args.org:
+        from pacenotes.commands import organization
+
+        return organization.run(args, host, root)
+    if args.only or args.excluding:
+        raise TemplateError("--only and --except choose repositories with --org")
     if args.files:
         print("Issues in files")
         host = _in_files(root, args.apply, args.commit)

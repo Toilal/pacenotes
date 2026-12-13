@@ -3,7 +3,7 @@ A command is given one, and never asks which host it is."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 WAITS_ON = "issues waiting on others"
 CHANGE_REQUESTS = "change requests"
 DISCUSSIONS = "comments on issues"
+ORGANIZATIONS = "organizations"
 OPEN, CLOSED, MERGED = "open", "closed", "merged"
 PASSED, FAILED, PENDING, SKIPPED = "passed", "failed", "pending", "skipped"
 BLOCKED = "blocked"
@@ -74,6 +75,42 @@ class Inheritance:
 
     where: str = ""
     templates: tuple[InheritedTemplate, ...] = ()
+
+
+@dataclass(frozen=True)
+class Repository:
+    """A repository of an organization, OWNER/NAME: whether it is archived, a fork,
+    and whether the user can push to it."""
+
+    name: str
+    archived: bool = False
+    fork: bool = False
+    can_push: bool = False
+
+
+@dataclass(frozen=True)
+class Shared:
+    """The repository an organization shares its templates from, OWNER/NAME: whether
+    it exists, is private, whether the user can push to it, and the templates in it."""
+
+    name: str
+    exists: bool = False
+    private: bool = False
+    can_push: bool = False
+    templates: tuple[InheritedTemplate, ...] = ()
+
+
+@dataclass(frozen=True)
+class Organization:
+    """The organization that owns the repository: its name, its repositories, the
+    repository it shares templates from, whether the user can create a public
+    repository in it, and the page to enter its default labels on."""
+
+    name: str
+    repositories: tuple[Repository, ...]
+    shared: Shared
+    can_create: bool = False
+    defaults: str = ""
 
 
 @dataclass(frozen=True)
@@ -164,6 +201,28 @@ class Host(Protocol):
     def inherited(self) -> Inheritance:
         """The templates the repository inherits, read from the host without cloning
         anything, its own left out; HostError when they cannot be read."""
+        ...
+
+    def organization(self) -> Organization | None:
+        """The organization that owns the repository, None when a person does."""
+        ...
+
+    def sibling(self, repository: str) -> Host:
+        """The adapter of another repository of the same host, OWNER/NAME."""
+        ...
+
+    def own_templates(self) -> tuple[bool, bool]:
+        """Whether the repository has issue templates of its own, and a change request
+        template, each hiding those of that family it would inherit."""
+        ...
+
+    def share_templates(
+        self, files: Mapping[str, str], message: str, title: str, body: str
+    ) -> str:
+        """Proposes these files, by their path, in the repository the organization
+        shares templates from, created public when it is missing: on one branch of
+        pacenotes', committed with that message, by a change request of that title and
+        body, the one still open on it if there is one. Returns its address."""
         ...
 
     def put_label(self, label: Label) -> None:

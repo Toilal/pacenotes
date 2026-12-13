@@ -69,6 +69,47 @@ all:
 - the open issues, rewritten by `adopt --all` with `--adopt` only, after the mappings:
   an issue a mapping gives its kind is rewritten in the same run.
 
+### A whole organization
+
+```
+pacenotes setup --org [--lang LANG] [--only NAME… | --except NAME…] [--apply [--force]]
+```
+
+The organization that owns the checkout's repository, on GitHub, at once; without
+`--apply`, the plan of it all. It does the labels and the templates, nothing else:
+rewriting the open issues, mapping a repository's own labels and the line in each
+`CLAUDE.md` stay with `setup` in each repository's checkout, so `--adopt`, `--map`,
+`--no-commit` and `--files` are refused with `--org`.
+
+- The repositories: all those the user can see, but the archived ones and the forks
+  (`Left out, …`) and the organization's `.github`; `--only` and `--except` choose
+  among them by name, and one that is not there is refused before anything is read.
+- pacenotes' templates, in `LANG` (by default, that of pacenotes' templates already in
+  `.github`, else the checkout's repository's), against those of the organization's
+  `.github` repository, every repository's without templates of its own: `+`, `=` and
+  `~` as above. `--apply` proposes them by a pull request there, from the branch
+  `pacenotes-templates`, committed without cloning anything; one still open is updated,
+  not opened again, and the same files make no commit. The templates apply once it is
+  merged, which `setup` leaves to the organization. A `.github` missing is shown
+  `+ ORG/.github, public` and `--apply` creates it, public, as GitHub shares only a
+  public one; a private one reaches no repository: the plan says so, writes nothing
+  there, and leaves its visibility as it is.
+- The repositories whose own issue templates or pull request template hide the
+  organization's, named.
+- pacenotes' labels in each repository, as `labels` would show only those to change,
+  `= N of pacenotes' … labels already there` for the rest.
+- The labels to enter as the organization's default ones, for the repositories to
+  come, with their color and description and the page to enter them on: GitHub has no
+  API for them. Otherwise `setup --org` run again catches a new repository up.
+- The rights missing, each `! WHERE: what`: pushing to a repository, to create its
+  labels; pushing to `.github`; creating a public repository, when `.github` is
+  missing. With `--apply`, one missing refuses before any change.
+
+Once the changes have started, a repository failing leaves the others done: the end
+names each failure and the command to run again, `--only` the repositories that failed.
+A repository that belongs to a person is refused, as there is no organization; on
+GitLab, `--org` is refused before anything is read.
+
 ```
 pacenotes labels
 ```

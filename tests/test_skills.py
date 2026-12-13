@@ -720,6 +720,19 @@ def test_setup_leaves_the_claude_md_line_to_commit() -> None:
 
 
 @pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_setup_offers_the_organization_and_asks_which_repositories(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "setup" / "SKILL.md").split())
+
+    assert "**An organization**: when the repository belongs to one, offer" in body
+    assert (
+        "ask which repositories to take (all, `--only NAME…` or `--except NAME…`) "
+        "and whether to apply"
+    ) in body
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
 def test_update_reviews_what_a_conflict_changed_before_it_pushes(version: str) -> None:
     body = " ".join(_body(PLUGIN / version / "update" / "SKILL.md").split())
 

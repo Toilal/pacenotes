@@ -17,6 +17,7 @@ from pacenotes.host import (
     FAILED,
     MERGED,
     OPEN,
+    ORGANIZATIONS,
     PASSED,
     PENDING,
     SKIPPED,
@@ -26,6 +27,7 @@ from pacenotes.host import (
     HostError,
     Inheritance,
     InheritedTemplate,
+    Organization,
     Settings,
     Words,
 )
@@ -135,7 +137,7 @@ class GitLab:
 
     name = "GitLab"
     comment_limit = 1_000_000
-    lacks = frozenset({WAITS_ON})
+    lacks = frozenset({WAITS_ON, ORGANIZATIONS})
     words = Words("merge request", "MR", "!")
     layout = GITLAB_LAYOUT
 
@@ -258,6 +260,20 @@ class GitLab:
         self, number: int, *, add: Sequence[int] = (), remove: Sequence[int] = ()
     ) -> None:
         raise HostError(f"{self.name} has no {WAITS_ON}")
+
+    def organization(self) -> Organization | None:
+        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+
+    def sibling(self, repository: str) -> GitLab:
+        return GitLab(repository, self.hostname)
+
+    def own_templates(self) -> tuple[bool, bool]:
+        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+
+    def share_templates(
+        self, files: Mapping[str, str], message: str, title: str, body: str
+    ) -> str:
+        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
 
     def labels(self) -> list[Label]:
         found = self._pages("labels", include_ancestor_groups="false")

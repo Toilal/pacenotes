@@ -85,9 +85,10 @@ def of_template(labels: list[str], host: Host, prioritized: bool) -> list[str]:
     return kept
 
 
-def step(host: Host, apply: bool) -> int:
-    """Shows every label and what it means and, with `apply`, creates or updates those
-    that need it. Returns how many changes there are."""
+def step(host: Host, apply: bool, brief: bool = False) -> int:
+    """Shows every label and what it means, or with `brief` only those to change, and,
+    with `apply`, creates or updates those that need it. Returns how many changes there
+    are."""
     found = plan(host.labels(), host.inherited_labels())
     for old, label in found.rename:
         print(f"+ {label.name}, renamed from {old}: {label.description}")
@@ -97,11 +98,15 @@ def step(host: Host, apply: bool) -> int:
         print(f"+ {label.name}: {label.description}")
     for label in found.update:
         print(f"~ {label.name}: {label.description} (#{label.color})")
-    for label in found.kept:
+    if brief:
+        settled = len(found.kept) + len(found.inherited)
+        if settled:
+            print(f"= {settled} of pacenotes' {len(LABELS)} labels already there")
+    for label in [] if brief else found.kept:
         print(f"= {label.name}: {label.description}")
-    for label in found.inherited:
+    for label in [] if brief else found.inherited:
         print(f"= {label.name}: {label.description} (inherited)")
-    if found.others:
+    if found.others and not brief:
         print("The repository's own, kept:")
         for label in found.others:
             print(

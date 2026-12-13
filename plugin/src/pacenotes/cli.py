@@ -91,6 +91,25 @@ def build_parser() -> argparse.ArgumentParser:
         "issue tracker, whatever the remote",
     )
     setup.add_argument(
+        "--org",
+        action="store_true",
+        help="set up the organization that owns the repository: the labels in each "
+        "repository, the templates once where it shares them from",
+    )
+    setup.add_argument(
+        "--only",
+        nargs="+",
+        metavar="NAME",
+        help="with --org, these repositories alone, by name",
+    )
+    setup.add_argument(
+        "--except",
+        dest="excluding",
+        nargs="+",
+        metavar="NAME",
+        help="with --org, all the repositories but these, by name",
+    )
+    setup.add_argument(
         "--no-commit",
         dest="commit",
         action="store_false",

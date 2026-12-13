@@ -13,7 +13,7 @@ import os
 import re
 import sys
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from io import StringIO
@@ -28,10 +28,12 @@ from pacenotes.host import (
     CLOSED,
     DISCUSSIONS,
     OPEN,
+    ORGANIZATIONS,
     ChangeRequest,
     Check,
     HostError,
     Inheritance,
+    Organization,
     Settings,
     Words,
 )
@@ -124,7 +126,7 @@ class Files:
 
     name = "Files"
     comment_limit = 1 << 30
-    lacks = frozenset({CHANGE_REQUESTS, DISCUSSIONS})
+    lacks = frozenset({CHANGE_REQUESTS, DISCUSSIONS, ORGANIZATIONS})
     words = Words("change request", "change request", "#")
     layout = FILES_LAYOUT
 
@@ -422,6 +424,20 @@ class Files:
         self._change(number, f"waits on {told}", change)
 
     # labels
+
+    def organization(self) -> Organization | None:
+        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+
+    def sibling(self, repository: str) -> Files:
+        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+
+    def own_templates(self) -> tuple[bool, bool]:
+        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
+
+    def share_templates(
+        self, files: Mapping[str, str], message: str, title: str, body: str
+    ) -> str:
+        raise HostError(f"{self.name} has no {ORGANIZATIONS}")
 
     def labels(self) -> list[Label]:
         return list(self._definitions().values())
