@@ -687,7 +687,8 @@ def test_autopilot_asks_every_refinement_question_before_the_first_run(
         in body
     )
     assert body.index("First, every issue of the series") < body.index(
-        "Then take those the series starts `now`"
+        "Then run the series again, which the refinements may have changed, take "
+        "those it starts `now`"
     )
     assert "always with `autonomy` at the end of its args" in body
 
