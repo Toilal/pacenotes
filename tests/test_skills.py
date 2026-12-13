@@ -837,8 +837,8 @@ def test_autopilot_builds_several_issues_at_once_and_merges_them_one_at_a_time(
         "skill with args `<N> autonomy`" in body
     )
     assert (
-        "A run that stops before its merge leaves the issues the series starts after "
-        "it; the others go on." in body
+        "A run that stops before its merge, or an issue left before its run, leaves "
+        "the issues the series starts after it; the others go on." in body
     )
     if version == "skills":
         assert '`isolation: "worktree"`; never `EnterWorktree`' in body

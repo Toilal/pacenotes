@@ -43,8 +43,8 @@ not taken yet:
 - `nothing`, closed or blocked: leave it, go on to the next one;
 - `cannot tell`: stop the series, and say why.
 
-A run that stops before its merge leaves the issues the series starts after it; the
-others go on.
+A run that stops before its merge, or an issue left before its run, leaves the issues
+the series starts after it; the others go on.
 
 **One at a time**, when the series runs 1 at once: an issue's run is the
 `pacenotes:deliver` skill, here, merged before the next one starts.
