@@ -392,10 +392,11 @@ Without an action, `review` says where the review stands and what comes next:
 1. A first pass, on the whole branch: Claude Code's native review, then a reviewer with
    a fresh context who checks and sorts its findings.
 2. The findings to settle.
-3. Another pass, the same way, when a critical or major finding the change adds was fixed
-   since the last one. It is on the commits since that pass, or on the whole branch when
+3. Another pass, the same way, when a critical or major finding the change adds, or a
+   finding a pass reopened, was fixed since the last one. It is on the commits since that pass, or on the whole branch when
    its commit is no longer in it or the default branch was merged into it since.
-4. Clean.
+4. Clean. Fixes recorded after the last pass, minor ones no pass reopened, are named in
+   the verdict as fixed without a pass, after the commit that pass reviewed.
 
 After 5 passes, the user decides: one more (`--extra`), dismiss the fixes not reviewed
 again, or `merge --force`.
@@ -499,8 +500,8 @@ pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 
 Merges the current branch's pull request (or `--pr`), which must close the issue, once
 every acceptance criterion of the issue is verified or deferred and its review has no
-critical or major finding of the change open, nor the fix of one waiting to be reviewed
-again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
+critical or major finding of the change open, nor the fix of one (or of a finding a
+pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
 reviewed is merged, and `merge` says so. It refuses, before changing anything, a pull
 request whose branch lacks a commit of its base, as the host counts them for what it

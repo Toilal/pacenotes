@@ -31,6 +31,7 @@ from pacenotes.review import (
     ReviewError,
     loads,
     parse_report,
+    verdict,
 )
 from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.templates import KINDS, language_of, languages, locale
@@ -289,6 +290,69 @@ def test_no_important_fix_ends_the_loop(nit: str) -> None:
 
     assert review.next_step() == CLEAN
     assert review.blocking() == ""
+
+
+def _reopened_nit() -> Review:
+    review = _reviewed([NIT])
+    review.fix("F1", FIX)
+    review.record(HEAD, BASE, "now", {"findings": [], "reopened": {"F1": "Empty."}})
+    review.fix("F1", NEXT)
+    return review
+
+
+def test_a_reopened_minor_fix_fixed_again_is_reviewed_again() -> None:
+    review = _reopened_nit()
+
+    assert review.next_step() == AGAIN
+    assert review.blocking() == "F1 fixed, not reviewed again"
+
+
+def test_past_the_last_pass_a_reopened_minor_fix_is_the_users_call() -> None:
+    review = _reopened_nit()
+    review.max_passes = 2
+
+    assert review.next_step() == CAP
+    assert review.blocking() == "2 passes and fixes not reviewed again"
+
+
+def test_a_reopened_minor_finding_skipped_needs_no_pass() -> None:
+    review = _reviewed([NIT])
+    review.fix("F1", FIX)
+    review.record(HEAD, BASE, "now", {"findings": [], "reopened": {"F1": "Empty."}})
+    review.settle(["F1"], "skipped")
+
+    assert review.next_step() == CLEAN
+
+
+def test_a_reopened_minor_fix_a_pass_saw_is_clean() -> None:
+    review = _reopened_nit()
+    review.record(NEXT, BASE, "now", [])
+
+    assert review.next_step() == CLEAN
+
+
+def test_a_fix_after_a_clean_review_s_last_pass_is_named_in_its_verdict() -> None:
+    review = _reviewed([BUG, NIT, {**NIT, "title": "Other"}])
+    review.fix("F1", FIX, test="t::a")
+    review.record(NEXT, BASE, "now", [])
+    review.fix("F2", "e" * 40)
+    review.fix("F3", "f" * 40)
+
+    assert review.next_step() == CLEAN
+    assert verdict(review) == (
+        "**Clean** at `ddddddd` after 2 passes, then F2 F3 fixed without a pass: "
+        "nothing left to settle."
+    )
+
+
+def test_a_clean_review_without_a_fix_after_its_last_pass_says_its_head() -> None:
+    review = _reviewed([BUG])
+    review.fix("F1", FIX, test="t::a")
+    review.record(NEXT, BASE, "now", [])
+
+    assert verdict(review) == (
+        "**Clean** at `ddddddd` after 2 passes: nothing left to settle."
+    )
 
 
 def test_a_fix_that_does_not_hold_opens_its_finding_again() -> None:
@@ -1693,6 +1757,24 @@ def test_merge_waits_for_a_clean_review(
     fake_gh.on("pr", "merge", fails="stop here")
     assert main(["merge", "7", "--force", "--repo", "o/r"]) == 1
     assert any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
+
+
+def test_merge_waits_for_a_pass_on_a_reopened_minor_fix(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from .test_flow import ACCEPTED, _merge_world
+
+    _merge_world(fake_gh, fake_git)
+    fake_gh.on(
+        "issue",
+        "view",
+        returns={"body": ACCEPTED, "comments": [_comment(_reopened_nit())]},
+    )
+
+    assert main(["merge", "7"]) == 1
+    err = capsys.readouterr().err
+    assert "#7 is not reviewed clean: F1 fixed, not reviewed again" in err
+    assert not any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
 
 
 def test_merge_says_how_the_review_ended(

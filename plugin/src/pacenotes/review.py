@@ -4,8 +4,9 @@ findings each one reported and how each was settled, and what the loop does next
 A pass is the assistant's native review, then a reviewer with a fresh context who says
 what each native finding is worth, checks the fixes and looks for more. It is opened
 with the native findings and recorded with the reviewer's answer. The loop reviews again
-while a finding that blocks the merge was fixed since the last pass, up to its
-`max_passes`, MAX_PASSES unless configured; past it, each pass is the user's call.
+while a finding that blocks the merge, or one a pass reopened, was fixed since the last
+pass, up to its `max_passes`, MAX_PASSES unless configured; past it, each pass is the
+user's call.
 """
 
 from __future__ import annotations
@@ -159,6 +160,12 @@ class Review:
             f for f in self.findings if f.status == FIXED and f.settled_after == last
         ]
 
+    def unreviewed(self) -> list[Finding]:
+        """The fixes since the last pass that another pass must see: those of a finding
+        that blocks, and those a pass showed wrong once."""
+        reopened = {key for p in self.passes for key, why in p.checked.items() if why}
+        return [f for f in self.to_verify() if f.blocks or f.id in reopened]
+
     def next_step(self) -> str:
         if self.opened:
             return REVIEWING
@@ -166,7 +173,7 @@ class Review:
             return NATIVE
         if self.open():
             return SETTLE
-        if not any(f.blocks for f in self.to_verify()):
+        if not self.unreviewed():
             return CLEAN
         return CAP if len(self.passes) >= self.max_passes else AGAIN
 
@@ -178,7 +185,7 @@ class Review:
         if self.opened:
             return f"pass {len(self.passes) + 1} under way"
         if self.next_step() == AGAIN:
-            ids = [f.id for f in self.to_verify() if f.blocks]
+            ids = [f.id for f in self.unreviewed()]
             return f"{', '.join(ids)} fixed, not reviewed again"
         if self.next_step() == CAP:
             return f"{len(self.passes)} passes and fixes not reviewed again"
@@ -642,8 +649,10 @@ def verdict(review: Review) -> str:
     if step == CLEAN:
         head = review.passes[-1].head[:7]
         plural = "es" if passes > 1 else ""
+        after = " ".join(f.id for f in review.to_verify())
+        then = f", then {after} fixed without a pass" if after else ""
         return (
-            f"**Clean** at `{head}` after {passes} pass{plural}: "
+            f"**Clean** at `{head}` after {passes} pass{plural}{then}: "
             f"nothing left to settle."
         )
     if step == SETTLE:
