@@ -128,6 +128,7 @@ class GitLab:
     """The host through `glab api`: `project`, its full path, on `hostname`."""
 
     name = "GitLab"
+    comment_limit = 1_000_000
     lacks = frozenset({WAITS_ON})
     words = Words("merge request", "MR", "!")
     layout = GITLAB_LAYOUT

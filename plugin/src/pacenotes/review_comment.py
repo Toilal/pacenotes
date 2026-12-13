@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from string import Template
 
@@ -70,9 +71,15 @@ def _code_link(text: str, url: str) -> str:
 
 class _Comment:
     def __init__(
-        self, review: Review, addresses: Addresses, lang: str, links: Links
+        self,
+        review: Review,
+        addresses: Addresses,
+        lang: str,
+        links: Links,
+        shortened: frozenset[str] = frozenset(),
     ) -> None:
         self.review, self.addresses, self.links = review, addresses, links
+        self.shortened = shortened
         self.words: dict[str, str] = locale(locale_for(lang))["review"]
         pieces = BLOCK.split(LAYOUT.read_text(encoding="utf-8"))[1:]
         self.blocks = dict(zip(pieces[::2], pieces[1::2], strict=True))
@@ -140,6 +147,7 @@ class _Comment:
         fixed = status == FIXED
         mark = finding.criticality if status == OPEN else "settled"
         note = html.escape(finding.note, quote=False)
+        told = finding.id not in self.shortened
         where, preview = self._place(finding.file, finding.line, finding.found)
         return self.fill(
             "finding",
@@ -147,13 +155,13 @@ class _Comment:
             id=finding.id,
             criticality=self.words[finding.criticality],
             title=self._text(finding.title, finding.found),
-            where=where,
-            preview=preview,
-            existing=self.words["existing"] if finding.pre_existing else "",
-            problem=self._text(finding.problem, finding.found),
-            scenario=self._text(finding.scenario, finding.found),
-            consequence=self._text(finding.consequence, finding.found),
-            reopened=self._reopened(finding),
+            where=where if told else "",
+            preview=preview if told else "",
+            existing=self.words["existing"] if told and finding.pre_existing else "",
+            problem=self._text(finding.problem, finding.found) if told else "",
+            scenario=self._text(finding.scenario, finding.found) if told else "",
+            consequence=self._text(finding.consequence, finding.found) if told else "",
+            reopened=self._reopened(finding) if told else "",
             fix=self._fix(finding) if fixed else "",
             same_as=finding.same_as,
             test=_markdown(finding.test_links)
@@ -267,11 +275,52 @@ class _Comment:
 
 
 def render(
-    review: Review, addresses: Addresses, lang: str = DEFAULT_LANG, links: Links = NONE
+    review: Review,
+    addresses: Addresses,
+    lang: str = DEFAULT_LANG,
+    links: Links = NONE,
+    limit: int | None = None,
 ) -> str:
+    """The comment, within `limit` bytes when given: settled findings are shortened to
+    their heading and outcome, the oldest pass first, until it fits; the state keeps
+    them whole."""
     state = json.dumps(review.to_json(), ensure_ascii=False, separators=(",", ":"))
     state = state.replace("<", "\\u003c").replace(">", "\\u003e")
-    return (
-        f"{MARKER}\n{_Comment(review, addresses, lang, links).text()}\n\n"
-        f"<!-- pacenotes:review-state {state} -->\n"
+
+    def body(shortened: Sequence[str] = ()) -> str:
+        text = _Comment(review, addresses, lang, links, frozenset(shortened)).text()
+        return f"{MARKER}\n{text}\n\n<!-- pacenotes:review-state {state} -->\n"
+
+    whole = body()
+    if limit is None or _size(whole) <= limit:
+        return whole
+    settled = _settled_oldest_first(review)
+    if _size(shortest := body(settled)) > limit:
+        raise ReviewError(
+            f"the review's comment would be {_size(shortest):,} bytes, over the "
+            f"{limit:,} its host keeps, even with every settled finding shortened: "
+            f"nothing is written"
+        )
+    low, high = 1, len(settled)
+    while low < high:
+        middle = (low + high) // 2
+        if _size(body(settled[:middle])) <= limit:
+            high = middle
+        else:
+            low = middle + 1
+    return body(settled[:low])
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def _settled_oldest_first(review: Review) -> list[str]:
+    """The settled findings, by pass and, within one, as the comment shows them."""
+    ids = (
+        finding.id
+        for done in review.passes
+        for finding in review.get(done.reported)
+        if finding.status != OPEN
     )
+    return list(dict.fromkeys(ids))

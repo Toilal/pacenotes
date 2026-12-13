@@ -180,6 +180,7 @@ class GitHub:
     repository gh finds from the current directory."""
 
     name = "GitHub"
+    comment_limit = 262_144
     lacks: frozenset[str] = frozenset()
     words = Words("pull request", "PR", "#")
     layout = GITHUB_LAYOUT

@@ -101,6 +101,8 @@ class Addresses(Protocol):
 
 class Host(Protocol):
     name: str
+    comment_limit: int
+    """The most a comment's body may hold, in UTF-8 bytes."""
     lacks: frozenset[str]
     words: Words
     layout: Layout

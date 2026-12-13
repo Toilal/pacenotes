@@ -342,7 +342,10 @@ unfolded while a finding in it is open; there
 too the open ones come first, the most serious first. The comment is in the language of
 the issue, its fixed words and its findings: `language:` and `brief` name that
 [language](templates.md#languages). A last line the host does not show holds the loop's
-state.
+state, every finding whole. A comment over what its host keeps (262,144 bytes on GitHub,
+1,000,000 on GitLab) shows its settled findings shortened to their heading and outcome,
+the oldest pass first, until it fits; open ones stay whole. When even that is too long,
+the command says so and writes nothing.
 
 Its layout is one file, `plugin/src/pacenotes/review_comment.md`, which says how it is
 written.

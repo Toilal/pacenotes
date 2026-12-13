@@ -17,7 +17,8 @@ import pytest
 from pacenotes import config, review_comment
 from pacenotes.cli import main
 from pacenotes.commands import review as review_command
-from pacenotes.github import GitHubAddresses
+from pacenotes.github import GitHub, GitHubAddresses
+from pacenotes.gitlab import GitLab
 from pacenotes.review import (
     AGAIN,
     CAP,
@@ -784,6 +785,92 @@ def test_a_comment_in_a_language_without_words_borrows_them() -> None:
 
 def test_an_issue_on_no_template_gets_a_comment_in_english() -> None:
     assert language_of("It crashes.") == "en"
+
+
+LONG = dict.fromkeys(("problem", "scenario", "consequence"), "x" * 800)
+
+
+def _long_review() -> Review:
+    """Pass 1: F1 fixed, F2 dismissed; pass 2: F3 fixed, F4 open."""
+    review = _reviewed([{**BUG, **LONG}, {**BUG, **LONG}])
+    review.fix("F1", FIX, test="tests/t.py::test_a")
+    review.settle(["F2"], "dismissed", note="Ruled out.")
+    review.record(
+        HEAD,
+        BASE,
+        "2026-12-11 10:00",
+        {"findings": [{**BUG, **LONG}] * 2, "reopened": {}},
+    )
+    review.fix("F3", NEXT, test="tests/t.py::test_c")
+    return review
+
+
+def _shortened(body: str) -> list[str]:
+    keys = re.findall(r"^#### \S+ (F\d+) ", body, re.M)
+    return [key for key in keys if "x" * 800 not in _finding(body, key)]
+
+
+def _bytes(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def test_a_comment_over_its_limit_shortens_settled_findings_oldest_first() -> None:
+    review = _long_review()
+    whole = render(review, ADDRESSES)
+    bodies = [whole]
+    for _ in range(3):
+        bodies.append(render(review, ADDRESSES, limit=_bytes(bodies[-1]) - 1))
+
+    assert [_shortened(body) for body in bodies] == [
+        [],
+        ["F1"],
+        ["F1", "F2"],
+        ["F1", "F2", "F3"],
+    ]
+    shortest = bodies[-1]
+    assert "**Fix**: [`ccccccc`]" in _finding(shortest, "F1")
+    assert "🧪 `tests/t.py::test_a`" in _finding(shortest, "F1")
+    assert "Ruled out." in _finding(shortest, "F2")
+    assert "#### 🟠 F4 · Major · Off by one" in shortest
+    assert all(of_comment(body).to_json() == review.to_json() for body in bodies)
+    with pytest.raises(ReviewError, match="even with every settled finding shortened"):
+        render(review, ADDRESSES, limit=_bytes(shortest) - 1)
+
+
+def test_a_comment_within_its_limit_is_left_whole() -> None:
+    review = _long_review()
+    whole = render(review, ADDRESSES)
+
+    assert render(review, ADDRESSES, limit=_bytes(whole)) == whole
+
+
+def test_each_host_keeps_comments_of_its_own_size() -> None:
+    review = _reviewed([{**BUG, **LONG}] * 60)
+    for finding in review.findings:
+        review.settle([finding.id], "dismissed", note="Ruled out.")
+    whole = render(review, ADDRESSES)
+    assert GitHub.comment_limit < _bytes(whole) < GitLab.comment_limit
+
+    assert _shortened(render(review, ADDRESSES, limit=GitHub.comment_limit))
+    assert render(review, ADDRESSES, limit=GitLab.comment_limit) == whole
+
+
+def test_a_review_too_long_for_its_host_writes_nothing(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _world(fake_gh, fake_git)
+    monkeypatch.setattr(GitHub, "comment_limit", 1_000)
+    report = tmp_path / "native.json"
+    report.write_text(json.dumps([BUG, NIT]))
+
+    assert main(["review", "7", "pass", str(report)]) == 1
+
+    assert fake_gh.body_files == []
+    assert "over the 1,000 its host keeps" in capsys.readouterr().err
 
 
 def test_the_layout_is_read_from_its_file(

@@ -323,13 +323,10 @@ def _print(
     print(f"next: {_next(number, review, item, pr, repo, host)}")
 
 
-def _write(
-    review: Review, item: Issue, pr: ChangeRequest, repo: str | None, host: Host
-) -> str:
+def _body(review: Review, item: Issue, repo: str | None, host: Host) -> str:
     addresses = host.links(item.url)
     links = review_links(addresses, repo, Path.cwd())
-    body = render(review, addresses, language_of(item.body), links)
-    return review_place.write(pr, MARKER, body, host)
+    return render(review, addresses, language_of(item.body), links, host.comment_limit)
 
 
 def _saved(
@@ -342,12 +339,15 @@ def _saved(
 ) -> str:
     """Writes the review on the pull request, the issue's taken there first: a move that
     fails leaves the action undone, to run again."""
+    body = _body(review, item, repo, host)
     left = ""
     if review_place.differ(item, pr):
         left = f"\n#{number}: {_LEFT.format(pr.url)}"
     else:
         pr = review_place.move(item, pr, host)
-    return f"#{number}: review comment {_write(review, item, pr, repo, host)}{left}"
+    return (
+        f"#{number}: review comment {review_place.write(pr, MARKER, body, host)}{left}"
+    )
 
 
 def _move(number: int, item: Issue, pr: ChangeRequest, host: Host) -> None:
