@@ -843,3 +843,23 @@ def test_a_merge_into_another_branch_than_the_default_closes_nothing(
 
     assert Files(folder)._one_change(2).state == "merged"
     assert Files(folder).issue(1).state == "open"
+
+
+def test_a_remote_not_named_origin_is_still_pushed_to_and_refused_by_name(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    bare = tmp_path / "other.git"
+    git.run(["init", "--quiet", "--bare", str(bare)], root)
+    git.run(["remote", "add", "other", str(bare)], root)
+    assert main(["new", "feature", "--title", "Trips"]) == 0
+    tree = tmp_path / "tree"
+    git.run(["worktree", "add", "--quiet", "-b", "feat-1-trips", str(tree)], root)
+    monkeypatch.chdir(tree)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "feat: trips"], tree)
+
+    assert main(["pr", "1"]) == 1
+
+    assert "origin" in capsys.readouterr().err

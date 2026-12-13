@@ -65,18 +65,16 @@ def main_checkout(cwd: Path) -> Path:
     return Path(first.removeprefix("worktree "))
 
 
-def has_origin(cwd: Path) -> bool:
-    try:
-        run(["remote", "get-url", "origin"], cwd)
-    except GitError:
-        return False
-    return True
+def has_remote(cwd: Path) -> bool:
+    """Whether the repository has any remote: one not named `origin` still has its
+    fetches and pushes tried, and refused by name."""
+    return bool(run(["remote"], cwd).strip())
 
 
 def upstream(base: str, cwd: Path) -> str:
     """Where `base` stands: `origin/<base>` freshly fetched, or the local branch in a
-    repository with no origin."""
-    if not has_origin(cwd):
+    repository with no remote."""
+    if not has_remote(cwd):
         return base
     fetch(base, cwd)
     return f"origin/{base}"
@@ -192,7 +190,7 @@ def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
     oldest first: neither the merges nor what `base` has on origin, or here with no
     origin. `FETCH_HEAD` is there even in a clone that tracks no other branch than its
     own."""
-    if has_origin(cwd):
+    if has_remote(cwd):
         fetch(base, cwd)
         base = "FETCH_HEAD"
     log = ["log", "--no-show-signature", "--no-merges", "--reverse", "--format=%s"]

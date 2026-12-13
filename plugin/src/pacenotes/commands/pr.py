@@ -146,7 +146,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return description.signed(body, git.head(root)) if writes else body
 
     body = written(found[0].body if found else "")
-    pushed = git.has_origin(root)
+    pushed = git.has_remote(root)
     if pushed:
         git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
     if found:

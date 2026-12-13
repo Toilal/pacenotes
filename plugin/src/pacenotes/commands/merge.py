@@ -175,7 +175,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"#{args.number} is still open: `Closes #{args.number}` closes it only "
             f"once merged into the default branch; its status is kept"
         )
-    if not git.has_origin(root):
+    if not git.has_remote(root):
         return 0
     if not (settings.deletes_merged or pr.from_fork):
         try:
