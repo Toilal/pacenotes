@@ -992,6 +992,47 @@ def test_only_a_squash_of_this_change_request_is_its_merge(repo: Path) -> None:
     ]
 
 
+def test_a_squash_subject_is_no_merge_of_a_branch_whose_files_it_lacks(
+    repo: Path,
+) -> None:
+    git.run(["switch", "--quiet", "-c", "feat-1"], repo)
+    (repo / "one.txt").write_text("one\n", encoding="utf-8")
+    git.run(["add", "one.txt"], repo)
+    git.run(["commit", "--quiet", "-m", "feat: one"], repo)
+    git.run(["switch", "--quiet", "main"], repo)
+    (repo / "one.txt").write_text("other\n", encoding="utf-8")
+    git.run(["add", "one.txt"], repo)
+    git.run(["commit", "--quiet", "-m", "feat: older (change request 2)"], repo)
+    git.run(
+        ["commit", "--quiet", "--allow-empty", "-m", "feat: x (change request 3)"], repo
+    )
+
+    assert [files._holds(repo, "main", "feat-1", n) for n in (2, 3)] == [False, False]
+
+
+def test_a_squash_stopped_after_git_takes_what_the_branch_gained_since(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    folder = root / files.FOLDER
+    with monkeypatch.context() as failed:
+        _record_fails(failed)
+        assert main(["merge", "1", "--method", "squash"]) == 1
+    git.run(["merge", "--quiet", "--no-edit", "main"], tree)
+    (tree / "fix.txt").write_text("fix\n", encoding="utf-8")
+    git.run(["add", "fix.txt"], tree)
+    git.run(["commit", "--quiet", "-m", "fix: trips"], tree)
+
+    assert main(["merge", "1", "--method", "squash"]) == 0
+
+    assert (root / "fix.txt").read_text(encoding="utf-8") == "fix\n"
+    assert Files(folder)._one_change(2).state == "merged"
+
+
 @pytest.mark.parametrize("method", ["squash", "merge"])
 def test_a_refused_push_leaves_the_base_and_running_merge_again_merges_and_records(
     tmp_path: Path,
