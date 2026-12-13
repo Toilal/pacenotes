@@ -26,8 +26,10 @@ answers and ask only about a decision that blocks.
 Run in the worktree of the issue's branch.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
-   merge it. A conflict is resolved by what each side meant, read from its commits and
-   its issue; one that only the user can settle is asked, even under `autonomy`.
+   merge it. A pull request that targets another branch brings in that one, the base
+   the merge counts against and names when it refuses. A conflict is resolved by what
+   each side meant, read from its commits and its issue; one that only the user can
+   settle is asked, even under `autonomy`.
 2. **Review**: code a conflict changed goes through the `pacenotes:review` skill, a pass
    on the whole branch, before anything else.
 3. **Push**: `pacenotes pr <N>`.

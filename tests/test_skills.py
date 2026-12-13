@@ -667,6 +667,7 @@ def test_update_reviews_what_a_conflict_changed_before_it_pushes(version: str) -
         "the whole branch, before anything else."
     )
     pushed = body.index("3. **Push**: `pacenotes pr <N>`.")
+    assert "A pull request that targets another branch brings in that one" in body
     watched = body.index("`pacenotes checks <N> --watch`")
 
     assert brought < reviewed < pushed < watched
