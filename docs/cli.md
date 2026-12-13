@@ -7,7 +7,8 @@ pacenotes [--version] COMMAND …
 The commands that reach the host go through `gh` on GitHub and `glab` on GitLab, with
 your login. The host is the one the name of the checkout's remote says (`origin`, else
 its only remote; over SSH, its name, else the HostName `ssh -G` gives it, whichever the
-CLI is logged in to first), else the [`host` key](configuration.md), else the one whose CLI alone
+CLI is logged in to first, by its login or by a token in the environment for the host
+it names; logged in to neither, an alias, a name without a dot, goes by its HostName), else the [`host` key](configuration.md), else the one whose CLI alone
 is logged in to it; nothing telling it, the command stops and says so. They take
 `--repo OWNER/NAME`, a GitLab project by its full path or its address (default: the
 checkout's). Those that

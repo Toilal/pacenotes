@@ -354,6 +354,8 @@ def test_without_ssh_an_alias_stands_for_itself(
         ),
         ("git@gitlab-work:team/app.git", "gitlab.com", ["gitlab.com"], "gitlab.com"),
         ("git@gitlab.example.org:team/app.git", "10.0.0.5", [], "gitlab.example.org"),
+        ("git@gl:team/app.git", "gitlab.corp.com", [], "gitlab.corp.com"),
+        ("git@gitlab.com-perso:team/app.git", "gitlab.com", [], "gitlab.com-perso"),
         (
             "git@gitlab.com:team/app.git",
             "altssh.gitlab.com",

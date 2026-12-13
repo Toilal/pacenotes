@@ -72,6 +72,9 @@ def test_without_glab_it_says_how_to_get_it(monkeypatch: pytest.MonkeyPatch) -> 
 def test_whether_glab_is_logged_in_to_a_host(
     monkeypatch: pytest.MonkeyPatch, code: int, logged: bool
 ) -> None:
+    for name in (*glab.TOKEN_VARIABLES, *glab.HOST_VARIABLES):
+        monkeypatch.delenv(name, raising=False)
+
     def status(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         assert argv == ["glab", "auth", "status", "--hostname", "git.example.org"]
         return subprocess.CompletedProcess(argv, code, "", "")
@@ -95,3 +98,40 @@ def test_pages_are_read_however_glab_joins_them(
     assert glab.pages("projects/o%2Fr/labels", "gitlab.com") == (
         [1, 2, 3] if shown else []
     )
+
+
+@pytest.mark.parametrize(
+    ("variables", "hostname", "logged"),
+    [
+        (
+            {"GITLAB_TOKEN": "t", "GITLAB_HOST": "gitlab.corp.com"},
+            "gitlab.corp.com",
+            True,
+        ),
+        (
+            {"GITLAB_TOKEN": "t", "GL_HOST": "https://gitlab.corp.com/"},
+            "gitlab.corp.com",
+            True,
+        ),
+        ({"OAUTH_TOKEN": "t"}, "gitlab.com", True),
+        ({"GITLAB_TOKEN": "t", "GITLAB_HOST": "gitlab.corp.com"}, "gl", False),
+        ({"GITLAB_HOST": "gitlab.corp.com"}, "gitlab.corp.com", False),
+    ],
+)
+def test_a_token_in_the_environment_logs_glab_in_to_the_host_it_names(
+    monkeypatch: pytest.MonkeyPatch,
+    variables: dict[str, str],
+    hostname: str,
+    logged: bool,
+) -> None:
+    for name in (*glab.TOKEN_VARIABLES, *glab.HOST_VARIABLES):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+
+    def status(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    monkeypatch.setattr(subprocess, "run", status)
+
+    assert glab.logged_in(hostname) is logged

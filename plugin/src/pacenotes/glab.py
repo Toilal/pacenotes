@@ -70,8 +70,14 @@ def send(
     return json.loads(answer) if answer.strip() else None
 
 
+TOKEN_VARIABLES = ("GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN")
+HOST_VARIABLES = ("GITLAB_HOST", "GITLAB_URI", "GL_HOST")
+
+
 def logged_in(hostname: str) -> bool:
-    """Whether glab is logged in to that host."""
+    """Whether glab is logged in to that host: by its own login, or by a token in the
+    environment, which glab sends only to the host the environment names, gitlab.com
+    when it names none."""
     try:
         done = subprocess.run(
             ["glab", "auth", "status", "--hostname", hostname],
@@ -81,4 +87,11 @@ def logged_in(hostname: str) -> bool:
         )
     except FileNotFoundError:
         return False
-    return done.returncode == 0
+    return done.returncode == 0 or _token_host() == hostname
+
+
+def _token_host() -> str:
+    if not any(os.environ.get(name) for name in TOKEN_VARIABLES):
+        return ""
+    named = next((os.environ[n] for n in HOST_VARIABLES if os.environ.get(n)), "")
+    return named.split("://")[-1].strip("/").lower() or "gitlab.com"

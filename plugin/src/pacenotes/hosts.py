@@ -109,12 +109,14 @@ def find(repo: str | None) -> Host:
 def _logged_name(names: tuple[str, ...]) -> str:
     """The first of the host's names its CLI is logged in to, the remote's own first:
     an SSH alias stands for its HostName, while a host's own name, sent elsewhere by
-    `~/.ssh/config`, stays its; logged in to none, the remote's."""
+    `~/.ssh/config`, stays its. Logged in to none, the remote's when it is a host's
+    name, else its HostName: a name without a dot is an alias."""
     if len(names) == 1:
         return names[0]
     from pacenotes.gitlab import GitLab
 
-    return next((name for name in names if GitLab.logged_in(name)), names[0])
+    unlogged = names[0] if "." in names[0] else names[-1]
+    return next((name for name in names if GitLab.logged_in(name)), unlogged)
 
 
 class _Unfound:
