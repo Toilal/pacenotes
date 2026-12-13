@@ -302,9 +302,12 @@ def test_the_skills_that_ask_for_the_advisor_say_when(path: Path) -> None:
         assert body.index(ADVISOR) < body.index(moment)
 
 
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
 @pytest.mark.parametrize("name", ["issue-ship", "issue-autopilot"])
-def test_resuming_an_issue_follows_the_next_line_of_show_alone(name: str) -> None:
-    body = " ".join(_body(PLUGIN / "skills" / name / "SKILL.md").split())
+def test_resuming_an_issue_follows_the_next_line_of_show_alone(
+    name: str, version: str
+) -> None:
+    body = " ".join(_body(PLUGIN / version / name / "SKILL.md").split())
 
     assert "The `next:` line of `pacenotes show <N> --comments none` says" in body
     assert "status:ready" not in body
