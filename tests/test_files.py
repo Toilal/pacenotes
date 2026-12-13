@@ -1012,8 +1012,8 @@ def test_a_refused_push_records_nothing_and_running_merge_again_pushes_then_reco
     assert main(["merge", "1", "--method", method]) == 1
 
     err = capsys.readouterr().err
-    assert "merged into main here, not pushed to origin" in err
-    assert "`pacenotes merge 1` again pushes it" in err
+    assert "main holds the merge here, but origin refused its push" in err
+    assert "the same `merge` run again pushes it, then records it" in err
     merged = git.head(root)
     assert merged != published
     assert git.resolve("main", bare) == published

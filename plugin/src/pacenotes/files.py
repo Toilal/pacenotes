@@ -887,10 +887,10 @@ class Files:
             self._root(), change.base, head, method, subject, message or "", number
         )
         if pushed:
-            again = " ".join(["pacenotes merge", *map(str, change.closes[:1])])
             raise HostError(
-                f"merged into {change.base} here, not pushed to origin, so not "
-                f"recorded: {pushed}; `{again}` again pushes it, then records it"
+                f"{change.base} holds the merge here, but origin refused its push "
+                f"({pushed}), so nothing is recorded: the same `merge` run again "
+                f"pushes it, then records it"
             )
         with self._locked():
             change = self._open_change(number)
