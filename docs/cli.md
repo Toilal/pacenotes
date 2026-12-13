@@ -28,8 +28,8 @@ all:
 - with `--files`, the [issues in files](#issues-in-files), whatever the remote: the
   worktree of their branch at `.pacenotes/issues/`, the line that leaves it out of
   `.gitignore`, and `host: files` in `.pacenotes/config.yaml`, committed together unless
-  `--no-commit`. The templates then go to `.pacenotes/templates/`, without a pull
-  request template, and the labels to `.pacenotes/issues/labels.yaml`;
+  `--no-commit`. The templates then go to `.pacenotes/templates/`, the change
+  request's as `change_request.md`, and the labels to `.pacenotes/issues/labels.yaml`;
 
 - pacenotes' [templates](templates.md) in `LANG` (by default, the language of the
   repository's own templates, else `en`), against the checkout's
@@ -141,10 +141,14 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
 ```
 .pacenotes/
   config.yaml          host: files
-  templates/           the issue templates
+  templates/           the issue templates, and the change request's
   issues/              the worktree of the branch pacenotes-issues
     labels.yaml
     12-trips-on-the-map.md
+    changes/
+      13/
+        change.md      the change request of a branch, closing #12
+        1.md           its review
 ```
 
 - **One copy**: the issues are on a branch of their own, `pacenotes-issues`, with no
@@ -168,8 +172,26 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
 - **A file that cannot be read** (its front matter broken, a number given to two files,
   a name without one) is named, and the command changes nothing.
 - **No links**: a reference to the code, a test or a commit stays as it was written.
-- **No change requests**: `pr`, `review`, `checks` and `merge` say so, and change
-  nothing.
+- **A branch is its change request**: `pr` records it in `changes/<number>/change.md`,
+  its number from the issues' sequence, as GitHub numbers pull requests: a front matter
+  (`number`, `title`, `branch`, `base`, `state` `open`, `closed` or `merged`, `draft`,
+  `closes` issue numbers, `created`, `updated`, once merged `merged_at`), then its
+  description. Each comment kept on it, as the [review](#shipping), is a file beside it,
+  `1.md`, `2.md`…, its `author` and `created` in a front matter. Commands read and write
+  them as they would a pull request.
+- **Merged by git**: `merge` keeps its gates, then merges the branch into its base by the
+  repository's method, chosen from the base's history (`squash` commits `TITLE (#N)`,
+  `merge` a merge commit, `rebase` fast-forwards the base), with the code's hooks. It
+  runs in the checkout that has the base checked out, refused while its tracked files
+  have changes not committed, or in a worktree made for it and removed after. The change
+  request is then `merged` and the issues it closes closed.
+- **No checks**: the files run no CI; `checks` says so and succeeds: the tests run where
+  the change is built.
+- **With or without a remote**: with an `origin`, `pr` pushes the branch, `merge` brings
+  the base up to date from it first, then pushes it and deletes the branch there.
+  Without one, nothing is fetched, pushed nor pulled: only git runs.
+- **No comments on issues**: a comment goes on a change request only.
+
 ## Working on issues
 
 ```

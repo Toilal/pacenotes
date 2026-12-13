@@ -65,6 +65,23 @@ def main_checkout(cwd: Path) -> Path:
     return Path(first.removeprefix("worktree "))
 
 
+def has_origin(cwd: Path) -> bool:
+    try:
+        run(["remote", "get-url", "origin"], cwd)
+    except GitError:
+        return False
+    return True
+
+
+def upstream(base: str, cwd: Path) -> str:
+    """Where `base` stands: `origin/<base>` freshly fetched, or the local branch in a
+    repository with no origin."""
+    if not has_origin(cwd):
+        return base
+    fetch(base, cwd)
+    return f"origin/{base}"
+
+
 def remotes(cwd: Path) -> set[str]:
     """The `owner/name` of the checkout's remotes, lowercase."""
     return {name.lower() for name in REMOTE.findall(run(["remote", "-v"], cwd))}
@@ -166,16 +183,18 @@ def is_ancestor(commit: str, cwd: Path) -> bool:
 
 
 def merge_base(base: str, cwd: Path) -> str:
-    """Where HEAD left `origin/<base>`, freshly fetched."""
-    fetch(base, cwd)
-    return run(["merge-base", "HEAD", f"origin/{base}"], cwd).strip()
+    """Where HEAD left `base` as it stands (`upstream`)."""
+    return run(["merge-base", "HEAD", upstream(base, cwd)], cwd).strip()
 
 
 def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
     """The subjects of the commits made here since `start`, all of them for '', the
-    oldest first: neither the merges nor what `base` has on origin. `FETCH_HEAD` is
-    there even in a clone that tracks no other branch than its own."""
-    fetch(base, cwd)
+    oldest first: neither the merges nor what `base` has on origin, or here with no
+    origin. `FETCH_HEAD` is there even in a clone that tracks no other branch than its
+    own."""
+    if has_origin(cwd):
+        fetch(base, cwd)
+        base = "FETCH_HEAD"
     log = ["log", "--no-show-signature", "--no-merges", "--reverse", "--format=%s"]
     since = [f"^{start}"] if start else []
-    return run([*log, "HEAD", "^FETCH_HEAD", *since], cwd).splitlines()
+    return run([*log, "HEAD", f"^{base}", *since], cwd).splitlines()

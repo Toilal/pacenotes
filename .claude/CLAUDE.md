@@ -125,7 +125,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `glab.py` — how that adapter runs `glab api`, with the user's login and host.
     - `files.py` — the issues as Markdown files, the third adapter: on the branch
       `pacenotes-issues`, checked out at `.pacenotes/issues/` of the main checkout,
-      one commit per change; it lacks change requests.
+      one commit per change; a branch's change request is a file there too, merged by
+      git; it lacks checks and comments on issues.
     - `hosts.py` — which adapter a command is given: the files when the repository's
       `host` key says so, else the name of the checkout's remote, else the `host` key,
       else the CLI logged in to that host.

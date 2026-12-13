@@ -7,6 +7,7 @@ from pacenotes import review_place
 from pacenotes.host import (
     BLOCKED,
     CHANGE_REQUESTS,
+    CHECKS,
     FAILED,
     PENDING,
     Check,
@@ -33,6 +34,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
     pull = review_place.pull_request(args.number, item, host)
     if pull is None:
         raise HostError(f"#{args.number} has no {host.words.change_request}")
+    if CHECKS in host.lacks:
+        print(
+            f"{host.words.of(pull.number)}: {host.name} runs no {CHECKS}: run the "
+            f"tests where the change is built"
+        )
+        return 0
     checks = host.checks(pull.number)
     tries = 1
     while args.watch and (

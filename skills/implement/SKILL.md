@@ -42,7 +42,8 @@ it; under `autonomy`, it is kept.
    Its `held by:` line naming a session: say which, and ask whether to go on, the
    recommended answer being to leave it; under `autonomy`, leave it. Then
    `pacenotes set <N> --status doing`.
-2. **Worktree**: `git fetch --prune`, then `pacenotes branch <N>`, the first issue's
+2. **Worktree**: `git fetch --prune` (with no origin, nothing is fetched nor pulled,
+   and `DEFAULT` stands for `origin/DEFAULT`), then `pacenotes branch <N>`, the first issue's
    number for several. When it says the work goes on the branch of the issue's open pull
    request, continue there: in its worktree <!-- assistant:claude -->under `.claude/worktrees/` (`git worktree
    list`; `EnterWorktree` with its path), else `EnterWorktree` under its name, `git

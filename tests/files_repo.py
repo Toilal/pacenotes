@@ -46,3 +46,46 @@ def write(
         encoding="utf-8",
     )
     return path
+
+
+def change(
+    folder: Path,
+    number: int,
+    *,
+    head: str,
+    base: str = "develop",
+    state: str = "open",
+    draft: bool = False,
+    merged_at: str = "",
+    body: str = "",
+    closes: list[int] | None = None,
+    comments: list[tuple[str, str]] = (),  # type: ignore[assignment]
+) -> Path:
+    """A change request's folder, written as a person would: its file, then each
+    comment, by its author."""
+    there = folder / files.CHANGES / str(number)
+    there.mkdir(parents=True, exist_ok=True)
+    merged = f"merged_at: '{merged_at}'\n" if merged_at else ""
+    path = there / files.CHANGE
+    path.write_text(
+        f"---\nnumber: {number}\ntitle: T\nbranch: {head}\nbase: {base}\n"
+        f"state: {state}\ndraft: {str(draft).lower()}\ncloses: {closes or []}\n"
+        f"created: '2026-01-01T00:00:00Z'\nupdated: '2026-01-01T00:00:00Z'\n"
+        f"{merged}---\n{body}",
+        encoding="utf-8",
+        newline="",
+    )
+    for index, (author, text) in enumerate(comments, 1):
+        (there / f"{index}.md").write_text(
+            f"---\nauthor: {author}\ncreated: '2026-01-02T00:00:00Z'\n---\n{text}",
+            encoding="utf-8",
+        )
+    return path
+
+
+def has(root: Path, branch: str) -> bool:
+    try:
+        git.run(["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], root)
+    except git.GitError:
+        return False
+    return True

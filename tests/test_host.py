@@ -13,7 +13,7 @@ from urllib.parse import unquote
 
 import pytest
 
-from pacenotes import git, github, gitlab, host, hosts, proof
+from pacenotes import files, git, github, gitlab, host, hosts, proof
 from pacenotes.cli import main
 from pacenotes.host import (
     CHANGE_REQUESTS,
@@ -738,10 +738,12 @@ class FilesWorld:
     """The issues in files of a real git repository: what was written is read back
     from the commits of the issues' branch, one a change."""
 
-    LACKING = "the files have no change requests"
+    USER = "me"
 
     def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.files = files_repo.made(root, monkeypatch)
+        monkeypatch.setenv("GIT_AUTHOR_NAME", self.USER)
+        self.root = root
         self.folder = self.files.folder
         self.start = self._log()
 
@@ -780,6 +782,8 @@ class FilesWorld:
             state=state,
             waits_on=[other for other, _ in waits_on],
         )
+        for change in closed_by:
+            files_repo.change(self.folder, change, head=f"b{change}", closes=[number])
 
     def number_opened(self) -> int:
         return self.files._highest() + 1
@@ -812,23 +816,70 @@ class FilesWorld:
     def settings(self, settings: Settings) -> None:
         pytest.skip("the files' settings are git's: tests/test_files.py")
 
-    def change_request(self, number: int, **given: Any) -> None:
-        pytest.skip(self.LACKING)
+    def change_request(
+        self,
+        number: int,
+        *,
+        head: str,
+        from_fork: bool = False,
+        comments: Sequence[tuple[str, str, bool]] = (),
+        closes: Sequence[int] = (),
+        **given: Any,
+    ) -> None:
+        if from_fork:
+            pytest.skip("the files have no forks")
+        files_repo.change(
+            self.folder,
+            number,
+            head=head,
+            closes=list(closes),
+            comments=[(author, body) for author, body, _ in comments],
+            **given,
+        )
+        self.start = self._log()
 
     def merge_text(self, text: str) -> str:
-        pytest.skip(self.LACKING)
+        pytest.skip("the files merge by git: tests/test_files.py")
 
     def checks(self, number: int, *checks: Check) -> None:
-        pytest.skip(self.LACKING)
+        pytest.skip("the files run no checks")
 
     def behind(self, number: int, lacking: int) -> None:
-        pytest.skip(self.LACKING)
+        head = self.files._one_change(number).branch
+        if not files_repo.has(self.root, "develop"):
+            git.run(["branch", "develop"], self.root)
+        for index in range(lacking):
+            git.run(
+                ["commit", "--quiet", "--allow-empty", "-m", f"base {index}"],
+                self.root,
+            )
+            git.run(["branch", "-f", "develop", "HEAD"], self.root)
+        git.run(["branch", "-f", head, f"develop~{lacking}"], self.root)
 
     def ran_before(self, number: int) -> None:
-        pytest.skip(self.LACKING)
+        pytest.skip("the files run no checks")
 
     def _at(self, sha: str, path: str) -> str:
         return git.run(["show", f"{sha}:{path}"], self.folder)
+
+    def _changed(
+        self, sha: str, number: int, what: str, paths: list[str]
+    ) -> list[tuple[Any, ...]]:
+        text = self._at(sha, paths[0]) if what != "comment deleted" else ""
+        after = text.split("---\n", 2)[2] if text else ""
+        url = (files.FOLDER / paths[0]).as_posix()
+        if what.startswith("opened, "):
+            change = self.files._read_change(self.folder / paths[0])
+            return [("open change", change.base, change.branch, change.title, after)]
+        if what == "title":
+            return [("edit change", number, self.files._one_change(number).title, None)]
+        return {
+            "body": [("edit change", number, None, after)],
+            "ready": [("ready", number)],
+            "comment": [("comment", number, after)],
+            "comment edited": [("edit comment", url, after)],
+            "comment deleted": [("delete comment", url)],
+        }[what]
 
     def written(self) -> list[tuple[Any, ...]]:
         found: list[tuple[Any, ...]] = []
@@ -839,7 +890,9 @@ class FilesWorld:
             ).split()
             if subject.endswith(" on issues"):
                 continue
-            if match := re.fullmatch(r"#(\d+): opened, (.*)", subject):
+            if match := re.fullmatch(r"change request #(\d+): (.*)", subject):
+                found.extend(self._changed(sha, int(match[1]), match[2], changed))
+            elif match := re.fullmatch(r"#(\d+): opened, (.*)", subject):
                 stored = self.files._read(self.folder / changed[0])
                 found.append(("open", match[2], stored.labels, stored.body))
             elif match := re.fullmatch(r"#(\d+): body", subject):

@@ -4,7 +4,9 @@ is committed."""
 
 from __future__ import annotations
 
+import json
 import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -62,6 +64,7 @@ def test_setup_keeps_the_issues_in_files_whatever_the_remote(
     assert files.IGNORED in (root / ".gitignore").read_text(encoding="utf-8")
     assert sorted(p.name for p in (root / ".pacenotes/templates").iterdir()) == [
         "bug.md",
+        "change_request.md",
         "feature.md",
         "tech.md",
     ]
@@ -157,7 +160,7 @@ def test_a_file_edited_by_hand_is_read_as_it_is_now(
             "2-bad.md cannot be read",
         ),
         ("2-bad.md", "no front matter\n", "2-bad.md has no front matter"),
-        ("1-copy.md", None, "are both issue #1"),
+        ("1-copy.md", None, "are both #1"),
         ("notes.md", "", "notes.md is not named"),
     ],
 )
@@ -207,26 +210,16 @@ def test_a_worktree_of_a_branch_reads_and_writes_the_main_checkouts_issues(
     assert "status:doing" in stored.labels
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["pr", "1"],
-        ["review", "1"],
-        ["checks", "1"],
-        ["merge", "1"],
-    ],
-)
-def test_what_needs_a_change_request_is_refused_by_name(
-    repo: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
+def test_checks_says_the_files_run_none(
+    repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     folder = repo / files.FOLDER
-    files_repo.write(folder, 1, title="One", labels=["status:doing"])
-    before = _log(folder)
+    files_repo.write(folder, 1, title="One", body="Closes")
+    files_repo.change(folder, 2, head="feat-1", body="Closes #1", closes=[1])
 
-    assert main(argv) == 1
+    assert main(["checks", "1"]) == 0
 
-    assert "Files has no change requests, which " in capsys.readouterr().err
-    assert _log(folder) == before
+    assert "change request #2: Files runs no checks" in capsys.readouterr().out
 
 
 def test_two_issues_opened_at_once_get_two_numbers(
@@ -505,3 +498,236 @@ def test_setup_files_makes_again_a_folder_deleted_by_hand(repo: Path) -> None:
     files.create(repo)
 
     assert Files(folder).issue(1).title == "One"
+
+
+def _worktrees(root: Path) -> list[str]:
+    listed = git.run(["worktree", "list", "--porcelain"], root).splitlines()
+    return [line for line in listed if line.startswith("worktree ")]
+
+
+def _code(root: Path, monkeypatch: pytest.MonkeyPatch, origin: bool) -> Path:
+    """A repository whose issues are in files, set up as `setup --files` does, with no
+    origin or a bare one beside it."""
+    files_repo.identity(monkeypatch)
+    root.mkdir()
+    git.run(["init", "--quiet", "-b", "main"], root)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], root)
+    if origin:
+        bare = root.parent / "origin.git"
+        git.run(["init", "--quiet", "--bare", str(bare)], root)
+        git.run(["remote", "add", "origin", str(bare)], root)
+        git.run(["push", "--quiet", "-u", "origin", "main"], root)
+        git.run(["remote", "set-head", "origin", "main"], root)
+    monkeypatch.chdir(root)
+    assert main(["setup", "--files", "--apply"]) == 0
+    if origin:
+        git.run(["push", "--quiet", "origin", "main"], root)
+    return root
+
+
+def _built(
+    root: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> Path:
+    """Issue #1 built on its branch, in a worktree, its change request recorded."""
+    acceptance = tmp_path / "acceptance.md"
+    acceptance.write_text("When x, then y.\n", encoding="utf-8")
+    assert main(["new", "feature", "--title", "Trips", "--size", "S"]) == 0
+    assert main(["section", "1", "--fill", f"acceptance={acceptance}"]) == 0
+    assert main(["check", "1", "--all", "--ready"]) == 0
+    assert main(["set", "1", "--status", "doing"]) == 0
+    tree = tmp_path / "tree"
+    git.run(["worktree", "add", "--quiet", "-b", "feat-1-trips", str(tree)], root)
+    monkeypatch.chdir(tree)
+    (tree / "trips.txt").write_text("trips\n", encoding="utf-8")
+    git.run(["add", "trips.txt"], tree)
+    git.run(["commit", "--quiet", "-m", "feat: trips"], tree)
+    capsys.readouterr()
+    assert main(["pr", "1"]) == 0
+    assert "change request #2 opened as a draft, closing #1" in capsys.readouterr().out
+    return tree
+
+
+def _reviewed_and_accepted(
+    tree: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    found: bool = False,
+) -> None:
+    """AC-1 proved, and a review whose one pass found nothing, or one major defect."""
+    defect = {
+        "criticality": "major",
+        "pre_existing": False,
+        "file": "trips.txt",
+        "line": 1,
+        "title": "Wrong trips",
+        "problem": "p",
+        "scenario": "s",
+        "consequence": "c",
+    }
+    assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
+    native = tmp_path / "native.json"
+    native.write_text("[]", encoding="utf-8")
+    assert main(["review", "1", "brief", str(native), "--commit", git.head(tree)]) == 0
+    capsys.readouterr()
+    assert main(["review", "1", "--json"]) == 0
+    opened = json.loads(capsys.readouterr().out)["opened"]["id"]
+    told = tmp_path / "told.json"
+    told.write_text(
+        json.dumps({"brief": opened, "findings": [defect] * found, "reopened": {}}),
+        encoding="utf-8",
+    )
+    assert main(["review", "1", "pass", str(told)]) == 0
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("method", ["squash", "merge", "rebase"])
+def test_an_issue_goes_from_new_to_merge_with_no_remote_and_only_git(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    ran: list[str] = []
+    started = subprocess.Popen
+
+    class Recorded(started):  # type: ignore[misc,valid-type]
+        def __init__(self, args: list[str], *rest: object, **given: object) -> None:
+            ran.append(Path(args[0]).name)
+            super().__init__(args, *rest, **given)
+
+    monkeypatch.setattr(subprocess, "Popen", Recorded)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    folder = root / files.FOLDER
+    change = Files(folder)._one_change(2)
+    assert (change.branch, change.base, change.closes, change.draft) == (
+        "feat-1-trips",
+        "main",
+        [1],
+        True,
+    )
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    review = Files(folder).change_request(2).comments
+    assert [c.body.startswith("<!-- pacenotes:review -->") for c in review] == [True]
+
+    assert main(["merge", "1", "--method", method]) == 0
+
+    out = capsys.readouterr().out
+    assert f"change request #2 merged ({method})" in out
+    assert "#1 closed, -status:doing" in out
+    assert (root / "trips.txt").read_text(encoding="utf-8") == "trips\n"
+    subjects = git.run(["log", "--format=%s", "main"], root).splitlines()
+    assert (
+        subjects[0]
+        == {
+            "squash": "Trips (#2)",
+            "merge": "Merge change request #2 from feat-1-trips",
+            "rebase": "feat: trips",
+        }[method]
+    )
+    merged = Files(folder)._one_change(2)
+    assert (merged.state, merged.draft) == ("merged", False)
+    assert Files(folder).issue(1).state == "closed"
+    assert set(ran) == {"git"}
+
+
+@pytest.mark.parametrize("held", ["review", "criteria", "behind"])
+def test_merge_with_the_files_keeps_its_gates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    held: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys, found=held == "review")
+    if held == "criteria":
+        assert main(["ac", "1", "AC-1", "--reset"]) == 0
+    if held == "behind":
+        git.run(["commit", "--quiet", "--allow-empty", "-m", "later"], root)
+    before = git.head(root)
+    capsys.readouterr()
+
+    assert main(["merge", "1"]) == 1
+
+    said = {
+        "review": "is not reviewed clean",
+        "criteria": "is not accepted",
+        "behind": "lacks 1 commit of main",
+    }[held]
+    assert said in capsys.readouterr().err
+    assert git.head(root) == before
+    assert Files(root / files.FOLDER)._one_change(2).state == "open"
+    assert Files(root / files.FOLDER).issue(1).state == "open"
+
+
+def test_with_an_origin_the_branch_and_the_base_are_pushed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    bare = tmp_path / "origin.git"
+    assert git.run(["rev-parse", "feat-1-trips"], bare) == git.run(
+        ["rev-parse", "HEAD"], tree
+    )
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+
+    assert main(["merge", "1", "--method", "squash"]) == 0
+
+    out = capsys.readouterr().out
+    assert "feat-1-trips deleted on origin" in out
+    assert git.run(["log", "-1", "--format=%s", "main"], bare).strip() == "Trips (#2)"
+    with pytest.raises(git.GitError):
+        git.run(["rev-parse", "--verify", "refs/heads/feat-1-trips"], bare)
+
+
+def test_a_merge_with_the_base_checked_out_nowhere_uses_a_worktree_of_its_own(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    git.run(["switch", "--quiet", "-c", "elsewhere"], root)
+    listed = _worktrees(root)
+
+    assert main(["merge", "1", "--method", "merge"]) == 0
+
+    assert git.run(["log", "-1", "--format=%s", "main"], root).startswith("Merge")
+    assert _worktrees(root) == listed
+
+
+@pytest.mark.parametrize("trouble", ["dirty", "conflict"])
+def test_a_merge_git_cannot_make_changes_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    trouble: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    if trouble == "dirty":
+        (root / ".gitignore").write_text("changed\n", encoding="utf-8")
+    else:
+        (root / "trips.txt").write_text("other\n", encoding="utf-8")
+        git.run(["add", "trips.txt"], root)
+        git.run(["commit", "--quiet", "-m", "other trips"], root)
+    before = git.head(root)
+    capsys.readouterr()
+
+    assert main(["merge", "1", "--method", "merge", "--force"]) == 1
+
+    said = "has changes not committed" if trouble == "dirty" else "cannot be merged"
+    assert said in capsys.readouterr().err
+    assert git.head(root) == before
+    if trouble == "conflict":
+        assert not git.dirty(root)
+    assert Files(root / files.FOLDER)._one_change(2).state == "open"

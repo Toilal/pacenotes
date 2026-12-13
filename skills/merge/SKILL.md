@@ -35,7 +35,7 @@ Run in the worktree of the issue's branch.
    nothing it says does not. It says the state of the branch, never its history, and copies
    neither the proofs, the findings nor the test results.
 3. **Merge**: `pacenotes merge <N>` merges as the repository does, closes the issue and
-   deletes the branch on origin.
+   deletes the branch on origin, when there is one.
    - It refuses while a criterion is pending (the `pacenotes:verify` skill) or the
      review is not clean (the `pacenotes:review` skill). `--force` is the user's call,
      never yours.

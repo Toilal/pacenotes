@@ -68,8 +68,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 - **Stores** nothing else on the machine: the state is the issues on their host, and the
   decisions are files of the repository, versioned with its code. With `host: files`,
   the host is the repository itself: the issues are Markdown files on its branch
-  `pacenotes-issues`, checked out at `.pacenotes/issues/`, committed there and never
-  pushed by pacenotes
+  `pacenotes-issues`, checked out at `.pacenotes/issues/`, with each branch's change
+  request and its review, committed there and never pushed by pacenotes
   ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#issues-in-files)).
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
   `.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the

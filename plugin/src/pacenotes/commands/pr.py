@@ -146,7 +146,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return description.signed(body, git.head(root)) if writes else body
 
     body = written(found[0].body if found else "")
-    git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
+    pushed = git.has_origin(root)
+    if pushed:
+        git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
     if found:
         pull = found[0]
         current = host.change_request(pull.number).body
@@ -157,8 +159,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 pull.number, title=args.title or None, body=body if changed else None
             )
         names = ["title"] * bool(args.title) + ["body"] * changed
-        tail = f", {' and '.join(names)} updated" if names else ""
-        print(f"{host.words.of(pull.number)} pushed{tail}: {pull.url}")
+        done = ["pushed"] * pushed + [f"{' and '.join(names)} updated"] * bool(names)
+        print(
+            f"{host.words.of(pull.number)} {', '.join(done) or 'as it was'}: {pull.url}"
+        )
     else:
         title = args.title or (issue.title if issue else "")
         made = host.open_change_request(default, branch, title, body)

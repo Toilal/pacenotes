@@ -4,7 +4,12 @@ The issues live on a branch of their own, `pacenotes-issues`, with no history in
 with the code, checked out as a worktree at `.pacenotes/issues/` of the main checkout:
 every worktree of the repository reads and writes that one copy, and each change is
 one commit there. An issue is one file, `<number>-<words>.md`: a YAML front matter,
-then its body, as on any host; `labels.yaml` beside them holds the labels."""
+then its body, as on any host; `labels.yaml` beside them holds the labels.
+
+A branch's change request is a folder of `changes/`, named by its number from the
+issues' sequence: `change.md`, its front matter then its description, and each comment
+kept on it, `1.md`, `2.md`… It is merged by git, with the code's hooks, in the
+checkout that has its base checked out."""
 
 from __future__ import annotations
 
@@ -23,10 +28,12 @@ from typing import Any
 from ruamel.yaml import YAML
 
 from pacenotes import git
+from pacenotes.description import closes
 from pacenotes.host import (
-    CHANGE_REQUESTS,
+    CHECKS,
     CLOSED,
     DISCUSSIONS,
+    MERGED,
     OPEN,
     ORGANIZATIONS,
     ChangeRequest,
@@ -50,6 +57,9 @@ FRONT = re.compile(r"\A---\n(.*?)\n---\n?(.*)\Z", re.S)
 METHODS = frozenset({"squash", "rebase", "merge"})
 FIELDS = ("number", "title", "state", "labels", "waits_on", "created", "updated")
 LOCK = "pacenotes-issues.lock"
+CHANGES = "changes"
+CHANGE = "change.md"
+CHANGE_STATES = (OPEN, CLOSED, MERGED)
 
 
 @dataclass
@@ -68,6 +78,24 @@ class _Stored:
     closed_as: str = ""
     body: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class _Change:
+    """A change request as its file holds it."""
+
+    path: Path
+    number: int
+    title: str
+    branch: str
+    base: str
+    state: str
+    draft: bool
+    closes: list[int]
+    created: str
+    updated: str
+    merged_at: str = ""
+    body: str = ""
 
 
 class FilesAddresses:
@@ -126,7 +154,7 @@ class Files:
 
     name = "Files"
     comment_limit = 1 << 30
-    lacks = frozenset({CHANGE_REQUESTS, DISCUSSIONS, ORGANIZATIONS})
+    lacks = frozenset({DISCUSSIONS, CHECKS, ORGANIZATIONS})
     words = Words("change request", "change request", "#")
     layout = FILES_LAYOUT
 
@@ -144,27 +172,28 @@ class Files:
 
     # reading
 
-    def _paths(self) -> dict[int, Path]:
+    def _paths(self, folder: Path | None = None) -> dict[int, Path]:
         if not self.folder.is_dir():
             raise HostError(
                 f"{self.folder} does not exist: `pacenotes setup --files --apply` "
                 f"creates it"
             )
         found: dict[int, Path] = {}
-        for path in sorted(self.folder.glob("*.md")):
+        for path in sorted((folder or self.folder).glob("*.md")):
             named = NAMED.fullmatch(path.name)
             if not named:
                 raise HostError(f"{path} is not named `<number>-<words>.md`")
             number = int(named[1])
             if number in found:
                 raise HostError(
-                    f"{found[number]} and {path} are both issue #{number}: "
+                    f"{found[number]} and {path} are both #{number}: "
                     f"renumber one of them"
                 )
             found[number] = path
         return found
 
-    def _read(self, path: Path) -> _Stored:
+    def _front(self, path: Path) -> tuple[dict[str, Any], str]:
+        """A file's front matter, a mapping, and the text after it."""
         try:
             text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
             front = FRONT.match(text)
@@ -178,6 +207,10 @@ class Files:
             raise HostError(f"{path} cannot be read: {error}") from None
         if not isinstance(data, dict):
             raise HostError(f"{path}: its front matter is not a mapping")
+        return data, front[2]
+
+    def _read(self, path: Path) -> _Stored:
+        data, body = self._front(path)
         named = NAMED.fullmatch(path.name)
         number = data.get("number")
         if not named or number != int(named[1]):
@@ -212,7 +245,7 @@ class Files:
             str(data.get("updated") or ""),
             str(data.get("closed") or ""),
             str(data.get("closed_as") or ""),
-            front[2],
+            body,
             extra,
         )
 
@@ -247,8 +280,15 @@ class Files:
             for item in data
         }
 
-    def _issue(self, stored: _Stored, others: dict[int, str]) -> Issue:
+    def _issue(
+        self,
+        stored: _Stored,
+        others: dict[int, str],
+        changes: dict[int, _Change] | None = None,
+    ) -> Issue:
         known = self._definitions()
+        changes = self._changes() if changes is None else changes
+        closing = tuple(c.number for c in changes.values() if stored.number in c.closes)
         return Issue(
             number=stored.number,
             title=stored.title,
@@ -264,6 +304,7 @@ class Files:
             state=stored.state,
             closed_as=(stored.closed_as or "done") if stored.state == CLOSED else "",
             closed_at=stored.closed,
+            closed_by=closing,
             blockers=tuple(stored.waits_on),
         )
 
@@ -280,9 +321,10 @@ class Files:
     ) -> list[Issue]:
         stored = self._all()
         states = {n: s.state for n, s in stored.items()}
+        changes = self._changes()
         wanted = words.lower().split()
         found = [
-            self._issue(s, states)
+            self._issue(s, states, changes)
             for n, s in sorted(stored.items(), reverse=True)
             if (closed or s.state == OPEN)
             and all(w in f"{s.title}\n{s.body}".lower() for w in wanted)
@@ -372,9 +414,9 @@ class Files:
             )
         except git.GitError:
             named = ""
-        found = (NAMED.fullmatch(Path(name).name) for name in named.split())
-        given = [int(n[1]) for n in found if n]
-        return max([*self._paths(), *given], default=0)
+        given = [n for name in named.split() if (n := _given(name))]
+        numbers = [*self._paths(), *self._change_paths(), *given]
+        return max(numbers, default=0)
 
     def open_issue(self, title: str, body: str, labels: Sequence[str]) -> Issue:
         with self._locked():
@@ -386,7 +428,7 @@ class Files:
             stored.body = body
             self._write(path, self._text(stored))
             self._commit([path], f"#{number}: opened, {title}")
-        return self._issue(stored, {})
+        return self._issue(stored, {}, {})
 
     def edit_body(self, number: int, body: str) -> None:
         self._change(number, "body", lambda s: setattr(s, "body", body))
@@ -532,60 +574,313 @@ class Files:
                 default = git.branch(root)
             except git.GitError as error:
                 raise HostError(f"the default branch cannot be told: {error}") from None
-        return Settings(default, METHODS)
+        return Settings(default, METHODS, frozenset({"squash", "merge"}))
 
     def links(self, issue_url: str | None = None) -> FilesAddresses:
         return FilesAddresses()
 
-    # what the files lack
+    # change requests
 
-    def _lacking(self) -> HostError:
-        return HostError(f"{self.name} has no {CHANGE_REQUESTS}")
+    def _change_paths(self) -> dict[int, Path]:
+        folder = self.folder / CHANGES
+        if not folder.is_dir():
+            return {}
+        found = {}
+        for each in sorted(folder.iterdir()):
+            if not each.name.isdigit() or not (each / CHANGE).is_file():
+                raise HostError(f"{each} is not a folder `<number>/` with its {CHANGE}")
+            found[int(each.name)] = each / CHANGE
+        return found
+
+    def _changes(self) -> dict[int, _Change]:
+        return {n: self._read_change(path) for n, path in self._change_paths().items()}
+
+    def _read_change(self, path: Path) -> _Change:
+        data, body = self._front(path)
+        number = data.get("number")
+        if number != int(path.parent.name):
+            raise HostError(f"{path}: its front matter says number {number!r}")
+        found = data.get("closes") or []
+        if (
+            not isinstance(data.get("branch"), str)
+            or not isinstance(data.get("base"), str)
+            or data.get("state", OPEN) not in CHANGE_STATES
+            or not isinstance(found, list)
+            or not all(type(n) is int for n in found)
+        ):
+            raise HostError(
+                f"{path}: its front matter needs a `branch`, a `base`, a `state` open, "
+                f"closed or merged, and `closes` issue numbers"
+            )
+        return _Change(
+            path,
+            number,
+            str(data.get("title") or ""),
+            data["branch"],
+            data["base"],
+            data.get("state", OPEN),
+            bool(data.get("draft")),
+            list(found),
+            str(data.get("created") or ""),
+            str(data.get("updated") or ""),
+            str(data.get("merged_at") or ""),
+            body,
+        )
+
+    def _change_text(self, change: _Change) -> str:
+        data: dict[str, Any] = {
+            "number": change.number,
+            "title": change.title,
+            "branch": change.branch,
+            "base": change.base,
+            "state": change.state,
+            "draft": change.draft,
+            "closes": change.closes,
+            "created": change.created,
+            "updated": change.updated,
+        }
+        if change.state == MERGED:
+            data["merged_at"] = change.merged_at
+        out = StringIO()
+        _ordered().dump(data, out)
+        return f"---\n{out.getvalue()}---\n{change.body}"
+
+    def _one_change(self, number: int) -> _Change:
+        path = self._change_paths().get(number)
+        if path is None:
+            raise HostError(f"no {self.words.of(number)} in {self.folder / CHANGES}")
+        return self._read_change(path)
+
+    def _user(self) -> str:
+        """Who writes, as git names the author of a commit."""
+        try:
+            ident = git.run(["var", "GIT_AUTHOR_IDENT"], self._root())
+        except git.GitError:
+            return "pacenotes"
+        return ident.split(" <", 1)[0].strip() or "pacenotes"
+
+    def _comments(self, number: int) -> tuple[Comment, ...]:
+        folder = self.folder / CHANGES / str(number)
+        if not folder.is_dir():
+            return ()
+        user, found = self._user(), []
+        kept = (p for p in folder.glob("*.md") if p.stem.isdigit())
+        for path in sorted(kept, key=lambda p: int(p.stem)):
+            data, body = self._front(path)
+            author = str(data.get("author") or "")
+            found.append(
+                Comment(
+                    author,
+                    str(data.get("created") or ""),
+                    body,
+                    self._address(path),
+                    author == user,
+                )
+            )
+        return tuple(found)
+
+    def _address(self, path: Path) -> str:
+        return path.relative_to(self._root()).as_posix()
+
+    def _request(self, change: _Change) -> ChangeRequest:
+        return ChangeRequest(
+            number=change.number,
+            url=self._address(change.path.parent),
+            state=change.state,
+            draft=change.draft,
+            merged_at=change.merged_at,
+            base=change.base,
+            head=change.branch,
+            body=change.body,
+            closes=tuple(change.closes),
+            comments=self._comments(change.number),
+        )
+
+    def _closing(self, body: str) -> list[int]:
+        return [n for n in sorted(self._paths()) if closes(body, n)]
+
+    def _save_change(
+        self, change: _Change, message: str, others: Sequence[_Stored] = ()
+    ) -> None:
+        """Writes the change request and the issues given, then commits them."""
+        now = _now()
+        change.updated = now
+        texts = {change.path: self._change_text(change)}
+        for stored in others:
+            stored.updated = now
+            texts[stored.path] = self._text(stored)
+        for path, text in texts.items():
+            self._write(path, text)
+        self._commit(list(texts), f"{self.words.of(change.number)}: {message}")
 
     def change_requests(
         self, branch: str, *, closed: bool = False
     ) -> list[ChangeRequest]:
-        raise self._lacking()
+        return [
+            self._request(c)
+            for c in self._changes().values()
+            if c.branch == branch and (closed or c.state == OPEN)
+        ]
 
     def change_request(self, number: int) -> ChangeRequest:
-        raise self._lacking()
+        return self._request(self._one_change(number))
 
     def state(self, number: int) -> str:
-        raise self._lacking()
+        return self._one_change(number).state
 
     def open_change_request(
         self, base: str, head: str, title: str, body: str
     ) -> ChangeRequest:
-        raise self._lacking()
+        with self._locked():
+            number = self._highest() + 1
+            folder = self.folder / CHANGES / str(number)
+            folder.mkdir(parents=True)
+            path = folder / CHANGE
+            now = _now()
+            change = _Change(
+                path, number, title, head, base, OPEN, True, [], now, now, body=body
+            )
+            change.closes = self._closing(body)
+            self._save_change(change, f"opened, {head}")
+        return self._request(change)
 
     def edit_change_request(
         self, number: int, *, title: str | None = None, body: str | None = None
     ) -> None:
-        raise self._lacking()
+        if title is None and body is None:
+            return
+        with self._locked():
+            change = self._one_change(number)
+            if title is not None:
+                change.title = title
+            if body is not None:
+                change.body = body
+                change.closes = self._closing(body)
+            told = " and ".join(
+                ["title"] * (title is not None) + ["body"] * (body is not None)
+            )
+            self._save_change(change, told)
 
     def mark_ready(self, number: int) -> None:
-        raise self._lacking()
+        with self._locked():
+            change = self._one_change(number)
+            if change.draft:
+                change.draft = False
+                self._save_change(change, "ready")
+
+    def _head(self, change: _Change) -> str:
+        root = self._root()
+        for ref in (change.branch, f"origin/{change.branch}"):
+            with contextlib.suppress(git.GitError):
+                return git.resolve(ref, root)
+        raise HostError(f"no branch {change.branch} here nor on origin")
 
     def behind(self, number: int) -> int:
-        raise self._lacking()
+        change = self._one_change(number)
+        root = self._root()
+        try:
+            base = git.upstream(change.base, root)
+            counted = git.run(
+                ["rev-list", "--count", f"{self._head(change)}..{base}"], root
+            )
+        except git.GitError as error:
+            raise HostError(f"how far behind cannot be told: {error}") from None
+        return int(counted.strip())
+
+    def _subject(self, change: _Change, method: str) -> str:
+        if method == "squash":
+            return f"{change.title or change.branch} (#{change.number})"
+        return f"Merge {self.words.of(change.number)} from {change.branch}"
 
     def merge_message(self, number: int, method: str) -> str:
-        raise self._lacking()
+        change = self._one_change(number)
+        if method == "rebase":
+            return ""
+        if method == "merge":
+            return f"{self._subject(change, method)}\n\n{change.title}\n"
+        subjects = git.run(
+            [
+                "log",
+                "--reverse",
+                "--format=* %s",
+                f"{change.base}..{self._head(change)}",
+            ],
+            self._root(),
+        )
+        return f"{self._subject(change, method)}\n\n{subjects}"
 
     def merge(self, number: int, method: str, message: str | None = None) -> None:
-        raise self._lacking()
+        change = self._one_change(number)
+        if change.state != OPEN:
+            raise HostError(f"{self.words.of(number)} is {change.state}")
+        if method not in METHODS:
+            raise HostError(f"no merge method {method!r}")
+        pushed = _merged_by_git(
+            self._root(),
+            change.base,
+            self._head(change),
+            method,
+            self._subject(change, method),
+            message or "",
+        )
+        with self._locked():
+            change = self._one_change(number)
+            change.state, change.merged_at = MERGED, _now()
+            issues = self._all()
+            closed = [issues[n] for n in change.closes if n in issues]
+            for stored in closed:
+                if stored.state == OPEN:
+                    stored.state, stored.closed = CLOSED, change.merged_at
+            self._save_change(change, f"merged ({method})", closed)
+        if pushed:
+            raise HostError(
+                f"{self.words.of(number)} merged into {change.base} here, but not "
+                f"pushed to origin: {pushed}"
+            )
 
     def comment(self, number: int, body: str) -> str:
-        raise self._lacking()
+        if number not in self._change_paths():
+            raise HostError(f"{self.name} has no {DISCUSSIONS}")
+        with self._locked():
+            folder = self.folder / CHANGES / str(number)
+            folder.mkdir(exist_ok=True)
+            taken = [int(p.stem) for p in folder.glob("*.md") if p.stem.isdigit()]
+            path = folder / f"{max(taken, default=0) + 1}.md"
+            self._write_comment(path, self._user(), _now(), body)
+            self._commit([path], f"{self.words.of(number)}: comment")
+        return self._address(path)
+
+    def _write_comment(self, path: Path, author: str, created: str, body: str) -> None:
+        out = StringIO()
+        _ordered().dump({"author": author, "created": created}, out)
+        self._write(path, f"---\n{out.getvalue()}---\n{body}")
+
+    def _commented(self, comment: Comment) -> tuple[Path, int]:
+        path = self._root() / comment.url
+        number = path.parent.name
+        named = path.stem.isdigit() and path.suffix == ".md"
+        if path.parent.parent != self.folder / CHANGES or not (
+            number.isdigit() and named
+        ):
+            raise HostError(f"no comment at {comment.url}")
+        return path, int(number)
 
     def edit_comment(self, comment: Comment, body: str) -> None:
-        raise self._lacking()
+        path, number = self._commented(comment)
+        with self._locked():
+            data, _ = self._front(path)
+            author = str(data.get("author") or "")
+            self._write_comment(path, author, str(data.get("created") or ""), body)
+            self._commit([path], f"{self.words.of(number)}: comment edited")
 
     def delete_comment(self, comment: Comment) -> None:
-        raise self._lacking()
+        path, number = self._commented(comment)
+        with self._locked():
+            path.unlink()
+            self._commit([path], f"{self.words.of(number)}: comment deleted")
 
     def checks(self, number: int) -> list[Check] | None:
-        raise self._lacking()
+        return []
 
 
 def create(root: Path) -> list[str]:
@@ -645,6 +940,78 @@ def _first_commit(root: Path) -> str:
     finally:
         os.unlink(empty)
     return git.run(["commit-tree", tree, "-m", "pacenotes: the issues"], root).strip()
+
+
+def _given(name: str) -> int:
+    """The number a file of the issues' branch was given: an issue's, a change
+    request's; 0 for any other file."""
+    parts = Path(name).parts
+    if len(parts) == 1 and (found := NAMED.fullmatch(parts[0])):
+        return int(found[1])
+    if len(parts) == 3 and (parts[0], parts[2]) == (CHANGES, CHANGE):
+        return int(parts[1]) if parts[1].isdigit() else 0
+    return 0
+
+
+def _checkout_of(root: Path, branch: str) -> Path | None:
+    """The worktree that has the branch checked out, if one has."""
+    path = None
+    for line in git.run(["worktree", "list", "--porcelain"], root).splitlines():
+        if line.startswith("worktree "):
+            path = Path(line.removeprefix("worktree "))
+        elif line == f"branch refs/heads/{branch}":
+            return path
+    return None
+
+
+def _merged_by_git(
+    root: Path, base: str, head: str, method: str, subject: str, body: str
+) -> str:
+    """Merges `head` into `base` by the method, in the checkout that has the base
+    checked out, else in one made for it: then, with an origin, pushes the base. Why
+    it was not pushed, '' when it was or there is no origin."""
+    target = git.upstream(base, root)
+    there = _checkout_of(root, base)
+    made = None
+    try:
+        if there is None:
+            made = Path(tempfile.mkdtemp(prefix="pacenotes-merge-"))
+            git.run(["worktree", "add", "--quiet", str(made), base], root)
+            there = made
+        if git.dirty(there):
+            raise HostError(
+                f"{there}, where {base} is checked out, has changes not committed"
+            )
+        message = ["-m", subject, *(["-m", body] if body.strip() else [])]
+        try:
+            if target != base:
+                git.run(["merge", "--ff-only", "--quiet", target], there)
+            if method == "rebase":
+                git.run(["merge", "--ff-only", "--quiet", head], there)
+            elif method == "squash":
+                git.run(["merge", "--squash", "--quiet", head], there)
+                git.run(["commit", "--quiet", *message], there)
+            else:
+                git.run(["merge", "--no-ff", "--quiet", *message, head], there)
+        except git.GitError as error:
+            with contextlib.suppress(git.GitError):
+                git.run(["reset", "--merge"], there)
+            raise HostError(f"{head} cannot be merged into {base}: {error}") from None
+        if target == base:
+            return ""
+        try:
+            git.run(["push", "--quiet", "origin", base], there)
+        except git.GitError as error:
+            return str(error)
+        return ""
+    except git.GitError as error:
+        raise HostError(f"{base} cannot be checked out to merge: {error}") from None
+    finally:
+        if made is not None:
+            with contextlib.suppress(git.GitError):
+                git.run(["worktree", "remove", "--force", str(made)], root)
+            with contextlib.suppress(OSError):
+                made.rmdir()
 
 
 def _has(root: Path, ref: str) -> bool:

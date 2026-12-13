@@ -38,9 +38,15 @@ def method(settings: Settings, base: str, root: Path) -> str:
         raise HostError("the repository allows no merge method")
     if settings.preferred in allowed:
         return settings.preferred
-    git.fetch(base, root)
     log = git.run(
-        ["log", "--first-parent", "--format=%P%x09%s", "-n", "30", f"origin/{base}"],
+        [
+            "log",
+            "--first-parent",
+            "--format=%P%x09%s",
+            "-n",
+            "30",
+            git.upstream(base, root),
+        ],
         root,
     )
     used: Counter[str] = Counter()
@@ -169,6 +175,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"#{args.number} is still open: `Closes #{args.number}` closes it only "
             f"once merged into the default branch; its status is kept"
         )
+    if not git.has_origin(root):
+        return 0
     if not (settings.deletes_merged or pr.from_fork):
         try:
             git.run(["push", "--quiet", "origin", "--delete", head], root)
