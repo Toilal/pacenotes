@@ -324,10 +324,11 @@ def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> Non
     body = " ".join(_body(PLUGIN / "skills" / "implement" / "SKILL.md").split())
 
     assert (
-        "2. **Worktree**: `git fetch --prune` (with no origin, nothing is fetched nor "
-        "pulled, and `DEFAULT` stands for `origin/DEFAULT`), then `pacenotes branch "
-        "<N>`, the first issue's number for several. When it says the work goes on the "
-        "branch of the issue's open pull request, continue there" in body
+        "2. **Worktree**: `git fetch --prune` (with no remote, nothing is fetched nor "
+        "pulled, and the local `DEFAULT` takes the place of `origin/DEFAULT`), then "
+        "`pacenotes branch <N>`, the first issue's number for several. When it says "
+        "the work goes on the branch of the issue's open pull request, continue there"
+        in body
     )
     assert "then `git pull --ff-only` when origin has it" in body
     assert (
