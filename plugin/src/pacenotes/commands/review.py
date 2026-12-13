@@ -390,9 +390,9 @@ def answer_file(number: int, brief: str) -> Path:
 
 CHECK = Template(
     """\
-You check, read-only, a fix not committed yet, in the checkout `$root`, branch
-`$branch`. Its changes are the only copy of the fix: never change, stash, reset or
-check out anything there, nor commit, push or write to the host of its issues. You did
+You check, read-only, a fix in the checkout `$root`, branch `$branch`. Its changes
+not committed yet are their only copy: never change, stash, reset or check out anything
+there, nor commit, push or write to the host of its issues. You did
 not write this fix and know nothing of how it was made: judge it from the code.
 
 The finding, $id $grade$where: $title.
@@ -403,7 +403,9 @@ Its last fix did not hold: pass $pass_ reopened it, because $why
 The author's rule for the new fix, and the cases it has to decide, each with its test:
 $rule
 
-The fix: `git status` and `git diff HEAD`, the new files it lists included. The spec:
+The fix: all that changed since `$head`, the commit pass $pass_ read, committed or
+not: `git diff $head` and `git status`, the new files it lists included; the fixes of
+other findings made since may be among them. The spec:
 $specs. The rules: the repository's `CLAUDE.md` files.
 
 Check the rule against the cause of the finding, then each case against the code and
@@ -561,6 +563,7 @@ def _check(
         title=finding.title,
         told=_told(finding.problem, finding.scenario, finding.consequence),
         pass_=last.number,
+        head=last.head,
         why=str(last.checked[finding.id]),
         rule=rule.strip(),
         specs=_specs(numbers),

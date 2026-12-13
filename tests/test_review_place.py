@@ -903,7 +903,10 @@ def test_check_prints_the_task_of_whoever_checks_a_reopened_fix(
     )
     assert "pass 2 reopened it, because the first is skipped now." in task
     assert "Every item is counted once.\n- three\n" in task
-    assert "`git status` and `git diff HEAD`, the new files it lists included" in task
+    assert (
+        f"all that changed since `{'e' * 40}`, the commit pass 2 read, committed or\n"
+        f"not: `git diff {'e' * 40}` and `git status`, the new files it lists included"
+    ) in task
     said = " ".join(task.split())
     assert "never change, stash, reset or check out anything there" in said
     assert "fails without" not in said
@@ -928,9 +931,11 @@ def test_check_takes_a_reopened_fix_again_once_its_new_fix_is_recorded(
 
     assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path)]) == 0
 
-    assert "pass 2 reopened it, because the first is skipped now." in (
-        capsys.readouterr().out
-    )
+    task = capsys.readouterr().out
+    assert "pass 2 reopened it, because the first is skipped now." in task
+    assert f"`git diff {'e' * 40}` and `git status`" in task
+    assert "git diff HEAD" not in task
+    assert "a fix not committed yet" not in task
 
 
 @pytest.mark.parametrize(
