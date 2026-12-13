@@ -1,7 +1,7 @@
 ---
 issue: 5
 date: 2026-12-13
-paths: ["skills/autopilot/SKILL.md"]
+paths: ["skills/autopilot/SKILL.md", "skills/implement/SKILL.md"]
 ---
 # The autopilot runs each issue in a subagent and a worktree made for it, and merges in the main session
 
