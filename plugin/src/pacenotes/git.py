@@ -89,23 +89,6 @@ def is_checkout_of(repo: str, root: Path) -> bool:
     return "/".join(repo.lower().split("/")[-2:]) in remotes(root)
 
 
-def refuse_other(repo: str | None, cwd: Path) -> None:
-    """Refuses a `repo` that is not a remote of the checkout at `cwd`: a command that
-    writes reaches no other repository than the checkout's."""
-    if not repo:
-        return
-    try:
-        own = is_checkout_of(repo, cwd)
-    except GitError:
-        own = False
-    if not own:
-        raise GitError(
-            f"--repo {repo} is not a remote of this checkout: a command that writes "
-            f"goes only to the checkout's own repository, run it from a checkout of "
-            f"{repo}"
-        )
-
-
 def commit(
     root: Path, paths: Sequence[Path], message: str, *, hooks: bool = True
 ) -> bool:

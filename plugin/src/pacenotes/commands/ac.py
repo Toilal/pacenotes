@@ -5,7 +5,7 @@ import functools
 import json
 from pathlib import Path
 
-from pacenotes import git, proof
+from pacenotes import git, hosts, proof
 from pacenotes.acceptance import (
     ACCEPTANCE,
     DEFERRED,
@@ -58,7 +58,7 @@ def _locate(host: Host, issue: Issue, addresses: Addresses) -> proof.Locate:
 
 def run(args: argparse.Namespace, host: Host) -> int:
     if args.ids or args.format:
-        git.refuse_other(args.repo, Path.cwd())
+        hosts.refuse_other(args.repo, Path.cwd())
     marks = {
         VERIFIED: args.proof,
         DEFERRED: args.defer,

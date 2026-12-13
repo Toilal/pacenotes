@@ -16,8 +16,9 @@ change something show what they would do and wait for `--apply`, unless they cha
 single issue as asked (`new`, `set`, `check`, `section --fill`), or
 work on the current branch's pull request (`pr`, `merge`).
 
-Those that write take `--repo` only when it is a remote of the checkout, and refuse
-any other before reaching the host or git: `set`, `check`, `section --fill`, `ac`
+Those that write take `--repo` only when it names one of the checkout's remotes, by
+its whole path and the host it names if any, and refuse any other before reaching the
+host or git: `set`, `check`, `section --fill`, `ac`
 marking criteria or with `--format`, `review` with an action, `pr`, `merge`, `link`.
 `new`, like the commands that only read, takes any. A `FILE` a command reads (`--fill
 ID=FILE`, `--body`, `--why`, `--ruled-out`, `--rule`, `review … pass|brief FILE`) is

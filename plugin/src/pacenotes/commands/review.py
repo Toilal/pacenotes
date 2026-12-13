@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
 
-from pacenotes import git, inputs, proof, review_place
+from pacenotes import git, hosts, inputs, proof, review_place
 from pacenotes.config import for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -571,7 +571,7 @@ def _check(
 def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, action = args.number, args.repo, args.action
     if action:
-        git.refuse_other(repo, Path.cwd())
+        hosts.refuse_other(repo, Path.cwd())
     rule = inputs.read(args.rule, "--rule") if action == "check" else ""
     given = args.file if action in ("pass", "brief") else None
     text = inputs.read(given, f"{action} FILE") if given else ""

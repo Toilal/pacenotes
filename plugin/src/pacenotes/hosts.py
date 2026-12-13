@@ -68,6 +68,41 @@ def _remote(root: Path | None) -> str:
         return ""
 
 
+def _given(repo: str) -> tuple[str, str]:
+    """The host `--repo` names, '' for none, and the repository's path, lowercase."""
+    found = where(repo) if "://" in repo else None
+    if found:
+        return found[0], found[1].lower()
+    return "", repo.strip("/").removesuffix(".git").lower()
+
+
+def refuse_other(repo: str | None, cwd: Path) -> None:
+    """Refuses a `repo` that is not the repository of one of the checkout's remotes,
+    by its whole path and the host it names: a command that writes reaches no other
+    repository than the checkout's."""
+    if not repo:
+        return
+    host, path = _given(repo)
+    try:
+        listed = git.run(["remote", "-v"], cwd).splitlines()
+    except git.GitError:
+        listed = []
+    for line in listed:
+        fields = line.split()
+        reached = _reached(fields[1]) if len(fields) > 1 else None
+        if reached is None:
+            continue
+        names, own = reached[0], reached[1].lower()
+        if path == own and (not host or host in names):
+            return
+        if not host and any(path == f"{name}/{own}" for name in names):
+            return
+    raise git.GitError(
+        f"--repo {repo} is not a remote of this checkout: a command that writes goes "
+        f"only to the checkout's own repository, run it from a checkout of {repo}"
+    )
+
+
 def _logged_in(hostname: str) -> str:
     from pacenotes.github import GitHub
     from pacenotes.gitlab import GitLab

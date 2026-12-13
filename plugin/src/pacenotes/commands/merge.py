@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from pacenotes import git, review_place
+from pacenotes import git, hosts, review_place
 from pacenotes.acceptance import (
     AcceptanceError,
     adding_it,
@@ -102,7 +102,7 @@ def _merge(host: Host, number: int, chosen: str, settings: Settings, body: str) 
 
 def run(args: argparse.Namespace, host: Host) -> int:
     root = Path.cwd()
-    git.refuse_other(args.repo, root)
+    hosts.refuse_other(args.repo, root)
     need(host, CHANGE_REQUESTS, "merge")
     pr = pull_request(args.pr, host)
     number, url, state = pr.number, pr.url, pr.state

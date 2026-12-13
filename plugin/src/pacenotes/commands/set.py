@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import git
+from pacenotes import hosts
 from pacenotes.acceptance import adding_it, of_issue
 from pacenotes.host import WAITS_ON, Host, HostError, need
 from pacenotes.schema import (
@@ -114,7 +114,7 @@ def relink(
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
-    git.refuse_other(args.repo, Path.cwd())
+    hosts.refuse_other(args.repo, Path.cwd())
     labelled = (args.kind, args.priority, args.size, args.status)
     linked = bool(args.blocked_by or args.not_blocked_by)
     if linked:

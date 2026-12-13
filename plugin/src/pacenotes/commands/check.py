@@ -3,14 +3,14 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import git
+from pacenotes import hosts
 from pacenotes.commands.set import describe, relabel
 from pacenotes.host import Host
 from pacenotes.sections import SectionError, checks, tick
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
-    git.refuse_other(args.repo, Path.cwd())
+    hosts.refuse_other(args.repo, Path.cwd())
     if not args.items and not args.all:
         raise SectionError("name the boxes to tick, or --all")
     body = host.issue(args.number).body

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes import github, gitlab, hosts
+from pacenotes import git, github, gitlab, hosts
 from pacenotes.cli import main
 from pacenotes.host import HostError
 from tests.conftest import FakeGh, FakeGit, FakeGlab
@@ -391,3 +391,61 @@ def test_a_name_ssh_keeps_asks_no_login(
 
     assert hosts.find(None).hostname == "gitlab.com"  # type: ignore[attr-defined]
     assert asked == []
+
+
+GITHUB_REMOTE = "git@github.com:o/r.git"
+GITLAB_REMOTE = "git@gitlab.com:company/mygroup/project.git"
+
+
+@pytest.mark.parametrize(
+    ("remote", "repo", "taken"),
+    [
+        (GITHUB_REMOTE, "o/r", True),
+        (GITHUB_REMOTE, "O/R", True),
+        (GITHUB_REMOTE, "github.com/o/r", True),
+        (GITHUB_REMOTE, "https://github.com/o/r", True),
+        (GITHUB_REMOTE, "https://github.com/o/r.git", True),
+        ("https://user:token@github.com/o/r.git", "o/r", True),
+        (GITHUB_REMOTE, "o/other", False),
+        (GITHUB_REMOTE, "r", False),
+        (GITHUB_REMOTE, "evil/o/r", False),
+        (GITHUB_REMOTE, "ghe.corp/o/r", False),
+        (GITHUB_REMOTE, "https://ghe.corp/o/r", False),
+        (GITLAB_REMOTE, "company/mygroup/project", True),
+        (GITLAB_REMOTE, "https://gitlab.com/company/mygroup/project", True),
+        (GITLAB_REMOTE, "mygroup/project", False),
+        (GITLAB_REMOTE, "victim/company/mygroup/project", False),
+        (GITLAB_REMOTE, "https://gitlab.example.com/company/mygroup/project", False),
+    ],
+)
+def test_a_command_that_writes_takes_only_a_repository_of_the_checkout(
+    fake_git: FakeGit, checkout: Path, remote: str, repo: str, taken: bool
+) -> None:
+    fake_git.on("remote", "-v", returns=f"origin\t{remote} (fetch)\n")
+
+    if taken:
+        hosts.refuse_other(repo, checkout)
+        return
+    with pytest.raises(git.GitError, match=f"--repo {repo} is not a remote"):
+        hosts.refuse_other(repo, checkout)
+
+
+def test_an_ssh_alias_takes_the_host_it_stands_for(
+    fake_git: FakeGit, checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_git.on("remote", "-v", returns="origin\tgh:o/r.git (fetch)\n")
+    monkeypatch.setattr(hosts, "ssh_host", lambda alias: "github.com")
+
+    hosts.refuse_other("https://github.com/o/r", checkout)
+    with pytest.raises(git.GitError):
+        hosts.refuse_other("https://gitlab.com/o/r", checkout)
+
+
+def test_outside_a_checkout_no_repository_is_taken(
+    fake_git: FakeGit, checkout: Path
+) -> None:
+    fake_git.on("remote", "-v", fails="fatal: not a git repository")
+
+    hosts.refuse_other(None, checkout)
+    with pytest.raises(git.GitError):
+        hosts.refuse_other("o/r", checkout)
