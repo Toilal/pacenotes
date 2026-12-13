@@ -91,13 +91,15 @@ class Repository:
 @dataclass(frozen=True)
 class Shared:
     """The repository an organization shares its templates from, OWNER/NAME: whether
-    it exists, is private, whether the user can push to it, and the templates in it."""
+    it exists, is private, whether the user can push to it, the templates in it, and,
+    when it seems missing, whether it may be a private one out of the user's reach."""
 
     name: str
     exists: bool = False
     private: bool = False
     can_push: bool = False
     templates: tuple[InheritedTemplate, ...] = ()
+    maybe_hidden: bool = False
 
 
 @dataclass(frozen=True)

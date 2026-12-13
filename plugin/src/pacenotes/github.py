@@ -208,14 +208,15 @@ def _templates_in(
         raise HostError(f"{source} cannot be read: {error}") from None
 
 
-def _shared(org: str) -> Shared:
-    """The organization's `.github` repository, as the user can reach it."""
+def _shared(org: str, admin: bool) -> Shared:
+    """The organization's `.github` repository, as the user can reach it: GitHub
+    answers a private one out of reach as a missing one, but to an owner."""
     source = f"{org}/{OWNERS_REPOSITORY}"
     try:
         about = gh.run_json(["api", f"repos/{source}"])
     except gh.GhError as error:
         if "HTTP 404" in str(error):
-            return Shared(source)
+            return Shared(source, maybe_hidden=not admin)
         raise HostError(f"{source} cannot be read: {error}") from None
     push = bool((about.get("permissions") or {}).get("push"))
     if about.get("private"):
@@ -385,7 +386,7 @@ class GitHub:
         return Organization(
             org,
             repositories,
-            _shared(org),
+            _shared(org, role == "admin"),
             role == "admin" or (role == "member" and public),
             f"https://github.com/organizations/{org}/settings/repository-defaults",
         )
@@ -418,7 +419,15 @@ class GitHub:
                 raise
             created = ["api", "-X", "POST", f"orgs/{org}/repos"]
             created += ["-f", f"name={OWNERS_REPOSITORY}", "-F", "private=false"]
-            about = gh.run_json([*created, "-F", "auto_init=true"])
+            try:
+                about = gh.run_json([*created, "-F", "auto_init=true"])
+            except gh.GhError as refused:
+                if "HTTP 422" not in str(refused):
+                    raise
+                raise HostError(
+                    f"{source} exists, private and out of your reach: its templates "
+                    f"reach no repository, and none is written there"
+                ) from None
         default = str(about["default_branch"])
         refs = f"repos/{source}/git/refs"
         moved = ["api", "-X", "PATCH", f"{refs}/heads/{TEMPLATES_BRANCH}"]

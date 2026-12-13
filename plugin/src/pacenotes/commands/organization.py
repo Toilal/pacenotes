@@ -94,6 +94,11 @@ def _templates(org: Organization, lang: str, host: Host, force: bool) -> dict[st
         return {}
     if not shared.exists:
         print(f"+ {shared.name}, public: only a public one shares its templates")
+        if shared.maybe_hidden:
+            print(
+                f"  unless it exists, private and out of your reach: {host.name} "
+                f"answers the same for both, and --apply then says so"
+            )
     there = {t.name: t.text for t in shared.templates}
     change_request = next(
         (t.name for t in shared.templates if t.change_request),

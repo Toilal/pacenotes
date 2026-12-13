@@ -508,3 +508,37 @@ def test_a_read_only_repository_with_nothing_to_change_needs_no_right(
 
     assert "Rights missing" not in capsys.readouterr().out
     assert org.labels_created() == {"o/b": [x.name for x in LABELS]}
+
+
+def test_a_github_repository_out_of_reach_is_told_apart_from_a_missing_one(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a")
+    org.shared(files=None)
+    org.fake.on("api", "user/memberships/orgs/o", returns={"role": "member"})
+    org.fake.on(
+        "api", "orgs/o", returns={"members_can_create_public_repositories": True}
+    )
+    org.fake.on(
+        "api", "-X", "POST", "orgs/o/repos", fails="name already exists (HTTP 422)"
+    )
+
+    assert main(["setup", "--org"]) == 0
+    assert "unless it exists, private and out of your reach" in capsys.readouterr().out
+
+    assert main(["setup", "--org", "--apply"]) == 1
+
+    err = capsys.readouterr().err
+    assert "o/.github exists, private and out of your reach: its templates" in err
+    assert not any(c[:2] == ["pr", "create"] for c in org.fake.calls)
+
+
+def test_an_owner_is_told_a_missing_github_repository_without_doubt(
+    org: Org, capsys: pytest.CaptureFixture[str]
+) -> None:
+    org.repo("a")
+    org.shared(files=None)
+
+    assert main(["setup", "--org"]) == 0
+
+    assert "out of your reach" not in capsys.readouterr().out
