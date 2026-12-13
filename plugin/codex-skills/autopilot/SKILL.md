@@ -31,7 +31,9 @@ and why. Say which ones. The `next:` line of `pacenotes show <N> --comments none
 what to run for each. First, every issue of the series that it does not leave and whose
 `next:` is `refine`: the `pacenotes:refine` skill, here, one after the other, so that
 the questions of every refinement are asked before the first run starts, and none
-after; an issue already ready is not refined again. Then run the series again, which
+after; an issue already ready is not refined again. An issue the series leaves when
+it is first worked out stays left for this run, whatever it says later: refining it
+then would ask after a run has started. Then run the series again, which
 the refinements may have changed, take those it starts `now`, and run it again each
 time a run ends, merged, stopped or left, for those it starts then that this run has
 not taken yet:

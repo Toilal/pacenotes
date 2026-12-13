@@ -683,6 +683,11 @@ def test_autopilot_asks_every_refinement_question_before_the_first_run(
         "none after; an issue already ready is not refined again." in body
     )
     assert (
+        "An issue the series leaves when it is first worked out stays left for this "
+        "run, whatever it says later: refining it then would ask after a run has "
+        "started." in body
+    )
+    assert (
         "- `refine`, as its refinement left it: a decision is the user's, leave it;"
         in body
     )
