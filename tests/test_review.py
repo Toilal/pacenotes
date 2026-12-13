@@ -1790,7 +1790,7 @@ def test_the_brief_ends_with_the_file_and_the_command_that_records_the_answer(
         "and run the\nsame command again, until it is recorded. Your last message is "
         "one line: the pass\nrecorded, or why it is not."
     )
-    assert "the one thing you\nrun that writes is the command that records" in out
+    assert "the one thing you run that writes is the command that records" in out
 
 
 def test_the_command_names_the_repository_the_brief_was_given(

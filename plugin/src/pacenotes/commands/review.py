@@ -61,9 +61,9 @@ Look yourself, in what is to review now, for a critical or major defect it adds,
 BRIEF = Template(
     """\
 You review, read-only, the branch `$branch` of $issues, in the checkout
-`$root`. Never edit, commit or push anything, nor write to GitHub: the one thing you
-run that writes is the command that records your answer, at the end. You did not write
-this change and know
+`$root`. Never edit, commit or push anything, nor write to the host of its issues:
+the one thing you run that writes is the command that records your answer, at the end.
+You did not write this change and know
 nothing of how it was made: judge it from the code.
 
 - The spec: $specs (the body; not the comments).
@@ -391,8 +391,8 @@ CHECK = Template(
     """\
 You check, read-only, a fix not committed yet, in the checkout `$root`, branch
 `$branch`. Its changes are the only copy of the fix: never change, stash, reset or
-check out anything there, nor commit, push or write to GitHub. You did not write this
-fix and know nothing of how it was made: judge it from the code.
+check out anything there, nor commit, push or write to the host of its issues. You did
+not write this fix and know nothing of how it was made: judge it from the code.
 
 The finding, $id $grade$where: $title.
 $told
