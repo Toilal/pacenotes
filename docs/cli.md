@@ -99,7 +99,7 @@ closes it and where its review stands, its
 sections without their hints (the empty ones only named), and its comments unless
 `--comments none`. An issue on no template is printed as it is.
 
-It ends with `next:`, the skill to run now and why, from the first case that holds: the
+It ends with `next:`, the skill to run now (its name, without `pacenotes:`) and why, from the first case that holds: the
 issue closed, nothing; an open blocker, nothing until it is closed; `status:blocked`,
 nothing; neither `status:ready` nor `status:doing`,
 `refine`; `status:ready` or no review pass yet, `implement`; the review not

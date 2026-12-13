@@ -44,6 +44,8 @@ new ──► status:refine ──refine──► status:ready ──ship──�
                                                              └──► status:blocked
 ```
 
+Each arrow is the skill that moves the issue on.
+
 - An open issue without a status counts as `refine`.
 - `status:ready`: refined in its description, and validated.
 - `status:doing`: a worktree and a draft pull request are on it.

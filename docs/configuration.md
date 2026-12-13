@@ -76,9 +76,9 @@ review:
   It is read only from the two personal files: a repository does not decide for whoever
   clones it that they are no longer asked.
 - `advisor` is whether the skills ask for Claude Code's advisor (`/advisor`), when it is
-  on, at the three decisions that cost the most when wrong: `refine` before
-  writing the issue and `implement` before the first change (size `M` or more),
-  `review` before committing the fix of a critical or major finding. `false`
+  on, at the three decisions that cost the most when wrong: the `refine` skill before
+  writing the issue, the `implement` skill before the first change (size `M` or more),
+  the `review` skill before committing the fix of a critical or major finding. `false`
   stops them asking; Claude may still consult it by itself. No key turns the advisor on.
 - `status_block` is whether Claude ends each turn that called tools with three lines,
   in the language it talks to you in: what is still running, what comes next, what it

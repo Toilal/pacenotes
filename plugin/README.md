@@ -41,10 +41,10 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   says in a hidden comment the commit it was written at (`pr`), merges it,
   deletes its branch on origin and pulls the main checkout (`merge`), and reads its
   checks (`checks`).
-- The skills also have Claude run `git` directly, for the commits, as each skill says. When Claude Code's advisor is on, `refine`, `implement`
-  and `review` consult it once at the decision each names (unless
-  `advisor: false`); none turns it on. `ideate` has it search the web for
-  comparable projects. `audit` has it launch one agent per axis, on the model
+- The skills also have Claude run `git` directly, for the commits, as each skill says. When Claude Code's advisor is on, the `refine`,
+  `implement` and `review` skills consult it once at the decision each names (unless
+  `advisor: false`); none turns it on. The `ideate` skill has it search the web for
+  comparable projects. The `audit` skill has it launch one agent per axis, on the model
   `audit.model` names (`fable` unless set), which reads the code, the docs and the
   templates, runs nothing of the application and changes nothing.
 - **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `issues …`, `show …`,

@@ -200,7 +200,7 @@ module is imported only when it runs.
 - **The CLI does the work, the skills decide**: anything mechanical (labels, templates,
   setting an issue up, reading it, filling sections, ticking boxes, status changes,
   the review's loop and comment, the pull request and its merge) is a command;
-  a skill decides (kind, priority, wording) and writes content. `setup` only
+  a skill decides (kind, priority, wording) and writes content. The `setup` skill only
   runs `pacenotes setup`. A new step a skill would do by hand becomes a command first.
 - **The skills are generic**: they work in any repository, reading its `CLAUDE.md`,
   history and settings for its rules (language, commit convention, merge method,
