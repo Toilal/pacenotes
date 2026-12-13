@@ -24,8 +24,8 @@ that only read (`labels`, `next`, `issues`, `show`, `search`, `template`, `branc
 `ac`, `review`), and `decisions`, which lists the decisions or writes one in a file of
 the checkout; everything else Claude runs meets your permission rules. Whether
 pre-approved or not, a command reads a file it is given only in the checkout or the
-temporary folder, writes no file outside the checkout, and writes to no other
-repository than the checkout's.
+temporary folder, writes no file at a path it is given, and writes to no other
+repository than the checkout's, but `new`, which always asks.
 
 The reviewer of a review pass, an agent of your session, reads the checkout and runs one
 command that writes: `pacenotes review NUMBER pass FILE`, which records its answer in

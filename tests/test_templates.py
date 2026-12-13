@@ -264,17 +264,19 @@ def test_setup_takes_a_repository_the_checkout_has_as_a_remote(
     assert (repo / ".github" / "ISSUE_TEMPLATE" / "bug.md").exists()
 
 
+@pytest.mark.parametrize("given", ["o/b", "evil/o/a", "ghe.corp/o/a"])
 def test_setup_changes_nothing_for_a_repository_of_another_checkout(
     repo: Path,
     labelled: FakeGh,
     fake_git: FakeGit,
     capsys: pytest.CaptureFixture[str],
+    given: str,
 ) -> None:
     fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/a.git (fetch)\n")
 
-    assert main(["setup", "--apply", "--repo", "o/b"]) == 1
+    assert main(["setup", "--apply", "--repo", given]) == 1
 
-    assert "no remote o/b" in capsys.readouterr().err
+    assert f"no remote {given}" in capsys.readouterr().err
     assert labelled.calls == []
     assert not (repo / ".github").exists()
 
@@ -571,10 +573,10 @@ def test_the_templates_of_another_repository_are_not_used(
 
     for name in ("o/b", "o/a"):
         assert main(["new", "bug", "--title", "T", "--repo", name]) == 0
-        assert main(["adopt", "7", "--apply", "--repo", name]) == 0
+    assert main(["adopt", "7", "--apply", "--repo", "o/a"]) == 0
 
     languages = [language_of(body) for body in fake_gh.body_files]
-    assert languages == ["en", "en", "fr", "fr"]
+    assert languages == ["en", "fr", "fr"]
 
 
 def test_a_language_quoted_in_an_issue_on_no_template_is_not_its_own() -> None:

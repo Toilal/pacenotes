@@ -19,8 +19,9 @@ work on the current branch's pull request (`pr`, `merge`).
 Those that write take `--repo` only when it names one of the checkout's remotes, by
 its whole path and the host it names if any, and refuse any other before reaching the
 host or git: `set`, `check`, `section --fill`, `ac`
-marking criteria or with `--format`, `review` with an action, `pr`, `merge`, `link`.
-`new`, like the commands that only read, takes any. A `FILE` a command reads (`--fill
+marking criteria or with `--format`, `review` with an action, `pr`, `merge`, `link`,
+`adopt --apply`, `setup`. `new`, which no skill pre-approves, takes any, like the
+commands that only read. A `FILE` a command reads (`--fill
 ID=FILE`, `--body`, `--why`, `--ruled-out`, `--rule`, `review … pass|brief FILE`) is
 read only inside the checkout or the temporary folder (the system's, and `/tmp`), its
 symlinks resolved; any other, or one missing or not UTF-8, is refused in one line

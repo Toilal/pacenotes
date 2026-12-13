@@ -6,7 +6,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
-from pacenotes import config, files, git, label_map
+from pacenotes import config, files, git, hosts, label_map
 from pacenotes.commands import adopt, labels
 from pacenotes.decisions import CLAUDE_MD_LINE, CLAUDE_MD_MARKER, claude_md
 from pacenotes.host import CHANGE_REQUESTS, Host
@@ -60,11 +60,13 @@ def _checkout(repo: str | None) -> Path:
     root = repo_root(Path.cwd())
     if root is None:
         raise TemplateError("not in a git repository")
-    if repo and not git.is_checkout_of(repo, root):
+    try:
+        hosts.refuse_other(repo, root)
+    except git.GitError:
         raise TemplateError(
             f"{root} has no remote {repo}: run setup from a checkout of it, "
             f"where the templates go"
-        )
+        ) from None
     return root
 
 

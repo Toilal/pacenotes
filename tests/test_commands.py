@@ -421,6 +421,7 @@ WRITING = {
     "pr": ["pr", "7"],
     "merge": ["merge", "7"],
     "link": ["link", "7"],
+    "adopt --apply": ["adopt", "7", "--apply"],
 }
 
 

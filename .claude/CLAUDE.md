@@ -176,7 +176,8 @@ Declare it in `cli.build_parser()` with `_add_command`, and write
 `commands/<name>.py` with `run(args: argparse.Namespace, host: Host) -> int`: `cli.py`
 gives it the host's adapter, through which alone it reaches the host. A `FILE` it
 reads goes through `inputs.read`; if it writes, `hosts.refuse_other` checks `--repo`
-before anything else. Document it in `docs/cli.md`. `cli.py` imports nothing of the package but `__version__`: a command's
+before anything else, `new` aside: it meets the permission rules. Document it in
+`docs/cli.md`. `cli.py` imports nothing of the package but `__version__`: a command's
 module is imported only when it runs.
 
 ## Constraints
