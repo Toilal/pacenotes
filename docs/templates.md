@@ -173,7 +173,7 @@ request template counts only when the host fills new pull requests with it: the 
 `pull_request_template` of `.github/`, the root and `docs/` on GitHub, `Default` on
 GitLab, carrying pacenotes' marker. On GitLab, the
 group's labels count as the project's: `setup` creates in the project only those the
-group lacks.
+group lacks, and leaves the group's as they are.
 
 ## Customizing them
 

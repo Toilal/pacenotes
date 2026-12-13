@@ -20,9 +20,10 @@ class Plan:
 
 
 def plan(existing: Iterable[Label], inherited: Iterable[Label] = ()) -> Plan:
-    """What to do for each label. One under an old name, or in another case, is renamed;
-    an old one is merged into the label that has its current name already. One the
-    repository inherits counts as its own, left as it is."""
+    """What to do for each label the repository holds itself, `existing`. One under an
+    old name, or in another case, is renamed; an old one is merged into the label that
+    has its current name already. One the repository inherits counts as its own, left as
+    it is: it can only be changed where it is held."""
     by_name = {label.name.lower(): label for label in existing}
     from_owner = {label.name.lower() for label in inherited}
     old = {
@@ -89,7 +90,7 @@ def step(host: Host, apply: bool, brief: bool = False) -> int:
     """Shows every label and what it means, or with `brief` only those to change, and,
     with `apply`, creates or updates those that need it. Returns how many changes there
     are."""
-    found = plan(host.labels(), host.inherited_labels())
+    found = plan(host.own_labels(), host.inherited_labels())
     for old, label in found.rename:
         print(f"+ {label.name}, renamed from {old}: {label.description}")
     for old, label in found.merge:

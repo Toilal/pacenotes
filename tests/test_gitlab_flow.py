@@ -9,7 +9,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
@@ -127,14 +127,22 @@ class GitLabServer:
                 found["body"] = sent["body"]
                 return found
             case "GET", ["labels"]:
+                # include_ancestor_groups=false still gives the project's own group's.
                 own = [{**x, "is_project_label": True} for x in self.labels.values()]
-                if query.get("include_ancestor_groups") != "true":
-                    return own
                 group = self.group_labels.values()
                 return [*own, *({**x, "is_project_label": False} for x in group)]
             case "POST", ["labels"]:
+                if sent["name"] in self.labels:
+                    raise glab.GlabError("HTTP 409: Label already exists")
                 self.labels[sent["name"]] = dict(sent)
                 return sent
+            case "PUT", ["labels", name]:
+                assert unquote(name) in self.labels, f"no project label {unquote(name)}"
+                label = self.labels.pop(unquote(name))
+                label.update(sent)
+                label["name"] = label.pop("new_name", label["name"])
+                self.labels[label["name"]] = label
+                return label
             case "GET", ["merge_requests"]:
                 return [
                     r
@@ -346,6 +354,82 @@ def test_setup_creates_in_a_gitlab_project_none_of_its_groups_labels(
     assert sorted(server.labels) == sorted(x.name for x in LABELS if x not in group)
     out = capsys.readouterr().out
     assert all(f"= {x.name}: {x.description} (inherited)\n" in out for x in group)
+
+
+def _label_writes(server: GitLabServer) -> list[tuple[str, str]]:
+    return [
+        (method, unquote(endpoint.removeprefix(f"{BASE}/")))
+        for method, endpoint in server.calls
+        if method != "GET" and "/labels" in endpoint
+    ]
+
+
+@pytest.mark.real_host
+def test_setup_leaves_a_label_a_gitlab_project_inherits_as_it_is(
+    server: GitLabServer,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _git(fake_git, "main")
+    high = next(x for x in LABELS if x.name == "priority:high")
+    server.group_labels = {
+        high.name: {"name": high.name, "color": "#000000", "description": "Urgent"}
+    }
+
+    assert main(["setup"]) == 0
+    assert f"= {high.name}: {high.description} (inherited)\n" in capsys.readouterr().out
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert server.group_labels[high.name]["color"] == "#000000"
+    assert high.name not in server.labels
+    assert [x for x in _label_writes(server) if high.name in x[1]] == []
+
+
+@pytest.mark.real_host
+def test_setup_neither_renames_nor_merges_an_old_name_a_gitlab_group_holds(
+    server: GitLabServer, fake_git: FakeGit
+) -> None:
+    _git(fake_git, "main")
+    high = next(x for x in LABELS if x.name == "priority:high")
+    server.group_labels = {
+        "P1": {"name": "P1", "color": f"#{high.color}", "description": high.description}
+    }
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert "P1" in server.group_labels
+    assert [x for x in _label_writes(server) if "P1" in x[1]] == []
+
+
+@pytest.mark.real_host
+def test_setup_maps_an_old_name_a_gitlab_group_holds(
+    server: GitLabServer, fake_git: FakeGit
+) -> None:
+    _git(fake_git, "main")
+    high = next(x for x in LABELS if x.name == "priority:high")
+    server.group_labels = {
+        "P1": {"name": "P1", "color": f"#{high.color}", "description": high.description}
+    }
+
+    assert main(["setup", "--map", "P1=priority:high"]) == 0
+
+
+@pytest.mark.real_host
+def test_setup_updates_a_label_a_gitlab_project_holds_itself(
+    server: GitLabServer, fake_git: FakeGit
+) -> None:
+    _git(fake_git, "main")
+    high = next(x for x in LABELS if x.name == "priority:high")
+    server.labels = {
+        high.name: {"name": high.name, "color": "#000000", "description": "Urgent"}
+    }
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert server.labels[high.name]["color"] == f"#{high.color}"
+    assert server.labels[high.name]["description"] == high.description
+    assert ("PUT", f"labels/{high.name}") in _label_writes(server)
 
 
 @pytest.mark.real_host
