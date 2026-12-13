@@ -137,15 +137,24 @@ class GitLabServer:
             case "POST", ["labels"]:
                 if sent["name"] in self.labels:
                     raise glab.GlabError("HTTP 409: Label already exists")
+                if sent["name"] in self.group_labels:
+                    raise glab.GlabError("HTTP 400: Title already exists at group")
                 self.labels[sent["name"]] = dict(sent)
                 return sent
             case "PUT", ["labels", name]:
                 assert unquote(name) in self.labels, f"no project label {unquote(name)}"
+                if sent.get("new_name") in self.group_labels:
+                    raise glab.GlabError("HTTP 400: Title already exists at group")
                 label = self.labels.pop(unquote(name))
                 label.update(sent)
                 label["name"] = label.pop("new_name", label["name"])
                 self.labels[label["name"]] = label
                 return label
+            case "DELETE", ["labels", name]:
+                del self.labels[unquote(name)]
+                for item in self.issues.values():
+                    item["labels"] = [x for x in item["labels"] if x != unquote(name)]
+                return {}
             case "GET", ["merge_requests"]:
                 return [
                     r
@@ -465,3 +474,30 @@ def test_setup_on_gitlab_writes_its_own_merge_request_template(
 
     assert (tmp_path / ".gitlab" / "merge_request_templates" / "Default.md").exists()
     assert github.read_text() == render("pr")
+
+
+@pytest.mark.real_host
+def test_setup_merges_a_project_s_label_in_another_case_into_its_group_s(
+    server: GitLabServer, fake_git: FakeGit
+) -> None:
+    _git(fake_git, "main")
+    bug = next(x for x in LABELS if x.name == "type:bug")
+    server.group_labels = {
+        bug.name: {"name": bug.name, "color": f"#{bug.color}", "description": ""}
+    }
+    server.labels = {"Type:Bug": {"name": "Type:Bug", "color": "#ff0000"}}
+    server.issues[1] = {
+        "iid": 1,
+        "title": "Late trips",
+        "description": "",
+        "labels": ["Type:Bug", "priority:high"],
+        "state": "opened",
+        "web_url": f"{URL}/-/issues/1",
+        "created_at": "2026-12-01T00:00:00Z",
+    }
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert "Type:Bug" not in server.labels
+    assert bug.name not in server.labels
+    assert server.issues[1]["labels"] == ["priority:high", "type:bug"]

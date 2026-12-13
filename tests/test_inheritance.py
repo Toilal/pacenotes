@@ -423,6 +423,30 @@ def test_a_label_under_an_old_name_goes_into_the_one_inherited() -> None:
     assert "priority:high" not in [x.name for x in found.create + found.update]
 
 
+def test_a_label_in_another_case_goes_into_the_one_inherited() -> None:
+    high = next(x for x in LABELS if x.name == "priority:high")
+    variant = Label("Priority:High", "ffffff", "Urgent")
+
+    found = labels.plan([variant], [high])
+
+    assert [(old, x.name) for old, x in found.merge] == [
+        ("Priority:High", "priority:high")
+    ]
+    assert "priority:high" in [x.name for x in found.inherited]
+    assert found.rename == []
+
+
+def test_a_label_held_under_the_name_of_the_one_inherited_is_still_updated() -> None:
+    high = next(x for x in LABELS if x.name == "priority:high")
+    own = Label(high.name, "ffffff", high.description)
+
+    found = labels.plan([own], [high])
+
+    assert "priority:high" in [x.name for x in found.update]
+    assert found.rename == found.merge == []
+    assert "priority:high" not in [x.name for x in found.inherited]
+
+
 def test_setup_writes_them_all_when_github_would_hide_those_inherited(
     checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:

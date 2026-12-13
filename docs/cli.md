@@ -139,7 +139,10 @@ pacenotes' [labels](labels.md) and what each means: `+` to create, or to rename
 from an old name, `~` whose color or description differs, `=` up to date, or
 `(inherited)` when the repository has it from its group on GitLab, left as the group
 holds it: never created, updated, renamed nor merged in the project, which renames
-only the old names it holds itself (the group's are `setup --org`'s). The
+only the old names it holds itself (the group's are `setup --org`'s). A label of the
+project under its old name or in another case is merged into it: its issues get the
+inherited label, unless they have one of pacenotes' of its group, then it is deleted.
+The
 repository's other labels are listed after them. It changes nothing: `setup --apply`
 does.
 
