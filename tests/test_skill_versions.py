@@ -166,8 +166,13 @@ def test_a_codex_skill_runs_the_cli_of_its_own_plugin(path: Path) -> None:
     text = path.read_text()
 
     assert "`uv run -q --script <plugin>/scripts/pacenotes`" in text
-    assert "`<plugin>` is the folder two levels above this skill's `SKILL.md`." in text
-    assert (path.parent.parent.parent / "scripts" / "pacenotes").is_file()
+    assert (
+        "`<plugin>` is the folder that holds `codex-skills/`, two levels above this "
+        "skill's own folder." in " ".join(text.split())
+    )
+    skill_folder = path.parent
+    assert skill_folder.parent.name == "codex-skills"
+    assert (skill_folder.parent.parent / "scripts" / "pacenotes").is_file()
     for skill in re.findall(r"`<plugin>/codex-skills/([a-z-]+)/`", text):
         assert (path.parent.parent / skill / "SKILL.md").is_file()
 

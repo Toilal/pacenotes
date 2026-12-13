@@ -8,7 +8,7 @@ argument-hint: "[language code, e.g. en or fr]"
 
 The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
 <!-- assistant:codex -->
-`<plugin>` is the folder two levels above this skill's `SKILL.md`.
+`<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
 <!-- /assistant:codex -->
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.
