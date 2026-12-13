@@ -728,6 +728,13 @@ def test_a_template_s_labels_are_read_as_yaml(
     assert create[create.index("--label") + 1] == "type:bug,area:api"
 
 
+def test_an_empty_front_matter_sets_no_label_and_keeps_the_body(repo: Path) -> None:
+    own = OWN_BUG + "\n---\n\n<!-- pacenotes:section expected -->\n### ✅ Attendu\n"
+    _own(repo, "bug.md", f"---\n---\n{own}")
+
+    assert body_for("bug", None, repo)[:2] == (own, ["type:bug", "status:refine"])
+
+
 @pytest.mark.parametrize(
     "front",
     [

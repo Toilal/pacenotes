@@ -29,7 +29,7 @@ LANG = re.compile(
     r"^<!-- pacenotes:lang ([A-Za-z]+(?:[-_][A-Za-z0-9]+)*) -->[ \t]*$", re.M
 )
 LANG_CODE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]+)*")
-FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n+", re.S)
+FRONTMATTER = re.compile(r"\A---\n(?:(.*?)\n)??---\n+", re.S)
 QUICK_LABELS = re.compile(
     r"^/label((?:[ \t]+~(?:\"[^\"\n]+\"|[^\s\"]+))+)[ \t]*\n?", re.M
 )
@@ -450,7 +450,7 @@ def _cut(text: str) -> tuple[str | None, list[str], str]:
     when it has none; and its body without either."""
     found = FRONTMATTER.match(text)
     if found:
-        return found.group(1), [], text[found.end() :]
+        return found.group(1) or "", [], text[found.end() :]
     actions = markdown.outside_code(QUICK_LABELS, text)
     if not actions:
         return None, [], text
