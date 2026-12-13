@@ -783,18 +783,36 @@ class GitLabGroup(GitLab):
         self, name: str, *, closed: bool, change_requests: bool
     ) -> list[tuple[int, list[str], bool]]:
         """The issues and merge requests of the group's projects that carry the label,
-        each by its id across the instance, as `give_label` takes it."""
+        each by its id across the instance, as `give_label` takes it. Refused when an
+        archived project has some: they could not get another label, and deleting this
+        one would leave them without either."""
         state = None if closed else "opened"
         kinds = [("issues", False)] + (
             [("merge_requests", True)] if change_requests else []
         )
+        archived = {
+            int(x["id"]) for x in self._group_projects(self.project, archived="true")
+        }
         found = []
+        frozen = 0
         for kind, change_request in kinds:
-            for item in self._pages(kind, labels=name, state=state, scope="all"):
+            listed = self._pages(
+                kind, labels=name, state=state, scope="all", non_archived="false"
+            )
+            for item in listed:
+                if int(item["project_id"]) in archived:
+                    frozen += 1
+                    continue
                 where = (int(item["project_id"]), int(item["iid"]))
                 self._carried[(int(item["id"]), change_request)] = where
                 labels = [str(x) for x in item.get("labels") or []]
                 found.append((int(item["id"]), labels, change_request))
+        if frozen:
+            raise HostError(
+                f"{self.project}'s label {name} is on {frozen} issue(s) or merge "
+                f"request(s) of archived projects, which cannot get another label: "
+                f"unarchive them, or merge {name} by hand on the group's labels page"
+            )
         return found
 
     def give_label(self, number: int, name: str, *, change_request: bool) -> None:

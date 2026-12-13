@@ -23,6 +23,10 @@ OURS = [
 ]
 BRANCH = "pacenotes-templates"
 NO_TREE = "404 Tree Not Found"
+ARCHIVED = (
+    "groups/g/projects?include_subgroups=true&with_shared=false&per_page=100"
+    "&archived=true"
+)
 
 
 def current() -> dict[str, str]:
@@ -455,7 +459,7 @@ def test_an_old_group_label_is_merged_into_its_new_name_on_the_group_s_issues(
     group.template_project(templates=current())
     group.fake.on(
         "GET",
-        "groups/g/issues?per_page=100&labels=P1&scope=all",
+        "groups/g/issues?per_page=100&labels=P1&scope=all&non_archived=false",
         returns=[
             {"id": 501, "project_id": 4, "iid": 2, "labels": ["P1"]},
             {"id": 502, "project_id": 5, "iid": 7, "labels": ["P1", "priority:low"]},
@@ -463,9 +467,10 @@ def test_an_old_group_label_is_merged_into_its_new_name_on_the_group_s_issues(
     )
     group.fake.on(
         "GET",
-        "groups/g/merge_requests?per_page=100&labels=P1&scope=all",
+        "groups/g/merge_requests?per_page=100&labels=P1&scope=all&non_archived=false",
         returns=[{"id": 601, "project_id": 4, "iid": 3, "labels": ["P1"]}],
     )
+    group.fake.on("GET", ARCHIVED, returns=[])
     for path in ("projects/4/issues/2", "projects/4/merge_requests/3"):
         group.fake.on("PUT", path, returns={})
     group.fake.on("DELETE", "groups/g/labels/P1", returns={})
@@ -543,3 +548,40 @@ def test_a_project_s_own_lowercase_default_template_is_named_as_hiding_the_group
     assert (
         "Their own templates hide the group's in: a (merge request template)"
     ) in capsys.readouterr().out
+
+
+def test_an_old_group_label_on_an_archived_project_s_issue_is_not_merged(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    high = next(x for x in OURS if x["name"] == "priority:high")
+    group.labels([*OURS, {**high, "id": 99, "name": "P1"}])
+    group.template_project(templates=current())
+    group.fake.on("GET", ARCHIVED, returns=[{"id": 5}])
+    group.fake.on(
+        "GET",
+        "groups/g/issues?per_page=100&labels=P1&scope=all&non_archived=false",
+        returns=[
+            {"id": 501, "project_id": 4, "iid": 2, "labels": ["P1"]},
+            {"id": 502, "project_id": 5, "iid": 7, "labels": ["P1"]},
+        ],
+    )
+    group.fake.on(
+        "GET",
+        "groups/g/merge_requests?per_page=100&labels=P1&scope=all&non_archived=false",
+        returns=[],
+    )
+    for archived_left_out in ("issues", "merge_requests"):
+        group.fake.on(
+            "GET",
+            f"groups/g/{archived_left_out}?per_page=100&labels=P1&scope=all",
+            returns=[{"id": 501, "project_id": 4, "iid": 2, "labels": ["P1"]}],
+        )
+    group.fake.on("PUT", "projects/4/issues/2", returns={})
+    group.fake.on("DELETE", "groups/g/labels/P1", returns={})
+
+    assert main(["setup", "--org", "--apply"]) == 1
+
+    assert "P1 is on 1 issue(s) or merge request(s) of archived projects" in (
+        capsys.readouterr().err
+    )
+    assert group.writes() == []
