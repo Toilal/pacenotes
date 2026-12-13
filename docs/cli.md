@@ -413,13 +413,15 @@ Other details of the actions:
 
 - **`check ID --rule FILE`** prints the task of whoever checks, with a fresh context, a
   reopened finding's new fix before its commit, and writes nothing: no pass, none of the
-  5, and the next pass still checks the fix. `FILE` is the author's: the rule the code
+  5, and the next pass still checks the fix. Until a pass reads that new fix, a check
+  takes it again, recorded with `fix` or not, as when one check found a case missing. `FILE` is the author's: the rule the code
   must follow in one sentence, then each case it decides with its test. The task gives
   the finding, why its last fix did not hold and the pass that said so, the rule and its
   cases, and the fix to read in `git status` and `git diff HEAD`; it asks whether the fix
   holds and for the cases missing, and tells it never to touch the checkout, which holds
-  the only copy of the fix. It refuses a finding not open, one never fixed (the next pass
-  reads its first fix), a checkout without the commit the pass that reopened it read, one
+  the only copy of the fix. It refuses a finding dismissed, skipped or filed, one never
+  fixed (the next pass reads its first fix), one never reopened, one whose new fix a pass
+  found to hold, a checkout without the commit the pass that reopened it read, one
   with nothing changed since its last commit (`FILE` itself does not count), and a
   `FILE` empty, missing or not UTF-8.
 

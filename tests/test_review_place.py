@@ -13,7 +13,7 @@ from pacenotes import gh, git
 from pacenotes.cli import main
 from pacenotes.commands.review import program
 from pacenotes.github import GitHub, GitHubAddresses, issue_of
-from pacenotes.review import Review
+from pacenotes.review import DISMISSED, Review
 from pacenotes.review_comment import MARKER, of_comment, render
 from pacenotes.review_place import load, pull_request
 from pacenotes.sections import fill
@@ -861,6 +861,23 @@ def _reopened() -> Review:
     return review
 
 
+def _refixed(review: Review) -> Review:
+    review.fix("F1", "d" * 40, test="tests/test_a.py::test_last")
+    return review
+
+
+def _held(review: Review) -> Review:
+    _refixed(review)
+    report = {"reopened": {}, "findings": []}
+    review.record("f" * 40, BASE, "2026-12-11 11:00", report)
+    return review
+
+
+def _dismissed(review: Review) -> Review:
+    review.settle(["F1"], DISMISSED, note="the first is counted by the caller.")
+    return review
+
+
 def _rule(tmp_path: Path, text: str = "Every item is counted once.\n- three") -> str:
     path = tmp_path / "rule.md"
     path.write_text(text)
@@ -899,11 +916,30 @@ def test_check_prints_the_task_of_whoever_checks_a_reopened_fix(
     assert not [c for c in host.fake.calls if "PATCH" in c or "POST" in c]
 
 
+def test_check_takes_a_reopened_fix_again_once_its_new_fix_is_recorded(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    host.put("pull/9", _refixed(_reopened()))
+    fake_git.on("merge-base", "--is-ancestor", "e" * 40, "HEAD")
+    fake_git.on("status", "--porcelain", returns=" M src/count.py\n")
+
+    assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path)]) == 0
+
+    assert "pass 2 reopened it, because the first is skipped now." in (
+        capsys.readouterr().out
+    )
+
+
 @pytest.mark.parametrize(
     ("make", "changes", "rule", "said"),
     [
         (lambda: _review([BUG]), " M a.py\n", "r", "F1 was never fixed"),
-        (lambda: _fixed(_review([BUG])), " M a.py\n", "r", "only an open one"),
+        (lambda: _fixed(_review([BUG])), " M a.py\n", "r", "F1 was never reopened"),
+        (lambda: _held(_reopened()), " M a.py\n", "r", "nothing left to check"),
+        (lambda: _dismissed(_reopened()), " M a.py\n", "r", "F1 is dismissed"),
         (_reopened, "", "r", "nothing is changed since the last commit"),
         (_reopened, " M a.py\n", "  \n", "the rule's file is empty"),
     ],

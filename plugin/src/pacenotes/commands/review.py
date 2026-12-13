@@ -21,6 +21,7 @@ from pacenotes.review import (
     CLEAN,
     DISMISSED,
     FILED,
+    FIXED,
     MINOR,
     OPEN,
     REVIEWING,
@@ -511,22 +512,31 @@ def _check(
 ) -> str:
     """The task of whoever checks a reopened finding's new fix before its commit."""
     finding = review.get([key])[0]
-    if finding.status != OPEN:
+    if finding.status not in (OPEN, FIXED):
         raise ReviewError(
-            f"{finding.id} is {finding.outcome}: only an open one is checked"
+            f"{finding.id} is {finding.outcome}: only a fix a pass reopened is checked"
         )
-    reopened = [done for done in review.passes if done.checked.get(finding.id)]
-    if not reopened:
+    read = [done for done in review.passes if finding.id in done.checked]
+    if not read and finding.status == OPEN:
         raise ReviewError(
             f"{finding.id} was never fixed: there is no fix that did not hold to "
             f"check, the next pass reads its first one"
+        )
+    if not any(done.checked[finding.id] for done in read):
+        raise ReviewError(
+            f"{finding.id} was never reopened: the next pass reads its fix"
+        )
+    last = read[-1]
+    if not last.checked[finding.id]:
+        raise ReviewError(
+            f"pass {last.number} found {finding.id}'s new fix to hold: there is "
+            f"nothing left to check"
         )
     try:
         rule = rule_file.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         raise ReviewError(f"the rule's file cannot be read: {error}") from None
     root = Path.cwd()
-    last = reopened[-1]
     if not git.is_ancestor(last.head, root):
         raise ReviewError(
             f"this checkout does not hold `{last.head[:7]}`, which pass {last.number} "
