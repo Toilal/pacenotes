@@ -238,16 +238,56 @@ def test_issues_listed_are_the_newest_read_up_to_the_limit(
     assert all(q["sort"] == ["desc"] for q in asked)
 
 
+MERGED = "d" * 40
+
+
 @pytest.mark.parametrize(
-    ("sha", "source_sha", "found"),
-    [(HEAD_SHA, None, True), ("d" * 40, HEAD_SHA, True), ("d" * 40, SHA, False)],
+    ("sha", "ref", "parents", "found"),
+    [
+        (HEAD_SHA, "trips", None, True),
+        (MERGED, "refs/merge-requests/9/merge", [SHA, HEAD_SHA], True),
+        (MERGED, "refs/merge-requests/9/train", [MERGED, HEAD_SHA], True),
+        (MERGED, "refs/merge-requests/9/merge", [SHA, "e" * 40], False),
+        (MERGED, "trips", None, False),
+        (MERGED, "refs/merge-requests/8/merge", None, False),
+    ],
 )
 def test_a_pipeline_on_the_last_commit_or_its_merge_is_its_checks(
-    fake_glab: FakeGlab, sha: str, source_sha: str | None, found: bool
+    fake_glab: FakeGlab, sha: str, ref: str, parents: list[str] | None, found: bool
 ) -> None:
     world = GitLabWorld(fake_glab)
     world.change_request(9, head="trips")
     world.checks(9, Check("tests", "passed"))
-    world.requests[9]["head_pipeline"].update(sha=sha, source_sha=source_sha)
+    world.requests[9]["head_pipeline"].update(sha=sha, ref=ref)
+    if parents is not None:
+        commit = f"{world.BASE}/repository/commits/{sha}"
+        fake_glab.on("GET", commit, returns={"id": sha, "parent_ids": parents})
 
     assert (Check("tests", "passed") in world.host().checks(9)) is found
+
+
+def test_a_merge_request_without_a_last_commit_has_no_check(
+    fake_glab: FakeGlab,
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", "passed"))
+    world.requests[9]["sha"] = None
+    world.requests[9]["head_pipeline"]["sha"] = None
+
+    assert world.host().checks(9) == []
+
+
+def test_a_merge_commit_that_cannot_be_read_is_not_the_last_commits(
+    fake_glab: FakeGlab,
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", "passed"))
+    world.requests[9]["head_pipeline"].update(
+        sha=MERGED, ref="refs/merge-requests/9/merge"
+    )
+    commit = f"{world.BASE}/repository/commits/{MERGED}"
+    fake_glab.on("GET", commit, fails="404 Commit Not Found")
+
+    assert world.host().checks(9) == []

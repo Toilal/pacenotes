@@ -423,11 +423,32 @@ class GitLab:
     def delete_comment(self, comment: Comment) -> None:
         self._send("DELETE", self._note(comment))
 
+    def _on_last_commit(
+        self, number: int, item: dict[str, Any], pipeline: dict[str, Any]
+    ) -> bool:
+        """Whether the pipeline ran on the merge request's last commit, or on a merge
+        commit of it (merged results, merge trains that keep the commit): one whose
+        parents it is among. A train that rebases or squashes it, or a merge commit
+        that cannot be read, is not that commit's."""
+        head = item.get("sha")
+        if not head or pipeline.get("sha") == head:
+            return bool(head)
+        merged = (
+            f"refs/merge-requests/{number}/merge",
+            f"refs/merge-requests/{number}/train",
+        )
+        if pipeline.get("ref") not in merged:
+            return False
+        try:
+            commit = self._get(f"repository/commits/{pipeline.get('sha')}")
+        except glab.GlabError:
+            return False
+        return head in (commit.get("parent_ids") or [])
+
     def checks(self, number: int) -> list[Check]:
         item = self._get(f"merge_requests/{number}")
         pipeline = item.get("head_pipeline") or {}
-        ran_on = {pipeline.get("sha"), pipeline.get("source_sha")}
-        if not pipeline or item.get("sha") not in ran_on:
+        if not pipeline or not self._on_last_commit(number, item, pipeline):
             return []
         held = pipeline.get("status") == "manual"
         path = f"pipelines/{pipeline['id']}"
