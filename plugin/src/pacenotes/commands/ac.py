@@ -88,9 +88,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     )
     present, criteria, malformed = of_issue(body)
     if not present:
-        raise AcceptanceError(
-            f"#{args.number} has no acceptance section: {adding_it(args.number, body)}"
-        )
+        way = adding_it(args.number, body, issue.labels)
+        raise AcceptanceError(f"#{args.number} has no acceptance section: {way}")
     if args.format and (malformed or any(c.note and not c.shown for c in criteria)):
         _, sections = parse(body)
         content = without_hints(find(sections, ACCEPTANCE).content)

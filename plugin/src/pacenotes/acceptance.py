@@ -15,11 +15,12 @@ criterion."""
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 
 from pacenotes import markdown, proof
 from pacenotes.sections import find, parse, without_hints
+from pacenotes.templates import with_section
 
 ACCEPTANCE = "acceptance"
 PENDING, VERIFIED, DEFERRED = "pending", "verified", "deferred"
@@ -209,12 +210,16 @@ def of_issue(body: str) -> tuple[bool, list[Criterion], list[str]]:
     return (True, *read(find(sections, ACCEPTANCE).content))
 
 
-def adding_it(number: int, body: str) -> str:
+def adding_it(number: int, body: str, labels: Iterable[str]) -> str:
     """What gives an issue without acceptance section one: `section --fill` on a
-    template, which adds it, else `adopt`, which puts the issue on one."""
-    if parse(body.replace("\r\n", "\n"))[1]:
-        return f"`pacenotes section {number} --fill {ACCEPTANCE}=FILE` adds it"
-    return f"`pacenotes adopt {number} --lang LANG --apply` puts it on a template"
+    template, which adds it once the issue's kind is told, else `adopt`, which puts the
+    issue on one."""
+    fill = f"`pacenotes section {number} --fill {ACCEPTANCE}=FILE`"
+    if not parse(body.replace("\r\n", "\n"))[1]:
+        return f"`pacenotes adopt {number} --lang LANG --apply` puts it on a template"
+    if with_section(body, labels, ACCEPTANCE) is None:
+        return f"`pacenotes set {number} --kind KIND`, then {fill}, add it"
+    return f"{fill} adds it"
 
 
 def render(criteria: list[Criterion]) -> str:

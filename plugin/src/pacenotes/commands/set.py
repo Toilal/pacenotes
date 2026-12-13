@@ -68,7 +68,7 @@ def relabel(
         if not present:
             raise HostError(
                 f"#{number} is not ready: no acceptance section "
-                f"({adding_it(number, body)}, or --force)"
+                f"({adding_it(number, body, issue.labels)}, or --force)"
             )
         if malformed or not criteria:
             why = (

@@ -284,6 +284,22 @@ def test_set_ready_force_passes_an_issue_without_acceptance_section(
     assert any("status:ready" in call for call in fake_gh.calls)
 
 
+def test_set_ready_gives_a_kind_first_to_an_issue_whose_kind_nothing_tells(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = _without(ACCEPTED, "acceptance").replace(
+        "<!-- pacenotes:template feature -->\n", ""
+    )
+    _view(fake_gh, "status:refine", body=tick(body, None))
+
+    assert main(["set", "7", "--status", "ready"]) == 1
+
+    assert (
+        "(`pacenotes set 7 --kind KIND`, then `pacenotes section 7 --fill "
+        "acceptance=FILE`, add it, or --force)" in capsys.readouterr().err
+    )
+
+
 def test_set_ready_points_an_issue_on_no_template_to_adopt(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:

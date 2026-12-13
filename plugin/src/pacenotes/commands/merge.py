@@ -133,7 +133,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"pacenotes ac {args.number}; AC-… --proof TEXT once verified, "
             f"--defer HOW for one checkable only once deployed"
             if present
-            else adding_it(args.number, issue.body)
+            else adding_it(args.number, issue.body, issue.labels)
         )
         raise AcceptanceError(
             f"#{args.number} is not accepted: {held} ({way}; --force to merge anyway)"
