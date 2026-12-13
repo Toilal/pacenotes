@@ -69,23 +69,32 @@ def method(settings: Settings, base: str, root: Path) -> str:
     return max(allowed, key=lambda name: used[name])
 
 
-def _issue_closed(host: Host, number: int) -> bool:
+def _closed(host: Host, numbers: list[int]) -> set[int]:
+    """Those of the issues the host closes within the wait, all waited for at once."""
+    closed: set[int] = set()
     for delay in (0, *CLOSE_WAIT):
         time.sleep(delay)
-        if host.issue(number).state == "closed":
-            return True
-    return False
+        closed |= {n for n in numbers if n not in closed and _is_closed(host, n)}
+        if len(closed) == len(numbers):
+            break
+    return closed
 
 
-def _close(host: Host, number: int) -> None:
-    if _issue_closed(host, number):
-        changes = relabel(host, number, status="none")
-        print(f"#{number} closed{', ' + ' '.join(changes) if changes else ''}")
-    else:
-        print(
-            f"#{number} is still open: `Closes #{number}` closes it only "
-            f"once merged into the default branch; its status is kept"
-        )
+def _is_closed(host: Host, number: int) -> bool:
+    return host.issue(number).state == "closed"
+
+
+def _close(host: Host, numbers: list[int]) -> None:
+    closed = _closed(host, numbers)
+    for number in numbers:
+        if number in closed:
+            changes = relabel(host, number, status="none")
+            print(f"#{number} closed{', ' + ' '.join(changes) if changes else ''}")
+        else:
+            print(
+                f"#{number} is still open: `Closes #{number}` closes it only "
+                f"once merged into the default branch; its status is kept"
+            )
 
 
 def _others(host: Host, number: int, pr: ChangeRequest) -> list[Issue]:
@@ -206,8 +215,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"{host.words.of(number)} merged ({chosen}): {url}")
     else:
         print(f"{host.words.of(number)} already merged: {url}")
-    for each in closing:
-        _close(host, each.number)
+    _close(host, [each.number for each in closing])
     if not git.has_remote(root):
         print(f"{base}: nothing pushed nor pulled, the repository has no remote")
         return 0

@@ -11,7 +11,7 @@ import pytest
 
 from pacenotes import sections
 from pacenotes.cli import main
-from pacenotes.commands.merge import method
+from pacenotes.commands.merge import CLOSE_WAIT, method
 from pacenotes.description import closes, with_closes
 from pacenotes.host import Settings
 from pacenotes.sections import fill, parse, tick
@@ -688,6 +688,30 @@ def test_merge_checks_each_issue_the_pr_closes_closed_and_removes_its_status(
     assert "#8 closed, -status:doing\n#7 closed, -status:doing\n" in out
     edited = [call[2] for call in fake_gh.calls if call[:2] == ["issue", "edit"]]
     assert sorted(edited) == ["7", "8"]
+
+
+def test_merge_waits_once_for_all_the_issues_the_pr_closes(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", slept.append)
+    _closing_both(fake_gh, fake_git)
+    fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
+    pull = {**_PR, "state": "MERGED", "body": "Closes #7\nCloses #8"}
+    references = [
+        {"number": n, "url": f"https://github.com/o/r/issues/{n}"} for n in (7, 8)
+    ]
+    fake_gh.on("pr", "view", returns={**pull, "closingIssuesReferences": references})
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 0
+
+    assert sum(slept) == sum(CLOSE_WAIT)
+    out = capsys.readouterr().out
+    assert "#7 is still open" in out
+    assert "#8 is still open" in out
 
 
 def test_search_says_when_nothing_matches(
