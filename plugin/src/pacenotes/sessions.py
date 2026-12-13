@@ -77,7 +77,8 @@ def _read(path: Path) -> dict[str, Any] | None:
         raise Unlisted(f"{path} cannot be read: {error}") from None
     if not (
         isinstance(found, dict)
-        and isinstance(found.get("pid"), int)
+        and type(found.get("pid")) is int
+        and found["pid"] > 0
         and isinstance(found.get("cwd"), str)
     ):
         raise Unlisted(f"{path} is not a Claude Code session as pacenotes reads one")

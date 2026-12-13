@@ -391,3 +391,15 @@ def test_a_worktree_whose_folder_is_gone_holds_the_issue_nowhere(
     _worktrees(fake_git, (MAIN, "develop"), (TREE, "feat-3-underway"), gone=(TREE,))
 
     assert Holders(MAIN).of(_owns, _no_heads).answer == NOT_HERE
+
+
+@pytest.mark.parametrize("pid", ["0", "-1", "true"])
+def test_a_session_file_with_no_process_id_cannot_be_read(
+    claude: Path, pid: str
+) -> None:
+    (claude / "odd.json").write_text(f'{{"pid": {pid}, "cwd": "/x"}}', encoding="utf-8")
+
+    hold = Holders(MAIN).of(_owns, _no_heads)
+
+    assert hold.answer == CANNOT_TELL
+    assert "odd.json is not a Claude Code session" in hold.why
