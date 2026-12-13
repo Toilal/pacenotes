@@ -393,10 +393,12 @@ Without an action, `review` says where the review stands and what comes next:
    a fresh context who checks and sorts its findings.
 2. The findings to settle.
 3. Another pass, the same way, when a critical or major finding the change adds, or a
-   finding a pass reopened, was fixed since the last one. It is on the commits since that pass, or on the whole branch when
-   its commit is no longer in it or the default branch was merged into it since.
-4. Clean. Fixes recorded after the last pass, minor ones no pass reopened, are named in
-   the verdict as fixed without a pass, after the commit that pass reviewed.
+   finding a pass reopened, was fixed since the last one. It is on the commits since
+   that pass, or on the whole branch when its commit is no longer in it or the default
+   branch was merged into it since.
+4. Clean. Fixes recorded after the last pass, minor or pre-existing ones no pass
+   reopened, are named in the verdict as fixed without a pass, after the commit that
+   pass reviewed.
 
 After 5 passes, the user decides: one more (`--extra`), dismiss the fixes not reviewed
 again, or `merge --force`.
