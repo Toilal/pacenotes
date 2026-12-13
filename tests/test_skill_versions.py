@@ -225,3 +225,17 @@ def test_codex_is_told_to_install_the_last_release() -> None:
             r"codex plugin marketplace add \S+", (ROOT / doc).read_text()
         )
         assert commands == ["codex plugin marketplace add Toilal/pacenotes@main"], doc
+
+
+def test_both_assistants_keep_an_issues_worktree_in_the_same_folder() -> None:
+    claude = " ".join(
+        (ROOT / "plugin/skills/issue-implement/SKILL.md").read_text().split()
+    )
+    codex = " ".join(
+        (ROOT / "plugin/codex-skills/issue-implement/SKILL.md").read_text().split()
+    )
+    assert "in its worktree under `.claude/worktrees/` (`git worktree list`" in claude
+    assert "`git worktree add .claude/worktrees/NAME NAME`" in codex
+    assert "`git worktree add -b NAME .claude/worktrees/NAME`" in codex
+    for skill in (ROOT / "plugin/codex-skills").glob("*/SKILL.md"):
+        assert not re.search(r"(?<!claude/)\.worktrees/", skill.read_text()), skill
