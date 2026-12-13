@@ -309,7 +309,10 @@ BASE = "projects/o%2Fr"
 
 
 def _group_gives(
-    fake_glab: FakeGlab, issues: dict[str, str], own: list[str] | None = None
+    fake_glab: FakeGlab,
+    issues: dict[str, str],
+    own: list[str] | None = None,
+    merge_requests: dict[str, str] | None = None,
 ) -> None:
     fake_glab.on(
         "GET",
@@ -331,13 +334,17 @@ def _group_gives(
     )
     listed = [{"key": key, "name": key} for key in [*issues, *(own or [])]]
     fake_glab.on("GET", f"{BASE}/templates/issues", returns=listed)
-    fake_glab.on("GET", f"{BASE}/templates/merge_requests", returns=[])
-    for key, text in issues.items():
-        fake_glab.on(
-            "GET",
-            f"{BASE}/templates/issues/{key}",
-            returns={"name": key, "content": text},
-        )
+    changes = merge_requests or {}
+    fake_glab.on(
+        "GET", f"{BASE}/templates/merge_requests", returns=[{"key": k} for k in changes]
+    )
+    for kind, given in (("issues", issues), ("merge_requests", changes)):
+        for key, text in given.items():
+            fake_glab.on(
+                "GET",
+                f"{BASE}/templates/{kind}/{key}",
+                returns={"name": key, "content": text},
+            )
     tree = [{"name": f"{key}.md", "type": "blob"} for key in own or []]
     fake_glab.on("GET", f"{BASE}/repository/tree", returns=tree)
 
@@ -513,3 +520,40 @@ def test_setup_in_another_language_than_english_writes_over_untold_ones(
     assert main(["setup", "--lang", "fr"]) == 0
 
     assert f"+ {FEATURE} (hides o/.github's)\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("name", "kept"), [("Default", True), ("pacenotes", False)])
+def test_setup_on_gitlab_keeps_a_merge_request_template_gitlab_fills_with(
+    fake_glab: FakeGlab,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    kept: bool,
+) -> None:
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr(hosts, "find", lambda repo: gitlab.GitLab("o/r", "gitlab.com"))
+    _group_gives(fake_glab, {}, merge_requests={name: render(PR, "en", GITLAB_LAYOUT)})
+    fake_glab.on("GET", f"{BASE}/labels", returns=[])
+    fake_glab.on("GET", f"{BASE}/issues", returns=[])
+
+    assert main(["setup"]) == 0
+
+    out = capsys.readouterr().out
+    folder = ".gitlab/merge_request_templates"
+    assert (f"= {folder}/{name}.md (from o/templates)\n" in out) == kept
+    assert (f"+ {folder}/Default.md\n" in out) != kept
+
+
+def test_setup_writes_a_pull_request_template_github_fills_with_none_of(
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    chosen = {
+        "docs/PULL_REQUEST_TEMPLATE/pacenotes.md": render(PR, "en", GITHUB_LAYOUT)
+    }
+    issues = {path: text for path, text in current().items() if path != PR_TEMPLATE}
+    owner_gives(fake_gh, {**issues, **chosen})
+
+    assert main(["setup"]) == 0
+
+    assert f"+ {PR_TEMPLATE}\n" in capsys.readouterr().out
