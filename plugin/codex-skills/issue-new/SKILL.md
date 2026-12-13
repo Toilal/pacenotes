@@ -35,7 +35,7 @@ that blocks.
    template comes from and its language. When it is `not said`, or pacenotes' own in
    another language than the repository's, add `--lang LANG`, the code of the
    repository's, here and in step 6.
-5. Write what is known, and nothing invented, one scratchpad file a section; leave out
+5. Write what is known, and nothing invented, one temporary file outside the checkout a section; leave out
    `readiness` and the sections with nothing to say. `acceptance` holds one criterion a
    line, "When …, then …", checkable, and nothing else. What is open goes to
    `questions`, or to `context` in a bug, with the recommended answer. An open issue it

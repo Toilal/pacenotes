@@ -263,3 +263,10 @@ def test_codex_reads_the_repositorys_rules_in_agents_md_too(name: str) -> None:
     claude = (ROOT / "plugin/skills" / name / "SKILL.md").read_text()
     assert codex.count("`AGENTS.md`, `CLAUDE.md`") == codex.count("`CLAUDE.md`") > 0
     assert "AGENTS.md" not in claude
+
+
+def test_codex_writes_its_temporary_files_outside_the_checkout() -> None:
+    skills = sorted((ROOT / "plugin/codex-skills").glob("*/SKILL.md"))
+    texts = [" ".join(p.read_text().split()) for p in skills]
+    assert not [t for t in texts if "scratchpad" in t]
+    assert sum(t.count("temporary file outside the checkout") for t in texts) == 4

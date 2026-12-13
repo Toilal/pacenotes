@@ -40,7 +40,7 @@ neither the proofs, the findings nor the test results.
 
 - **A pass**, the same each time:
   1. Run `codex review --base BASE`, `BASE` the first commit of the args `next:` gives, and read its findings. Write all its
-     findings verbatim to a scratchpad file, as a JSON list in their own fields
+     findings verbatim to a temporary file outside the checkout, as a JSON list in their own fields
      (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none.
   2. `pacenotes review <N> brief FILE --commit SHA`, as `next:` gives it, opens the pass
      and prints the reviewer's task: give it, verbatim and alone, to a fresh
@@ -61,7 +61,7 @@ neither the proofs, the findings nor the test results.
     each fix is new code to review.
   - Reopened: its fix was the wrong one. Go back to the cause and change the design, by
     removing code when that does it; never one more guard on top. Before its commit,
-    the rule and its cases in a scratchpad file, then
+    the rule and its cases in a temporary file outside the checkout, then
     `pacenotes review <N> check F1 --rule FILE` prints the task of a check: give it,
     verbatim and alone, to a fresh context: a subagent, else `codex exec --sandbox workspace-write` with the task as its only prompt, in the sandbox the skills run in (`<plugin>/README.md`), so that it can record its answer.
     Complete the fix with what it finds missing; it is no pass.

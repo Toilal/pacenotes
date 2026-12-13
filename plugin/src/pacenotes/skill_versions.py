@@ -25,6 +25,7 @@ CODEX_WORDS = {
         "what it was given: the args of the skill that runs it, else the user's request"
     ),
     "${CLAUDE_PLUGIN_ROOT}": "<plugin>",
+    "scratchpad file": "temporary file outside the checkout",
 }
 
 BLOCK = re.compile(

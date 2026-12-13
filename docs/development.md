@@ -36,10 +36,9 @@ uv run python -m pacenotes.skill_versions --check   # what CI and pre-commit run
 What only one assistant must read goes between `<!-- assistant:claude -->` and
 `<!-- /assistant:claude -->`, or the same with `codex`, on lines of their own or within
 a line. Codex's version keeps only `name` and `description` in its front matter, and
-reads "what it was given: the args of the skill that runs it, else the user's
-request" for `$ARGUMENTS` and `<plugin>` for `${CLAUDE_PLUGIN_ROOT}`:
-anything else only Claude Code has goes in a `claude` block, next to the `codex` one
-that stands for it.
+reads its own words for a few of Claude Code's (`CODEX_WORDS` in `skill_versions.py`:
+`$ARGUMENTS`, `${CLAUDE_PLUGIN_ROOT}`, the scratchpad): anything else only Claude Code
+has goes in a `claude` block, next to the `codex` one that stands for it.
 
 To try the Codex version, add the clone as a marketplace in a throwaway Codex home:
 

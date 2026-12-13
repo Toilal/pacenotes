@@ -38,7 +38,7 @@ it; under `autonomy`, it is kept.
 2. **Settle** each point it leaves open: a behaviour, a migration, a compatibility, the
    edge of the scope. For a bug, find the root cause.
 3. **Write** it all into the issue's description, and nowhere else: never a comment.
-   One scratchpad file for each section that changes, all in one call:
+   One temporary file outside the checkout for each section that changes, all in one call:
    `pacenotes section <N> --fill ID=FILE --fill ID=FILE`.
    - Each point settled goes to the section it is about, with why in a few words: the
      behaviour and the approach to `specs` or `description`, a bug's root cause and its
