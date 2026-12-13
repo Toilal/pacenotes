@@ -236,6 +236,9 @@ def test_both_assistants_keep_an_issues_worktree_in_the_same_folder() -> None:
     )
     assert "in its worktree under `.claude/worktrees/` (`git worktree list`" in claude
     assert "`git worktree add .claude/worktrees/NAME NAME`" in codex
-    assert "`git worktree add -b NAME .claude/worktrees/NAME`" in codex
+    assert (
+        "`git worktree add --no-track -b NAME .claude/worktrees/NAME origin/DEFAULT`, "
+        "`DEFAULT` the default branch" in codex
+    )
     for skill in (ROOT / "plugin/codex-skills").glob("*/SKILL.md"):
         assert not re.search(r"(?<!claude/)\.worktrees/", skill.read_text()), skill
