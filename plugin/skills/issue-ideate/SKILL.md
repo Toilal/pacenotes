@@ -19,7 +19,7 @@ option first.
 Arguments: `$ARGUMENTS`: the theme, problem or vague idea to start from; by default, the
 whole project.
 
-Nothing is written to GitHub before the user has chosen.
+Nothing is written to the host before the user has chosen.
 
 Before going against a decision `pacenotes decisions` lists, say when it was taken, on
 which issue and why, then ask whether to keep it, the recommended answer, or go back on

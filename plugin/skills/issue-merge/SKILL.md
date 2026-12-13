@@ -2,7 +2,7 @@
 name: issue-merge
 description: "Land an issue's pull request: branch up to date, checks green, final description, the acceptance and review gates, merge, cleanup. 'merge #12', 'finish the PR', 'land it'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes checks:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Merge an issue's pull request
@@ -14,7 +14,7 @@ uv failing on its folders or its downloads, as in Claude Code's sandbox: show th
 https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
 and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
-option first. What goes to git and GitHub is in the repository's language, without
+option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
@@ -24,9 +24,9 @@ Run in the worktree of the issue's branch.
 
 1. **Up to date**: bring in the default branch as the repository's history does (rebase
    or merge), then `pacenotes pr <N>` pushes.
-2. **Checks**: `gh pr checks --watch`, in the background, until all are green. What the CI
-   does not run, run here. A failing test that passes when run again is flaky: name it in
-   the PR. Any other failure is fixed.
+2. **Checks**: `pacenotes checks <N> --watch`, in the background, until all are green.
+   What the CI does not run, run here. A failing test that passes when run again is
+   flaky: name it in the PR. Any other failure is fixed.
 3. **Description**: `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
    the sections they make wrong or incomplete, and only those:
    `pacenotes pr <N> --fill ID=FILE` (`--body FILE` when it has no section). A behaviour, a

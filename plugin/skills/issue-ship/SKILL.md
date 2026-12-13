@@ -1,6 +1,6 @@
 ---
 name: issue-ship
-description: "Take a ready GitHub issue to its merge: implement it in a worktree, review and fix it in a loop, prove its acceptance criteria, merge it. 'ship #12', 'do ticket #12 and merge it', 'resume #12'."
+description: "Take a ready issue to its merge: implement it in a worktree, review and fix it in a loop, prove its acceptance criteria, merge it. 'ship #12', 'do ticket #12 and merge it', 'resume #12'."
 argument-hint: "<issue number> [autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---

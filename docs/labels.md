@@ -51,7 +51,7 @@ issue-new ──► status:refine ──issue-refine──► status:ready ─�
 - `status:blocked` is for what is outside the issues (an answer, a third party). An
   issue that needs another one first is linked to it on GitHub (*blocked by*:
   `pacenotes set N --blocked-by OTHER`) and waits, whatever its status, until that one
-  is closed.
+  is closed. GitLab has no such link here: its blocking links are a paid plan's.
 
 ## The order of `pacenotes next`
 

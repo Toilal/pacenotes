@@ -14,7 +14,7 @@ uv failing on its folders or its downloads, as in Claude Code's sandbox: show th
 https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
 and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
-option first. What goes to git and GitHub is in the repository's language, without
+option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 An issue is written wholly in its own language (`language:` in what pacenotes prints;
 `not said`: the one its text is in): title, sections, criteria, findings and notes; only

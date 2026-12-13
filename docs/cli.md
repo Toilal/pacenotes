@@ -4,8 +4,12 @@
 pacenotes [--version] COMMAND …
 ```
 
-The commands that reach GitHub take `--repo OWNER/NAME` (default: the repository `gh`
-finds from the current directory) and go through `gh`, with your login. Those that
+The commands that reach the host go through `gh` on GitHub and `glab` on GitLab, with
+your login. The host is the one the name of the checkout's remote says (`origin`, else
+its only remote), else the [`host` key](configuration.md), else the one whose CLI alone
+is logged in to it; nothing telling it, the command stops and says so. They take
+`--repo OWNER/NAME`, a GitLab project by its full path or its address (default: the
+checkout's). Those that
 change something show what they would do and wait for `--apply`, unless they change a
 single issue as asked (`new`, `set`, `check`, `section --fill`), or
 work on the current branch's pull request (`pr`, `merge`).
@@ -39,7 +43,7 @@ all:
   `OLD`, which stays in the repository. An issue that has a label of pacenotes of the
   same group (kind, priority, size, status) keeps it; in the order given, the first
   mapping wins. The plan says, per mapping, how many issues get the label and how many
-  keep theirs. A GitHub default label read as a kind can be mapped too:
+  keep theirs. A host's default label read as a kind can be mapped too:
   `--map enhancement=type:tech` makes those issues technical tasks. A mapping without
   `=`, an `OLD` the repository lacks, a `NEW` that is not pacenotes', or one `OLD`
   mapped twice in a group, is refused before anything changes, and so is an `OLD` that is
@@ -60,7 +64,7 @@ does.
 pacenotes adopt (NUMBER… | --all) [--lang LANG] [--kind {feature,bug,tech}] [--apply]
 ```
 
-Rewrites issues on the template of their kind (their `type:*` label, else GitHub's
+Rewrites issues on the template of their kind (their `type:*` label, else GitHub's default
 `bug`, `enhancement` → feature or `documentation` → tech; or `--kind`), adding the
 `type:*` label when missing, their text
 kept, quoted, in the context section, and shows the language each is then said to be in
@@ -74,8 +78,8 @@ pacenotes next [--limit N] [--json]
 ```
 
 The open issues to take, best first (`next.limit`, 5 by default), then those being built and those
-blocked. An issue blocked by an open one on GitHub (*blocked by*) is never among those to
-take: it is listed with the blocked ones, followed by what it waits on (`waits on #2`),
+blocked. An issue blocked by an open one on GitHub (*blocked by*; GitLab has none here)
+is never among those to take: it is listed with the blocked ones, followed by what it waits on (`waits on #2`),
 until its blockers are closed. `--json` prints
 `{"next": [...], "doing": [...], "blocked": [...]}`, each issue with its `number`,
 `title`, `status`, `priority`, `kind`, `size`, `url` and `waits_on`, its open blockers
@@ -166,7 +170,7 @@ pacenotes set NUMBER [--kind KIND] [--priority PRIORITY] [--size S] [--status ST
 ```
 
 `--blocked-by` links the issue as blocked by those given, on GitHub, `--not-blocked-by`
-removes the links; the changes are printed with the labels' (`+blocked-by:#2`).
+removes the links (GitLab refuses both: its blocking links are a paid plan's); the changes are printed with the labels' (`+blocked-by:#2`).
 
 Sets labels, each replacing the issue's other label of its group (`--kind feature`
 sets `type:feature`). `--status ready` waits for every readiness box ticked and for
@@ -192,7 +196,7 @@ stands: pending, verified (with its proof) or deferred to after deployment (with
 to check it then); lines out of format are reported. With criteria named, marks them.
 On the issue, an emoji says the [kind of proof](templates.md#acceptance-criteria), and
 a test (`path/to/file.ext::name`) links to its line in the checkout's commit, which
-must be on GitHub. `--format` puts lines written by hand (`AC-1 When…`, a list item, a
+must be on the host. `--format` puts lines written by hand (`AC-1 When…`, a list item, a
 sentence) and proofs written `proof: …` in pacenotes' format. `--json` adds what keeps
 the issue from being merged (`blocking`).
 
@@ -204,7 +208,7 @@ An issue's template sections, found by their anchors: without `ID`, each one and
 far it is filled (`filled`, `empty`, or the boxes ticked); with `ID`, its content;
 with `--fill`, replaces the sections named, the rest of the body as it is, in one edit.
 A text with a code block or a comment never closed is refused, naming its file, and
-nothing is written: GitHub would show all that follows it as code. The same goes for
+nothing is written: the host would show all that follows it as code. The same goes for
 `new --fill`.
 
 What `new` and `section --fill` write is [linked to the code](#links-to-the-code); `show`
@@ -216,7 +220,7 @@ A code span that is a reference to the code becomes a link, its text as written:
 `` `path/to/file.ext:12` `` or `` `:12-20` `` to these lines, `` `path/to/file.ext` `` to
 the file, `` `path/to/file.ext::test` `` to the test's line, `` `abc1234` `` to the
 commit. A path has a `/` or an extension. A link opens the file at one commit: in an
-issue, the checkout's `HEAD` when GitHub has it, else the default branch as last fetched;
+issue, the checkout's `HEAD` when the host has it, else the default branch as last fetched;
 in the review, the commit the pass reviewed. A file not in that commit, a hash that is
 neither it nor one before it, a code block, a link already, a checkout of another
 repository or none: the text stays as written. Every section is linked but `acceptance`,
@@ -227,7 +231,7 @@ pacenotes link NUMBER
 ```
 
 Puts the links in what the issue and its review already say, and changes nothing else;
-refused outside a checkout of the repository with a commit GitHub has. It
+refused outside a checkout of the repository with a commit the host has. It
 prints the sections linked, and the review comment when it changed.
 
 ### Decisions
@@ -296,12 +300,12 @@ adds a missing `Closes #NUMBER`.
   pacenotes', or a pull request written without sections. `--fill` is refused there, and
   nothing is pushed.
 
-A text with a code block or a comment never closed is refused before the push: GitHub
+A text with a code block or a comment never closed is refused before the push: the host
 would take what follows it for code or a comment.
 
 It ends with where the description stands: none yet, up to date, or the commits made
 since it was written, neither the merges nor what they brought from the base branch. The
-commit it was written at is in a comment GitHub does not show, set by `--fill` and
+commit it was written at is in a comment the host does not show, set by `--fill` and
 `--body`; when the branch no longer has it, all the branch's commits are given. Sections
 left empty are named.
 
@@ -320,7 +324,7 @@ pacenotes review NUMBER check ID --rule FILE
 The branch's review, kept in one comment on its pull request, marked by an invisible
 `<!-- pacenotes:review -->` and updated in place. That pull request is the one of the
 branch checked out, found by its name, when it closes the issue; elsewhere, the one
-GitHub links to the issue, the newest open one, else the last merged one. Without one,
+the host links to the issue, the newest open one, else the last merged one. Without one,
 nothing is written: `pacenotes pr NUMBER` opens it, or adds the missing `Closes #NUMBER`
 to the branch's own. Issues closed by one pull request share its review, made against
 the spec of each and at the level of the largest. The comment shows where the review
@@ -333,7 +337,7 @@ on a line, which GitHub shows as the code itself, at the commit reviewed. A pane
 unfolded while a finding in it is open; there
 too the open ones come first, the most serious first. The comment is in the language of
 the issue, its fixed words and its findings: `language:` and `brief` name that
-[language](templates.md#languages). A last line GitHub does not show holds the loop's
+[language](templates.md#languages). A last line the host does not show holds the loop's
 state.
 
 Its layout is one file, `plugin/src/pacenotes/review_comment.md`, which says how it is
@@ -417,7 +421,7 @@ Other details of the actions:
     or `important`, which is never minor.
 - **`fix`** settles one finding by its commit, whose subject tells the fix. It refuses a
   commit that already fixes another finding (`--same-as F1` when one change fixes both),
-  and one that GitHub does not have yet, since the comment links to it:
+  and one that the host does not have yet, since the comment links to it:
   `pacenotes pr` pushes it.
 - **Settling** follows the grade: a critical or major finding the change adds is fixed
   with a test, or dismissed with a proof, never filed; only a minor one is skipped.
@@ -430,6 +434,15 @@ Other details of the actions:
 `--json` adds `next` and `blocking`, the reason a merge waits.
 
 ```
+pacenotes checks NUMBER [--watch]
+```
+
+Prints each check of the issue's pull request (on GitLab, the jobs of its merge
+request's last pipeline), its state, `passed`, `failed`, `pending` or `skipped`, and its
+link, then how many and what is left. Exits 0 only when none failed nor is pending;
+`--watch` waits until none is pending.
+
+```
 pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 ```
 
@@ -438,14 +451,17 @@ every acceptance criterion of the issue is verified or deferred and its review h
 critical or major finding of the change open, nor the fix of one waiting to be reviewed
 again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
-reviewed is merged, and `merge` says so. Where GitHub is set to write the description in
-the commit, `merge` gives it without its comments nor the sections left empty, and with
-the co-authors GitHub names. It marks it ready, merges it with `merge.method` when the
+reviewed is merged, and `merge` says so. Where the host is set to write the description
+in the commit (GitLab: a commit template holding `%{description}`), `merge` gives it
+without its comments nor the sections left empty, and with the co-authors GitHub names.
+On GitLab, the methods are the project's (`merge`, semi-linear as `merge`, fast-forward
+as `rebase`) and `squash` unless it never squashes; a running pipeline has the merge
+request merge once it passes, and `merge` says it is not merged yet. It marks it ready, merges it with `merge.method` when the
 configuration sets one, else with the method
 the repository allows that the base branch's last 30 commits use most (merge commits,
 squashed `(#N)` subjects, or a linear history: rebase), and stops when a rule holds it.
 Then checks the issue closed and removes its status, deletes the branch on origin
-(unless GitHub does, or it is a fork's) and pulls the main checkout when it is on the
+(unless the host does, or it is a fork's) and pulls the main checkout when it is on the
 base branch. Run again on a merged pull request, it does the rest.
 
 ## Configuration
@@ -501,4 +517,4 @@ on any error.
 | `issue-implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `issue-refine` |
 | `issue-review` | `review`, `show`, `pr`, `config` | `issue-new` |
 | `issue-verify` | `ac`, `section`, `pr`, `config` | `issue-review` |
-| `issue-merge` | `pr`, `merge`, `config` | `issue-verify`, `issue-review` |
+| `issue-merge` | `pr`, `checks`, `merge`, `config` | `issue-verify`, `issue-review` |

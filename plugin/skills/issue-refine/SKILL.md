@@ -1,6 +1,6 @@
 ---
 name: issue-refine
-description: "Refine a GitHub issue before building it: read the code it touches, settle what it leaves open, fill its sections and have the user validate it. 'refine #12', 'clarify this ticket', 'is #12 ready to build'."
+description: "Refine an issue before building it: read the code it touches, settle what it leaves open, fill its sections and have the user validate it. 'refine #12', 'clarify this ticket', 'is #12 ready to build'."
 argument-hint: "<issue number> [autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes check:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
 ---
@@ -16,7 +16,7 @@ uv failing on its folders or its downloads, as in Claude Code's sandbox: show th
 https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
 and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
-option first. What goes to git and GitHub is in the repository's language, without
+option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 An issue is written wholly in its own language (`language:` in what pacenotes prints;
 `not said`: the one its text is in): title, sections, criteria, findings and notes; only

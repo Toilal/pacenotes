@@ -1,6 +1,6 @@
 # pacenotes
 
-A repository's GitHub issues as the database of its development: thirteen skills set a
+A repository's issues, on GitHub or GitLab, as the database of its development: thirteen skills set a
 repository up, look for ideas with you, audit what is fragile or wrong in it, open an
 issue, show it on one screen, refine it with you, pick the next one, build it in a
 worktree, review and fix it in a loop, prove its acceptance criteria and merge it; two of
@@ -14,12 +14,14 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 
 ## What it runs, reads and stores
 
-- **Runs** `uv run -q --script scripts/pacenotes`, which calls the GitHub
-  CLI `gh` with your login and `git` in your checkout: it reads the repository's
+- **Runs** `uv run -q --script scripts/pacenotes`, which calls the GitHub CLI `gh` or
+  the GitLab CLI `glab` (`glab api`), whichever host the checkout's remote is on, with
+  your login, and `git` in your checkout: it reads the repository's
   settings, labels, issues and comments; when asked, creates or updates pacenotes'
   labels, renames those under an old name (or, when the new one is there already, gives it
   to their issues and pull requests, then deletes the old one), writes and commits the
-  templates of the issues and of the pull requests into `.github/`, writes one line in
+  templates of the issues and of the pull requests into `.github/` (`.gitlab/` on
+  GitLab), writes one line in
   the repository's `CLAUDE.md` saying where the decisions are, committing it never, and,
   when asked, gives pacenotes' labels to the open issues carrying one of the repository's own (`setup`), opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
   boxes of its description (`section --fill`, `check`) and the marks on its acceptance
@@ -29,17 +31,17 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   nothing (`decisions add`),
   pushes the current branch and opens or updates its pull request, whose description
   says in a hidden comment the commit it was written at (`pr`), merges it,
-  deletes its branch on origin and pulls the main checkout (`merge`).
-- The skills also have Claude run `gh` and `git` directly: commits, the CI's checks,
-  as each skill says. When Claude Code's advisor is on, `issue-refine`, `issue-implement`
+  deletes its branch on origin and pulls the main checkout (`merge`), and reads its
+  checks (`checks`).
+- The skills also have Claude run `git` directly, for the commits, as each skill says. When Claude Code's advisor is on, `issue-refine`, `issue-implement`
   and `issue-review` consult it once at the decision each names (unless
   `advisor: false`); none turns it on. `issue-ideate` has it search the web for
   comparable projects. `issue-audit` has it launch one agent per axis, on the model
   `audit.model` names (`fable` unless set), which reads the code, the docs and the
   templates, runs nothing of the application and changes nothing.
 - **Pre-approves** only these command lines: `pacenotes labels`, `next …`, `issues …`, `show …`,
-  `search …`, `template …`, `branch …` and `section …` to read; `decisions …`, which
-  lists the decisions or writes one in the checkout, never on GitHub; `set …`, `check …`,
+  `search …`, `template …`, `branch …`, `section …` and `checks …` to read; `decisions …`, which
+  lists the decisions or writes one in the checkout, never on the host; `set …`, `check …`,
   `section … --fill …`, `ac …` and `review …`, which change one issue's labels,
   readiness boxes, sections, acceptance criteria, or the review comment of its pull
   request. `pr` and `merge` always ask.
@@ -52,7 +54,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `pacenotes.yaml` in Claude Code's folder and `.pacenotes/config.yaml` in the
   repository
   ([docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md)).
-- **Stores** nothing else on the machine: the state is the issues on GitHub, and the
+- **Stores** nothing else on the machine: the state is the issues on their host, and the
   decisions are files of the repository, versioned with its code.
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
   `.pacenotes/config.yaml`, or an issue template carrying pacenotes' marker): at session
@@ -60,9 +62,9 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   with three lines, what is still running, what comes next and what it waits for from
   you; at each stop, `pacenotes hook stop` reads the end of the session's transcript and,
   when that turn called tools and its last message lacks those lines, asks for them
-  once. Neither runs `gh` nor stores anything; `status_block: false` turns them off,
+  once. Neither runs `gh` nor `glab`, nor stores anything; `status_block: false` turns them off,
   and without uv they do nothing.
-- No network request of its own beyond `gh` and uv's downloads.
+- No network request of its own beyond `gh` or `glab` and uv's downloads.
 
 ## In Claude Code's sandbox
 

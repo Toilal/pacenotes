@@ -1,6 +1,6 @@
 ---
 name: issue-new
-description: "Open a GitHub issue in this repository from a bug, an idea or the conversation, on its template and with pacenotes' labels: 'open an issue for this', 'file this bug', 'make a ticket of it', 'note this for later'."
+description: "Open an issue in this repository from a bug, an idea or the conversation, on its template and with pacenotes' labels: 'open an issue for this', 'file this bug', 'make a ticket of it', 'note this for later'."
 argument-hint: "[what the issue is about] [autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes template:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
@@ -14,7 +14,7 @@ uv failing on its folders or its downloads, as in Claude Code's sandbox: show th
 https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
 and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
-option first. What goes to git and GitHub is in the repository's language, without
+option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 An issue is written wholly in its own language (`language:` in what pacenotes prints;
 `not said`: the one its text is in): title, sections, criteria, findings and notes; only

@@ -1,6 +1,6 @@
 ---
 name: issue-next
-description: "Pick the next GitHub issue to work on from the labels: refined first, then by priority, bugs first, smaller first. 'what should I work on', 'next ticket', 'what is left to do', 'show the backlog'."
+description: "Pick the next issue to work on from the labels: refined first, then by priority, bugs first, smaller first. 'what should I work on', 'next ticket', 'what is left to do', 'show the backlog'."
 argument-hint: "[how many to list]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)"]
 ---

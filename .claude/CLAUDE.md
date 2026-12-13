@@ -4,7 +4,8 @@ Guidance for Claude Code (and humans) working in this repository.
 
 ## What this is
 
-`pacenotes` makes a repository's GitHub issues the database of its development. It
+`pacenotes` makes a repository's issues, on GitHub or GitLab, the database of its
+development. It
 ships as a Claude Code plugin named `pacenotes` (thirteen skills, also slash commands
 `/pacenotes:…`) and as a Python CLI (PyPI `pacenotes`) the skills run:
 
@@ -32,7 +33,7 @@ ships as a Claude Code plugin named `pacenotes` (thirteen skills, also slash com
 
 A skill does one thing and hands the rest to another (`Skill` tool) instead of
 restating its rules. It says what to decide, not what the CLI prints or does by itself.
-What several skills must say (how to ask, `autonomy`, what goes to GitHub) is worded the
+What several skills must say (how to ask, `autonomy`, what goes to the host) is worded the
 same in each: `SHARED` in `tests/test_skills.py`.
 
 The state lives in the issues: labels (`docs/labels.md`: kind, priority, size,
@@ -109,6 +110,11 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `github.py` — GitHub, the first adapter: the only code that knows `gh`'s
       arguments, its JSON fields and GitHub's links.
     - `gh.py` — how the adapter runs the `gh` CLI, with the user's login.
+    - `gitlab.py` — GitLab, the second adapter: the only code that knows GitLab's REST
+      API, its fields and its links.
+    - `glab.py` — how that adapter runs `glab api`, with the user's login and host.
+    - `hosts.py` — which adapter a command is given: the name of the checkout's
+      remote, else the `host` key, else the CLI logged in to that host.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.
     - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
@@ -159,17 +165,21 @@ module is imported only when it runs.
   `pacenotes.lock` (`uv lock --script --check` in pre-commit and CI). Python ≥ 3.12:
   every module starts with `from __future__ import annotations` (ruff adds it); the CI
   runs the tests on 3.12.
-- **The host only through its adapter**: outside `github.py` and `gh.py`, no `gh`
-  command, JSON field nor link format of GitHub, and only the adapter imports
-  `gh.py` (`tests/test_host.py`). No token handling, no HTTP of our own. A link
+- **The host only through its adapter**: outside `github.py`, `gh.py`, `gitlab.py`
+  and `glab.py`, no `gh` or `glab` command, JSON field nor link format of a host, and
+  only its adapter imports `gh.py` or `glab.py` (`tests/test_host.py`). A skill names
+  neither host: it says "issue" and "pull request", and the CLI prints the host's words
+  (`host.words`). No token handling, no HTTP of our own. A link
   pacenotes wrote is read back by its own rule: into the repository, at a full
   commit; a closing line names an issue by `#N` or a link ending in `/issues/N`, as
   every host of issues writes it.
-- **Tests never reach GitHub**: the autouse `no_real_gh` fixture refuses any program a
-  test starts without `@pytest.mark.spawns`; the `fake_gh` and `fake_git` fixtures
-  answer `gh` and `git` calls and record them. The tests of the commands go through
-  the GitHub adapter answered by `fake_gh`; those of the port, in
-  `tests/test_host.py`, are written once against it and run against each adapter.
+- **Tests never reach a host**: the autouse `no_real_gh` fixture refuses any program a
+  test starts without `@pytest.mark.spawns`; the `fake_gh`, `fake_glab` and `fake_git`
+  fixtures answer `gh`, `glab api` and `git` calls and record them. The tests of the
+  commands go through the GitHub adapter answered by `fake_gh` (the autouse
+  `github_host`, unless `@pytest.mark.real_host`); those of the port, in
+  `tests/test_host.py`, are written once against it and run against each adapter;
+  `tests/test_gitlab_flow.py` takes an issue from `new` to `merge` on a fake GitLab.
 - **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,
   `<!-- pacenotes:check ID -->`, `<!-- pacenotes:ac AC-n -->` (and the criteria
   format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->`,

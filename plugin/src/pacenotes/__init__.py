@@ -1,5 +1,5 @@
-"""Development skills for Claude Code that keep their state in a repository's GitHub
-issues."""
+"""Development skills for Claude Code that keep their state in a repository's issues,
+on GitHub or GitLab."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 ---
 name: issue-setup
-description: "Set pacenotes up in this repository: its labels on GitHub, its issue and pull request templates in the language chosen, and the open issues rewritten on them. 'set up pacenotes', 'install the issue templates', 'migrate our issues'."
+description: "Set pacenotes up in this repository: its labels on its host, its issue and pull request templates in the language chosen, and the open issues rewritten on them. 'set up pacenotes', 'install the issue templates', 'migrate our issues'."
 argument-hint: "[language code, e.g. en or fr]"
 ---
 
@@ -15,7 +15,7 @@ and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first.
 
-One script does it all, from the repository's checkout: the labels on GitHub, the
+One script does it all, from the repository's checkout: the labels on the host, the
 templates of the issues and of the pull requests, committed, and with `--adopt` the open
 issues rewritten on theirs, their text kept.
 

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pacenotes"
 version = "0.0.0"
-description = "Development skills for Claude Code that keep their state in a repository's GitHub issues"
+description = "Development skills for Claude Code that keep their state in a repository's GitHub or GitLab issues"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

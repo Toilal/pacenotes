@@ -1,6 +1,6 @@
 ---
 name: issue-implement
-description: "Build a refined GitHub issue in a Claude worktree: its branch, the change with its tests, a draft pull request from the first commit. 'implement #12', 'code this ticket', 'start on #12'."
+description: "Build a refined issue in a Claude worktree: its branch, the change with its tests, a draft pull request from the first commit. 'implement #12', 'code this ticket', 'start on #12'."
 argument-hint: "<issue number> [autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes branch:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
 ---
@@ -14,7 +14,7 @@ uv failing on its folders or its downloads, as in Claude Code's sandbox: show th
 https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
 and stop.
 Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
-option first. What goes to git and GitHub is in the repository's language, without
+option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended

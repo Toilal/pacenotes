@@ -1,9 +1,10 @@
 # pacenotes
 
-**Your repository's GitHub issues, as the notes Claude Code drives by.**
+**Your repository's issues, as the notes Claude Code drives by.**
 
 In a rally, the co-driver reads the pace notes and the driver takes each bend as they
-say. pacenotes gives Claude Code the same notes: the repository's GitHub issues. An
+say. pacenotes gives Claude Code the same notes: the repository's issues, on GitHub or
+GitLab. An
 issue's description is the spec of a piece of work, with what was decided, its labels say
 what it is and where it stands, and one comment on its pull request keeps how the work
 was reviewed. Thirteen skills read and write them:
@@ -50,8 +51,10 @@ From Claude Code:
 /plugin install pacenotes --marketplace Toilal/pacenotes
 ```
 
-It needs the [GitHub CLI](https://cli.github.com) 2.94 or newer, logged in
-(`gh auth login`), and [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17 or newer,
+It needs, logged in, the [GitHub CLI](https://cli.github.com) 2.94 or newer
+(`gh auth login`) for a repository on GitHub, or the
+[GitLab CLI](https://gitlab.com/gitlab-org/cli) (`glab auth login`) for a project on
+GitLab, and [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17 or newer,
 which runs its Python code: at the first run, uv downloads Python 3.12 or newer if the
 machine has none, and the libraries the plugin asks for, and keeps them in its own
 folders (`uv cache dir`, `uv python dir`); the runs after it need no network. Then, in

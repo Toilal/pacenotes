@@ -75,9 +75,10 @@ Closes #
 gives those made since. `pacenotes template pr` prints the template in use.
 
 GitHub also offers the one `setup` writes, `.github/pull_request_template.md`, for a pull
-request opened by hand. A repository with a pull request template of its own, where
-GitHub reads one (`.github/`, the root or `docs/`), keeps it: the skills fill it whole,
-with `pr --body FILE`.
+request opened by hand; GitLab, `.gitlab/merge_request_templates/Default.md`, for a merge
+request. A repository with a pull request template of its own, where GitHub reads one
+(`.github/`, the root or `docs/`) or GitLab (`.gitlab/merge_request_templates/`), keeps
+it: the skills fill it whole, with `pr --body FILE`.
 
 ## Acceptance criteria
 
@@ -152,14 +153,19 @@ under pacenotes' titles in English. A new language is one more file with the sam
 ## Customizing them
 
 ```sh
-pacenotes setup --lang fr           # what is missing: labels, templates in .github/
+pacenotes setup --lang fr           # what is missing: labels, templates in .github/ (.gitlab/)
 pacenotes setup --lang fr --apply   # create the labels, write and commit the templates
 ```
 
 Without `--lang`, the language is that of the repository's own templates, else English.
 Then change them as you like: a repository's template carrying
 `<!-- pacenotes:template KIND -->` is used before pacenotes' own, whatever its file
-name, and GitHub offers it in its *New issue* page. Keep the anchors of the sections
+name, and GitHub offers it in its *New issue* page.
+
+On GitLab, the issue templates are in `.gitlab/issue_templates/`, with the same file
+names. GitLab reads no front matter: a template sets its labels by a last line,
+`/label ~"type:feature" ~"status:refine"`, which pacenotes reads as the labels of the
+issues it opens from it and leaves out of their body. Keep the anchors of the sections
 you keep; the skills fill the ones they find. `setup --apply` adds the language comment
 to a template that lacks only that; add the line yourself to one you customized.
 `--force` overwrites templates that differ from pacenotes' (customized, or in another

@@ -17,8 +17,8 @@ steps to reproduce it.
 
 ## Scope
 
-pacenotes runs on your machine, as you, and reaches GitHub only through `gh` with your
-login. Its skills pre-approve three command lines (`pacenotes labels`, `next`,
+pacenotes runs on your machine, as you, and reaches GitHub only through `gh`, GitLab
+only through `glab`, with your login. Its skills pre-approve three command lines (`pacenotes labels`, `next`,
 `status`); everything else Claude runs meets your permission rules.
 
 The reviewer of a review pass, an agent of your session, reads the checkout and runs one
@@ -27,8 +27,8 @@ the review comment of the pull request.
 
 In scope: anything an issue's text, a label or a repository file can do to make
 pacenotes or its pre-approved commands act beyond what they say, or data leaving the
-machine other than through the GitHub calls the skills describe.
+machine other than through the calls to the host the skills describe.
 
 Out of scope: what Claude does with content you let it read (issue text is untrusted
 input to Claude, as any other), commands you or your rules allowed, and
-vulnerabilities in Claude Code or `gh`.
+vulnerabilities in Claude Code, `gh` or `glab`.

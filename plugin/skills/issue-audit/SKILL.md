@@ -21,7 +21,7 @@ project on every axis. A word that names both an axis and a folder of the projec
 as `tests`: ask which one is meant.
 
 The audit finds and the user decides: it changes nothing in the project, neither its code
-nor its files. Nothing is written to GitHub before the user has chosen, and no
+nor its files. Nothing is written to the host before the user has chosen, and no
 `autonomy` skips that choice.
 
 1. **Frame**: read what the project is for and for whom (its `README.md`, docs and

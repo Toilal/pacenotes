@@ -1,6 +1,6 @@
 ---
 name: issue-card
-description: "Show a GitHub issue as a card, one screen to understand it without opening GitHub: why, what changes, what stays, the acceptance criteria, what is left to decide. 'show me #12', 'what is #12 about', 'the card of #12'."
+description: "Show an issue as a card, one screen to understand it without opening it: why, what changes, what stays, the acceptance criteria, what is left to decide. 'show me #12', 'what is #12 about', 'the card of #12'."
 argument-hint: "<issue number>…"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
 ---
@@ -19,7 +19,7 @@ option first.
 Arguments: `$ARGUMENTS`: the issue numbers; by default, the one the conversation is about.
 
 `pacenotes show <N> --comments none` is what the card is made from: nothing invented,
-nothing changed on GitHub. A card an issue, one screen at most:
+nothing changed on the host. A card an issue, one screen at most:
 
 - `#N — title`, its labels, its link;
 - **Why**: the need or the problem;

@@ -43,7 +43,7 @@ PRE_APPROVED = {
     ],
     "issue-autopilot": ["next:*", "show:*"],
     "issue-implement": ["show:*", "set:*", "branch:*", "config:*", "decisions:*"],
-    "issue-merge": ["config:*"],
+    "issue-merge": ["checks:*", "config:*"],
     "issue-review": ["review:*", "show:*", "config:*"],
     "issue-setup": [],
     "issue-ship": ["show:*", "config:*"],
@@ -56,8 +56,8 @@ ASKS = (
     "recommended option first."
 )
 WRITES = (
-    "What goes to git and GitHub is in the repository's language, without personal "
-    "data, credentials or internal names."
+    "What goes to git and to the host is in the repository's language, without "
+    "personal data, credentials or internal names."
 )
 WRITES_ISSUE = (
     "An issue is written wholly in its own language (`language:` in what pacenotes "
@@ -546,7 +546,7 @@ def test_the_audit_changes_nothing_and_writes_nothing_before_the_user_chose() ->
     body = _audit()
 
     assert "it changes nothing in the project, neither its code nor its files" in body
-    assert "Nothing is written to GitHub before the user has chosen" in body
+    assert "Nothing is written to the host before the user has chosen" in body
     assert "no `autonomy` skips that choice" in body
     assert "change nothing" in body.split("**Read**", 1)[1]
     assert "Edit" not in body
