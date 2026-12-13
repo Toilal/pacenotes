@@ -806,3 +806,15 @@ def test_implement_takes_the_worktree_made_for_the_issue_as_it_is(
         version == "skills"
     )
     assert body.count("`DEFAULT` the default branch") == 1
+
+
+def test_merge_removes_a_worktree_entered_by_its_path_with_git() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "merge" / "SKILL.md").split())
+
+    assert (
+        "Removing it is `ExitWorktree` with `remove` (`discard_changes: true` only "
+        "when all it holds is merged); one entered by its path, which `ExitWorktree` "
+        "does not remove, is left with `keep`, then `git worktree remove` on its "
+        "folder (`--force` only when all it holds is merged), then `git branch -D` on "
+        "its branch" in body
+    )

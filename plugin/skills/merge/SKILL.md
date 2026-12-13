@@ -41,7 +41,9 @@ Run in the worktree of the issue's branch.
    - A rule of the repository holds the PR: stop, and say which.
 4. **Clean up**: `pacenotes config merge.worktree` says what becomes of the worktree:
    `ask` to remove it, `remove` it, or `keep` it. Removing it is `ExitWorktree` with
-   `remove` (`discard_changes: true` only when all it holds is merged), then
+   `remove` (`discard_changes: true` only when all it holds is merged); one entered by its
+   path, which `ExitWorktree` does not remove, is left with `keep`, then `git worktree
+   remove` on its folder (`--force` only when all it holds is merged), then
    `git branch -D` on its branch. Never touch another session's.
 
 Code changed here, by a fix, goes through the `pacenotes:review` skill before the merge.
