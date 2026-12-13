@@ -22,7 +22,7 @@ from pacenotes.host import (
     need,
 )
 from pacenotes.review import ReviewError, verdict
-from pacenotes.templates import blank_description
+from pacenotes.templates import Inherits, blank_description
 
 METHODS = ("squash", "rebase", "merge")
 TRAILERS = re.compile(r"(?:[A-Za-z][\w-]*: \S.*(?:\n|\Z))+")
@@ -78,7 +78,7 @@ def _merge(host: Host, number: int, chosen: str, settings: Settings, body: str) 
     if chosen not in settings.describing:
         host.merge(number, chosen)
         return
-    blank = blank_description(Path.cwd(), host.layout)
+    blank = blank_description(Path.cwd(), host.layout, Inherits(host.inherited))
     message = commit_message(body.replace("\r\n", "\n"), blank)
     credits = _credits(host, number, chosen)
     if credits and not message.rstrip().endswith(credits):

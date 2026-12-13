@@ -8,10 +8,11 @@ from urllib.parse import quote
 
 import pytest
 
-from pacenotes import github, gitlab, hosts
+from pacenotes import description, github, gitlab, hosts
 from pacenotes.cli import main
-from pacenotes.commands import labels
-from pacenotes.host import HostError, Inheritance, InheritedTemplate
+from pacenotes.commands import labels, merge
+from pacenotes.description import with_closes
+from pacenotes.host import HostError, Inheritance, InheritedTemplate, Settings
 from pacenotes.schema import LABELS, Label
 from pacenotes.templates import (
     GITHUB_LAYOUT,
@@ -429,3 +430,51 @@ def test_setup_writes_them_all_when_github_would_hide_those_inherited(
     assert f"+ {FEATURE} (hides o/.github's)\n" in out
     assert f"+ {ISSUES.as_posix()}/tech.md\n" in out
     assert f"= {PR_TEMPLATE} (from o/.github)\n" in out
+
+
+class Merging:
+    """A host that merges, writing the description in the commit."""
+
+    layout = GITHUB_LAYOUT
+
+    def __init__(self, inheritance: Inheritance) -> None:
+        self.inheritance = inheritance
+        self.message: str | None = None
+
+    def inherited(self) -> Inheritance:
+        return self.inheritance
+
+    def merge_message(self, number: int, method: str) -> str:
+        return ""
+
+    def merge(self, number: int, method: str, message: str | None = None) -> None:
+        self.message = message
+
+
+@pytest.mark.parametrize("where", ["inherited", "own", "none"])
+def test_the_merge_commit_leaves_out_what_the_template_in_use_shows(
+    tmp_path: Path, where: str
+) -> None:
+    template = render(PR, "en", GITHUB_LAYOUT).replace(
+        "\n### ⚠️ To know\n", "\n### ⚠️ To know\n\nNothing to report.\n"
+    )
+    inheritance = Inheritance()
+    if where == "inherited":
+        inheritance = Inheritance(
+            "o/.github", (InheritedTemplate(PR_TEMPLATE, template, True),)
+        )
+    elif where == "own":
+        (tmp_path / ".git").mkdir()
+        (tmp_path / PR_TEMPLATE).parent.mkdir()
+        (tmp_path / PR_TEMPLATE).write_text(template, encoding="utf-8")
+    else:
+        template = render(PR, "en", GITHUB_LAYOUT)
+    body = with_closes(
+        description.fill(template, {"brief": "Trips."}, template, False), 7
+    )
+    host = Merging(inheritance)
+    settings = Settings("develop", frozenset({"squash"}), frozenset({"squash"}))
+
+    merge._merge(host, 9, "squash", settings, body)  # type: ignore[arg-type]
+
+    assert host.message == "### 🗣️ In short\n\nTrips.\n\nCloses #7\n"
