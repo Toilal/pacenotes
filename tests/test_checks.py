@@ -15,6 +15,9 @@ def world(fake_gh: FakeGh, fake_git: FakeGit) -> GitHubWorld:
     world.issue(5, closed_by=[9])
     world.change_request(9, head="trips", closes=[5])
     fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_gh.on(
+        "repo", "view", "--json", "nameWithOwner", returns={"nameWithOwner": "o/r"}
+    )
     return world
 
 

@@ -92,6 +92,10 @@ class World(Protocol):
         """The checks of the change request's last commit."""
         ...
 
+    def ran_before(self, number: int) -> None:
+        """A CI ran on an earlier commit of the change request, none on its last."""
+        ...
+
     def written(self) -> list[tuple[Any, ...]]: ...
 
 
@@ -280,6 +284,17 @@ class GitHubWorld:
             self.fake.on("pr", "checks", str(number), returns=found)
         else:
             self.fake.on("pr", "checks", str(number), fails="no checks reported")
+            self.earlier_checks(None)
+
+    def ran_before(self, number: int) -> None:
+        self.fake.on("pr", "checks", str(number), fails="no checks reported")
+        self.earlier_checks("SUCCESS", None)
+
+    def earlier_checks(self, *rollups: str | None) -> None:
+        nodes = [{"commit": {"statusCheckRollup": r and {"state": r}}} for r in rollups]
+        pull = {"commits": {"nodes": nodes}}
+        query = ("api", "graphql", "-f", f"query={github.EARLIER_CHECKS}")
+        self.fake.on(*query, returns={"data": {"repository": {"pullRequest": pull}}})
 
     def written(self) -> list[tuple[Any, ...]]:
         found: list[tuple[Any, ...]] = []
@@ -525,6 +540,10 @@ class GitLabWorld:
         self.fake.on("GET", f"{self.BASE}/merge_requests/{number}", returns=item)
         self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/jobs", returns=jobs)
         self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/bridges", returns=[])
+
+    def ran_before(self, number: int) -> None:
+        self.checks(number, Check("tests", "passed"))
+        self.requests[number]["head_pipeline"]["sha"] = SHA
 
     def written(self) -> list[tuple[Any, ...]]:
         found: list[tuple[Any, ...]] = []
@@ -1009,3 +1028,12 @@ def test_a_host_error_is_said_by_the_cli(
     assert main(["check", "5", "--all"]) == 1
 
     assert capsys.readouterr().err == "pacenotes: the host is down\n"
+
+
+def test_a_ci_seen_on_the_change_request_but_not_on_its_last_commit_is_no_answer(
+    world: World,
+) -> None:
+    world.change_request(9, head="trips")
+    world.ran_before(9)
+
+    assert world.host().checks(9) is None

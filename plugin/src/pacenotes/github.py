@@ -50,6 +50,11 @@ MERGE_TEXT = (
     "query($id:ID!,$method:PullRequestMergeMethod!){node(id:$id){"
     "... on PullRequest{viewerMergeBodyText(mergeType:$method)}}}"
 )
+EARLIER_CHECKS = (
+    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,"
+    "name:$name){pullRequest(number:$number){commits(last:100){nodes{commit{"
+    "statusCheckRollup{state}}}}}}}"
+)
 CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
 RUN = re.compile(r"https://\S+/actions/runs/\d+")
 BUCKETS = {"pass": PASSED, "fail": FAILED, "cancel": FAILED, "skipping": SKIPPED}
@@ -372,13 +377,25 @@ class GitHub:
     def delete_comment(self, comment: Comment) -> None:
         gh.api(_comment_path(comment), self.repo, "-X", "DELETE", "--silent")
 
+    def _ci_seen(self, number: int) -> bool:
+        """Whether a check or a status was reported on one of the pull request's
+        commits."""
+        owner, name = gh.repo_name(self.repo).split("/", 1)
+        asked = {"query": EARLIER_CHECKS, "owner": owner, "name": name}
+        fields = [a for key, value in asked.items() for a in ("-f", f"{key}={value}")]
+        answer = gh.run_json(["api", "graphql", *fields, "-F", f"number={number}"])
+        pull = answer["data"]["repository"]["pullRequest"]
+        return any(
+            node["commit"]["statusCheckRollup"] for node in pull["commits"]["nodes"]
+        )
+
     def checks(self, number: int) -> list[Check] | None:
         listed = ["pr", "checks", str(number), "--json", "name,bucket,link"]
         try:
             found = gh.run(listed, self.repo, accept={CHECKS_FAILING, CHECKS_PENDING})
         except gh.GhError as error:
             if "no checks reported" in str(error):
-                return []
+                return None if self._ci_seen(number) else []
             raise
         return [
             Check(
