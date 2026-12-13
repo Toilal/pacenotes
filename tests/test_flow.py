@@ -313,6 +313,10 @@ def test_pr_refuses_the_default_branch(
     [
         ("a\tfeat: x\nb\tfix: y\n", "rebase"),
         ("a\tfeat: x (#4)\nb\tfix: y (#3)\nc\tchore\n", "squash"),
+        (
+            "a\tfeat: x (change request 4)\nb\tfix: y (change request 3)\nc\tz\n",
+            "squash",
+        ),
         ("a b\tMerge pull request #4\nc d\tMerge #3\ne\tfix\n", "merge"),
     ],
 )

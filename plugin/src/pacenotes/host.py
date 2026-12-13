@@ -49,14 +49,17 @@ class ChangeRequest:
 class Settings:
     """The repository's settings pacenotes follows: the merge methods it allows
     (`squash`, `rebase`, `merge`), those for which it writes the description in the
-    merge commit, whether it deletes a branch once merged, the method it offers first
-    ('' when it says none)."""
+    merge commit, whether that description keeps its lines closing issues, whether it
+    deletes a branch once merged, the method it offers first ('' when it says none).
+    The closing lines are left out where the host's numbers are not those the remote's
+    host would read in a commit."""
 
     default_branch: str
     methods: frozenset[str] = frozenset()
     describing: frozenset[str] = frozenset()
     deletes_merged: bool = False
     preferred: str = ""
+    closing_in_commit: bool = True
 
 
 @dataclass(frozen=True)

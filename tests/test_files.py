@@ -5,6 +5,7 @@ is committed."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import threading
@@ -628,8 +629,8 @@ def test_an_issue_goes_from_new_to_merge_with_no_remote_and_only_git(
     assert (
         subjects[0]
         == {
-            "squash": "feat: trips (#2)",
-            "merge": "Merge change request #2 from feat-1-trips",
+            "squash": "feat: trips (change request 2)",
+            "merge": "Merge branch 'feat-1-trips'",
             "rebase": "feat: trips",
         }[method]
     )
@@ -688,10 +689,33 @@ def test_with_an_origin_the_branch_and_the_base_are_pushed(
     assert "feat-1-trips deleted on origin" in out
     assert (
         git.run(["log", "-1", "--format=%s", "main"], bare).strip()
-        == "feat: trips (#2)"
+        == "feat: trips (change request 2)"
     )
     with pytest.raises(git.GitError):
         git.run(["rev-parse", "--verify", "refs/heads/feat-1-trips"], bare)
+
+
+@pytest.mark.parametrize("method", ["squash", "merge"])
+def test_a_merge_pushed_to_origin_names_none_of_the_files_numbers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    brief = tmp_path / "brief.md"
+    brief.write_text("Trips are listed.\n", encoding="utf-8")
+    assert main(["pr", "1", "--fill", f"brief={brief}"]) == 0
+    assert "Closes #1" in Files(root / files.FOLDER).change_request(2).body
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+
+    assert main(["merge", "1", "--method", method]) == 0
+
+    message = git.run(["log", "-1", "--format=%B", "main"], tmp_path / "origin.git")
+    assert "Trips are listed." in message
+    assert re.search(r"#\d", message) is None
+    assert Files(root / files.FOLDER).issue(1).state == "closed"
 
 
 def test_a_merge_with_the_base_checked_out_nowhere_uses_a_worktree_of_its_own(
@@ -791,7 +815,10 @@ def test_a_squash_merges_a_base_the_checkout_has_only_from_origin(
     assert main(["merge", "1", "--method", "squash"]) == 0
 
     bare = tmp_path / "origin.git"
-    assert git.run(["log", "-1", "--format=%s", "main"], bare) == "feat: trips (#2)\n"
+    assert (
+        git.run(["log", "-1", "--format=%s", "main"], bare)
+        == "feat: trips (change request 2)\n"
+    )
 
 
 def test_the_merge_closes_the_issues_the_description_closes_as_edited_by_hand(
@@ -922,8 +949,8 @@ def test_a_merge_passes_a_commit_hook_that_checks_the_convention(
     assert (
         subject
         == {
-            "squash": "feat: trips (#2)",
-            "merge": "Merge change request #2 from feat-1-trips",
+            "squash": "feat: trips (change request 2)",
+            "merge": "Merge branch 'feat-1-trips'",
             "rebase": "fix: trips again",
         }[method]
     )
@@ -956,4 +983,4 @@ def test_a_squash_of_signed_commits_shown_with_their_signature_keeps_their_subje
     assert main(["merge", "1", "--method", "squash"]) == 0
 
     subject = git.run(["log", "-1", "--no-show-signature", "--format=%s", "main"], root)
-    assert subject == "feat: trips (#2)\n"
+    assert subject == "feat: trips (change request 2)\n"

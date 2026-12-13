@@ -1034,6 +1034,19 @@ def test_the_message_of_a_commit_holds_what_github_shows() -> None:
     )
 
 
+def test_the_message_of_a_commit_can_leave_out_what_closes_issues() -> None:
+    body = description.fill(
+        body_for(PR, "en", Path("/"))[0].replace("Closes #", "Closes #7"),
+        {"brief": "Trips, as #3 asked."},
+        "",
+        with_cause=False,
+    )
+
+    assert description.commit_message(body, render(PR), closing=False) == (
+        "### 🗣️ In short\n\nTrips, as #3 asked.\n"
+    )
+
+
 def _merged(
     fake_gh: FakeGh,
     fake_git: FakeGit,

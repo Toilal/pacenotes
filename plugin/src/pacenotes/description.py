@@ -235,14 +235,15 @@ def _end_with_a_blank_line(part: Part) -> None:
         part.text = part.text.rstrip() + "\n\n"
 
 
-def commit_message(body: str, template: str) -> str:
+def commit_message(body: str, template: str, *, closing: bool = True) -> str:
     """The description as a commit's message: without its comments, what is left as the
-    template has it nor the lines between sections."""
+    template has it nor the lines between sections; without the lines closing issues
+    unless `closing`."""
     own = [part.id for part in _own(body, template)]
     texts = []
     for part in _parts(body):
         section = part.section()
-        if part.id == CLOSES or (not part.id and "" in own):
+        if (part.id == CLOSES and closing) or (not part.id and "" in own):
             texts.append(_visible(part.text))
         elif part.id in own:
             texts.append(_visible(f"{section.heading}\n\n{section.content}"))

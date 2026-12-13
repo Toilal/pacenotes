@@ -589,7 +589,9 @@ class Files:
                 default = git.branch(root)
             except git.GitError as error:
                 raise HostError(f"the default branch cannot be told: {error}") from None
-        return Settings(default, METHODS, frozenset({"squash", "merge"}))
+        return Settings(
+            default, METHODS, frozenset({"squash", "merge"}), closing_in_commit=False
+        )
 
     def links(self, issue_url: str | None = None) -> FilesAddresses:
         return FilesAddresses()
@@ -838,11 +840,12 @@ class Files:
 
     def _subject(self, change: _Change, method: str) -> str:
         """The merge's subject. A squash takes the one the branch's first commit was
-        written with, which the repository's commit hooks already passed."""
+        written with, which the repository's commit hooks already passed. Neither says
+        `#N`: the remote's host would read it as one of its own."""
         if method == "squash":
             first = next(iter(self._subjects(change)), change.title or change.branch)
-            return f"{first} (#{change.number})"
-        return f"Merge {self.words.of(change.number)} from {change.branch}"
+            return f"{first} (change request {change.number})"
+        return f"Merge branch '{change.branch}'"
 
     def merge_message(self, number: int, method: str) -> str:
         change = self._one_change(number)

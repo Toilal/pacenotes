@@ -26,7 +26,7 @@ from pacenotes.templates import Inherits, blank_description
 
 METHODS = ("squash", "rebase", "merge")
 TRAILERS = re.compile(r"(?:[A-Za-z][\w-]*: \S.*(?:\n|\Z))+")
-SQUASHED = re.compile(r"\(#\d+\)$")
+SQUASHED = re.compile(r"\((?:#|change request )\d+\)$")
 CLOSE_WAIT = (1, 2, 3, 4)
 
 
@@ -85,7 +85,9 @@ def _merge(host: Host, number: int, chosen: str, settings: Settings, body: str) 
         host.merge(number, chosen)
         return
     blank = blank_description(Path.cwd(), host.layout, Inherits(host.inherited))
-    message = commit_message(body.replace("\r\n", "\n"), blank)
+    message = commit_message(
+        body.replace("\r\n", "\n"), blank, closing=settings.closing_in_commit
+    )
     credits = _credits(host, number, chosen)
     if credits and not message.rstrip().endswith(credits):
         message = f"{message.rstrip()}\n\n{credits}\n"
