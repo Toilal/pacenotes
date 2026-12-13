@@ -36,7 +36,7 @@ Run in the worktree of the issue's branch.
      review is not clean (the `pacenotes:review` skill). `--force` is the user's call,
      never yours.
    - It refuses a branch behind its base, as when another merge landed meanwhile: back
-     to step 1.
+     to step 1, once. Refused again: stop, and say the base keeps moving.
    - A rule of the repository holds the PR: stop, and say which.
 4. **Clean up**: `pacenotes config merge.worktree` says what becomes of the worktree:
    `ask` to remove it, `remove` it, or `keep` it. Removing it is `git worktree remove` on its folder (`--force` only when all it holds is merged), then

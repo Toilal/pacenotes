@@ -685,7 +685,10 @@ def test_merge_brings_the_branch_up_to_date_through_update_first(
         in body
     )
     assert "It refuses a branch behind its base" in body
-    assert "back to step 1." in body
+    assert (
+        "back to step 1, once. Refused again: stop, and say the base keeps moving."
+        in body
+    )
     assert "pacenotes checks" not in body
 
 
