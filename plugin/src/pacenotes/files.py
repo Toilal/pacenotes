@@ -841,7 +841,8 @@ class Files:
             change.state, change.merged_at = MERGED, _now()
             issues = self._all()
             change.closes = self._closing(change.body)
-            closed = [issues[n] for n in change.closes]
+            into_default = change.base == self.settings().default_branch
+            closed = [issues[n] for n in change.closes if into_default]
             for stored in closed:
                 if stored.state == OPEN:
                     stored.state, stored.closed = CLOSED, change.merged_at

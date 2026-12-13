@@ -803,3 +803,23 @@ def test_the_merge_closes_the_issues_the_description_closes_as_edited_by_hand(
     assert main(["merge", "1", "--method", "merge"]) == 0
 
     assert [Files(folder).issue(n).state for n in (1, 3)] == ["closed", "closed"]
+
+
+def test_a_merge_into_another_branch_than_the_default_closes_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    folder = root / files.FOLDER
+    assert main(["new", "feature", "--title", "Stacked"]) == 0
+    git.run(["branch", "feat-0-below"], root)
+    git.run(["branch", "feat-1-above"], root)
+    files_repo.change(folder, 2, head="feat-1-above", base="feat-0-below")
+    git.commit(folder, [folder / files.CHANGES], "change request #2", hooks=False)
+    Files(folder).edit_change_request(2, body="Closes #1\n")
+
+    Files(folder).merge(2, "merge")
+
+    assert Files(folder)._one_change(2).state == "merged"
+    assert Files(folder).issue(1).state == "open"
