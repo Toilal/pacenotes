@@ -364,3 +364,16 @@ def test_the_issues_branch_starts_with_an_empty_commit_of_its_own(repo: Path) ->
     with pytest.raises(git.GitError):
         git.run(["merge-base", "main", files.BRANCH], repo)
     assert _log(folder) == ["pacenotes: the issues"]
+
+
+def test_link_runs_without_change_requests(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = repo / files.FOLDER
+    body = "<!-- pacenotes:section specs -->\n## Specs\n\nIn `README.md`.\n"
+    files_repo.write(folder, 1, title="One", body=body)
+
+    assert main(["link", "1"]) == 0
+
+    assert "#1: no link to add in the issue" in capsys.readouterr().out
+    assert Files(folder)._read(folder / "1-issue.md").body == body

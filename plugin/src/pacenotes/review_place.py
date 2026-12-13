@@ -7,7 +7,7 @@ from pacenotes import comments, git
 from pacenotes.commands import pr
 from pacenotes.config import for_checkout
 from pacenotes.description import closes
-from pacenotes.host import CLOSED, MERGED, OPEN, ChangeRequest, Host
+from pacenotes.host import CHANGE_REQUESTS, CLOSED, MERGED, OPEN, ChangeRequest, Host
 from pacenotes.issues import Comment, Issue
 from pacenotes.review import Review, ReviewError
 from pacenotes.review_comment import MARKER, of_comment
@@ -18,7 +18,9 @@ Place = Issue | ChangeRequest
 def pull_request(number: int, item: Issue, host: Host) -> ChangeRequest | None:
     """The change request that keeps the review of issue `number`: the one of the
     branch checked out here when it closes the issue, else the one the host links to
-    the issue, the newest open one or the last merged one."""
+    the issue, the newest open one or the last merged one; none on a host without."""
+    if CHANGE_REQUESTS in host.lacks:
+        return None
     linked = set(item.closed_by)
     own = _of_branch(host)
     if own and own.state != CLOSED:
