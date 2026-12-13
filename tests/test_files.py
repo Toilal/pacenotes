@@ -805,6 +805,26 @@ def test_the_merge_closes_the_issues_the_description_closes_as_edited_by_hand(
     assert [Files(folder).issue(n).state for n in (1, 3)] == ["closed", "closed"]
 
 
+def test_the_merge_leaves_an_issue_already_closed_as_it_was(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    folder = root / files.FOLDER
+    files_repo.write(folder, 3, title="Done", state="closed")
+    git.commit(folder, [folder], "#3 closed", hooks=False)
+    before = (folder / "3-issue.md").read_text(encoding="utf-8")
+    path = folder / files.CHANGES / "2" / files.CHANGE
+    path.write_text(path.read_text(encoding="utf-8") + "Closes #3\n", encoding="utf-8")
+
+    assert main(["merge", "1", "--method", "merge"]) == 0
+
+    assert (folder / "3-issue.md").read_text(encoding="utf-8") == before
+
+
 def test_a_merge_into_another_branch_than_the_default_closes_nothing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

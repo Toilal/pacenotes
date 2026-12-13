@@ -842,10 +842,13 @@ class Files:
             issues = self._all()
             change.closes = self._closing(change.body)
             into_default = change.base == self.settings().default_branch
-            closed = [issues[n] for n in change.closes if into_default]
+            closed = [
+                issues[n]
+                for n in change.closes
+                if into_default and issues[n].state == OPEN
+            ]
             for stored in closed:
-                if stored.state == OPEN:
-                    stored.state, stored.closed = CLOSED, change.merged_at
+                stored.state, stored.closed = CLOSED, change.merged_at
             self._save_change(change, f"merged ({method})", closed)
         if pushed:
             raise HostError(
