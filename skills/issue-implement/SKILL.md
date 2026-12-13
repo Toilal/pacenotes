@@ -50,13 +50,13 @@ it; under `autonomy`, it is kept.
    without an open pull request: stop and say so, whether their work goes on is the
    user's to tell. Told it does: continue on it as on a pull request's branch. Told it
    is over: name it as below, with `--new`. Otherwise its name is the one the
-   repository's `CLAUDE.md` or `CONTRIBUTING.md` writes as a rule, else `pacenotes
+   repository's <!-- assistant:codex -->`AGENTS.md`, <!-- /assistant:codex -->`CLAUDE.md` or `CONTRIBUTING.md` writes as a rule, else `pacenotes
    branch <N> --desc WORDS`, `WORDS` a few in the repository's language (`pacenotes
    branch <N> OTHER` for several issues on one branch); <!-- assistant:claude -->`EnterWorktree` under that name,
    then `git branch -m NAME`: Claude Code puts `worktree-` before it<!-- /assistant:claude --><!-- assistant:codex -->`git worktree add --no-track -b NAME .claude/worktrees/NAME origin/DEFAULT`, `DEFAULT` the default branch<!-- /assistant:codex -->; refused, as the
    name is taken: stop and say so. Set it up as the repository's docs say<!-- assistant:codex -->, and run every command of the issue in its folder from then on<!-- /assistant:codex -->. Never run the
    application against real data or services from there.
-3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and
+3. **Build** every point of the spec, by the repository's <!-- assistant:codex -->`AGENTS.md`, <!-- /assistant:codex -->`CLAUDE.md` files and
    `CONTRIBUTING.md`:
 <!-- assistant:claude -->
    - **The advisor**, size `M` or more (none counts as `M`): the approach, before the

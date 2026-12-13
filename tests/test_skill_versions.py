@@ -253,3 +253,13 @@ def test_codex_works_in_the_issues_worktree_and_leaves_it_to_remove_it() -> None
         "`git branch -D` on its branch, both run from the main checkout, the first "
         "folder `git worktree list` gives" in merge
     )
+
+
+@pytest.mark.parametrize(
+    "name", ["issue-ideate", "issue-audit", "issue-refine", "issue-implement"]
+)
+def test_codex_reads_the_repositorys_rules_in_agents_md_too(name: str) -> None:
+    codex = (ROOT / "plugin/codex-skills" / name / "SKILL.md").read_text()
+    claude = (ROOT / "plugin/skills" / name / "SKILL.md").read_text()
+    assert codex.count("`AGENTS.md`, `CLAUDE.md`") == codex.count("`CLAUDE.md`") > 0
+    assert "AGENTS.md" not in claude

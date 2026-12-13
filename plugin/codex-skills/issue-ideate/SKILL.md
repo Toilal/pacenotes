@@ -25,7 +25,7 @@ which issue and why, then ask whether to keep it, the recommended answer, or go 
 it; under `autonomy`, it is kept.
 
 1. **Frame**: read what the project is for and for whom (its `README.md`, docs and
-   `CLAUDE.md`), the code the theme touches, `pacenotes issues`, `pacenotes decisions`,
+   `AGENTS.md`, `CLAUDE.md`), the code the theme touches, `pacenotes issues`, `pacenotes decisions`,
    and `pacenotes show OTHER --comments none` on the issues the theme touches. Ask only what these do not
    say and the ideas depend on: who it is for, what hurts, what is off the table.
 2. **Diverge**: start from the issues: what they leave out taken together, what those

@@ -24,7 +24,7 @@ nor its files. Nothing is written to the host before the user has chosen, and no
 `autonomy` skips that choice.
 
 1. **Frame**: read what the project is for and for whom (its `README.md`, docs and
-   `CLAUDE.md`), how it is laid out, and `pacenotes next --limit 50`, the backlog.
+   `AGENTS.md`, `CLAUDE.md`), how it is laid out, and `pacenotes next --limit 50`, the backlog.
    Screens and a CLI (its output, messages and options) are an interface: a project with
    neither has no `ux` axis to audit.
 2. **Read**: `pacenotes config audit` gives the model, the effort and how many findings

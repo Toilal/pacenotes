@@ -44,7 +44,7 @@ it; under `autonomy`, it is kept.
 
 1. **Read** `pacenotes show <N>`, its comments included, the issues it links
    (`pacenotes show OTHER --comments none`), the code it touches, the repository's
-   `CLAUDE.md` files and `CONTRIBUTING.md`, and `pacenotes decisions --path PATH` on the
+   <!-- assistant:codex -->`AGENTS.md`, <!-- /assistant:codex -->`CLAUDE.md` files and `CONTRIBUTING.md`, and `pacenotes decisions --path PATH` on the
    files it touches. An issue on no template:
    `pacenotes adopt <N> --lang LANG --apply` first, `LANG` the code of the language it
    is written in.
