@@ -1042,6 +1042,14 @@ def test_the_message_of_a_commit_holds_what_github_shows() -> None:
         ("", "Closes #7, the trips half", ""),
         ("", "Closes #7\n`Closes #8` is code", "\n\n`Closes #8` is code"),
         ("Context line\nCloses #1\n\n", "Closes #7", ""),
+        ("", "The trips half, closes #7", ""),
+        ("", "Part of #12, closes #7\nSee the map.", "\n\nSee the map."),
+        ("", "Closes\n#7\nSee the map.", "\n\nSee the map."),
+        ("Context line\nThe trips, also closes #9\n\n", "Closes #7", ""),
+        ("", "Closes owner/repo#7", ""),
+        ("", "Closes https://example.com/o/r/issues/7", ""),
+        ("", "Closes #", ""),
+        ("Context line\nThe trips, also fixes o/r#7\n\n", "Closes #7", ""),
     ],
 )
 def test_the_message_of_a_commit_can_leave_out_what_closes_issues(

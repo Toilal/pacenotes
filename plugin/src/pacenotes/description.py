@@ -24,6 +24,7 @@ CLOSING_LINE = re.compile(
 STARTS_CLOSING = re.compile(
     rf"^[ \t]*(?:[-*][ \t]+)?{KEYWORD}:?[ \t]+{ISSUE}", re.I | re.M
 )
+CLOSING = re.compile(rf"\b{KEYWORD}:?\s+{ISSUE}", re.I)
 UNNUMBERED = re.compile(rf"^([ \t]*{KEYWORD}:?[ \t]+#)[ \t]*$", re.I | re.M)
 RULE = re.compile(r"(?:\A|(?<=\n))[ \t]*\n---[ \t]*(?:\n|\Z)")
 ANCHOR = re.compile(r"<!-- pacenotes:(?:section ([a-z_]+)|closes) -->")
@@ -236,9 +237,18 @@ def _end_with_a_blank_line(part: Part) -> None:
 
 
 def _not_closing(text: str) -> str:
-    """The text without its lines that start by closing an issue, outside code."""
-    lines = zip(text.split("\n"), _plain(text).split("\n"), strict=True)
-    return "\n".join(line for line, read in lines if not STARTS_CLOSING.match(read))
+    """The text without the lines where a closing keyword names an issue, in any
+    form a host reads, outside code: wherever `closes` reads one among them."""
+    plain = _plain(text)
+    closing = {
+        line
+        for found in CLOSING.finditer(plain)
+        for line in range(
+            plain.count("\n", 0, found.start()), plain.count("\n", 0, found.end()) + 1
+        )
+    }
+    lines = text.split("\n")
+    return "\n".join(line for at, line in enumerate(lines) if at not in closing)
 
 
 def commit_message(body: str, template: str, *, closing: bool = True) -> str:
