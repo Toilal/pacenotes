@@ -956,6 +956,42 @@ def test_a_merge_stopped_after_git_merged_is_finished_by_running_it_again(
     assert Files(folder).issue(1).state == "closed"
 
 
+def test_a_squash_stopped_after_git_is_still_seen_once_the_base_came_into_the_branch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    folder = root / files.FOLDER
+    with monkeypatch.context() as failed:
+        _record_fails(failed)
+        assert main(["merge", "1", "--method", "squash"]) == 1
+    merged = git.head(root)
+    git.run(["merge", "--quiet", "--no-edit", "main"], tree)
+    assert Files(folder).behind(2) == 0
+
+    assert main(["merge", "1", "--method", "squash"]) == 0
+
+    assert git.head(root) == merged
+    assert Files(folder)._one_change(2).state == "merged"
+
+
+def test_only_a_squash_of_this_change_request_is_its_merge(repo: Path) -> None:
+    git.run(["switch", "--quiet", "-c", "feat-1"], repo)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "feat: one"], repo)
+    git.run(["switch", "--quiet", "main"], repo)
+    for subject in ("feat: x (change request 12)", "feat: y (change request 3)"):
+        git.run(["commit", "--quiet", "--allow-empty", "-m", subject], repo)
+
+    assert [files._holds(repo, "main", "feat-1", n) for n in (2, 3, 12)] == [
+        False,
+        True,
+        True,
+    ]
+
+
 @pytest.mark.parametrize("method", ["squash", "merge"])
 def test_a_refused_push_records_nothing_and_running_merge_again_pushes_then_records(
     tmp_path: Path,

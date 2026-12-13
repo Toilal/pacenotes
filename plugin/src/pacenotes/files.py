@@ -1033,22 +1033,25 @@ def _squashed(number: int) -> str:
 
 def _holds(root: Path, base: str, head: str, number: int) -> bool:
     """Whether `base` holds change request `number`'s merge already, whatever the
-    method: `head` is one of its commits, or one of its first-parent commits since
-    the two parted has the subject of a squash of it."""
+    method: `head` is one of its commits, or one of its first-parent commits has the
+    subject of a squash of it. That one is looked for in the whole history, as the
+    base merged into the branch since moves where the two parted past it, and no
+    number is given twice."""
     try:
         git.run(["merge-base", "--is-ancestor", head, base], root)
         return True
     except git.GitError:
         pass
     try:
-        parted = git.run(["merge-base", base, head], root).strip()
         subjects = git.run(
             [
                 "log",
                 "--no-show-signature",
                 "--first-parent",
+                "--fixed-strings",
+                f"--grep={_squashed(number)}",
                 "--format=%s",
-                f"{parted}..{base}",
+                base,
             ],
             root,
         )
