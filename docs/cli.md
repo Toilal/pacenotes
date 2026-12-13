@@ -443,7 +443,7 @@ its merge request's pipeline for that commit, trigger jobs included), its state,
 as a manual job that the pipeline needs), and its link, then how many and what is left. Exits 0 only when there
 are checks and none failed, is pending nor blocked: no check on that commit yet is not
 green. `--watch` waits until none is pending, and for the first check up to five
-minutes.
+minutes: none by then, the repository runs none on that commit, and it exits 0.
 
 ```
 pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
