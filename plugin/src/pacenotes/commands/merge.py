@@ -31,10 +31,13 @@ CLOSE_WAIT = (1, 2, 3, 4)
 
 
 def method(settings: Settings, base: str, root: Path) -> str:
-    """The merge method the repository allows that its history uses most."""
+    """The merge method the repository offers first, else the one it allows that its
+    history uses most."""
     allowed = [name for name in METHODS if name in settings.methods]
     if not allowed:
         raise HostError("the repository allows no merge method")
+    if settings.preferred in allowed:
+        return settings.preferred
     git.run(["fetch", "--quiet", "origin", base], root)
     log = git.run(
         ["log", "--first-parent", "--format=%P%x09%s", "-n", "30", f"origin/{base}"],

@@ -46,12 +46,14 @@ class ChangeRequest:
 class Settings:
     """The repository's settings pacenotes follows: the merge methods it allows
     (`squash`, `rebase`, `merge`), those for which it writes the description in the
-    merge commit, whether it deletes a branch once merged."""
+    merge commit, whether it deletes a branch once merged, the method it offers first
+    ('' when it says none)."""
 
     default_branch: str
     methods: frozenset[str] = frozenset()
     describing: frozenset[str] = frozenset()
     deletes_merged: bool = False
+    preferred: str = ""
 
 
 @dataclass(frozen=True)

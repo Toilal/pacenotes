@@ -6,6 +6,7 @@ from __future__ import annotations
 import inspect
 import re
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import unquote
@@ -747,7 +748,7 @@ def test_the_repositorys_settings_are_read(world: World) -> None:
 
     for settings in (merging, rebasing, squashing):
         world.settings(settings)
-        assert world.host().settings() == settings
+        assert replace(world.host().settings(), preferred="") == settings
 
 
 def test_a_change_request_is_read_in_pacenotes_words(world: World) -> None:

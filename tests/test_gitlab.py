@@ -36,7 +36,27 @@ def test_only_the_methods_allowed_write_the_description(fake_glab: FakeGlab) -> 
         squash_commit_template="%{title}",
     )
 
-    assert world.host().settings() == Settings("main", frozenset({"squash"}))
+    assert world.host().settings() == Settings(
+        "main", frozenset({"squash"}), preferred="squash"
+    )
+
+
+@pytest.mark.parametrize(
+    ("merge_method", "squash_option", "preferred"),
+    [
+        ("ff", "default_on", "squash"),
+        ("ff", "default_off", "rebase"),
+        ("merge", "default_on", "squash"),
+        ("merge", "never", "merge"),
+    ],
+)
+def test_the_method_offered_first_is_the_preferred_one(
+    fake_glab: FakeGlab, merge_method: str, squash_option: str, preferred: str
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.project.update(merge_method=merge_method, squash_option=squash_option)
+
+    assert world.host().settings().preferred == preferred
 
 
 def test_a_draft_keeps_its_mark_when_retitled(fake_glab: FakeGlab) -> None:

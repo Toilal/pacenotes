@@ -459,10 +459,12 @@ in the commit (GitLab: a commit template holding `%{description}`), `merge` give
 without its comments nor the sections left empty, and with the co-authors GitHub names.
 On GitLab, the methods are the project's (`merge`, semi-linear as `merge`, fast-forward
 as `rebase`) and `squash` unless it never squashes; a running pipeline has the merge
-request merge once it passes, and `merge` says it is not merged yet. It marks it ready, merges it with `merge.method` when the
-configuration sets one, else with the method
-the repository allows that the base branch's last 30 commits use most (merge commits,
-squashed `(#N)` subjects, or a linear history: rebase), and stops when a rule holds it.
+request merge once it passes, and `merge` says it is not merged yet. It marks it ready,
+merges it with `merge.method` when the configuration sets one, else with the method the
+repository offers first (on GitLab, `squash` when it squashes by default, else its merge
+method), else with the method it allows that the base branch's last 30 commits use most
+(merge commits, squashed `(#N)` subjects, or a linear history: rebase), and stops when a
+rule holds it.
 Then checks the issue closed and removes its status, deletes the branch on origin
 (unless the host does, or it is a fork's) and pulls the main checkout when it is on the
 base branch. Run again on a merged pull request, it does the rest.

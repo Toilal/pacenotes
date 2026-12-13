@@ -336,6 +336,24 @@ def test_merge_keeps_to_the_methods_allowed(fake_git: FakeGit) -> None:
     assert method(squash, "develop", Path.cwd()) == "squash"
 
 
+def test_merge_takes_the_method_the_repository_offers_first(fake_git: FakeGit) -> None:
+    fake_git.on("fetch")
+    fake_git.on("log", returns="a\tfeat: x\nb\tfix: y\n")
+
+    offered = Settings("develop", frozenset({"squash", "rebase"}), preferred="squash")
+
+    assert method(offered, "develop", Path.cwd()) == "squash"
+
+
+def test_a_method_offered_but_not_allowed_is_not_taken(fake_git: FakeGit) -> None:
+    fake_git.on("fetch")
+    fake_git.on("log", returns="a b\tMerge #4\n")
+
+    offered = Settings("develop", frozenset({"merge"}), preferred="squash")
+
+    assert method(offered, "develop", Path.cwd()) == "merge"
+
+
 _PR = {
     "number": 9,
     "url": "https://github.com/o/r/pull/9",

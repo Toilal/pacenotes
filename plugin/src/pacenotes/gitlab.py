@@ -314,6 +314,7 @@ class GitLab:
                 if name in methods and DESCRIPTION in str(template or "")
             ),
             deletes_merged=bool(item.get("remove_source_branch_after_merge")),
+            preferred="squash" if squash in ("always", "default_on") else base,
         )
 
     def change_requests(
