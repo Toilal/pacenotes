@@ -372,3 +372,19 @@ def test_the_template_project_of_the_closest_ancestor_takes_the_templates(
     assert "Templates, in English (en), in g/templates\n" in capsys.readouterr().out
     assert len(group.posted(f"{_project('g/templates')}/repository/commits")) == 1
     assert group.posted(f"{_project('g/a')}/merge_requests") == []
+
+
+def test_run_again_leaves_out_the_template_project_when_proposing_there_fails(
+    group: Group, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group.template_project()
+    group.project("a")
+    group.fake.on(
+        "POST", f"{_project('g/templates')}/repository/commits", fails="502 Bad Gateway"
+    )
+
+    assert main(["setup", "--org", "--apply", "--except", "a"]) == 1
+
+    err = capsys.readouterr().err
+    assert "  g/templates: 502 Bad Gateway" in err
+    assert err.endswith("Run again: pacenotes setup --org --apply --except a\n")

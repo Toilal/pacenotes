@@ -346,17 +346,19 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
     chosen = [*(["--only", *args.only] if args.only else [])]
     chosen += ["--except", *args.excluding] if args.excluding else []
     plan = Plan(
-        to_write, each, bool(group_changes), names if org.labels is None else []
+        names, to_write, each, bool(group_changes), names if org.labels is None else []
     )
     return _apply(org, plan, host, told_again, chosen)
 
 
 @dataclass(frozen=True)
 class Plan:
-    """What `--apply` does: the templates to propose where the organization shares
-    them, those for each repository (with whether it had some), whether the
-    organization's labels change, and the repositories whose labels are set up."""
+    """What `--apply` does: the repositories chosen, the templates to propose where
+    the organization shares them, those for each repository (with whether it had
+    some), whether the organization's labels change, and the repositories whose labels
+    are set up."""
 
+    names: list[str]
     shared: dict[str, str]
     each: dict[str, tuple[dict[str, str], bool]]
     group_labels: bool
@@ -426,8 +428,7 @@ def _apply(
     print("\nFailed:", file=sys.stderr)
     for name, why in failed:
         print(f"  {name}: {why}", file=sys.stderr)
-    taken = {r.name for r in org.repositories}
-    again = sorted({_short(org, name) for name, _ in failed if name in taken})
+    again = sorted({_short(org, name) for name, _ in failed if name in plan.names})
     told = "".join(
         f" {shlex.quote(x)}"
         for x in [*told_again, *(["--only", *again] if again else chosen)]
