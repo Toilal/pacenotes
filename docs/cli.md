@@ -117,8 +117,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   the words are for the reader, and may be renamed. A new issue takes the number after
   the highest one ever given on the branch: none is given twice. It has no comments.
 - **Each change is one commit** of the branch `pacenotes-issues`, touching only what
-  changed; the code's branch and its index are left alone. pacenotes never pushes it:
-  push it to share the issues, or keep them to yourself.
+  changed; the code's branch and its index are left alone, and the repository's git
+  hooks, which are its code's, do not run there. pacenotes never pushes it: push it to
+  share the issues, or keep them to yourself.
 - **Writers take turns**: two commands writing at once, as two runs of the autopilot,
   take a lock in git's folder, so no number is given twice; each file is written whole,
   aside then renamed.
