@@ -242,3 +242,14 @@ def test_both_assistants_keep_an_issues_worktree_in_the_same_folder() -> None:
     )
     for skill in (ROOT / "plugin/codex-skills").glob("*/SKILL.md"):
         assert not re.search(r"(?<!claude/)\.worktrees/", skill.read_text()), skill
+
+
+def test_codex_works_in_the_issues_worktree_and_leaves_it_to_remove_it() -> None:
+    skills = ROOT / "plugin" / "codex-skills"
+    implement = " ".join((skills / "issue-implement/SKILL.md").read_text().split())
+    merge = " ".join((skills / "issue-merge/SKILL.md").read_text().split())
+    assert "run every command of the issue in its folder from then on" in implement
+    assert (
+        "`git branch -D` on its branch, both run from the main checkout, the first "
+        "folder `git worktree list` gives" in merge
+    )

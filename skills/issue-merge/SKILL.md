@@ -44,7 +44,7 @@ Run in the worktree of the issue's branch.
 5. **Clean up**: `pacenotes config merge.worktree` says what becomes of the worktree:
    `ask` to remove it, `remove` it, or `keep` it. Removing it is <!-- assistant:claude -->`ExitWorktree` with
    `remove` (`discard_changes: true` only when all it holds is merged)<!-- /assistant:claude --><!-- assistant:codex -->`git worktree remove` on its folder (`--force` only when all it holds is merged)<!-- /assistant:codex -->, then
-   `git branch -D` on its branch. Never touch another session's.
+   `git branch -D` on its branch<!-- assistant:codex -->, both run from the main checkout, the first folder `git worktree list` gives, where the session goes on<!-- /assistant:codex -->. Never touch another session's.
 
 Code changed here, by a conflict or a fix, goes through the `issue-review` skill before
 the merge.

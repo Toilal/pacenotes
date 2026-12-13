@@ -54,7 +54,7 @@ it; under `autonomy`, it is kept.
    branch <N> --desc WORDS`, `WORDS` a few in the repository's language (`pacenotes
    branch <N> OTHER` for several issues on one branch); <!-- assistant:claude -->`EnterWorktree` under that name,
    then `git branch -m NAME`: Claude Code puts `worktree-` before it<!-- /assistant:claude --><!-- assistant:codex -->`git worktree add --no-track -b NAME .claude/worktrees/NAME origin/DEFAULT`, `DEFAULT` the default branch<!-- /assistant:codex -->; refused, as the
-   name is taken: stop and say so. Set it up as the repository's docs say. Never run the
+   name is taken: stop and say so. Set it up as the repository's docs say<!-- assistant:codex -->, and run every command of the issue in its folder from then on<!-- /assistant:codex -->. Never run the
    application against real data or services from there.
 3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and
    `CONTRIBUTING.md`:
