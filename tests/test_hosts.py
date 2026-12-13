@@ -226,3 +226,33 @@ def test_the_remotes_name_goes_before_the_key(
     _config(checkout, "host: gitlab\n")
 
     assert isinstance(hosts.find(None), github.GitHub)
+
+
+def test_a_command_that_never_reaches_the_host_never_looks_for_it(
+    checkout: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _remote(fake_git, "git@bitbucket.org:team/app.git")
+    asked = _logged(monkeypatch)
+
+    assert main(["config"]) == 0
+    assert main(["template", "pr"]) == 0
+
+    assert asked == []
+    assert "cannot tell" not in capsys.readouterr().err
+
+
+def test_a_command_that_reaches_an_unknown_host_says_so(
+    checkout: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _remote(fake_git, "git@bitbucket.org:team/app.git")
+    _logged(monkeypatch)
+
+    assert main(["show", "3"]) == 1
+
+    assert "cannot tell which host bitbucket.org is" in capsys.readouterr().err

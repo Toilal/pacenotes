@@ -512,7 +512,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from pacenotes.decisions import DecisionError
     from pacenotes.git import GitError
     from pacenotes.host import HostError
-    from pacenotes.hosts import find
+    from pacenotes.hosts import when_needed
     from pacenotes.label_map import MappingError
     from pacenotes.review import ReviewError
     from pacenotes.sections import SectionError
@@ -520,7 +520,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     module = importlib.import_module(f"pacenotes.commands.{args.command}")
     try:
-        return int(module.run(args, find(getattr(args, "repo", None))))
+        return int(module.run(args, when_needed(getattr(args, "repo", None))))
     except (
         AcceptanceError,
         ConfigError,

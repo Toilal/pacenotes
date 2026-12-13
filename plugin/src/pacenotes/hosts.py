@@ -1,10 +1,12 @@
-"""Which host a command goes through, chosen once when it starts: the configuration's
-`host` key, else the name of the checkout's remote, else the CLI logged in to it."""
+"""Which host a command goes through, chosen the first time it reaches the host: the
+name of the checkout's remote, else the configuration's `host` key, else the CLI logged
+in to it."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any, cast
 
 from pacenotes import config, git, templates
 from pacenotes.host import Host, HostError
@@ -77,6 +79,25 @@ def find(repo: str | None) -> Host:
     if kind == GITHUB:
         return _github(repo)
     return _gitlab(path if given or not repo else repo, hostname)
+
+
+class _Unfound:
+    """The host, found when the command first asks it anything: a command that never
+    reaches it never runs `find`."""
+
+    def __init__(self, repo: str | None) -> None:
+        self._repo = repo
+        self._host: Host | None = None
+
+    def __getattr__(self, name: str) -> Any:
+        if self._host is None:
+            self._host = find(self._repo)
+        return getattr(self._host, name)
+
+
+def when_needed(repo: str | None) -> Host:
+    """The host `find` gives, looked for only once the command reaches it."""
+    return cast("Host", _Unfound(repo))
 
 
 def _github(repo: str | None) -> Host:
