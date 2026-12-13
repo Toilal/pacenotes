@@ -19,6 +19,18 @@ MAIN = Path("/work/repo")
 TREE = MAIN / ".claude" / "worktrees" / "feat-3-underway"
 
 
+@pytest.fixture(autouse=True)
+def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The checkout and the issue's worktree are folders of the test's own."""
+    main = tmp_path / "repo"
+    monkeypatch.setattr(sys.modules[__name__], "MAIN", main)
+    monkeypatch.setattr(
+        sys.modules[__name__],
+        "TREE",
+        main / ".claude" / "worktrees" / "feat-3-underway",
+    )
+
+
 @pytest.fixture
 def claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Claude Code's folder of the sessions running on the machine, empty."""
@@ -38,8 +50,15 @@ def _session(
 
 
 def _worktrees(
-    fake_git: FakeGit, *trees: tuple[Path, str], gone: tuple[Path, ...] = ()
+    fake_git: FakeGit,
+    *trees: tuple[Path, str],
+    gone: tuple[Path, ...] = (),
+    locked: tuple[Path, ...] = (),
 ) -> None:
+    """The folders git lists, made but those gone."""
+    for path, _ in trees:
+        if path not in gone + locked:
+            path.mkdir(parents=True, exist_ok=True)
     listed = "".join(
         f"worktree {path}\nHEAD abc\n"
         + (f"branch refs/heads/{branch}\n" if branch else "detached\n")
@@ -48,6 +67,7 @@ def _worktrees(
             if path in gone
             else ""
         )
+        + ("locked claude agent\n" if path in locked else "")
         + "\n"
         for path, branch in trees
     )
@@ -434,3 +454,37 @@ def test_a_worktree_rebasing_the_issues_branch_is_the_issues(
     _worktrees(fake_git, (MAIN, "develop"), (TREE, ""))
 
     assert Holders(MAIN).of(_owns, _no_heads).answer == answer
+
+
+@pytest.mark.parametrize("branch", ["feat-3-underway", ""])
+def test_a_locked_worktree_whose_folder_is_gone_holds_the_issue_nowhere(
+    claude: Path, fake_git: FakeGit, branch: str
+) -> None:
+    _worktrees(fake_git, (MAIN, "develop"), (TREE, branch), locked=(TREE,))
+
+    assert Holders(MAIN).of(_owns, _no_heads).answer == NOT_HERE
+    assert ["rev-parse", "--absolute-git-dir"] not in fake_git.calls
+
+
+def test_a_folder_made_again_where_a_worktree_was_is_no_worktree(
+    claude: Path, fake_git: FakeGit
+) -> None:
+    _worktrees(fake_git, (MAIN, "develop"), (TREE, ""), gone=(TREE,))
+    TREE.mkdir(parents=True)
+
+    assert Holders(MAIN).of(_owns, _no_heads).answer == NOT_HERE
+    assert ["rev-parse", "--absolute-git-dir"] not in fake_git.calls
+
+
+def test_a_session_in_a_worktree_whose_folder_is_gone_holds_no_outer_folder(
+    claude: Path, fake_git: FakeGit
+) -> None:
+    gone = MAIN / ".claude" / "worktrees" / "bug-9-else"
+    _session(claude, "in-gone", gone)
+    _worktrees(
+        fake_git, (MAIN, "feat-3-underway"), (gone, "bug-9-else"), locked=(gone,)
+    )
+
+    hold = Holders(MAIN).of(_owns, _no_heads)
+
+    assert (hold.answer, hold.folders) == (LEFT, (MAIN,))

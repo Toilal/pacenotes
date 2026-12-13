@@ -128,17 +128,27 @@ def _rebasing(folder: Path) -> str:
     return ""
 
 
-def worktrees(cwd: Path) -> list[tuple[Path, str]]:
-    """Each folder of the checkout with the branch checked out there, or being
-    rebased there, '' for none; not those whose folder is gone, which git calls
-    prunable."""
-    found: list[tuple[Path, str]] = []
+@dataclass(frozen=True)
+class Worktree:
+    """A folder git lists for the checkout, with the branch checked out or being
+    rebased there, '' for none. `present`: its folder is there and is still a
+    worktree; git goes on listing one whose folder is gone, prunable or locked."""
+
+    folder: Path
+    branch: str
+    present: bool
+
+
+def worktrees(cwd: Path) -> list[Worktree]:
+    found: list[Worktree] = []
     for entry in git.run(["worktree", "list", "--porcelain"], cwd).split("\n\n"):
         lines = entry.splitlines()
         if not lines or not lines[0].startswith("worktree "):
             continue
-        if any(line.startswith("prunable") for line in lines):
-            continue
+        folder = Path(lines[0].removeprefix("worktree "))
+        present = folder.is_dir() and not any(
+            line.startswith("prunable") for line in lines
+        )
         branch = next(
             (
                 line.removeprefix("branch refs/heads/")
@@ -147,10 +157,9 @@ def worktrees(cwd: Path) -> list[tuple[Path, str]]:
             ),
             "",
         )
-        folder = Path(lines[0].removeprefix("worktree "))
-        if not branch and "detached" in lines:
+        if present and not branch and "detached" in lines:
             branch = _rebasing(folder)
-        found.append((folder, branch))
+        found.append(Worktree(folder, branch, present))
     return found
 
 
@@ -208,7 +217,7 @@ class Holders:
     def __init__(self, cwd: Path) -> None:
         self.why = ""
         self.sessions: list[Session] = []
-        self.folders: list[tuple[Path, str]] = []
+        self.folders: list[Worktree] = []
         try:
             self.sessions = live()
             self.folders = worktrees(cwd)
@@ -224,13 +233,14 @@ class Holders:
         is checked out here, gives the branches of its open pull requests."""
         if self.why:
             return Hold(CANNOT_TELL, why=self.why)
-        mine = [path for path, branch in self.folders if branch and owns(branch)]
+        present = [w for w in self.folders if w.present and w.branch]
+        mine = [w.folder for w in present if owns(w.branch)]
         if not mine:
             others = set(heads())
-            mine = [path for path, branch in self.folders if branch in others]
+            mine = [w.folder for w in present if w.branch in others]
         if not mine:
             return Hold(NOT_HERE)
-        everywhere = [path for path, _ in self.folders]
+        everywhere = [w.folder for w in self.folders]
         holding = tuple(s for s in self.sessions if _deepest(s.cwd, everywhere) in mine)
         if holding:
             return Hold(HELD, sessions=holding, folders=tuple(mine))
