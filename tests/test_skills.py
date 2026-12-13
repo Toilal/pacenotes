@@ -1,6 +1,6 @@
-"""The skills' frontmatter stays within what Claude Code lists of them and pre-approves
-only the pacenotes command lines named here; the command lines they show are ones the
-CLI takes."""
+"""The skills, their source and both versions: their frontmatter stays within what
+Claude Code lists of them and pre-approves only the pacenotes command lines named here;
+the command lines they show are ones the CLI takes."""
 
 from __future__ import annotations
 
@@ -21,6 +21,14 @@ DESCRIPTION_LIMIT = 250
 CLI = "uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes"
 
 by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
+CODEX_SKILLS = sorted((PLUGIN / "codex-skills").glob("*/SKILL.md"))
+SOURCES = sorted((ROOT / "skills").glob("*/SKILL.md"))
+CODEX_CLI = "uv run -q --script <plugin>/scripts/pacenotes"
+in_both = pytest.mark.parametrize(
+    "path",
+    [*SKILLS, *CODEX_SKILLS, *SOURCES],
+    ids=lambda p: f"{p.parent.parent.relative_to(ROOT)}/{p.parent.name}",
+)
 
 # Per skill, its `allowed-tools` rules without the `Bash(uv run … /pacenotes ` around
 # them: one ending in `:*` matches its command line alone or followed by a space and
@@ -226,12 +234,12 @@ def test_the_skills_are_those_named_here() -> None:
     assert [p.parent.name for p in SKILLS] == sorted(PRE_APPROVED)
 
 
-@by_name
+@in_both
 def test_a_skill_is_named_after_its_folder(path: Path) -> None:
     assert _frontmatter(path)["name"] == path.parent.name
 
 
-@by_name
+@in_both
 def test_a_description_is_short_and_plain(path: Path) -> None:
     description = json.loads(_frontmatter(path)["description"])
 
@@ -265,7 +273,7 @@ def test_the_skills_show_command_lines_to_check() -> None:
     assert sum(len(_shown(path)) for path in SKILLS) >= 8
 
 
-@by_name
+@in_both
 def test_every_command_line_a_skill_shows_is_one_the_cli_takes(path: Path) -> None:
     for line in _shown(path):
         words = [
@@ -625,3 +633,35 @@ def test_setup_leaves_the_claude_md_line_to_commit() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "issue-setup" / "SKILL.md").split())
 
     assert "commit the line written in `CLAUDE.md` when the repository versions" in body
+
+
+CODEX_ASKS = (
+    "Talk to the user in their language; ask them with a numbered list of choices, "
+    "the recommended option first."
+)
+CODEX_SANDBOXED = UV_SANDBOXED.replace("Claude Code's", "Codex's").replace(
+    SANDBOX_ANCHOR, "in-codexs-sandbox"
+)
+CODEX_SHARED = {
+    **{k: v for k, v in SHARED.items() if k not in {ASKS, UV_SANDBOXED, ADVISOR}},
+    CODEX_ASKS: set(PRE_APPROVED),
+    CODEX_SANDBOXED: set(PRE_APPROVED),
+}
+
+
+def test_codex_has_the_same_skills() -> None:
+    assert [p.parent.name for p in CODEX_SKILLS] == sorted(PRE_APPROVED)
+
+
+@pytest.mark.parametrize("path", CODEX_SKILLS, ids=lambda p: p.parent.name)
+def test_a_codex_skill_writes_the_cli_of_its_plugin(path: Path) -> None:
+    assert f"The CLI is `{CODEX_CLI}` (written `pacenotes` below)." in _body(path)
+
+
+@pytest.mark.parametrize("sentence", CODEX_SHARED)
+def test_a_rule_several_codex_skills_share_is_worded_the_same(sentence: str) -> None:
+    saying = {
+        p.parent.name for p in CODEX_SKILLS if sentence in " ".join(_body(p).split())
+    }
+
+    assert saying == CODEX_SHARED[sentence]
