@@ -8,13 +8,16 @@ from pacenotes import git, label_map
 from pacenotes.commands import adopt, labels
 from pacenotes.host import Host
 from pacenotes.templates import (
+    DEFAULT_LANG,
     KINDS,
     PR,
+    Inherits,
     Layout,
     TemplateError,
     asked,
     foreign_pr_template,
     glance,
+    inherited,
     lang_comment,
     language_name,
     locale,
@@ -24,6 +27,7 @@ from pacenotes.templates import (
     repo_language,
     repo_root,
     repo_template,
+    told_in,
 )
 
 ADDED = "chore: add pacenotes' templates"
@@ -69,25 +73,99 @@ def _checkout(repo: str | None) -> Path:
     return root
 
 
+def _inherited_language(root: Path, layout: Layout, inherits: Inherits) -> str:
+    """The language the first template the repository inherits to tell one tells."""
+    for kind in (*KINDS, PR):
+        found = inherited(root, kind, layout, inherits)
+        if found and told_in(found.text):
+            return told_in(found.text)
+    return ""
+
+
+def _is_current(template: str, kind: str, layout: Layout) -> bool:
+    """Whether a template is pacenotes' own, as this version renders it in its
+    language, or lacking only its language comment."""
+    lang = told_in(template) or DEFAULT_LANG
+    current = render(kind, lang, layout)
+    return template in (current, current.replace(lang_comment(lang) + "\n", "", 1))
+
+
+def _keep_inherited(
+    root: Path,
+    kinds: dict[Path, str],
+    asked_lang: str | None,
+    layout: Layout,
+    inherits: Inherits,
+) -> tuple[set[Path], set[Path]]:
+    """Shows the templates the repository inherits, which it keeps rather than write
+    its own that would hide them, unless another language is asked, or, where any of
+    its own hides those inherited, one of their family is not inherited: those kept,
+    and those written all the same."""
+    found = {
+        path: inherited(root, kind, layout, inherits) for path, kind in kinds.items()
+    }
+    hiding = set()
+    for path, template in found.items():
+        told = told_in(template.text) if template else ""
+        if template and asked_lang and told and asked_lang != told:
+            hiding.add(path)
+    if layout.own_hides_inherited:
+        for family in (
+            [p for p in kinds if kinds[p] != PR],
+            [p for p in kinds if kinds[p] == PR],
+        ):
+            if any(found[p] is None for p in family):
+                hiding |= {p for p in family if found[p]}
+    hiding = {path for path in hiding if not path.exists()}
+    kept, outdated = set(), False
+    for path, template in found.items():
+        if template is None or path in hiding:
+            continue
+        kept.add(path)
+        print(f"= {inherits.source(template)}")
+        outdated = outdated or not _is_current(template.text, kinds[path], layout)
+    if outdated:
+        print(
+            f"The templates from {inherits.found.where} are not the current version "
+            f"of pacenotes': a copy here would hide them from then on, none is "
+            f"written; `pacenotes setup --org` updates them."
+        )
+    return kept, hiding
+
+
 def _templates(
-    root: Path, lang: str, layout: Layout, apply: bool, force: bool, commit: bool
+    root: Path,
+    lang: str,
+    layout: Layout,
+    apply: bool,
+    force: bool,
+    commit: bool,
+    inherits: Inherits,
+    asked_lang: str | None = None,
 ) -> int:
     """Shows the templates to write where the host reads them and, with `apply`,
-    writes them (and commits them, with `commit`). Returns how many are to write."""
+    writes them (and commits them, with `commit`), but those the repository inherits.
+    Returns how many are to write."""
     folder = root / layout.issues
     foreign = foreign_pr_template(root, layout)
     unsaid = lang_comment(lang) + "\n"
-    wanted = {folder / f"{kind}.md": render(kind, lang, layout) for kind in KINDS}
+    kinds = {folder / f"{kind}.md": kind for kind in KINDS}
     if not foreign:
-        own = repo_template(root, PR, layout) or root / layout.change_request
-        wanted[own] = render(PR, lang, layout)
+        kinds[repo_template(root, PR, layout) or root / layout.change_request] = PR
+    kept, hiding = _keep_inherited(root, kinds, asked_lang, layout, inherits)
+    wanted = {
+        path: render(kind, lang, layout)
+        for path, kind in kinds.items()
+        if path not in kept
+    }
     to_write = []
     current = [p for p, text in wanted.items() if p.exists() and glance(p) == text]
     left = git.uncommitted(root, current)
     for path, text in wanted.items():
         name = path.relative_to(root)
         if not path.exists():
-            print(f"+ {name}")
+            hides = f" (hides {inherits.found.where}'s)" if path in hiding else ""
+            print(f"+ {name}{hides}")
             to_write.append(path)
         elif path in left:
             print(f"= {name} (not committed)")
@@ -145,12 +223,24 @@ def run(args: argparse.Namespace, host: Host) -> int:
         found = labels.plan(existing)
         renamed = {old.lower(): x.name for old, x in [*found.rename, *found.merge]}
         mappings = label_map.read(args.map, existing, renamed)
-    lang = asked(args.lang)
-    if lang:
-        locale(lang.split("-")[0])
-    lang = lang or repo_language(root)
+    asked_lang = asked(args.lang)
+    if asked_lang:
+        locale(asked_lang.split("-")[0])
+    inherits = Inherits(host.inherited)
+    lang = asked_lang or repo_language(
+        root, _inherited_language(root, host.layout, inherits)
+    )
     print(f"Templates, in {language_name(lang)}")
-    pending = _templates(root, lang, host.layout, args.apply, args.force, args.commit)
+    pending = _templates(
+        root,
+        lang,
+        host.layout,
+        args.apply,
+        args.force,
+        args.commit,
+        inherits,
+        asked_lang,
+    )
     print("\nLabels")
     pending += labels.step(host, args.apply)
     given: dict[int, list[str]] = {}
@@ -160,7 +250,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
         pending += len(given)
     if not args.apply or args.adopt:
         print("\nOpen issues")
-        pending += adopt.step(host, args.repo, args.lang, None, [], args.apply, given)
+        pending += adopt.step(
+            host, args.repo, args.lang, None, [], args.apply, given, inherits
+        )
     if not args.apply and pending:
         mapped = ", give the issues the labels mapped" if mappings else ""
         print(

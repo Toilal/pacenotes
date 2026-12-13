@@ -13,13 +13,16 @@ from pacenotes.schema import (
     SIZE_PREFIX,
 )
 from pacenotes.sections import fill, read_fills
-from pacenotes.templates import body_for
+from pacenotes.templates import Inherits, body_for
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
     if args.blocked_by:
         need(host, WAITS_ON, "--blocked-by")
-    body, labels, _ = body_for(args.kind, args.lang, Path.cwd(), args.repo, host.layout)
+    inherits = Inherits(host.inherited)
+    body, labels, _ = body_for(
+        args.kind, args.lang, Path.cwd(), args.repo, host.layout, inherits
+    )
     contents = link_sections(
         prepared(body, read_fills(args.fill or [])),
         host.links,

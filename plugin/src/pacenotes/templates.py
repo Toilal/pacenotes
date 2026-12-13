@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+import sys
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any
 
 from pacenotes import git, markdown
 from pacenotes.description import CLOSES
+from pacenotes.host import HostError, Inheritance, InheritedTemplate
 from pacenotes.schema import kind_of
 from pacenotes.sections import parse
 
@@ -37,16 +39,20 @@ QUICK_LABEL = re.compile(r'~(?:"([^"\n]+)"|([^\s"]+))')
 @dataclass(frozen=True)
 class Layout:
     """Where a host reads a repository's templates: its issue templates' folder, its
-    pull request template, and whether a template sets its labels by a quick action
-    rather than in its front matter."""
+    pull request template, whether a template sets its labels by a quick action
+    rather than in its front matter, and whether any template of the repository's own
+    hides every one it inherits of that family, issues' or pull requests'."""
 
     issues: Path
     change_request: Path
     quick_labels: bool = False
+    own_hides_inherited: bool = False
 
 
 GITHUB_LAYOUT = Layout(
-    Path(".github") / "ISSUE_TEMPLATE", Path(".github") / "pull_request_template.md"
+    Path(".github") / "ISSUE_TEMPLATE",
+    Path(".github") / "pull_request_template.md",
+    own_hides_inherited=True,
 )
 GITLAB_LAYOUT = Layout(
     Path(".gitlab") / "issue_templates", MR_FOLDER / "Default.md", quick_labels=True
@@ -137,6 +143,42 @@ PULL_REQUEST = Kind(
 
 class TemplateError(Exception):
     pass
+
+
+class Inherits:
+    """What the repository inherits, read from the host once, when first needed: when
+    it cannot be read, nothing, and one line on stderr says why."""
+
+    def __init__(self, read: Callable[[], Inheritance]) -> None:
+        self._read = read
+        self._found: Inheritance | None = None
+
+    @property
+    def found(self) -> Inheritance:
+        if self._found is None:
+            try:
+                self._found = self._read()
+            except HostError as error:
+                sys.stderr.write(
+                    f"pacenotes' own templates are used, what the repository "
+                    f"inherits cannot be read: {error}\n"
+                )
+                self._found = Inheritance()
+        return self._found
+
+    def template(self, kind: str) -> InheritedTemplate | None:
+        """The first template inherited that carries pacenotes' marker for that
+        kind."""
+        for template in self.found.templates:
+            if (
+                template.change_request == (kind == PR)
+                and marked(template.text) == kind
+            ):
+                return template
+        return None
+
+    def source(self, template: InheritedTemplate) -> str:
+        return f"{template.name} (from {self.found.where})"
 
 
 def languages() -> list[str]:
@@ -240,12 +282,17 @@ def content(path: Path) -> str:
         raise TemplateError(f"{path} is not UTF-8: convert it first") from None
 
 
-def repo_language(root: Path | None) -> str:
-    """The language of the repository's own templates, else the configured one, else
-    English."""
+def repo_language(root: Path | None, inherited: str = "") -> str:
+    """The language of the repository's own templates, else of those it inherits,
+    else the configured one, else English."""
     from pacenotes.config import at
 
-    return _repo_told(root) or at(root).get("language") or DEFAULT_LANG
+    return _repo_told(root) or inherited or at(root).get("language") or DEFAULT_LANG
+
+
+def told_in(template: str) -> str:
+    """The language a template tells, '' for none."""
+    return _told(split_meta(template)[1])
 
 
 def _repo_told(root: Path | None) -> str:
@@ -355,26 +402,62 @@ def split_meta(text: str) -> tuple[dict[str, Any], str]:
     return meta, text[found.end() :]
 
 
+def _template(
+    root: Path | None, kind: str, layout: Layout | None, inherits: Inherits | None
+) -> tuple[str, str] | None:
+    """The text of the template of that kind and where it came from: the repository's
+    own, where `layout` puts it, else the one it inherits; None for neither."""
+    own = repo_template(root, kind, layout) if root else None
+    if own is not None and root is not None:
+        return content(own), str(own.relative_to(root))
+    found = inherited(root, kind, layout, inherits)
+    if found is not None and inherits is not None:
+        return found.text, inherits.source(found)
+    return None
+
+
+def inherited(
+    root: Path | None, kind: str, layout: Layout | None, inherits: Inherits | None
+) -> InheritedTemplate | None:
+    """The template of that kind the repository inherits, when it has none of its own:
+    on a host where any of its own hides those inherited, none when it has one."""
+    if inherits is None or (root and repo_template(root, kind, layout)):
+        return None
+    if root and layout and layout.own_hides_inherited and _has_own(root, kind, layout):
+        return None
+    return inherits.template(kind)
+
+
+def _has_own(root: Path, kind: str, layout: Layout) -> bool:
+    """Whether the repository has a template of its own of that family, issues' (an
+    issue form or the folder's configuration included) or pull requests'."""
+    if kind == PR:
+        return bool(pr_templates(root, layout))
+    folder = root / layout.issues
+    return folder.is_dir() and any(path.is_file() for path in folder.iterdir())
+
+
 def body_for(
     kind: str,
     lang: str | None,
     start: Path,
     repo: str | None = None,
     layout: Layout | None = None,
+    inherits: Inherits | None = None,
 ) -> tuple[str, list[str], str]:
     """The body of a new issue of that kind, or of a pull request, the labels its
     template sets, and where it came from: the repository's own template, where
-    `layout` puts it, else pacenotes' in `lang`, by default the language of the
-    repository's other templates. The body says its language.
+    `layout` puts it, else the one it inherits, else pacenotes' in `lang`, by default
+    the language of the repository's other templates. The body says its language.
     A checkout of another repository than `repo` has no say."""
     root = repo_root(start)
     if root and repo and not git.is_checkout_of(repo, root):
         root = None
     lang = asked(lang)
-    own = repo_template(root, kind, layout) if root else None
-    if own is not None and root is not None:
-        meta, body = split_meta(content(own))
-        source = str(own.relative_to(root))
+    found = _template(root, kind, layout, inherits)
+    if found is not None:
+        meta, body = split_meta(found[0])
+        source = found[1]
         told = lang or _told(body) or _repo_told(root)
         header = parse(body)[0]
         if told and not markdown.outside_code(LANG, header):
@@ -398,11 +481,12 @@ def sections_of(
     start: Path,
     repo: str | None = None,
     layout: Layout | None = None,
+    inherits: Inherits | None = None,
 ) -> tuple[str, ...]:
     """The sections of the issue's template: its kind told by its marker, else by its
-    label; the repository's own template of it, where `layout` puts it, else
-    pacenotes'. None when nothing tells its kind. A checkout of another repository than
-    `repo` has no say."""
+    label; the repository's own template of it, where `layout` puts it, else the one
+    it inherits, else pacenotes'. None when nothing tells its kind. A checkout of
+    another repository than `repo` has no say."""
     told = marked(parse(body)[0])
     kind = told or kind_of(list(labels)) or ""
     if kind not in KINDS:
@@ -410,10 +494,10 @@ def sections_of(
     root = repo_root(start)
     if root and repo and not git.is_checkout_of(repo, root):
         root = None
-    own = repo_template(root, kind, layout) if root else None
-    if own is None:
+    found = _template(root, kind, layout, inherits)
+    if found is None:
         return KINDS[kind].sections
-    return tuple(section.id for section in parse(split_meta(content(own))[1])[1])
+    return tuple(section.id for section in parse(split_meta(found[0])[1])[1])
 
 
 def repo_root(start: Path) -> Path | None:
@@ -466,15 +550,20 @@ def pr_templates(root: Path, layout: Layout | None = None) -> list[Path]:
     return [p for p in found if p.suffix.lower() in (".md", ".txt") and p.is_file()]
 
 
-def blank_description(start: Path, layout: Layout | None = None) -> str:
+def blank_description(
+    start: Path, layout: Layout | None = None, inherits: Inherits | None = None
+) -> str:
     """What a pull request's description holds before anyone writes it: the
-    repository's template where `layout` puts it, pacenotes' or not, else pacenotes'
-    own."""
+    repository's template where `layout` puts it, pacenotes' or not, else the one it
+    inherits, else pacenotes' own."""
     root = repo_root(start)
     own = root and (
         repo_template(root, PR, layout) or foreign_pr_template(root, layout)
     )
-    return glance(own) if own else render(PR)
+    if own:
+        return glance(own)
+    found = inherited(root, PR, layout, inherits)
+    return found.text if found else render(PR)
 
 
 def foreign_pr_template(root: Path | None, layout: Layout | None = None) -> Path | None:

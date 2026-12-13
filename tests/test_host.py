@@ -15,7 +15,15 @@ import pytest
 
 from pacenotes import github, gitlab, host, hosts, proof
 from pacenotes.cli import main
-from pacenotes.host import CHANGE_REQUESTS, WAITS_ON, Check, Host, Settings
+from pacenotes.host import (
+    CHANGE_REQUESTS,
+    WAITS_ON,
+    Check,
+    Host,
+    Inheritance,
+    InheritedTemplate,
+    Settings,
+)
 from pacenotes.issues import Comment
 from pacenotes.links import unlinked
 from pacenotes.schema import Label
@@ -58,6 +66,17 @@ class World(Protocol):
     ) -> None: ...
 
     def labels(self, *labels: Label) -> None: ...
+
+    def owner_labels(self, *labels: Label) -> list[Label]:
+        """The owner has these labels: those the repository inherits of them."""
+        ...
+
+    def inherits(self, issue: str, change_request: str) -> Inheritance:
+        """The owner has a feature template and a change request template of these
+        texts, the repository one of its own: what it inherits."""
+        ...
+
+    def inherits_unreadable(self) -> None: ...
 
     def carrying(self, name: str, *issues: tuple[int, list[str]]) -> None: ...
 
@@ -177,6 +196,33 @@ class GitHubWorld:
 
     def labels(self, *labels: Label) -> None:
         self.fake.on("label", "list", returns=[vars(label) for label in labels])
+
+    def owner_labels(self, *labels: Label) -> list[Label]:
+        return []
+
+    def inherits(self, issue: str, change_request: str) -> Inheritance:
+        source = "repos/o/.github"
+        files = {
+            ".github/ISSUE_TEMPLATE/feature.md": issue,
+            "docs/PULL_REQUEST_TEMPLATE.md": change_request,
+        }
+        self.fake.on("api", source, returns={"default_branch": "main"})
+        tree = [{"path": path, "type": "blob"} for path in [*files, "README.md"]]
+        trees = f"{source}/git/trees/main?recursive=1"
+        self.fake.on("api", trees, returns={"tree": tree})
+        for path, text in files.items():
+            contents = f"{source}/contents/{path}?ref=main"
+            self.fake.on("api", "-H", github.RAW, contents, returns=text)
+        return Inheritance(
+            "o/.github",
+            tuple(
+                InheritedTemplate(path, text, path.startswith("docs"))
+                for path, text in files.items()
+            ),
+        )
+
+    def inherits_unreadable(self) -> None:
+        self.fake.on("api", "repos/o/.github", fails="gh: Not Found (HTTP 404)")
 
     def carrying(self, name: str, *issues: tuple[int, list[str]]) -> None:
         lines = "".join(
@@ -438,6 +484,54 @@ class GitLabWorld:
             for x in labels
         ]
         self.fake.on("GET", f"{self.BASE}/labels", returns=listed)
+
+    def owner_labels(self, *labels: Label) -> list[Label]:
+        mine = {"name": "area:ui", "color": "#000000", "is_project_label": True}
+        listed = [
+            {
+                "name": x.name,
+                "color": f"#{x.color}",
+                "description": x.description,
+                "is_project_label": False,
+            }
+            for x in labels
+        ]
+        path = f"{self.BASE}/labels?per_page=100&include_ancestor_groups=true"
+        self.fake.on("GET", path, returns=[mine, *listed])
+        return list(labels)
+
+    def inherits(self, issue: str, change_request: str) -> Inheritance:
+        self.project["namespace"] = {"id": 5, "kind": "group", "full_path": "o"}
+        self.fake.on("GET", "groups/5", returns={"parent_id": 4})
+        self.fake.on("GET", "groups/4", returns={"file_template_project_id": 9})
+        self.fake.on("GET", "projects/9", returns={"path_with_namespace": "o/t"})
+        templates = f"{self.BASE}/templates"
+        listed = [{"key": "feature"}, {"key": "bug"}]
+        self.fake.on("GET", f"{templates}/issues", returns=listed)
+        self.fake.on("GET", f"{templates}/merge_requests", returns=[{"key": "Default"}])
+        for path, text in (
+            ("issues/feature", issue),
+            ("merge_requests/Default", change_request),
+        ):
+            self.fake.on("GET", f"{templates}/{path}", returns={"content": text})
+        tree = f"{self.BASE}/repository/tree"
+        self.fake.on("GET", tree, fails="404 Tree Not Found")
+        own = [{"name": "bug.md", "type": "blob"}, {"name": "x", "type": "tree"}]
+        issues = f"{tree}?path=.gitlab%2Fissue_templates&per_page=100"
+        self.fake.on("GET", issues, returns=own)
+        return Inheritance(
+            "o/t",
+            (
+                InheritedTemplate(".gitlab/issue_templates/feature.md", issue),
+                InheritedTemplate(
+                    ".gitlab/merge_request_templates/Default.md", change_request, True
+                ),
+            ),
+        )
+
+    def inherits_unreadable(self) -> None:
+        self.project["namespace"] = {"id": 5, "kind": "group"}
+        self.fake.on("GET", "groups/5", fails="404 Group Not Found")
 
     def carrying(self, name: str, *issues: tuple[int, list[str]]) -> None:
         found = [{"iid": n, "labels": names} for n, names in issues]
@@ -739,6 +833,37 @@ def test_the_repositorys_labels_are_read_and_written(world: World) -> None:
         ("label", 3, "+", ["size:S"]),
         ("delete", "old"),
     ]
+
+
+def test_the_labels_a_repository_inherits_are_read(world: World) -> None:
+    group = Label("size:S", "c2e0c6", "One module")
+    expected = world.owner_labels(group)
+
+    assert world.host().inherited_labels() == expected
+
+
+@pytest.mark.inherits
+def test_the_templates_a_repository_inherits_are_read(world: World) -> None:
+    expected = world.inherits("issue\r\ntext", "change request")
+
+    found = world.host().inherited()
+
+    assert found == replace(
+        expected,
+        templates=tuple(
+            replace(t, text=t.text.replace("\r\n", "\n")) for t in expected.templates
+        ),
+    )
+
+
+@pytest.mark.inherits
+def test_what_a_repository_inherits_that_cannot_be_read_is_a_host_error(
+    world: World,
+) -> None:
+    world.inherits_unreadable()
+
+    with pytest.raises(host.HostError, match=r"cannot be read|missing"):
+        world.host().inherited()
 
 
 def test_whether_a_commit_is_on_the_host(world: World) -> None:

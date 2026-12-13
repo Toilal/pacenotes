@@ -24,7 +24,7 @@ from pacenotes.acceptance import (
 from pacenotes.host import Addresses, Host
 from pacenotes.issues import Issue
 from pacenotes.sections import find, parse, replace, without_hints
-from pacenotes.templates import repo_root, said, sections_of
+from pacenotes.templates import Inherits, repo_root, said, sections_of
 
 
 class NotPushedError(AcceptanceError):
@@ -77,7 +77,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
     issue = host.issue(args.number)
     addresses = host.links(issue.url)
     body = issue.body
-    template = sections_of(body, issue.labels, Path.cwd(), args.repo, host.layout)
+    template = sections_of(
+        body,
+        issue.labels,
+        Path.cwd(),
+        args.repo,
+        host.layout,
+        Inherits(host.inherited),
+    )
     present, criteria, malformed = of_issue(body)
     if not present:
         raise AcceptanceError(

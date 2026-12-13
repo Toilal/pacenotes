@@ -150,6 +150,28 @@ region or not (`pt-BR` has the words of `pt`). Except in
 under pacenotes' titles in English. A new language is one more file with the same keys as
 `en.json` (the tests check it).
 
+## Inherited from an organization or a group
+
+A repository gets templates from its owner: on GitHub from the owner's public `.github`
+repository, an organization's or a person's (`.github/ISSUE_TEMPLATE/`, and for the pull
+request template `.github/`, the root or `docs/`), on GitLab from its group's template
+project, or its closest ancestor's. Wherever pacenotes reads a template (`template`,
+`new`, `pr`, `adopt`, `section`, `ac`, and what `setup` compares), it takes the
+repository's own, then the inherited one carrying pacenotes' marker for that kind, then
+pacenotes' own. On GitHub, any issue template of the repository's own hides every one it
+inherits, as GitHub does, and so does any pull request template of its own.
+
+What is inherited is read from the host once per command, when needed, without cloning
+anything. When it cannot be read (no rights, the host unreachable, the `.github`
+repository private or missing), pacenotes' own is used and one line on stderr says why.
+
+`setup` in such a repository writes none of its own, which would hide the inherited
+ones from then on, even when they are not the current version (`setup --org` updates
+them), unless `--lang` asks for another language than theirs, or on GitHub, where one
+of its own would hide them all, one of their family is not inherited. On GitLab, the
+group's labels count as the project's: `setup` creates in the project only those the
+group lacks.
+
 ## Customizing them
 
 ```sh

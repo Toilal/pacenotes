@@ -57,6 +57,25 @@ class Settings:
 
 
 @dataclass(frozen=True)
+class InheritedTemplate:
+    """A template the repository inherits: its file's name, its text, and whether it
+    is a change request's rather than an issue's."""
+
+    name: str
+    text: str
+    change_request: bool = False
+
+
+@dataclass(frozen=True)
+class Inheritance:
+    """What the repository inherits of its owner, an organization, a person or a
+    group: where from, as the host names it, and the templates."""
+
+    where: str = ""
+    templates: tuple[InheritedTemplate, ...] = ()
+
+
+@dataclass(frozen=True)
 class Words:
     """How the host names a change request: `PR #12`, a pull request."""
 
@@ -134,6 +153,16 @@ class Host(Protocol):
 
     def labels(self) -> list[Label]:
         """The repository's labels, all of them."""
+        ...
+
+    def inherited_labels(self) -> list[Label]:
+        """The labels the repository has from its owner, beside its own: none on a
+        host where labels are not inherited."""
+        ...
+
+    def inherited(self) -> Inheritance:
+        """The templates the repository inherits, read from the host without cloning
+        anything, its own left out; HostError when they cannot be read."""
         ...
 
     def put_label(self, label: Label) -> None:

@@ -10,6 +10,7 @@ from pacenotes.issues import Issue
 from pacenotes.sections import SectionError, read_fills
 from pacenotes.templates import (
     PR,
+    Inherits,
     Layout,
     blank_description,
     body_for,
@@ -49,12 +50,15 @@ def _filled(
     issue: Issue | None,
     root: Path,
     layout: Layout,
+    inherits: Inherits,
 ) -> str:
     """The description with these sections, on the template in use when it says nothing
     yet."""
     foreign = foreign_pr_template(repo_root(root), layout)
     bug = issue is not None and issue.kind == "bug"
-    template = "" if foreign else body_for(PR, None, root, layout=layout)[0]
+    template = (
+        "" if foreign else body_for(PR, None, root, layout=layout, inherits=inherits)[0]
+    )
     if not description.sections(current):
         if foreign and contents:
             raise SectionError(
@@ -98,9 +102,11 @@ def _since(body: str, blank: str, base: str, root: Path) -> tuple[str, list[str]
     return told, since
 
 
-def _standing(body: str, base: str, root: Path, layout: Layout) -> str:
+def _standing(
+    body: str, base: str, root: Path, layout: Layout, inherits: Inherits
+) -> str:
     """Where the description stands: what was done since, what it leaves empty."""
-    blank = blank_description(root, layout)
+    blank = blank_description(root, layout, inherits)
     told, since = _since(body, blank, base, root)
     empty = ", ".join(description.empty(body, blank))
     lines = [f"description: {told}", *(f"  {subject}" for subject in since)]
@@ -129,11 +135,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
     for name, text in contents.items():
         description.whole(text, f"--fill {name}")
     issue = host.issue(number) if contents or not found else None
+    inherits = Inherits(host.inherited)
 
     def written(current: str) -> str:
         body = current.replace("\r\n", "\n") if given is None else given
         if contents or (given is None and not found):
-            body = _filled(body, contents, issue, root, host.layout)
+            body = _filled(body, contents, issue, root, host.layout, inherits)
         body = with_closes(body, number)
         writes = contents or given is not None
         return description.signed(body, git.head(root)) if writes else body
@@ -159,5 +166,5 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"{host.words.of(made.number)} opened as a draft, closing #{number}: "
             f"{made.url}"
         )
-    print(_standing(body, base, root, host.layout))
+    print(_standing(body, base, root, host.layout, inherits))
     return 0

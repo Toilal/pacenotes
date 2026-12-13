@@ -24,12 +24,14 @@ from pacenotes.host import (
     ChangeRequest,
     Check,
     HostError,
+    Inheritance,
+    InheritedTemplate,
     Settings,
     Words,
 )
 from pacenotes.issues import Comment, Issue
 from pacenotes.schema import Label
-from pacenotes.templates import GITLAB_LAYOUT
+from pacenotes.templates import GITLAB_LAYOUT, MR_FOLDER
 
 STATES = {"opened": OPEN, "closed": CLOSED, "merged": MERGED, "locked": OPEN}
 JOBS = {
@@ -43,6 +45,10 @@ DRAFT = re.compile(r"^\s*(?:\[draft\]|\(draft\)|draft:)\s*", re.I)
 NOTE = re.compile(r"/-/(issues|merge_requests)/(\d+)#note_(\d+)$")
 RUN = re.compile(r"https://\S+/-/(?:pipelines|jobs)/\d+")
 DESCRIPTION = "%{description}"
+TEMPLATES = (
+    ("issues", GITLAB_LAYOUT.issues.as_posix(), False),
+    ("merge_requests", MR_FOLDER.as_posix(), True),
+)
 
 
 def label_of(item: Mapping[str, Any] | str) -> Label:
@@ -256,6 +262,73 @@ class GitLab:
     def labels(self) -> list[Label]:
         found = self._pages("labels", include_ancestor_groups="false")
         return [label_of(item) for item in found]
+
+    def inherited_labels(self) -> list[Label]:
+        found = self._pages("labels", include_ancestor_groups="true")
+        return [
+            label_of(item) for item in found if not item.get("is_project_label", True)
+        ]
+
+    def inherited(self) -> Inheritance:
+        try:
+            return self._inherited()
+        except glab.GlabError as error:
+            raise HostError(
+                f"the templates {self.project} has from its group cannot be read: "
+                f"{error}"
+            ) from None
+
+    def _inherited(self) -> Inheritance:
+        namespace = self._project.get("namespace") or {}
+        if namespace.get("kind") != "group":
+            return Inheritance()
+        source = self._template_project(int(namespace["id"]))
+        if not source:
+            return Inheritance()
+        templates = []
+        for kind, folder, change_request in TEMPLATES:
+            own = self._own_templates(folder)
+            for item in self._pages(f"templates/{kind}"):
+                key = str(item["key"])
+                if key in own:
+                    continue
+                found = self._get(f"templates/{kind}/{quote(key, safe='')}")
+                text = _text(found.get("content"))
+                templates.append(
+                    InheritedTemplate(f"{folder}/{key}.md", text, change_request)
+                )
+        return Inheritance(source, tuple(templates))
+
+    def _template_project(self, group: int) -> str:
+        """The path of the template project of the group, else of its closest
+        ancestor's, '' when none has one: the group's own path when the user cannot
+        read that project, which still gives its templates."""
+        while group:
+            item = glab.get(f"groups/{group}?with_projects=false", self.hostname)
+            project = item.get("file_template_project_id")
+            if project:
+                try:
+                    found = glab.get(f"projects/{project}", self.hostname)
+                except glab.GlabError:
+                    return f"the template project of {item.get('full_path')}"
+                return str(found["path_with_namespace"])
+            group = int(item.get("parent_id") or 0)
+        return ""
+
+    def _own_templates(self, folder: str) -> set[str]:
+        """The names of the project's own templates in that folder."""
+        try:
+            asked = {"path": folder, "per_page": 100}
+            found = glab.pages(self._path("repository/tree", asked), self.hostname)
+        except glab.GlabError as error:
+            if "404" in str(error):
+                return set()
+            raise
+        return {
+            str(item["name"]).removesuffix(".md")
+            for item in found
+            if item.get("type") == "blob" and str(item["name"]).endswith(".md")
+        }
 
     def _label_fields(self, label: Label) -> dict[str, str]:
         return {"color": f"#{label.color}", "description": label.description}

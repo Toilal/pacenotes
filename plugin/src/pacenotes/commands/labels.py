@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pacenotes.host import Host
 from pacenotes.schema import LABELS, OLD_NAMES, PRIORITY_LABELS, Label, current_name
@@ -16,23 +16,31 @@ class Plan:
     others: list[Label]
     rename: list[tuple[str, Label]]
     merge: list[tuple[str, Label]]
+    inherited: list[Label] = field(default_factory=list)
 
 
-def plan(existing: Iterable[Label]) -> Plan:
+def plan(existing: Iterable[Label], inherited: Iterable[Label] = ()) -> Plan:
     """What to do for each label. One under an old name, or in another case, is renamed;
-    an old one is merged into the label that has its current name already."""
+    an old one is merged into the label that has its current name already. One the
+    repository inherits counts as its own, left as it is."""
     by_name = {label.name.lower(): label for label in existing}
+    from_owner = {label.name.lower() for label in inherited}
     old = {
         current_name(label): label.name
         for label in by_name.values()
         if current_name(label) != label.name
     }
     ours = {label.name.lower() for label in LABELS}
-    create, update, kept = [], [], []
+    create, update, kept, inheriting = [], [], [], []
     rename: list[tuple[str, Label]] = []
     merge: list[tuple[str, Label]] = []
     for label in LABELS:
         found = by_name.get(label.name.lower())
+        if not found and label.name.lower() in from_owner:
+            if label.name in old:
+                merge.append((old[label.name], label))
+            inheriting.append(label)
+            continue
         if found and label.name in old:
             merge.append((old[label.name], label))
         if found and found.name != label.name:
@@ -52,7 +60,7 @@ def plan(existing: Iterable[Label]) -> Plan:
         for name, label in sorted(by_name.items())
         if name not in ours and label.name not in old.values()
     ]
-    return Plan(create, update, kept, others, rename, merge)
+    return Plan(create, update, kept, others, rename, merge, inheriting)
 
 
 def _merge(old: str, label: Label, host: Host) -> None:
@@ -80,7 +88,7 @@ def of_template(labels: list[str], host: Host, prioritized: bool) -> list[str]:
 def step(host: Host, apply: bool) -> int:
     """Shows every label and what it means and, with `apply`, creates or updates those
     that need it. Returns how many changes there are."""
-    found = plan(host.labels())
+    found = plan(host.labels(), host.inherited_labels())
     for old, label in found.rename:
         print(f"+ {label.name}, renamed from {old}: {label.description}")
     for old, label in found.merge:
@@ -91,6 +99,8 @@ def step(host: Host, apply: bool) -> int:
         print(f"~ {label.name}: {label.description} (#{label.color})")
     for label in found.kept:
         print(f"= {label.name}: {label.description}")
+    for label in found.inherited:
+        print(f"= {label.name}: {label.description} (inherited)")
     if found.others:
         print("The repository's own, kept:")
         for label in found.others:

@@ -7,6 +7,7 @@ from pathlib import Path
 from pacenotes.host import Host
 from pacenotes.templates import (
     PR,
+    Inherits,
     body_for,
     content,
     foreign_pr_template,
@@ -27,7 +28,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
         )
     else:
         body, labels, source = body_for(
-            args.kind, args.lang, Path.cwd(), layout=host.layout
+            args.kind,
+            args.lang,
+            Path.cwd(),
+            layout=host.layout,
+            inherits=Inherits(host.inherited),
         )
     if args.output:
         Path(args.output).write_text(body, encoding="utf-8")

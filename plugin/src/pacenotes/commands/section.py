@@ -7,7 +7,7 @@ from pacenotes.acceptance import prepared
 from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, link_sections, unlinked
 from pacenotes.sections import SectionError, fill, find, parse, read_fills
-from pacenotes.templates import sections_of
+from pacenotes.templates import Inherits, sections_of
 
 
 def _state(section_empty: bool, checked: tuple[int, int]) -> str:
@@ -35,7 +35,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
             args.repo,
             Path.cwd(),
         )
-        template = sections_of(body, issue.labels, Path.cwd(), args.repo, host.layout)
+        template = sections_of(
+            body,
+            issue.labels,
+            Path.cwd(),
+            args.repo,
+            host.layout,
+            Inherits(host.inherited),
+        )
         host.edit_body(args.number, fill(body, contents, template))
         names = ", ".join(pair.partition("=")[0] for pair in args.fill)
         print(f"#{args.number}: {names} updated")

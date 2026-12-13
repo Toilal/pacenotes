@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 
-from pacenotes import config, gh, git, github, glab, hosts
+from pacenotes import config, gh, git, github, gitlab, glab, hosts
+from pacenotes.host import Inheritance
 
 
 @pytest.fixture(autouse=True)
@@ -47,6 +48,17 @@ def github_host(
     is marked `real_host`."""
     if not request.node.get_closest_marker("real_host"):
         monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(repo))
+
+
+@pytest.fixture(autouse=True)
+def nothing_inherited(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A repository inherits no template of its owner, unless the test is marked
+    `inherits`: it then answers the host's calls for them itself."""
+    if not request.node.get_closest_marker("inherits"):
+        for adapter in (github.GitHub, gitlab.GitLab):
+            monkeypatch.setattr(adapter, "inherited", lambda self: Inheritance())
 
 
 @pytest.fixture(autouse=True)

@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
@@ -17,12 +18,15 @@ from pacenotes.host import (
     SKIPPED,
     ChangeRequest,
     Check,
+    HostError,
+    Inheritance,
+    InheritedTemplate,
     Settings,
     Words,
 )
 from pacenotes.issues import Comment, Issue
 from pacenotes.schema import Label
-from pacenotes.templates import GITHUB_LAYOUT
+from pacenotes.templates import GITHUB_LAYOUT, PR_FOLDERS
 
 CLOSED_BY = "closedByPullRequestsReferences"
 VIEW_FIELDS = (
@@ -59,6 +63,9 @@ CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
 RUN = re.compile(r"https://\S+/actions/runs/\d+")
 BUCKETS = {"pass": PASSED, "fail": FAILED, "cancel": FAILED, "skipping": SKIPPED}
 CHECKS_FAILING, CHECKS_PENDING = 1, 8
+OWNERS_REPOSITORY = ".github"
+RAW = "Accept: application/vnd.github.raw"
+PR_TEMPLATE = "pull_request_template"
 
 
 def repository(url: str) -> str:
@@ -147,6 +154,26 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
         ),
         comments=tuple(comment_of(comment) for comment in item.get("comments") or []),
     )
+
+
+def inherited_paths(paths: Iterable[str]) -> list[tuple[str, bool]]:
+    """The files of an owner's `.github` repository GitHub reads as templates, each
+    with whether it is a pull request's: the issue templates' folder, then the pull
+    request template's places."""
+    issues = PurePosixPath(GITHUB_LAYOUT.issues)
+    found: list[tuple[str, bool]] = []
+    for path in map(PurePosixPath, sorted(paths)):
+        if path.parent == issues and path.suffix.lower() == ".md":
+            found.append((str(path), False))
+    for folder in map(PurePosixPath, PR_FOLDERS):
+        for path in map(PurePosixPath, sorted(paths)):
+            named = path.parent == folder and path.stem.lower() == PR_TEMPLATE
+            inside = (
+                path.parent.parent == folder and path.parent.name.lower() == PR_TEMPLATE
+            )
+            if (named or inside) and path.suffix.lower() in (".md", ".txt"):
+                found.append((str(path), True))
+    return found
 
 
 def _comment_path(comment: Comment) -> str:
@@ -254,6 +281,41 @@ class GitHub:
     def labels(self) -> list[Label]:
         listed = ["label", "list", "--limit", "10000", "--json", LABEL_FIELDS]
         return [label_of(label) for label in gh.run_json(listed, self.repo)]
+
+    def inherited_labels(self) -> list[Label]:
+        return []
+
+    def inherited(self) -> Inheritance:
+        owner, name = gh.repo_name(self.repo).split("/", 1)
+        source = f"{owner}/{OWNERS_REPOSITORY}"
+        if name.lower() == OWNERS_REPOSITORY:
+            return Inheritance()
+        try:
+            about = gh.run_json(["api", f"repos/{source}"])
+        except gh.GhError as error:
+            if "HTTP 404" in str(error):
+                raise HostError(f"{source} is missing, or private") from None
+            raise HostError(f"{source} cannot be read: {error}") from None
+        if about.get("private"):
+            raise HostError(f"{source} is private: GitHub shares none of it")
+        ref = quote(str(about.get("default_branch") or "HEAD"), safe="")
+
+        def text(path: str) -> str:
+            raw = ["api", "-H", RAW, f"repos/{source}/contents/{quote(path)}?ref={ref}"]
+            return gh.run(raw).replace("\r\n", "\n")
+
+        try:
+            tree = gh.run_json(["api", f"repos/{source}/git/trees/{ref}?recursive=1"])
+            blobs = [
+                str(x["path"]) for x in tree.get("tree") or [] if x["type"] == "blob"
+            ]
+            templates = tuple(
+                InheritedTemplate(path, text(path), change_request)
+                for path, change_request in inherited_paths(blobs)
+            )
+        except gh.GhError as error:
+            raise HostError(f"{source} cannot be read: {error}") from None
+        return Inheritance(source, templates)
 
     def put_label(self, label: Label) -> None:
         look = ["--color", label.color, "--description", label.description]

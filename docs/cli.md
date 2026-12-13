@@ -33,7 +33,13 @@ all:
   or another language; overwritten with `--force` only). A pull request template that
   is not pacenotes' is kept, even with `--force`.
   The templates written and those up to date but not committed, and only them, are
-  committed, unless `--no-commit`;
+  committed, unless `--no-commit`.
+  In a repository that [inherits](templates.md#inherited-from-an-organization-or-a-group)
+  pacenotes' templates and has none of its own, none is written, each shown as
+  `= NAME (from WHERE)`, `WHERE` the owner's `.github` repository or the group's
+  template project, and `LANG` is by default theirs: a copy would hide them. Inherited
+  ones that are not this version's say so, and that `setup --org` updates them. With a
+  `--lang` other than theirs, the repository's own are written, `(hides WHERE's)`;
 - one line in the repository's `CLAUDE.md` (the root's, else `.claude/CLAUDE.md`, else a
   new one at the root), in `LANG`: where the [decisions](#decisions) are, and to ask
   before going against one. `+` to add, `=` there already: a line that ends with its
@@ -60,8 +66,9 @@ pacenotes labels
 ```
 
 pacenotes' [labels](labels.md) and what each means: `+` to create, or to rename
-from an old name, `~` whose color or description differs, `=` up to date. The
-repository's other labels are listed after them. It changes nothing: `setup --apply`
+from an old name, `~` whose color or description differs, `=` up to date, or
+`(inherited)` when the repository has it from its group on GitLab, never created in
+the project. The repository's other labels are listed after them. It changes nothing: `setup --apply`
 does.
 
 ```
@@ -152,6 +159,7 @@ pacenotes template {feature,bug,tech,pr} [--lang LANG] [--output FILE]
 
 The body of a new issue: the repository's own template (in the checkout's
 `.github/ISSUE_TEMPLATE/`, any file carrying `<!-- pacenotes:template KIND -->`), else
+the one it [inherits](templates.md#inherited-from-an-organization-or-a-group), else
 pacenotes' in `LANG` (by default, the language of the repository's other templates, else
 `en`). On stderr: where it came from, its language and the labels it sets. With `pr`, the
 template of the [pull requests](templates.md#the-pull-request).

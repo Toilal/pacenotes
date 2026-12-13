@@ -112,7 +112,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `decisions.py` — the decisions taken on the issues, one file each in
       `.pacenotes/decisions/`: read, written, those in force, those about a file.
     - `host.py` — the port to the git host: what pacenotes asks of it about issues,
-      change requests and the repository's settings, in its own words; what a host
+      change requests, the repository's settings and what it inherits of its owner,
+      in its own words; what a host
       lacks is refused by name before anything changes; the commands are given an
       adapter and never ask which host it is.
     - `github.py` — GitHub, the first adapter: the only code that knows `gh`'s
@@ -186,7 +187,9 @@ module is imported only when it runs.
   test starts without `@pytest.mark.spawns`; the `fake_gh`, `fake_glab` and `fake_git`
   fixtures answer `gh`, `glab api` and `git` calls and record them. The tests of the
   commands go through the GitHub adapter answered by `fake_gh` (the autouse
-  `github_host`, unless `@pytest.mark.real_host`); those of the port, in
+  `github_host`, unless `@pytest.mark.real_host`), whose repository inherits nothing
+  of its owner (the autouse `nothing_inherited`, unless `@pytest.mark.inherits`);
+  those of the port, in
   `tests/test_host.py`, are written once against it and run against each adapter;
   `tests/test_gitlab_flow.py` takes an issue from `new` to `merge` on a fake GitLab.
 - **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,

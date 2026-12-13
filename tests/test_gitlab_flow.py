@@ -40,6 +40,7 @@ class GitLabServer:
         self.issues: dict[int, dict[str, Any]] = {}
         self.requests: dict[int, dict[str, Any]] = {}
         self.labels: dict[str, dict[str, Any]] = {}
+        self.group_labels: dict[str, dict[str, Any]] = {}
         self.notes: dict[str, list[dict[str, Any]]] = {}
         self.calls: list[tuple[str, str]] = []
         self.hostnames: set[str] = set()
@@ -126,7 +127,11 @@ class GitLabServer:
                 found["body"] = sent["body"]
                 return found
             case "GET", ["labels"]:
-                return list(self.labels.values())
+                own = [{**x, "is_project_label": True} for x in self.labels.values()]
+                if query.get("include_ancestor_groups") != "true":
+                    return own
+                group = self.group_labels.values()
+                return [*own, *({**x, "is_project_label": False} for x in group)]
             case "POST", ["labels"]:
                 self.labels[sent["name"]] = dict(sent)
                 return sent
@@ -321,6 +326,26 @@ def test_setup_gives_a_gitlab_project_its_labels_and_templates(
     assert "/label" not in shown.out
     assert "labels: type:feature,status:refine" in shown.err
     assert "template: .gitlab/issue_templates/feature.md" in shown.err
+
+
+@pytest.mark.real_host
+def test_setup_creates_in_a_gitlab_project_none_of_its_groups_labels(
+    server: GitLabServer,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _git(fake_git, "main")
+    group = [x for x in LABELS if x.name.startswith("size:")]
+    server.group_labels = {
+        x.name: {"name": x.name, "color": f"#{x.color}", "description": x.description}
+        for x in group
+    }
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert sorted(server.labels) == sorted(x.name for x in LABELS if x not in group)
+    out = capsys.readouterr().out
+    assert all(f"= {x.name}: {x.description} (inherited)\n" in out for x in group)
 
 
 @pytest.mark.real_host

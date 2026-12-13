@@ -15,7 +15,7 @@ from pacenotes.schema import (
     kind_of,
 )
 from pacenotes.sections import fill, parse
-from pacenotes.templates import body_for, marked, said
+from pacenotes.templates import Inherits, body_for, marked, said
 
 
 def quoted(text: str) -> str:
@@ -36,11 +36,13 @@ def step(
     numbers: list[int],
     apply: bool,
     given: Mapping[int, list[str]] | None = None,
+    inherits: Inherits | None = None,
 ) -> int:
     """Shows the issues to rewrite on a template and, with `apply`, rewrites them: the
     template of their kind, their text kept, quoted, in its context. `given`: the
     labels a mapping gives each issue, in a plan that has not given them yet. Returns
     how many are to rewrite."""
+    inherits = inherits or Inherits(host.inherited)
     todo = 0
     for item in _issues(host, numbers):
         number, title, body = item.number, item.title, item.body
@@ -58,7 +60,7 @@ def step(
             continue
         todo += 1
         template, template_labels, _ = body_for(
-            chosen, lang, Path.cwd(), repo, host.layout
+            chosen, lang, Path.cwd(), repo, host.layout, inherits
         )
         language = said(template, "a language it does not say")
         print(f"+ #{number} on the {chosen} template, in {language}: {title}")
