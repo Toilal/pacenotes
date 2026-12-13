@@ -78,7 +78,10 @@ class GitLabServer:
             case "GET", [""]:
                 return self.project
             case "GET", ["issues"]:
-                return [self._issue(i) for i in self._issues(query)]
+                found = self._issues(query)
+                if query.get("with_labels_details") != "true":
+                    return found
+                return [self._issue(i) for i in found]
             case "POST", ["issues"]:
                 number = len(self.issues) + 1
                 self.issues[number] = {
@@ -403,16 +406,31 @@ def test_setup_neither_renames_nor_merges_an_old_name_a_gitlab_group_holds(
 
 
 @pytest.mark.real_host
-def test_setup_maps_an_old_name_a_gitlab_group_holds(
-    server: GitLabServer, fake_git: FakeGit
+def test_setup_maps_no_priority_onto_an_issue_with_a_gitlab_group_s_old_one(
+    server: GitLabServer, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _git(fake_git, "main")
     high = next(x for x in LABELS if x.name == "priority:high")
     server.group_labels = {
         "P1": {"name": "P1", "color": f"#{high.color}", "description": high.description}
     }
+    server.labels = {"urgent": {"name": "urgent", "color": "#ff0000"}}
+    server.issues[1] = {
+        "iid": 1,
+        "title": "Late trips",
+        "description": "",
+        "labels": ["P1", "urgent"],
+        "state": "opened",
+        "web_url": f"{URL}/-/issues/1",
+        "created_at": "2026-12-01T00:00:00Z",
+    }
 
-    assert main(["setup", "--map", "P1=priority:high"]) == 0
+    assert main(["setup", "--apply", "--map", "urgent=priority:medium"]) == 0
+
+    assert "+ urgent → priority:medium: 0 open issue(s) get it, 1 keep" in (
+        capsys.readouterr().out
+    )
+    assert server.issues[1]["labels"] == ["P1", "urgent"]
 
 
 @pytest.mark.real_host

@@ -266,10 +266,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
     mappings: list[label_map.LabelMap] = []
     renamed: dict[str, str] = {}
     if args.map:
-        own, inherited = host.own_labels(), host.inherited_labels()
-        found = labels.plan(own, inherited)
+        existing = host.labels()
+        found = labels.plan(existing)
         renamed = {old.lower(): x.name for old, x in [*found.rename, *found.merge]}
-        mappings = label_map.read(args.map, [*own, *inherited], renamed)
+        mappings = label_map.read(args.map, existing, renamed)
     asked_lang = asked(args.lang)
     if asked_lang:
         locale(asked_lang.split("-")[0])
