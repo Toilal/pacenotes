@@ -51,10 +51,11 @@ PRE_APPROVED = {
     ],
     "autopilot": ["next:*", "show:*"],
     "implement": ["show:*", "set:*", "branch:*", "config:*", "decisions:*"],
-    "merge": ["checks:*", "config:*"],
+    "merge": ["config:*"],
     "review": ["review:*", "show:*", "config:*"],
     "setup": [],
     "deliver": ["show:*", "config:*"],
+    "update": ["checks:*", "config:*"],
     "verify": ["ac:*", "section:*", "config:*"],
 }
 
@@ -135,6 +136,7 @@ SHARED = {
         "implement",
         "review",
         "verify",
+        "update",
         "merge",
     },
     WRITES_ISSUE: {"new", "refine", "review", "verify"},
@@ -145,6 +147,7 @@ SHARED = {
         "implement",
         "review",
         "verify",
+        "update",
         "merge",
     },
     CONFIGURED_AUTONOMY: {
@@ -154,12 +157,13 @@ SHARED = {
         "implement",
         "review",
         "verify",
+        "update",
         "merge",
     },
     DESCRIPTION: {"review", "merge"},
     ADVISOR: set(ADVISOR_MOMENTS),
     DELEGATES: {"autopilot", "deliver"},
-    CHECKOUT: {"review", "verify", "merge"},
+    CHECKOUT: {"review", "verify", "update", "merge"},
     REMINDS: {"ideate", "refine", "implement"},
 }
 
@@ -407,7 +411,7 @@ def test_the_description_is_checked_before_the_review_and_before_the_merge() -> 
         for name in ("review", "merge")
     )
     assert f"**Before the first pass**, check the description. {DESCRIPTION}" in review
-    assert f"**Description**: {DESCRIPTION} 4. **Merge**" in merge
+    assert f"**Description**: {DESCRIPTION} 3. **Merge**" in merge
 
 
 def test_the_author_of_a_review_only_settles() -> None:
@@ -651,6 +655,33 @@ def test_setup_leaves_the_claude_md_line_to_commit() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "setup" / "SKILL.md").split())
 
     assert "commit the line written in `CLAUDE.md` when the repository versions" in body
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_update_reviews_what_a_conflict_changed_before_it_pushes(version: str) -> None:
+    body = " ".join(_body(PLUGIN / version / "update" / "SKILL.md").split())
+
+    brought = body.index("1. **Bring in the default branch** as the repository's")
+    reviewed = body.index(
+        "code a conflict changed goes through the `pacenotes:review` skill, a pass on "
+        "the whole branch, before anything else."
+    )
+    pushed = body.index("3. **Push**: `pacenotes pr <N>`.")
+    watched = body.index("`pacenotes checks <N> --watch`")
+
+    assert brought < reviewed < pushed < watched
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_merge_brings_the_branch_up_to_date_through_update_first(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "merge" / "SKILL.md").split())
+
+    assert "1. **Up to date**: the `pacenotes:update` skill brings the branch" in body
+    assert "It refuses a branch behind its base" in body
+    assert "back to step 1." in body
+    assert "pacenotes checks" not in body
 
 
 CODEX_ASKS = (

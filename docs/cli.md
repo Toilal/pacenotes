@@ -537,4 +537,5 @@ on any error.
 | `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `pr`, `config` | `review` |
-| `merge` | `pr`, `checks`, `merge`, `config` | `verify`, `review` |
+| `update` | `pr`, `checks`, `config` | `review` |
+| `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |
