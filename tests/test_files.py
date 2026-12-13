@@ -768,3 +768,20 @@ def test_a_change_request_that_cannot_be_opened_leaves_no_folder(
 
     assert not (folder / files.CHANGES / "2").exists()
     assert Files(folder).issue(1).title == "One"
+
+
+def test_a_squash_merges_a_base_the_checkout_has_only_from_origin(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    git.run(["switch", "--quiet", "-c", "elsewhere"], root)
+    git.run(["branch", "--quiet", "-D", "main"], root)
+
+    assert main(["merge", "1", "--method", "squash"]) == 0
+
+    bare = tmp_path / "origin.git"
+    assert git.run(["log", "-1", "--format=%s", "main"], bare) == "Trips (#2)\n"

@@ -814,14 +814,11 @@ class Files:
             return ""
         if method == "merge":
             return f"{self._subject(change, method)}\n\n{change.title}\n"
+        root = self._root()
+        base = git.upstream(change.base, root)
         subjects = git.run(
-            [
-                "log",
-                "--reverse",
-                "--format=* %s",
-                f"{change.base}..{self._head(change)}",
-            ],
-            self._root(),
+            ["log", "--reverse", "--format=* %s", f"{base}..{self._head(change)}"],
+            root,
         )
         return f"{self._subject(change, method)}\n\n{subjects}"
 
