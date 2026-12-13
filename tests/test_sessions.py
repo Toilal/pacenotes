@@ -342,3 +342,22 @@ def test_next_finds_the_branch_of_the_issues_pull_request_as_show_does(
 
     held = json.loads(capsys.readouterr().out)["doing"][0]["held_by"]
     assert (held["answer"], held["folders"]) == (HELD, [str(custom)])
+
+
+def test_a_pull_request_that_cannot_be_read_makes_it_unable_to_tell(
+    claude: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _worktrees(fake_git, (MAIN, "develop"))
+    _closed_by_nine(fake_gh)
+    fake_gh.on("pr", "view", fails="gh: API rate limit exceeded")
+
+    assert main(["next", "--json"]) == 0
+
+    held = json.loads(capsys.readouterr().out)["doing"][0]["held_by"]
+    assert held["answer"] == CANNOT_TELL
+    assert held["why"] == (
+        "its pull requests cannot be read: gh: API rate limit exceeded"
+    )

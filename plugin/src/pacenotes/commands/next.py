@@ -7,7 +7,7 @@ from pathlib import Path
 from pacenotes import git
 from pacenotes.commands.branch import named_for
 from pacenotes.config import for_checkout
-from pacenotes.host import OPEN, Host
+from pacenotes.host import OPEN, Host, HostError
 from pacenotes.issues import Issue, held, ranked, with_status
 from pacenotes.sessions import CANNOT_TELL, Hold, Holders
 
@@ -36,7 +36,11 @@ class Holding:
             pulls = [self.host.change_request(n) for n in closing]
             return [p.head for p in pulls if p.state == OPEN and not p.from_fork]
 
-        return self.holders.of(lambda branch: bool(own.fullmatch(branch)), heads)
+        try:
+            return self.holders.of(lambda branch: bool(own.fullmatch(branch)), heads)
+        except HostError as error:
+            words = self.host.words.change_request
+            return Hold(CANNOT_TELL, why=f"its {words}s cannot be read: {error}")
 
 
 def _line(issue: Issue) -> str:
