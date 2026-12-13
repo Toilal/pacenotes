@@ -181,8 +181,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   `1.md`, `2.md`…, its `author` and `created` in a front matter. Commands read and write
   them as they would a pull request.
 - **Merged by git**: `merge` keeps its gates, then merges the branch into its base by the
-  repository's method, chosen from the base's history (`squash` commits `TITLE (#N)`,
-  `merge` a merge commit, `rebase` fast-forwards the base), with the code's hooks. It
+  repository's method, chosen from the base's history (`squash` commits the subject of
+  the branch's first commit, which the repository's hooks passed already, then `(#N)`;
+  `merge` a merge commit; `rebase` fast-forwards the base), with the code's hooks. It
   runs in the checkout that has the base checked out, refused while its tracked files
   have changes not committed, or in a worktree made for it and removed after. The change
   request is then `merged` and the issues it closes closed.

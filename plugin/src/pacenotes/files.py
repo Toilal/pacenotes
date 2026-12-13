@@ -805,9 +805,25 @@ class Files:
             raise HostError(f"how far behind cannot be told: {error}") from None
         return int(counted.strip())
 
+    def _subjects(self, change: _Change) -> list[str]:
+        """The subjects of the branch's own commits, the oldest first."""
+        root = self._root()
+        try:
+            base = git.upstream(change.base, root)
+            listed = git.run(
+                ["log", "--reverse", "--format=%s", f"{base}..{self._head(change)}"],
+                root,
+            )
+        except git.GitError as error:
+            raise HostError(f"the commits of {change.branch}: {error}") from None
+        return listed.splitlines()
+
     def _subject(self, change: _Change, method: str) -> str:
+        """The merge's subject. A squash takes the one the branch's first commit was
+        written with, which the repository's commit hooks already passed."""
         if method == "squash":
-            return f"{change.title or change.branch} (#{change.number})"
+            first = next(iter(self._subjects(change)), change.title or change.branch)
+            return f"{first} (#{change.number})"
         return f"Merge {self.words.of(change.number)} from {change.branch}"
 
     def merge_message(self, number: int, method: str) -> str:
@@ -816,13 +832,8 @@ class Files:
             return ""
         if method == "merge":
             return f"{self._subject(change, method)}\n\n{change.title}\n"
-        root = self._root()
-        base = git.upstream(change.base, root)
-        subjects = git.run(
-            ["log", "--reverse", "--format=* %s", f"{base}..{self._head(change)}"],
-            root,
-        )
-        return f"{self._subject(change, method)}\n\n{subjects}"
+        listed = "".join(f"* {subject}\n" for subject in self._subjects(change))
+        return f"{self._subject(change, method)}\n\n{listed}"
 
     def merge(self, number: int, method: str, message: str | None = None) -> None:
         change = self._one_change(number)

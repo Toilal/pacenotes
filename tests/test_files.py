@@ -628,7 +628,7 @@ def test_an_issue_goes_from_new_to_merge_with_no_remote_and_only_git(
     assert (
         subjects[0]
         == {
-            "squash": "Trips (#2)",
+            "squash": "feat: trips (#2)",
             "merge": "Merge change request #2 from feat-1-trips",
             "rebase": "feat: trips",
         }[method]
@@ -686,7 +686,10 @@ def test_with_an_origin_the_branch_and_the_base_are_pushed(
 
     out = capsys.readouterr().out
     assert "feat-1-trips deleted on origin" in out
-    assert git.run(["log", "-1", "--format=%s", "main"], bare).strip() == "Trips (#2)"
+    assert (
+        git.run(["log", "-1", "--format=%s", "main"], bare).strip()
+        == "feat: trips (#2)"
+    )
     with pytest.raises(git.GitError):
         git.run(["rev-parse", "--verify", "refs/heads/feat-1-trips"], bare)
 
@@ -788,7 +791,7 @@ def test_a_squash_merges_a_base_the_checkout_has_only_from_origin(
     assert main(["merge", "1", "--method", "squash"]) == 0
 
     bare = tmp_path / "origin.git"
-    assert git.run(["log", "-1", "--format=%s", "main"], bare) == "Trips (#2)\n"
+    assert git.run(["log", "-1", "--format=%s", "main"], bare) == "feat: trips (#2)\n"
 
 
 def test_the_merge_closes_the_issues_the_description_closes_as_edited_by_hand(
@@ -891,3 +894,36 @@ def test_with_no_remote_change_requests_go_into_the_branch_setup_wrote(
     assert main(["pr", "1"]) == 0
 
     assert Files(root / files.FOLDER)._one_change(2).base == "main"
+
+
+CONVENTIONAL = """#!/bin/sh
+grep -qE '^(feat|fix|docs|Merge)' "$1" || { echo "not conventional" >&2; exit 1; }
+"""
+
+
+@pytest.mark.parametrize("method", ["squash", "merge", "rebase"])
+def test_a_merge_passes_a_commit_hook_that_checks_the_convention(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    hook = root / ".git" / "hooks" / "commit-msg"
+    hook.write_text(CONVENTIONAL, encoding="utf-8")
+    hook.chmod(0o755)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "fix: trips again"], tree)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+
+    assert main(["merge", "1", "--method", method]) == 0
+
+    subject = git.run(["log", "-1", "--format=%s", "main"], root).strip()
+    assert (
+        subject
+        == {
+            "squash": "feat: trips (#2)",
+            "merge": "Merge change request #2 from feat-1-trips",
+            "rebase": "fix: trips again",
+        }[method]
+    )
