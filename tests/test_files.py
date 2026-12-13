@@ -750,3 +750,21 @@ def test_the_change_request_template_of_the_files_is_the_one_pr_fills(
     assert "## What it does" in capsys.readouterr().out
     kinds = [p.name for p in templates.issue_templates(root, templates.FILES_LAYOUT)]
     assert "change_request.md" not in kinds
+
+
+def test_a_change_request_that_cannot_be_opened_leaves_no_folder(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = repo / files.FOLDER
+    files_repo.write(folder, 1, title="One")
+    host = Files(folder)
+
+    def broken(path: Path, text: str) -> None:
+        raise HostError("disk full")
+
+    monkeypatch.setattr(host, "_write", broken)
+    with pytest.raises(HostError, match="disk full"):
+        host.open_change_request("main", "feat-1", "One", "Closes #1")
+
+    assert not (folder / files.CHANGES / "2").exists()
+    assert Files(folder).issue(1).title == "One"

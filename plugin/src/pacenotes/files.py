@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import shutil
 import sys
 import tempfile
 from collections.abc import Iterator, Mapping, Sequence
@@ -733,15 +734,30 @@ class Files:
     ) -> ChangeRequest:
         with self._locked():
             number = self._highest() + 1
+            ends = self._closing(body)
             folder = self.folder / CHANGES / str(number)
-            folder.mkdir(parents=True)
             path = folder / CHANGE
             now = _now()
             change = _Change(
-                path, number, title, head, base, OPEN, True, [], now, now, body=body
+                path,
+                number,
+                title,
+                head,
+                base,
+                OPEN,
+                True,
+                ends,
+                now,
+                now,
+                body=body,
             )
-            change.closes = self._closing(body)
-            self._save_change(change, f"opened, {head}")
+            folder.mkdir(parents=True)
+            try:
+                self._save_change(change, f"opened, {head}")
+            except BaseException:
+                if not path.exists():
+                    shutil.rmtree(folder, ignore_errors=True)
+                raise
         return self._request(change)
 
     def edit_change_request(
