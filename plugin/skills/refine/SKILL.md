@@ -70,7 +70,8 @@ it; under `autonomy`, it is kept.
    blocks, and only it is asked: one that goes against what the issue writes, its
    recommended answer or its scope, or one with several reasonable answers, none of them
    clearly better; nothing is asked on the issue as a whole. With
-   `pacenotes config autonomy` printing `true`, which only the user sets, none is asked.
+   `pacenotes config autonomy` printing `true`, which only the user sets, no decision
+   blocks: none is asked.
    The answers, and the recommended ones taken without asking, with why, go into the
    description.
    - Nothing left open: `pacenotes check <N> --all --ready`.

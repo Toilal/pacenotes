@@ -662,7 +662,7 @@ def test_refine_under_autonomy_asks_only_what_is_not_evident(version: str) -> No
     )
     assert (
         "With `pacenotes config autonomy` printing `true`, which only the user sets, "
-        "none is asked." in body
+        "no decision blocks: none is asked." in body
     )
     assert (
         "one question per decision, each standing on its own; with none, one question "
