@@ -285,3 +285,23 @@ def test_a_folder_in_the_way_of_the_issues_worktree_is_refused(
 
     with pytest.raises(HostError, match="is not the worktree of pacenotes-issues"):
         files.create(root)
+
+
+@pytest.mark.parametrize("hook", ["pre-commit", "commit-msg"])
+def test_the_codes_commit_hooks_do_not_run_on_the_issues_branch(
+    repo: Path, hook: str
+) -> None:
+    hooks = Path(git.run(["rev-parse", "--git-path", "hooks"], repo).strip())
+    hooks = hooks if hooks.is_absolute() else repo / hooks
+    hooks.mkdir(exist_ok=True)
+    refusing = hooks / hook
+    refusing.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    refusing.chmod(0o755)
+    folder = repo / files.FOLDER
+
+    Files(folder).open_issue("One", "", [])
+
+    assert _log(folder)[0] == "#1: opened, One"
+    (repo / "code.txt").write_text("x", encoding="utf-8")
+    with pytest.raises(git.GitError):
+        git.commit(repo, [repo / "code.txt"], "code")

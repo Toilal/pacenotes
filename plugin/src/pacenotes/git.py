@@ -71,13 +71,17 @@ def is_checkout_of(repo: str, root: Path) -> bool:
     return "/".join(repo.lower().split("/")[-2:]) in remotes(root)
 
 
-def commit(root: Path, paths: Sequence[Path], message: str) -> bool:
-    """Commits these paths alone; False when they hold nothing new."""
+def commit(
+    root: Path, paths: Sequence[Path], message: str, *, hooks: bool = True
+) -> bool:
+    """Commits these paths alone; False when they hold nothing new. Without `hooks`,
+    the repository's commit hooks, which are its code's, do not run."""
     names = [str(path.relative_to(root)) for path in paths]
     run(["add", "--", *names], root)
     if not run(["diff", "--cached", "--name-only", "--", *names], root).strip():
         return False
-    run(["commit", "--only", "-m", message, "--", *names], root)
+    unhooked = [] if hooks else ["--no-verify"]
+    run(["commit", "--only", *unhooked, "-m", message, "--", *names], root)
     return True
 
 

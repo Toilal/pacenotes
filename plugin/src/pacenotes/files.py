@@ -343,7 +343,7 @@ class Files:
 
     def _commit(self, paths: Sequence[Path], message: str) -> None:
         try:
-            git.commit(self.folder, list(paths), message)
+            git.commit(self.folder, list(paths), message, hooks=False)
         except git.GitError as error:
             raise HostError(
                 f"the change is written but not committed in {self.folder}: {error}"
