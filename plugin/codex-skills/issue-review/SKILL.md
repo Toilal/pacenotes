@@ -44,7 +44,7 @@ neither the proofs, the findings nor the test results.
      (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none.
   2. `pacenotes review <N> brief FILE --commit SHA`, as `next:` gives it, opens the pass
      and prints the reviewer's task: give it, verbatim and alone, to a fresh
-     context: a subagent, else `codex exec` with the task as its only prompt, with the model and effort
+     context: a subagent, else `codex exec --sandbox workspace-write` with the task as its only prompt, in the sandbox the skills run in (`<plugin>/README.md`), so that it can record its answer, with the model and effort
      `next:` names. `pacenotes review <N> brief` prints it again.
   3. That agent records its answer itself, with the command its task ends with: never
      copy, read nor complete it. Then `pacenotes review <N>`. Still under way: give the task to a fresh context.
@@ -63,7 +63,7 @@ neither the proofs, the findings nor the test results.
     removing code when that does it; never one more guard on top. Before its commit,
     the rule and its cases in a scratchpad file, then
     `pacenotes review <N> check F1 --rule FILE` prints the task of a check: give it,
-    verbatim and alone, to a fresh context: a subagent, else `codex exec` with the task as its only prompt.
+    verbatim and alone, to a fresh context: a subagent, else `codex exec --sandbox workspace-write` with the task as its only prompt, in the sandbox the skills run in (`<plugin>/README.md`), so that it can record its answer.
     Complete the fix with what it finds missing; it is no pass.
   - Out of the issue's scope: never fixed here. Dismiss it, quoting the issue, or file it.
   - One that does not hold, whatever its criticality:

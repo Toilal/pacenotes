@@ -188,9 +188,11 @@ def test_a_review_in_codex_has_its_native_findings_and_a_fresh_reviewer() -> Non
     assert "Run `codex review --base BASE`" in text
     assert "write all its findings verbatim" in text.lower()
     assert (
-        "give it, verbatim and alone, to a fresh context: a subagent, else `codex exec`"
-        in text
+        "give it, verbatim and alone, to a fresh context: a subagent, else "
+        "`codex exec --sandbox workspace-write` with the task as its only prompt, in "
+        "the sandbox the skills run in" in text
     )
+    assert text.count("`codex exec --sandbox workspace-write`") == 2
     assert "That agent records its answer itself" in text
 
 
