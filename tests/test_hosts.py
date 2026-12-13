@@ -263,12 +263,24 @@ def test_a_command_that_reaches_an_unknown_host_says_so(
     assert "cannot tell which host bitbucket.org is" in capsys.readouterr().err
 
 
+def _glab_logged_in(monkeypatch: pytest.MonkeyPatch, *hostnames: str) -> list[str]:
+    asked: list[str] = []
+
+    def logged_in(hostname: str) -> bool:
+        asked.append(hostname)
+        return hostname in hostnames
+
+    monkeypatch.setattr(gitlab.GitLab, "logged_in", staticmethod(logged_in))
+    return asked
+
+
 def test_an_ssh_alias_reaches_the_host_it_stands_for(
     checkout: Path, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _remote(fake_git, "git@gitlab-work:team/app.git")
     aliases = {"gitlab-work": "gitlab.com"}
     monkeypatch.setattr(hosts, "ssh_host", lambda alias: aliases.get(alias, alias))
+    _glab_logged_in(monkeypatch, "gitlab.com")
 
     found = hosts.find(None)
 
@@ -326,11 +338,28 @@ def test_without_ssh_an_alias_stands_for_itself(
 
 
 @pytest.mark.parametrize(
-    ("address", "hostname"),
+    ("address", "ssh", "logged", "hostname"),
     [
-        ("git@gitlab.com:team/app.git", "gitlab.com"),
-        ("ssh://git@gitlab.example.org/team/app.git", "gitlab.example.org"),
-        ("git@gitlab-work:team/app.git", "altssh.gitlab.com"),
+        (
+            "git@gitlab.com:team/app.git",
+            "altssh.gitlab.com",
+            ["gitlab.com"],
+            "gitlab.com",
+        ),
+        (
+            "git@gitlab.com-perso:team/app.git",
+            "gitlab.com",
+            ["gitlab.com"],
+            "gitlab.com",
+        ),
+        ("git@gitlab-work:team/app.git", "gitlab.com", ["gitlab.com"], "gitlab.com"),
+        ("git@gitlab.example.org:team/app.git", "10.0.0.5", [], "gitlab.example.org"),
+        (
+            "git@gitlab.com:team/app.git",
+            "altssh.gitlab.com",
+            ["altssh.gitlab.com", "gitlab.com"],
+            "gitlab.com",
+        ),
     ],
 )
 def test_only_an_alias_is_read_through_ssh(
@@ -338,12 +367,25 @@ def test_only_an_alias_is_read_through_ssh(
     fake_git: FakeGit,
     monkeypatch: pytest.MonkeyPatch,
     address: str,
+    ssh: str,
+    logged: list[str],
     hostname: str,
 ) -> None:
     _remote(fake_git, address)
-    monkeypatch.setattr(hosts, "ssh_host", lambda alias: "altssh.gitlab.com")
+    monkeypatch.setattr(hosts, "ssh_host", lambda alias: ssh)
+    _glab_logged_in(monkeypatch, *logged)
 
     found = hosts.find(None)
 
     assert isinstance(found, gitlab.GitLab)
     assert found.hostname == hostname
+
+
+def test_a_name_ssh_keeps_asks_no_login(
+    checkout: Path, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _remote(fake_git, "git@gitlab.com:team/app.git")
+    asked = _glab_logged_in(monkeypatch)
+
+    assert hosts.find(None).hostname == "gitlab.com"  # type: ignore[attr-defined]
+    assert asked == []

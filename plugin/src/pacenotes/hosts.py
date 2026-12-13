@@ -40,16 +40,15 @@ def ssh_host(alias: str) -> str:
     return found[1].lower() if found else alias
 
 
-def _reached(address: str) -> tuple[str, str] | None:
-    """The host's name and the repository's path git reaches at that address: an SSH
-    alias, a name without a dot, read as the host it stands for; a host's own name
-    kept, whatever HostName `~/.ssh/config` gives it."""
+def _reached(address: str) -> tuple[tuple[str, ...], str] | None:
+    """The names the host may go by at that address, the remote's own first, then, over
+    SSH, the HostName `ssh -G` gives it; and the repository's path."""
     found = where(address)
     if found is None:
         return None
+    name, path = found
     ssh = address.startswith("ssh://") or "://" not in address
-    alias = ssh and "." not in found[0]
-    return (ssh_host(found[0]), found[1]) if alias else found
+    return tuple(dict.fromkeys((name, ssh_host(name)) if ssh else (name,))), path
 
 
 def _remote(root: Path | None) -> str:
@@ -91,20 +90,31 @@ def find(repo: str | None) -> Host:
         if repo and config.for_checkout(repo).get("host") == GITLAB:
             return _gitlab(repo, "gitlab.com")
         return _github(repo)
-    hostname, path = remote
-    kind = (
-        _named(hostname)
-        or config.for_checkout(repo).get("host")
-        or _logged_in(hostname)
+    names, path = remote
+    kind = next(filter(None, map(_named, names)), "") or config.for_checkout(repo).get(
+        "host"
     )
+    for name in names:
+        kind = kind or _logged_in(name)
     if not kind:
         raise HostError(
-            f"pacenotes cannot tell which host {hostname} is: set `host: gitlab` or "
+            f"pacenotes cannot tell which host {names[0]} is: set `host: gitlab` or "
             f"`host: github` in {config.REPO_FILE}"
         )
     if kind == GITHUB:
         return _github(repo)
-    return _gitlab(path if given or not repo else repo, hostname)
+    return _gitlab(path if given or not repo else repo, _logged_name(names))
+
+
+def _logged_name(names: tuple[str, ...]) -> str:
+    """The first of the host's names its CLI is logged in to, the remote's own first:
+    an SSH alias stands for its HostName, while a host's own name, sent elsewhere by
+    `~/.ssh/config`, stays its; logged in to none, the remote's."""
+    if len(names) == 1:
+        return names[0]
+    from pacenotes.gitlab import GitLab
+
+    return next((name for name in names if GitLab.logged_in(name)), names[0])
 
 
 class _Unfound:
