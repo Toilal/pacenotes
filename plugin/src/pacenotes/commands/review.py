@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
 
-from pacenotes import git, hosts, inputs, proof, review_place
+from pacenotes import git, inputs, proof, review_place
 from pacenotes.config import for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -455,12 +455,10 @@ def _brief(
     review: Review,
     item: Issue,
     opened: Opened,
-    repo: str | None,
 ) -> str:
     root = Path.cwd()
     file = answer_file(numbers[0], opened.id)
-    where = f" --repo {shlex.quote(repo)}" if repo else ""
-    record = f"{program()} review {numbers[0]} pass {shlex.quote(str(file))}{where}"
+    record = f"{program()} review {numbers[0]} pass {shlex.quote(str(file))}"
     fixed = [
         f"{f.id} {f.grade}{f' `{f.where}`' if f.where else ''}: {f.title}. "
         f"{_told(f.problem, f.scenario, f.consequence)} "
@@ -570,8 +568,6 @@ def _check(
 
 def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, action = args.number, args.repo, args.action
-    if action:
-        hosts.refuse_other(repo, Path.cwd())
     rule = inputs.read(args.rule, "--rule") if action == "check" else ""
     given = args.file if action in ("pass", "brief") else None
     text = inputs.read(given, f"{action} FILE") if given else ""
@@ -627,7 +623,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 f"on `{here}`: run it in the worktree of that branch"
             )
         numbers = review_place.issues(number, found)
-        print(_brief(numbers, review, item, review.opened, repo))
+        print(_brief(numbers, review, item, review.opened))
         return 0
     if action is None:
         if args.json:

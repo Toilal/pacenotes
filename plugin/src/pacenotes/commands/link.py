@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import comments, git, hosts, review_place
+from pacenotes import comments, git, review_place
 from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, for_issue, review_links
 from pacenotes.review_comment import MARKER, render
@@ -16,7 +16,6 @@ from pacenotes.templates import language_of
 
 def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, cwd = args.number, args.repo, Path.cwd()
-    hosts.refuse_other(repo, cwd)
     item = host.issue(number, comments=True)
     addresses = host.links(item.url)
     body = item.body

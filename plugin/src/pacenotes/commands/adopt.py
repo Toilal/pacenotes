@@ -4,7 +4,6 @@ import argparse
 from collections.abc import Mapping
 from pathlib import Path
 
-from pacenotes import hosts
 from pacenotes.commands.labels import of_template
 from pacenotes.host import Host, HostError
 from pacenotes.issues import Issue
@@ -89,8 +88,6 @@ def step(
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
-    if args.apply:
-        hosts.refuse_other(args.repo, Path.cwd())
     if not args.numbers and not args.all:
         raise HostError("name the issues to adopt, or --all for every open one")
     if (

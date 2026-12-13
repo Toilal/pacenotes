@@ -5,6 +5,7 @@ import importlib
 import io
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from pacenotes import __version__
 
@@ -547,6 +548,18 @@ def _streams_in_utf8() -> None:
             stream.reconfigure(encoding="utf-8")
 
 
+def _writes(args: argparse.Namespace) -> bool:
+    """Whether the command, with these arguments, writes to the host or the checkout:
+    `new` aside, it meets the permission rules."""
+    return (
+        args.command in ("set", "check", "pr", "merge", "link")
+        or (args.command == "section" and bool(args.fill))
+        or (args.command == "ac" and bool(args.ids or args.format))
+        or (args.command == "review" and args.action is not None)
+        or (args.command == "adopt" and args.apply)
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     _streams_in_utf8()
     parser = build_parser()
@@ -559,7 +572,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from pacenotes.decisions import DecisionError
     from pacenotes.git import GitError
     from pacenotes.host import HostError
-    from pacenotes.hosts import when_needed
+    from pacenotes.hosts import refuse_other, when_needed
     from pacenotes.inputs import InputError
     from pacenotes.label_map import MappingError
     from pacenotes.review import ReviewError
@@ -568,6 +581,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     module = importlib.import_module(f"pacenotes.commands.{args.command}")
     try:
+        if getattr(args, "repo", None) and _writes(args):
+            refuse_other(args.repo, Path.cwd())
+            args.repo = None
         return int(module.run(args, when_needed(getattr(args, "repo", None))))
     except (
         AcceptanceError,

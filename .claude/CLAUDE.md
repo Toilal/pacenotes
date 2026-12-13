@@ -130,8 +130,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `hosts.py` — which adapter a command is given: the files when the repository's
       `host` key says so, else the name of the checkout's remote, else the `host` key,
       else the CLI logged in to that host; a command that writes refuses a `--repo`
-      whose repository, as the adapter reaches it, is not one of the checkout's
-      remotes (`refuse_other`).
+      that is not the checkout's only remote (`refuse_other`).
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.
     - `inputs.py` — the files a command is given to read: only inside the checkout
@@ -175,8 +174,8 @@ in CI): python-semantic-release derives versions and the changelog from them.
 Declare it in `cli.build_parser()` with `_add_command`, and write
 `commands/<name>.py` with `run(args: argparse.Namespace, host: Host) -> int`: `cli.py`
 gives it the host's adapter, through which alone it reaches the host. A `FILE` it
-reads goes through `inputs.read`; if it writes, `hosts.refuse_other` checks `--repo`
-before anything else, `new` aside: it meets the permission rules. Document it in
+reads goes through `inputs.read`; if it writes, name it in `cli._writes`, which has
+`--repo` checked and dropped before the command runs. Document it in
 `docs/cli.md`. `cli.py` imports nothing of the package but `__version__`: a command's
 module is imported only when it runs.
 

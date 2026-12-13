@@ -266,6 +266,7 @@ def test_pr_pushes_and_opens_a_draft_closing_the_issue(
     fake_git.on("push")
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("repo", "view", returns=VIEW)
     fake_gh.on("pr", "list", returns=[])
     fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
     fake_gh.on("pr", "create", returns="https://github.com/o/r/pull/9\n")
@@ -286,6 +287,7 @@ def test_pr_updates_the_open_one_with_the_body_given(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("repo", "view", returns=VIEW)
     fake_gh.on("pr", "view", returns={"body": "Closes #7"})
     fake_gh.on(
         "pr",
@@ -303,7 +305,7 @@ def test_pr_updates_the_open_one_with_the_body_given(
     body = tmp_path / "pr.md"
     body.write_text("What and why.\n")
 
-    assert main(["pr", "7", "--body", str(body), "--repo", "o/r"]) == 0
+    assert main(["pr", "7", "--body", str(body)]) == 0
 
     assert fake_gh.body_files == [
         f"<!-- pacenotes:written {'a' * 40} -->\nWhat and why.\n\nCloses #7\n"
@@ -315,8 +317,9 @@ def test_pr_refuses_the_default_branch(
 ) -> None:
     fake_git.on("branch", "--show-current", returns="develop\n")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("repo", "view", returns=VIEW)
 
-    assert main(["pr", "7", "--repo", "o/r"]) == 1
+    assert main(["pr", "7"]) == 1
 
     assert "needs its own branch" in capsys.readouterr().err
     assert not any(call[0] == "push" for call in fake_git.calls)
@@ -386,6 +389,9 @@ _PR = {
 }
 
 
+VIEW = {"nameWithOwner": "o/r", "url": "https://github.com/o/r"}
+
+
 def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") -> None:
     behind(fake_gh, 0)
     fake_git.on("branch", "--show-current", returns="trips\n")
@@ -395,6 +401,7 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_git.on("worktree", "list", returns="worktree /repo\nHEAD abc\n")
     fake_git.on("pull")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("repo", "view", returns=VIEW)
     listed = {"number": 9, "state": "OPEN", "isCrossRepository": False}
     fake_gh.on("pr", "list", returns=[listed])
     fake_gh.on("pr", "view", returns={**_PR, "body": body})
@@ -432,11 +439,11 @@ def test_merge_merges_closes_and_cleans_up(
     monkeypatch.setattr(pacenotes.gh, "run", run)
     fake_gh.on("issue", "edit")
 
-    assert main(["merge", "7", "--repo", "o/r"]) == 0
+    assert main(["merge", "7"]) == 0
 
     assert any(".behind_by" in call for call in fake_gh.calls)
-    assert ["pr", "ready", "9", "--repo", "o/r"] in fake_gh.calls
-    assert ["pr", "merge", "9", "--rebase", "--repo", "o/r"] in fake_gh.calls
+    assert ["pr", "ready", "9"] in fake_gh.calls
+    assert ["pr", "merge", "9", "--rebase"] in fake_gh.calls
     assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
     out = capsys.readouterr().out
     assert "PR #9 merged (rebase)" in out
@@ -455,7 +462,7 @@ def test_merge_refuses_a_branch_behind_its_base_and_names_the_update_skill(
     _merge_world(fake_gh, fake_git)
     behind(fake_gh, lacking)
 
-    assert main(["merge", "7", "--repo", "o/r"]) == 1
+    assert main(["merge", "7"]) == 1
 
     assert capsys.readouterr().err == (
         f"pacenotes: PR #9 lacks {said} of develop: the `pacenotes:update` skill "
@@ -478,9 +485,9 @@ def test_merge_force_merges_a_branch_behind_its_base_and_says_so(
     fake_gh.on("pr", "view", "9", "--json", "state", returns={"state": "MERGED"})
     fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
 
-    assert main(["merge", "7", "--repo", "o/r", "--force"]) == 0
+    assert main(["merge", "7", "--force"]) == 0
 
-    assert ["pr", "merge", "9", "--rebase", "--repo", "o/r"] in fake_gh.calls
+    assert ["pr", "merge", "9", "--rebase"] in fake_gh.calls
     out = capsys.readouterr().out
     assert "PR #9 lacks 2 commits of develop (forced)" in out
     assert "PR #9 merged (rebase)" in out
@@ -502,9 +509,9 @@ def test_a_behind_count_the_host_fails_stops_the_merge_unless_forced(
     fake_gh.on("api", compared, "--jq", ".behind_by", fails=slow)
     fake_gh.on("pr", "view", "9", "--json", "state", returns={"state": "MERGED"})
 
-    assert main(["merge", "7", "--repo", "o/r", *(["--force"] * force)]) == 1 - force
+    assert main(["merge", "7", *(["--force"] * force)]) == 1 - force
 
-    merged = ["pr", "merge", "9", "--rebase", "--repo", "o/r"] in fake_gh.calls
+    merged = ["pr", "merge", "9", "--rebase"] in fake_gh.calls
     assert merged == force
     said = capsys.readouterr()
     assert slow in (said.out if force else said.err)
@@ -521,7 +528,7 @@ def test_merge_does_not_ask_how_far_behind_a_merged_pr_is(
     fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
     fake_gh.on("issue", "view", returns={"state": "CLOSED", "labels": [], "body": ""})
 
-    assert main(["merge", "7", "--repo", "o/r"]) == 0
+    assert main(["merge", "7"]) == 0
 
     assert not any("--jq" in call for call in fake_gh.calls)
 
@@ -531,7 +538,7 @@ def test_merge_refuses_a_pr_that_does_not_close_the_issue(
 ) -> None:
     _merge_world(fake_gh, fake_git, body="What and why.")
 
-    assert main(["merge", "7", "--repo", "o/r"]) == 1
+    assert main(["merge", "7"]) == 1
 
     assert "does not close #7: `pacenotes pr 7` adds" in capsys.readouterr().err
     assert not any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
@@ -543,7 +550,7 @@ def test_merge_stops_on_a_rule_that_holds_the_pr(
     _merge_world(fake_gh, fake_git)
     fake_gh.on("pr", "merge", fails="Pull request is not mergeable: review required")
 
-    assert main(["merge", "7", "--repo", "o/r"]) == 1
+    assert main(["merge", "7"]) == 1
 
     assert "PR #9 not merged: Pull request is not mergeable" in capsys.readouterr().err
 
@@ -570,7 +577,7 @@ def test_merge_keeps_the_status_of_an_issue_left_open(
     )
     fake_gh.on("issue", "view", returns={"state": "OPEN"})
 
-    assert main(["merge", "7", "--repo", "o/r"]) == 0
+    assert main(["merge", "7"]) == 0
 
     out = capsys.readouterr().out
     assert "PR #9 already merged" in out
@@ -616,6 +623,7 @@ def test_pr_renames_the_open_one_and_leaves_its_body(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("repo", "view", returns=VIEW)
     fake_gh.on("pr", "view", returns={"body": "Closes #7"})
     fake_gh.on(
         "pr",
@@ -627,10 +635,10 @@ def test_pr_renames_the_open_one_and_leaves_its_body(
     fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
     fake_gh.on("pr", "edit")
 
-    assert main(["pr", "7", "--title", "Trips for riders", "--repo", "o/r"]) == 0
+    assert main(["pr", "7", "--title", "Trips for riders"]) == 0
 
     edit = next(c for c in fake_gh.calls if c[:2] == ["pr", "edit"])
-    assert edit == ["pr", "edit", "9", "--title", "Trips for riders", "--repo", "o/r"]
+    assert edit == ["pr", "edit", "9", "--title", "Trips for riders"]
     assert capsys.readouterr().out == (
         "PR #9 pushed, title updated: u\ndescription: none yet\n"
     )
@@ -642,6 +650,7 @@ def test_pr_open_with_nothing_to_change_only_pushes(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("repo", "view", returns=VIEW)
     fake_gh.on("pr", "view", returns={"body": "Closes #7"})
     fake_gh.on(
         "pr",
@@ -652,7 +661,7 @@ def test_pr_open_with_nothing_to_change_only_pushes(
     )
     fake_gh.on("issue", "view", returns={"title": "Trips", "body": ""})
 
-    assert main(["pr", "7", "--repo", "o/r"]) == 0
+    assert main(["pr", "7"]) == 0
 
     assert not any(call[:2] == ["pr", "edit"] for call in fake_gh.calls)
     assert capsys.readouterr().out == "PR #9 pushed: u\ndescription: none yet\n"
@@ -669,7 +678,7 @@ def test_merge_refuses_a_closed_pr(
     _merge_world(fake_gh, fake_git)
     fake_gh.on("pr", "view", returns={**_PR, "state": "CLOSED"})
 
-    assert main(["merge", "7", "--repo", "o/r"]) == 1
+    assert main(["merge", "7"]) == 1
 
     assert "closed without being merged" in capsys.readouterr().err
 
@@ -692,9 +701,9 @@ def test_merge_held_by_a_queue_says_so(
 
     monkeypatch.setattr(pacenotes.gh, "run", run)
 
-    assert main(["merge", "7", "--repo", "o/r", "--method", "squash"]) == 1
+    assert main(["merge", "7", "--method", "squash"]) == 1
 
-    assert ["pr", "merge", "9", "--squash", "--repo", "o/r"] in fake_gh.calls
+    assert ["pr", "merge", "9", "--squash"] in fake_gh.calls
     assert "not merged yet (OPEN)" in capsys.readouterr().err
 
 
@@ -712,7 +721,7 @@ def test_merge_leaves_the_branch_to_github_and_reports_a_failed_pull(
     fake_git.on("branch", "--show-current", returns="develop\n")
     fake_git.on("pull", fails="Not possible to fast-forward")
 
-    assert main(["merge", "7", "--pr", "9", "--repo", "o/r"]) == 0
+    assert main(["merge", "7", "--pr", "9"]) == 0
 
     assert not any("--delete" in call for call in fake_git.calls)
     out = capsys.readouterr().out
@@ -729,7 +738,7 @@ def test_merge_of_a_fork_leaves_the_branch_of_that_name_on_origin(
     fake_gh.on("pr", "view", returns=fork)
     fake_gh.on("issue", "view", returns={"state": "CLOSED", "labels": [], "body": ""})
 
-    assert main(["merge", "7", "--pr", "9", "--repo", "o/r"]) == 0
+    assert main(["merge", "7", "--pr", "9"]) == 0
 
     asked = next(call for call in fake_gh.calls if call[:2] == ["pr", "view"])
     assert "isCrossRepository" in asked[asked.index("--json") + 1]
@@ -748,7 +757,7 @@ def test_merge_pulls_only_a_main_checkout_on_the_base_branch(
     fake_gh.on("issue", "view", returns={"state": "CLOSED", "labels": [], "body": ""})
     fake_git.on("push", fails="remote ref does not exist")
 
-    assert main(["merge", "7", "--repo", "o/r"]) == 0
+    assert main(["merge", "7"]) == 0
 
     assert not any(call[0] == "pull" for call in fake_git.calls)
     assert "deleted on origin" not in capsys.readouterr().out
@@ -762,6 +771,7 @@ def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
     fake_git.on("fetch")
     fake_git.on("log", returns="feat: trips\n")
     fake_gh.on("api", returns=REPO)
+    fake_gh.on("repo", "view", returns=VIEW)
     fake_gh.on("pr", "view", returns={"body": "What."})
     fake_gh.on(
         "pr",
@@ -770,7 +780,7 @@ def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
     )
     fake_gh.on("pr", "edit")
 
-    assert main(["pr", "7", "--repo", "o/r"]) == 0
+    assert main(["pr", "7"]) == 0
 
     assert fake_gh.body_files == ["What.\n\nCloses #7\n"]
     out = capsys.readouterr().out

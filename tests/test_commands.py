@@ -444,22 +444,33 @@ def test_a_command_that_writes_refuses_another_repository(
     assert main(argv) == 1
 
     assert capsys.readouterr().err == (
-        "pacenotes: --repo o/other is not a remote of this checkout: a command that "
-        "writes goes only to the checkout's own repository, run it from a checkout of "
-        "o/other\n"
+        "pacenotes: --repo o/other is not this checkout's repository: a command that "
+        "writes goes only to it, run it from a checkout of o/other\n"
     )
     assert fake_gh.calls == []
-    assert fake_git.calls == [["remote", "-v"]]
+    assert fake_git.calls == [["remote"], ["remote", "get-url", "origin"]]
+
+
+def test_a_command_that_writes_to_the_checkout_s_repository_reaches_it_as_without_it(
+    fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    fake_gh.on("issue", "view", returns=issue(7, "type:bug"))
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--priority", "high", "--repo", "O/R"]) == 0
+
+    assert fake_gh.calls
+    assert not [call for call in fake_gh.calls if "--repo" in call]
 
 
 def test_a_command_that_writes_outside_a_checkout_refuses_a_repository(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_git.on("remote", "-v", fails="fatal: not a git repository")
+    fake_git.on("remote", fails="fatal: not a git repository")
 
     assert main(["set", "7", "--status", "doing", "--repo", "o/r"]) == 1
 
-    assert "--repo o/r is not a remote of this checkout" in capsys.readouterr().err
+    assert "--repo o/r is not this checkout's repository" in capsys.readouterr().err
     assert fake_gh.calls == []
 
 
@@ -486,7 +497,7 @@ def test_a_command_that_only_reads_keeps_another_repository(
     assert main([*argv, "--repo", "o/other"]) == 1
 
     assert fake_gh.calls[0][-2:] == ["--repo", "o/other"]
-    assert ["remote", "-v"] not in fake_git.calls
+    assert fake_git.calls == []
 
 
 def test_template_writes_no_file() -> None:

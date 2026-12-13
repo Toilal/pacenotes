@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import description, git, hosts, inputs
+from pacenotes import description, git, inputs
 from pacenotes.description import with_closes
 from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -115,7 +115,6 @@ def _standing(
 
 def run(args: argparse.Namespace, host: Host) -> int:
     root = Path.cwd()
-    hosts.refuse_other(args.repo, root)
     if args.body and args.fill:
         raise SectionError("--body gives the whole description, --fill some sections")
     given = None

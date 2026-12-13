@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import hosts
 from pacenotes.acceptance import prepared
 from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, link_sections, unlinked
@@ -19,8 +18,6 @@ def _state(section_empty: bool, checked: tuple[int, int]) -> str:
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
-    if args.fill:
-        hosts.refuse_other(args.repo, Path.cwd())
     fills = read_fills(args.fill) if args.fill else {}
     issue = host.issue(args.number)
     body = issue.body

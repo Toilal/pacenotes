@@ -68,58 +68,49 @@ def _remote(root: Path | None) -> str:
         return ""
 
 
-def _remotes(cwd: Path) -> tuple[list[tuple[tuple[str, ...], str]], int | None]:
-    """Each remote's host names and repository path, lowercase, and which one `find`
-    takes a host from: `origin`, else the only remote."""
+def _remotes(cwd: Path) -> list[tuple[tuple[str, ...], str] | None]:
+    """Each remote of the checkout: the names of its host and its repository's path,
+    None for an address that names no host."""
     try:
-        listed = git.run(["remote", "-v"], cwd).splitlines()
+        names = git.run(["remote"], cwd).split()
+        return [
+            _reached(git.run(["remote", "get-url", name], cwd).strip())
+            for name in names
+        ]
     except git.GitError:
-        listed = []
-    found, named = [], []
-    for line in listed:
-        fields = line.split()
-        reached = _reached(fields[1]) if len(fields) > 1 else None
-        if reached is not None:
-            found.append((reached[0], reached[1].lower()))
-            named.append(fields[0])
-    taken = named.index("origin") if "origin" in named else None
-    if taken is None and len(set(named)) == 1:
-        taken = 0
-    return found, taken
+        return []
 
 
-def _reached_by_path(names: tuple[str, ...]) -> bool:
-    """Whether a `--repo` given by its path alone reaches the host of that remote:
-    GitLab's adapter goes to it, GitHub's CLI to github.com whatever the remote."""
-    kind = next(filter(None, map(_named, names)), "") or config.for_checkout(None).get(
-        "host"
-    )
-    return kind == GITLAB or (kind == GITHUB and "github.com" in names)
+def _names(repo: str, remote: tuple[tuple[str, ...], str] | None) -> bool:
+    """Whether `repo` names that remote: by its whole path, or by its address."""
+    if remote is None:
+        return False
+    names, path = remote[0], remote[1].lower()
+    given = where(repo) if "://" in repo else None
+    if given is not None:
+        return given[0] in names and given[1].lower() == path
+    return repo.strip("/").removesuffix(".git").lower() == path
 
 
-def refuse_other(repo: str | None, cwd: Path) -> None:
-    """Refuses a `repo` whose repository, as the adapter `find` gives reaches it, is
-    not one of the checkout's remotes: an address by its host and whole path, a path
-    alone on the host `find` takes from the checkout. A command that writes reaches
-    no other repository than the checkout's."""
-    if not repo:
-        return
-    remotes, taken = _remotes(cwd)
-    if "://" in repo:
-        found = where(repo)
-        if found and any(
-            found[1].lower() == path and found[0] in names for names, path in remotes
-        ):
-            return
-    elif taken is not None and _reached_by_path(remotes[taken][0]):
-        path = repo.strip("/").removesuffix(".git").lower()
-        on = set(remotes[taken][0])
-        if any(path == own and on & set(names) for names, own in remotes):
-            return
-    raise git.GitError(
-        f"--repo {repo} is not a remote of this checkout: a command that writes goes "
-        f"only to the checkout's own repository, run it from a checkout of {repo}"
-    )
+def is_remote(repo: str, cwd: Path) -> bool:
+    return any(_names(repo, remote) for remote in _remotes(cwd))
+
+
+def refuse_other(repo: str, cwd: Path) -> None:
+    """Refuses a `repo` that is not the checkout's only remote: with several, which
+    one a command reaches without `repo` is its host CLI's choice (`gh` prefers
+    `upstream`), and a command that writes goes nowhere else."""
+    remotes = _remotes(cwd)
+    if len(remotes) > 1:
+        raise git.GitError(
+            f"--repo {repo}: this checkout has several remotes, and a command that "
+            f"writes goes only where it goes without --repo: run it without"
+        )
+    if not remotes or not _names(repo, remotes[0]):
+        raise git.GitError(
+            f"--repo {repo} is not this checkout's repository: a command that writes "
+            f"goes only to it, run it from a checkout of {repo}"
+        )
 
 
 def _logged_in(hostname: str) -> str:

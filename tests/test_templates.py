@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import hosts, sections
+from pacenotes import sections
 from pacenotes.cli import TEMPLATE_KINDS, main
 from pacenotes.schema import LABELS
 from pacenotes.templates import (
@@ -255,30 +255,40 @@ def test_setup_outside_a_repository_says_so(
     ],
 )
 def test_setup_takes_a_repository_the_checkout_has_as_a_remote(
-    repo: Path,
-    labelled: FakeGh,
-    fake_git: FakeGit,
-    monkeypatch: pytest.MonkeyPatch,
-    url: str,
+    repo: Path, labelled: FakeGh, fake_git: FakeGit, url: str
 ) -> None:
-    aliases = {"github-perso": "github.com"}
-    monkeypatch.setattr(hosts, "ssh_host", lambda alias: aliases.get(alias, alias))
-    remotes = f"origin\thttps://github.com/me/b.git (fetch)\nupstream\t{url} (fetch)\n"
-    fake_git.on("remote", "-v", returns=remotes)
+    fake_git.on("remote", returns="origin\nupstream\n")
+    fake_git.on("remote", "get-url", "origin", returns="https://github.com/me/b.git\n")
+    fake_git.on("remote", "get-url", "upstream", returns=f"{url}\n")
 
     assert main(["setup", "--apply", "--no-commit", "--repo", "o/b"]) == 0
     assert (repo / ".github" / "ISSUE_TEMPLATE" / "bug.md").exists()
 
 
-@pytest.mark.parametrize("given", ["o/b", "evil/o/a", "ghe.corp/o/a"])
+NESTED = "git@gitlab.com:company/mygroup/project.git"
+
+
+@pytest.mark.parametrize(
+    ("remote", "given"),
+    [
+        ("git@github.com:o/a.git", "o/b"),
+        ("git@github.com:o/a.git", "evil/o/a"),
+        ("git@github.com:o/a.git", "ghe.corp/o/a"),
+        ("git@github.com:o/a.git", "https://ghe.corp/o/a"),
+        (NESTED, "mygroup/project"),
+        (NESTED, "victim/company/mygroup/project"),
+    ],
+)
 def test_setup_changes_nothing_for_a_repository_of_another_checkout(
     repo: Path,
     labelled: FakeGh,
     fake_git: FakeGit,
     capsys: pytest.CaptureFixture[str],
+    remote: str,
     given: str,
 ) -> None:
-    fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/a.git (fetch)\n")
+    fake_git.on("remote", "-v", returns=f"origin\t{remote} (fetch)\n")
+    fake_git.on("remote", "get-url", "origin", returns=f"{remote}\n")
 
     assert main(["setup", "--apply", "--repo", given]) == 1
 
@@ -573,6 +583,7 @@ def test_the_templates_of_another_repository_are_not_used(
 ) -> None:
     _own(repo, "bug.md", render("bug", "fr"))
     fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/a.git (fetch)\n")
+    fake_git.on("remote", "get-url", "origin", returns="git@github.com:o/a.git\n")
     fake_gh.on("issue", "create", returns="https://github.com/o/b/issues/9\n")
     fake_gh.on("issue", "view", returns=issue(7, "bug") | {"body": "It crashes."})
     fake_gh.on("issue", "edit")

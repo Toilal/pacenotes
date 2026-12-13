@@ -16,12 +16,13 @@ change something show what they would do and wait for `--apply`, unless they cha
 single issue as asked (`new`, `set`, `check`, `section --fill`), or
 work on the current branch's pull request (`pr`, `merge`).
 
-Those that write take `--repo` only when the repository it reaches is one of the
-checkout's remotes: an address by its host and whole path, a path alone on the host it
-goes to, that of `origin` (else of the only remote) on GitLab, github.com on GitHub.
-They refuse any other before reaching the host or git: `set`, `check`, `section --fill`, `ac`
-marking criteria or with `--format`, `review` with an action, `pr`, `merge`, `link`,
-`adopt --apply`, `setup`. `new`, which no skill pre-approves, takes any, like the
+Those that write (`set`, `check`, `section --fill`, `ac` marking criteria or with
+`--format`, `review` with an action, `pr`, `merge`, `link`, `adopt --apply`) take
+`--repo` only when it names the checkout's only remote, by its whole path or its
+address; they refuse any other, and any with several remotes (which one a command
+reaches without `--repo` is then its host CLI's choice), before reaching the host or
+git, and reach that one as without `--repo`. `setup` takes any remote of the checkout,
+where its templates go, by its whole path or its address; `new`, which no skill pre-approves, takes any, like the
 commands that only read. A `FILE` a command reads (`--fill
 ID=FILE`, `--body`, `--why`, `--ruled-out`, `--rule`, `review … pass|brief FILE`) is
 read only inside the checkout or the temporary folder (the system's, and `/tmp`), its
@@ -586,7 +587,7 @@ Other details of the actions:
   temporary folder, named after the issue and the brief and new each time the task is
   printed, so that a fresh reviewer never finds another's answer, and the whole
   command that records it, `pass` with the CLI as it was started (`uv run -q --script`
-  and the script's path from the plugin) and `--repo` when given. `FILE` is
+  and the script's path from the plugin). `FILE` is
   what the native review found, as it gave it: a JSON list, `[]` for none; `SHA` is the
   commit it read, which must be the one the branch is at. The pass is saved in the
   comment first: the native findings, numbered `N1`…, the commit and the fixes to check.

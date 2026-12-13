@@ -422,7 +422,7 @@ def checkout(tmp_path: Path, fake_gh: FakeGh, fake_git: FakeGit) -> FakeGit:
     fake_git.on("rev-parse", "HEAD", returns=f"{HEAD}\n")
     fake_git.on("show", fails="fatal: path does not exist")
     fake_git.on("show", f"{HEAD}:tests/test_net.py", returns=source)
-    fake_git.on("remote", returns="origin\tgit@github.com:o/r.git (fetch)\n")
+    fake_git.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     fake_gh.on("api", returns="")
     _view(fake_gh, _body())
@@ -511,7 +511,9 @@ def test_ac_marks_no_criterion_of_another_repository(
     proof = "tests/test_net.py::test_retry"
 
     assert main(["ac", "7", "AC-3", "--proof", proof, "--repo", "o/other"]) == 1
-    assert "--repo o/other is not a remote" in capsys.readouterr().err
+    assert "--repo o/other is not this checkout's repository" in (
+        capsys.readouterr().err
+    )
     assert not fake_gh.calls
 
     assert main(["ac", "7", "AC-3", "--proof", proof, "--repo", "o/r"]) == 0
@@ -766,6 +768,7 @@ def test_merge_force_goes_past_the_criteria_and_says_so(
 
     monkeypatch.setattr(pacenotes.gh, "run", run)
     fake_gh.on("pr", "merge")
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     fake_git.on("fetch")
     fake_git.on("log", returns="")
     fake_git.on("worktree", "list", returns="worktree /repo\n")

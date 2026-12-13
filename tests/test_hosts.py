@@ -402,13 +402,14 @@ GITLAB_REMOTE = "git@gitlab.com:company/mygroup/project.git"
     [
         (GITHUB_REMOTE, "o/r", True),
         (GITHUB_REMOTE, "O/R", True),
-        (GITHUB_REMOTE, "github.com/o/r", False),
+        (GITHUB_REMOTE, "o/r.git", True),
         (GITHUB_REMOTE, "https://github.com/o/r", True),
-        (GITHUB_REMOTE, "https://github.com/o/r.git", True),
+        (GITHUB_REMOTE, "https://github.com/o/r.git/", True),
         ("https://user:token@github.com/o/r.git", "o/r", True),
         (GITHUB_REMOTE, "o/other", False),
         (GITHUB_REMOTE, "r", False),
         (GITHUB_REMOTE, "evil/o/r", False),
+        (GITHUB_REMOTE, "github.com/o/r", False),
         (GITHUB_REMOTE, "ghe.corp/o/r", False),
         (GITHUB_REMOTE, "https://ghe.corp/o/r", False),
         (GITLAB_REMOTE, "company/mygroup/project", True),
@@ -416,70 +417,46 @@ GITLAB_REMOTE = "git@gitlab.com:company/mygroup/project.git"
         (GITLAB_REMOTE, "mygroup/project", False),
         (GITLAB_REMOTE, "victim/company/mygroup/project", False),
         (GITLAB_REMOTE, "https://gitlab.example.com/company/mygroup/project", False),
+        ("/srv/git/r.git", "srv/git/r", False),
     ],
 )
-def test_a_command_that_writes_takes_only_a_repository_of_the_checkout(
+def test_a_command_that_writes_takes_only_the_checkout_s_repository(
     fake_git: FakeGit, checkout: Path, remote: str, repo: str, taken: bool
 ) -> None:
-    fake_git.on("remote", "-v", returns=f"origin\t{remote} (fetch)\n")
+    _remote(fake_git, remote)
 
     if taken:
         hosts.refuse_other(repo, checkout)
         return
-    with pytest.raises(git.GitError, match=f"--repo {repo} is not a remote"):
+    with pytest.raises(git.GitError, match=f"--repo {repo} is not this checkout's"):
         hosts.refuse_other(repo, checkout)
 
 
-def _listed(**remotes: str) -> str:
-    return "".join(f"{name}\t{url} (fetch)\n" for name, url in remotes.items())
-
-
-FORK = _listed(origin="git@github.com:me/r.git", upstream=GITHUB_REMOTE)
-TWO_HOSTS = _listed(origin="git@gitlab.com:me/x.git", upstream=GITHUB_REMOTE)
-GHE = _listed(origin="git@github.mycorp.com:o/r.git")
-
-
-@pytest.mark.parametrize(
-    ("remotes", "repo", "taken"),
-    [
-        (FORK, "o/r", True),
-        (FORK, "me/r", True),
-        (TWO_HOSTS, "me/x", True),
-        (TWO_HOSTS, "https://github.com/o/r", True),
-        (TWO_HOSTS, "o/r", False),
-        (TWO_HOSTS, "github.com/o/r", False),
-        (_listed(origin="git@ghe.corp.example:o/r.git"), "o/r", False),
-        (GHE, "o/r", False),
-        (GHE, "https://github.mycorp.com/o/r", True),
-        (_listed(origin="git@gitlab.company.com:g/p.git"), "g/p", True),
-        (_listed(a=GITHUB_REMOTE, b="git@github.com:o/s.git"), "o/r", False),
-    ],
-)
-def test_a_repository_given_by_its_path_is_taken_on_the_host_the_adapter_reaches(
-    fake_git: FakeGit, checkout: Path, remotes: str, repo: str, taken: bool
+@pytest.mark.parametrize("repo", ["me/r", "o/r", "https://github.com/o/r"])
+def test_a_checkout_with_several_remotes_takes_no_repository(
+    fake_git: FakeGit, checkout: Path, repo: str
 ) -> None:
-    fake_git.on("remote", "-v", returns=remotes)
+    fake_git.on("remote", returns="origin\nupstream\n")
+    fake_git.on("remote", "get-url", "origin", returns="git@github.com:me/r.git\n")
+    fake_git.on("remote", "get-url", "upstream", returns=f"{GITHUB_REMOTE}\n")
 
-    if taken:
+    with pytest.raises(git.GitError, match="several remotes"):
         hosts.refuse_other(repo, checkout)
-        return
-    with pytest.raises(git.GitError):
-        hosts.refuse_other(repo, checkout)
+    assert hosts.is_remote(repo, checkout)
 
 
-def test_a_path_alone_on_a_host_of_no_known_kind_is_taken_as_the_host_key_says(
+def test_the_only_remote_is_the_checkout_s_repository_whatever_its_name(
     fake_git: FakeGit, checkout: Path
 ) -> None:
-    fake_git.on("remote", "-v", returns=_listed(origin="git@git.company.com:g/p.git"))
-    (checkout / ".pacenotes").mkdir()
-    (checkout / ".pacenotes" / "config.yaml").write_text("host: gitlab\n")
-    hosts.refuse_other("g/p", checkout)
+    _remote(fake_git, GITHUB_REMOTE, name="upstream")
+
+    hosts.refuse_other("o/r", checkout)
 
 
 def test_an_ssh_alias_takes_the_host_it_stands_for(
     fake_git: FakeGit, checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fake_git.on("remote", "-v", returns="origin\tgh:o/r.git (fetch)\n")
+    _remote(fake_git, "gh:o/r.git")
     monkeypatch.setattr(hosts, "ssh_host", lambda alias: "github.com")
 
     hosts.refuse_other("https://github.com/o/r", checkout)
@@ -487,11 +464,10 @@ def test_an_ssh_alias_takes_the_host_it_stands_for(
         hosts.refuse_other("https://gitlab.com/o/r", checkout)
 
 
-def test_outside_a_checkout_no_repository_is_taken(
+def test_a_checkout_without_a_remote_has_no_repository_to_take(
     fake_git: FakeGit, checkout: Path
 ) -> None:
-    fake_git.on("remote", "-v", fails="fatal: not a git repository")
+    fake_git.on("remote", returns="")
 
-    hosts.refuse_other(None, checkout)
     with pytest.raises(git.GitError):
         hosts.refuse_other("o/r", checkout)

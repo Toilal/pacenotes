@@ -1427,7 +1427,7 @@ def test_dismiss_file_and_skip_settle_from_the_command_line(
     assert outcomes[2][2].outcome == "skipped"
 
 
-def test_the_repository_given_before_the_action_is_kept(
+def test_the_checkout_s_repository_given_before_the_action_is_checked_too(
     fake_gh: FakeGh, fake_git: FakeGit
 ) -> None:
     _world(fake_gh, fake_git, _comment(_reviewed([BUG])))
@@ -1436,8 +1436,8 @@ def test_the_repository_given_before_the_action_is_kept(
         main(["review", "7", "--repo", "O/R", "dismiss", "F1", "--reason", "No"]) == 0
     )
 
-    assert fake_gh.calls[0][-2:] == ["--repo", "O/R"]
-    assert any(call[1] == "repos/O/R/issues/comments/42" for call in fake_gh.calls)
+    assert not [call for call in fake_gh.calls if "--repo" in call]
+    assert any(call[1] == "repos/o/r/issues/comments/42" for call in fake_gh.calls)
 
 
 @pytest.mark.parametrize(
@@ -1966,7 +1966,7 @@ def test_the_brief_ends_with_the_file_and_the_command_that_records_the_answer(
     assert "the one thing you run that writes is the command that records" in out
 
 
-def test_the_command_names_the_repository_the_brief_was_given(
+def test_the_command_leaves_out_the_checkout_s_repository_the_brief_was_given(
     fake_gh: FakeGh,
     fake_git: FakeGit,
     capsys: pytest.CaptureFixture[str],
@@ -1980,7 +1980,7 @@ def test_the_command_names_the_repository_the_brief_was_given(
 
     assert posted.opened
     [file] = re.findall(r"`(\S+\.json)`", out)
-    assert f"\n'/opt/my tools/pacenotes' review 7 pass {file} --repo o/r\n" in out
+    assert f"\n'/opt/my tools/pacenotes' review 7 pass {file}\n" in out
 
 
 def test_the_cli_names_itself_as_it_was_started(
