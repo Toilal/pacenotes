@@ -627,3 +627,17 @@ def test_the_command_to_run_again_keeps_the_language_and_force(
     assert (
         "Run again: pacenotes setup --org --apply --lang fr --force --only a\n" in err
     )
+
+
+def test_the_host_named_is_the_adapter_s(
+    org: Org, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org.repo("a")
+    org.shared(files={}, private=True)
+    monkeypatch.setattr(github.GitHub, "name", "Forge")
+
+    assert main(["setup", "--org"]) == 0
+
+    out = capsys.readouterr().out
+    assert "o/.github is private: Forge shares none of it" in out
+    assert "Forge has no API for an organization's default labels" in out

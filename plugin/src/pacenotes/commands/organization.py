@@ -88,9 +88,9 @@ def _templates(org: Organization, lang: str, host: Host, force: bool) -> dict[st
     print(f"\nTemplates, in {language_name(lang)}, in {shared.name}")
     if shared.private:
         print(
-            f"{shared.name} is private: GitHub shares none of it, so its templates "
-            f"reach no repository; its visibility is left as it is, and no template "
-            f"is written there."
+            f"{shared.name} is private: {host.name} shares none of it, so its "
+            f"templates reach no repository; its visibility is left as it is, and no "
+            f"template is written there."
         )
         return {}
     if not shared.exists:
@@ -176,9 +176,9 @@ def _rights(org: Organization, names: list[str], writing: bool) -> list[str]:
     return lacking
 
 
-def _defaults(org: Organization) -> None:
+def _defaults(org: Organization, host: Host) -> None:
     print(
-        f"\nRepositories to come\nGitHub has no API for an organization's default "
+        f"\nRepositories to come\n{host.name} has no API for an organization's default "
         f"labels: enter these on {org.defaults}, or run `pacenotes setup --org` "
         f"again once a repository is created."
     )
@@ -214,7 +214,7 @@ def run(args: argparse.Namespace, host: Host, root: Path) -> int:
             print(f"? its labels cannot be read: {error}")
             changing[name] = 1
     pending = len(to_write) + sum(changing.values())
-    _defaults(org)
+    _defaults(org, host)
     lacking = _rights(org, [n for n in names if changing[n]], bool(to_write))
     if lacking:
         print("\nRights missing:")
