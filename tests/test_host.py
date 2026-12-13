@@ -943,7 +943,8 @@ def test_an_issue_opened_gives_its_number_and_address(world: World) -> None:
 
 
 def test_an_issue_is_written_label_wait_and_body(world: World) -> None:
-    world.issue(5)
+    for number in (2, 3, 5):
+        world.issue(number)
     host = world.host()
 
     waits = WAITS_ON not in host.lacks
