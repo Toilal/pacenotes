@@ -254,6 +254,20 @@ def test_config_shows_in_a_worktree_the_host_in_force(
     assert capsys.readouterr().out == "files\n2\n"
 
 
+def test_a_broken_main_checkout_file_is_named_from_a_worktree(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / config.REPO_FILE).write_text("host: [\n", encoding="utf-8")
+    tree = _tree(repo, "host: files\n")
+    monkeypatch.chdir(tree)
+
+    assert main(["show", "1"]) == 1
+
+    assert (
+        f"the main checkout {repo}: .pacenotes/config.yaml" in capsys.readouterr().err
+    )
+
+
 def test_a_worktree_tells_the_host_when_the_main_checkout_does_not(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

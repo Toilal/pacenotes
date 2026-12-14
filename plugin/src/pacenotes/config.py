@@ -291,9 +291,13 @@ def deciding_checkout(root: Path | None) -> Path | None:
     """The main checkout of the linked worktree at `root` when its file says `host`:
     it then decides for every worktree."""
     main = _main_checkout(root)
-    if main is not None and at(main).sources.get("host") == str(REPO_FILE):
-        return main
-    return None
+    if main is None:
+        return None
+    try:
+        said = at(main)
+    except ConfigError as error:
+        raise ConfigError(f"the main checkout {main}: {error}") from None
+    return main if said.sources.get("host") == str(REPO_FILE) else None
 
 
 def has_repository_file(root: Path | None) -> bool:
