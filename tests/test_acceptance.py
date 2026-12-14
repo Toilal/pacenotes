@@ -956,3 +956,17 @@ def test_the_merge_refused_says_only_what_lets_it_through(
 
     assert said in str(refused.value)
     assert unsaid not in str(refused.value)
+
+
+def test_an_issue_forced_ready_whose_criteria_cannot_be_sealed_says_so(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = _body(CRITERIA + "\nA line by hand.")
+    fake_gh.on("issue", "view", returns={"body": body, "labels": [], "url": URL})
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--status", "ready", "--force"]) == 0
+
+    assert fake_gh.body_files == []
+    said = "#7: not sealed, 1 acceptance line(s) out of format: `pacenotes seal 7`"
+    assert said in capsys.readouterr().out

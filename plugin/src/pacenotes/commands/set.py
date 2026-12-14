@@ -100,6 +100,14 @@ def _seal(host: Host, number: int, body: str) -> list[str]:
     sealed keeps it: making it ready again approves nothing it changed."""
     present, criteria, malformed = of_issue(body)
     if not present or malformed or not criteria:
+        why = (
+            "no acceptance section"
+            if not present
+            else f"{len(malformed)} acceptance line(s) out of format"
+            if malformed
+            else "no acceptance criteria"
+        )
+        print(f"#{number}: not sealed, {why}: `pacenotes seal {number}` once fixed")
         return []
     seal = seal_of(body)
     if seal is not None:
