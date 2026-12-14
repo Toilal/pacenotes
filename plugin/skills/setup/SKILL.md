@@ -22,8 +22,15 @@ issues rewritten on theirs, their text kept.
 ```
 pacenotes setup [--lang LANG] [--map OLD=NEW]…                    # shows the plan, changes nothing
 pacenotes setup [--lang LANG] [--map OLD=NEW]… --apply [--adopt]   # does it
+pacenotes setup --files [--lang LANG] [--apply]                    # the issues in files
 pacenotes setup --org [--only NAME… | --except NAME…] [--apply]    # the whole organization
 ```
+
+**Issues in files** (`--files`): the issues as Markdown files on a branch of the
+repository, with no issue tracker. Offer them, recommended, when the plan stops because
+the checkout has no remote or its host cannot be told, beside adding a remote or setting
+the `host` key the error names; offer them too when the user wants no issue tracker.
+Taken, every step below runs with `--files`.
 
 1. **Language**: `$ARGUMENTS`; else none when the plan without `--lang` shows templates
    the repository inherits of its owner (`= … (from …)`), as a language of its own

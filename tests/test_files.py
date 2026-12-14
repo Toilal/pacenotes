@@ -211,6 +211,72 @@ def test_a_worktree_of_a_branch_reads_and_writes_the_main_checkouts_issues(
     assert "status:doing" in stored.labels
 
 
+def _tree(repo: Path, config_text: str | None) -> Path:
+    """A worktree on a branch of its own, its `.pacenotes/config.yaml` that text, or
+    none."""
+    tree = repo.parent / "tree"
+    git.run(["worktree", "add", "--quiet", "-b", "feat-1", str(tree)], repo)
+    if config_text is not None:
+        (tree / config.REPO_FILE).parent.mkdir(exist_ok=True)
+        (tree / config.REPO_FILE).write_text(config_text, encoding="utf-8")
+    return tree
+
+
+@pytest.mark.parametrize("tree_says", [None, "host: github\n"])
+def test_the_main_checkouts_host_files_holds_in_a_worktree_whatever_its_branch(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tree_says: str | None,
+) -> None:
+    tree = _tree(repo, tree_says)
+    monkeypatch.chdir(tree)
+
+    assert isinstance(hosts.find(None), Files)
+    assert main(["new", "bug", "--title", "From the tree"]) == 0
+    assert main(["show", "1", "--comments", "none"]) == 0
+    assert main(["next"]) == 0
+
+    assert "From the tree" in capsys.readouterr().out
+    assert (repo / files.FOLDER / "1-from-the-tree.md").is_file()
+
+
+def test_a_worktree_tells_the_host_when_the_main_checkout_does_not(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / config.REPO_FILE).write_text("next: {limit: 3}\n", encoding="utf-8")
+    tree = _tree(repo, "host: files\n")
+
+    monkeypatch.chdir(repo)
+    assert isinstance(hosts.find(None), GitHub)
+    monkeypatch.chdir(tree)
+    assert isinstance(hosts.find(None), Files)
+
+
+@pytest.mark.parametrize(
+    ("main_says", "tree_says", "base"),
+    [
+        ("host: files\nbase_branch: main\n", "base_branch: feat-1\n", "main"),
+        ("base_branch: main\n", "host: files\nbase_branch: feat-1\n", "feat-1"),
+    ],
+)
+def test_base_branch_comes_from_the_file_that_says_host(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    main_says: str,
+    tree_says: str,
+    base: str,
+) -> None:
+    (repo / config.REPO_FILE).write_text(main_says, encoding="utf-8")
+    tree = _tree(repo, tree_says)
+    monkeypatch.chdir(tree)
+
+    found = hosts.find(None)
+
+    assert isinstance(found, Files)
+    assert found.settings().default_branch == base
+
+
 def test_checks_says_the_files_run_none(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

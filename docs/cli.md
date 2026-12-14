@@ -9,7 +9,11 @@ your login. The host is the one the name of the checkout's remote says (`origin`
 its only remote; over SSH, its name, else the HostName `ssh -G` gives it, whichever the
 CLI is logged in to first, by its login or by a token in the environment for the host
 it names; logged in to neither, an alias, a name without a dot, goes by its HostName), else the [`host` key](configuration.md), else the one whose CLI alone
-is logged in to it; nothing telling it, the command stops and says so. They take
+is logged in to it; nothing telling it, the command stops and says so, naming
+`pacenotes setup --files`, as it does in a checkout with no remote and no `host` key. The `host` key is read, in a worktree, from
+the main checkout's `.pacenotes/config.yaml` when it says one, else from the
+worktree's: whatever the branch checked out, the issues are where the repository keeps
+them. They take
 `--repo OWNER/NAME`, a GitLab project by its full path or its address (default: the
 checkout's). Those that
 change something show what they would do and wait for `--apply`, unless they change a

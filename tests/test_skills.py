@@ -758,6 +758,20 @@ def test_setup_offers_the_organization_and_asks_which_repositories(
 
 
 @pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_setup_offers_issues_in_files_when_the_host_cannot_be_told(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "setup" / "SKILL.md").split())
+
+    assert "pacenotes setup --files [--lang LANG] [--apply]" in body
+    assert (
+        "Offer them, recommended, when the plan stops because the checkout has no "
+        "remote or its host cannot be told"
+    ) in body
+    assert "offer them too when the user wants no issue tracker" in body
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
 def test_update_reviews_what_a_conflict_changed_before_it_pushes(version: str) -> None:
     body = " ".join(_body(PLUGIN / version / "update" / "SKILL.md").split())
 

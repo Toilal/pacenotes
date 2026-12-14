@@ -152,7 +152,8 @@ def folder_of(cwd: Path) -> Path:
 
 class Files:
     """The issues in the files of `folder`, `.pacenotes/issues/` of the main
-    checkout."""
+    checkout, for the command run in `checkout`, a worktree of it (by default, the
+    main checkout)."""
 
     name = "Files"
     comment_limit = 1 << 30
@@ -160,13 +161,14 @@ class Files:
     words = Words("change request", "change request", "#")
     layout = FILES_LAYOUT
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, checkout: Path | None = None) -> None:
         self.folder = folder
+        self.checkout = checkout or folder.parent.parent
 
     @classmethod
     def at(cls, cwd: Path) -> Files:
         try:
-            return cls(folder_of(cwd))
+            return cls(folder_of(cwd), cwd)
         except git.GitError as error:
             raise HostError(
                 f"the issues in files need a git checkout: {error}"
@@ -583,7 +585,7 @@ class Files:
             )
             default = remote.strip().removeprefix("origin/")
         except git.GitError:
-            default = config.at(root).get("base_branch")
+            default = config.of_repository(self.checkout).get("base_branch")
         if not default:
             try:
                 default = git.branch(root)

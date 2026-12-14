@@ -261,12 +261,47 @@ def at(root: Path | None) -> Config:
     return _loaded[root]
 
 
-def for_checkout(repo: str | None = None) -> Config:
-    """The configuration for the checkout the command runs in; with `repo` naming
-    another repository, only the personal files."""
+def checkout(repo: str | None = None) -> Path | None:
+    """The checkout the command runs in; none outside one, or with `repo` naming
+    another repository."""
     from pacenotes.templates import repo_root
 
     root = repo_root(Path.cwd())
     if root is not None and repo and not git.is_checkout_of(repo, root):
-        root = None
+        return None
+    return root
+
+
+def for_checkout(repo: str | None = None) -> Config:
+    """The configuration for the checkout the command runs in; with `repo` naming
+    another repository, only the personal files."""
+    return at(checkout(repo))
+
+
+def of_repository(root: Path | None) -> Config:
+    """The configuration that tells where the issues of the checkout at `root` are
+    (`host`, `base_branch`): its main checkout's when that one's file says `host`,
+    else its own. Each branch carries its own copy of the file, while the issues are
+    one for the repository."""
+    main = _main_checkout(root)
+    if main is not None and at(main).sources.get("host") == str(REPO_FILE):
+        return at(main)
     return at(root)
+
+
+def has_repository_file(root: Path | None) -> bool:
+    """Whether the checkout at `root`, or its main checkout, has the repository's file:
+    without one, nothing need be read to know the issues are not in files."""
+    places = (root, _main_checkout(root))
+    return any(place is not None and (place / REPO_FILE).is_file() for place in places)
+
+
+def _main_checkout(root: Path | None) -> Path | None:
+    """The main checkout of the linked worktree at `root`, none for any other."""
+    if root is None or not (root / ".git").is_file():
+        return None
+    try:
+        main = git.main_checkout(root)
+    except git.GitError:
+        return None
+    return None if main.resolve() == root.resolve() else main

@@ -132,31 +132,39 @@ def _named(hostname: str) -> str:
 def find(repo: str | None) -> Host:
     """The adapter of the host the command goes through, `repo` naming the repository
     by its path or its address: the one its remote's name says, else the `host` key,
-    else the one whose CLI alone is logged in to it. With no remote, GitHub, unless
-    the key says GitLab for `repo`. The key saying `files`, the issues in files of
-    the checkout, whatever its remote."""
+    else the one whose CLI alone is logged in to it. With no remote, GitHub for `repo`,
+    unless the key says GitLab; in a checkout, GitHub when the key says so. The key
+    saying `files`, the issues in files of the checkout, whatever its remote. The key
+    is the repository's as `config.of_repository` reads it, whatever the branch."""
     root = templates.repo_root(Path.cwd())
-    in_files = root is not None and (root / config.REPO_FILE).is_file()
-    if in_files and config.for_checkout(repo).get("host") == FILES:
+
+    def told() -> Any:
+        return config.of_repository(config.checkout(repo)).get("host")
+
+    if root is not None and config.has_repository_file(root) and told() == FILES:
         from pacenotes.files import Files
 
-        return Files.at(root or Path.cwd())
+        return Files.at(root)
     given = _reached(repo) if repo and "://" in repo else None
     remote = given or _reached(_remote(root))
     if remote is None:
-        if repo and config.for_checkout(repo).get("host") == GITLAB:
+        if repo and told() == GITLAB:
             return _gitlab(repo, "gitlab.com")
-        return _github(repo)
+        if repo or root is None or told() == GITHUB:
+            return _github(repo)
+        raise HostError(
+            "this checkout has no remote to tell its host by: add one, or keep its "
+            "issues in files, with no issue tracker: `pacenotes setup --files`"
+        )
     names, path = remote
-    kind = next(filter(None, map(_named, names)), "") or config.for_checkout(repo).get(
-        "host"
-    )
+    kind = next(filter(None, map(_named, names)), "") or told()
     for name in names:
         kind = kind or _logged_in(name)
     if not kind:
         raise HostError(
             f"pacenotes cannot tell which host {names[0]} is: set `host: gitlab` or "
-            f"`host: github` in {config.REPO_FILE}"
+            f"`host: github` in {config.REPO_FILE.as_posix()}, or keep the issues in "
+            f"files, with no issue tracker: `pacenotes setup --files`"
         )
     if kind == GITHUB:
         return _github(repo)

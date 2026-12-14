@@ -67,7 +67,9 @@ review:
   `language: fr` does not turn an English repository's issues French.
 - `host` is the host of a repository whose remote's name says neither `github` nor
   `gitlab`, such as a self-managed GitLab; unset, the one whose CLI alone is logged in
-  to it. With no remote, `host: gitlab` has `--repo` name a project on gitlab.com.
+  to it. With no remote, `host: gitlab` has `--repo` name a project on gitlab.com; in
+  a checkout with no remote and no `host` key, a command stops and names
+  `pacenotes setup --files`.
 - `merge.worktree` is what the `merge` skill does with the worktree once merged;
   `ideate.ideas`, how many ideas the `ideate` skill keeps at most.
 - `autopilot.parallel` is how many issues the `autopilot` skill builds at once, each in
@@ -79,6 +81,10 @@ review:
 - `host: files` keeps the issues as Markdown files, with no issue tracker, whatever the
   remote ([docs/cli.md](cli.md#issues-in-files)); `setup --files` writes it. Only the
   repository's file chooses it: it changes where everyone's issues are.
+- `host` and `base_branch` are read, in a worktree, from the main checkout's
+  `.pacenotes/config.yaml` when it says `host`, else from the worktree's own, then the
+  personal files: where the issues are is one for the repository, whatever the branch
+  checked out, while each branch carries its own copy of the file.
 - `base_branch` is, with `host: files`, the branch change requests are opened against
   and merged into when the remote names no default branch, as with no remote at all;
   `setup --files` writes the branch checked out then, and the remote's default branch

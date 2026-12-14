@@ -127,7 +127,10 @@ def test_a_host_nothing_tells_stops_and_says_how_to_tell_it(
     _remote(fake_git, "git@git.example.org:team/p.git")
     _logged(monkeypatch, *logged)
 
-    with pytest.raises(HostError, match="set `host: gitlab` or `host: github` in"):
+    with pytest.raises(
+        HostError,
+        match=r"set `host: gitlab` or `host: github` in .*`pacenotes setup --files`",
+    ):
         hosts.find(None)
     assert main(["show", "5"]) == 1
     assert "cannot tell which host git.example.org is" in capsys.readouterr().err
@@ -152,11 +155,36 @@ def test_the_host_key_tells_a_host_its_name_does_not_say(
     assert asked == []
 
 
-def test_without_a_remote_github(checkout: Path, fake_git: FakeGit) -> None:
+def test_without_a_remote_github_for_a_repository_named(
+    checkout: Path, fake_git: FakeGit
+) -> None:
     fake_git.on("remote", returns="")
 
-    assert isinstance(hosts.find(None), github.GitHub)
     assert isinstance(hosts.find("g/p"), github.GitHub)
+
+
+def test_without_a_remote_nor_host_key_the_checkout_is_told_of_issues_in_files(
+    checkout: Path,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    fake_gh: FakeGh,
+) -> None:
+    fake_git.on("remote", returns="")
+
+    with pytest.raises(HostError, match=r"no remote.*`pacenotes setup --files`"):
+        hosts.find(None)
+    assert main(["show", "5"]) == 1
+    assert "`pacenotes setup --files`" in capsys.readouterr().err
+    assert fake_gh.calls == []
+
+
+def test_without_a_remote_the_key_may_say_github(
+    checkout: Path, fake_git: FakeGit
+) -> None:
+    fake_git.on("remote", returns="")
+    _config(checkout, "host: github\n")
+
+    assert isinstance(hosts.find(None), github.GitHub)
 
 
 def test_without_a_remote_the_key_may_say_gitlab_for_repo(
@@ -171,7 +199,8 @@ def test_without_a_remote_the_key_may_say_gitlab_for_repo(
 
     assert isinstance(found, gitlab.GitLab)
     assert (found.project, found.hostname) == ("g/p", "gitlab.com")
-    assert isinstance(hosts.find(None), github.GitHub)
+    with pytest.raises(HostError, match="no remote"):
+        hosts.find(None)
 
 
 def test_outside_a_checkout_github(fake_git: FakeGit) -> None:
