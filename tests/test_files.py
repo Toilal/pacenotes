@@ -1436,7 +1436,7 @@ def test_a_change_interrupted_once_committed_is_kept(
 
     monkeypatch.undo()
     assert Files(folder)._read(first).body == "Changed"
-    assert _log(folder)[0] == "#1: body"
+    assert _log(folder)[0] == "issue 1: body"
     assert git.run(["status", "--porcelain"], folder) == ""
 
 
@@ -1519,7 +1519,7 @@ def test_a_merge_whose_record_cannot_be_committed_records_it_when_run_again(
     assert Files(folder)._one_change(2).state == "merged"
     assert Files(folder).issue(1).state == "closed"
     assert git.run(["status", "--porcelain"], folder) == ""
-    assert "change request #2: merged (squash)" in _log(folder)
+    assert "change request 2: merged (squash)" in _log(folder)
 
 
 def test_a_squash_merges_a_base_the_checkout_has_only_from_origin(
