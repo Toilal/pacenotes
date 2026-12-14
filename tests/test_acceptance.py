@@ -903,7 +903,11 @@ def test_an_issue_sealed_made_ready_again_keeps_its_seal_and_says_what_changed(
     assert all(seal_of(w) == seal_of(body) for w in fake_gh.body_files)
     assert not any("pacenotes:ac-sealed" in w and w != body for w in fake_gh.body_files)
     out = capsys.readouterr().out
-    assert "seal kept, changed since: AC-1 reworded; `pacenotes seal 7`" in out
+    assert "#7: seal kept, changed since: AC-1 reworded (`pacenotes seal 7`)" in out
+    assert "nothing to change" in out or "+status:ready" in out
+    assert not any(
+        "seal kept" in line and "status" in line for line in out.splitlines()
+    )
 
 
 def test_an_issue_whose_status_cannot_change_is_not_sealed(fake_gh: FakeGh) -> None:

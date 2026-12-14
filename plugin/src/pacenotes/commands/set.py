@@ -106,7 +106,10 @@ def _seal(host: Host, number: int, body: str) -> list[str]:
         since = changed(seal, criteria)
         if not since:
             return []
-        return [f"(seal kept, changed since: {since}; `pacenotes seal {number}`)"]
+        print(
+            f"#{number}: seal kept, changed since: {since} (`pacenotes seal {number}`)"
+        )
+        return []
     _, sections = parse(body)
     content = with_seal(find(sections, ACCEPTANCE).content, sealing(criteria))
     host.edit_body(number, replace(body, ACCEPTANCE, content))
