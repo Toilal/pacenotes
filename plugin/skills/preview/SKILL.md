@@ -31,8 +31,10 @@ Run in the worktree of the issue's branch.
    diff against the default branch.
 2. **Start the application** in the background, on a free port, as several worktrees
    may run at once, so the conversation goes on; keep what stops it, its task or its
-   process id, and its port, which finds it again when that id does not (`lsof -ti
-   tcp:PORT`). The first way that applies:
+   process id, and its port, which finds it again when that id does not: only the
+   process listening on it, never one connected to it, such as the browser
+   (`lsof -ti tcp:PORT -sTCP:LISTEN`; on Windows, `Get-NetTCPConnection -LocalPort PORT
+   -State Listen`, its `OwningProcess`). The first way that applies:
    - a skill of the project that starts it, in `.claude/skills/`;
    - the built-in `run` skill (`Skill` tool), when it is listed: it looks for such a
      skill of the project too, else starts the application by its kind (CLI, server,

@@ -977,3 +977,15 @@ def test_verify_offers_the_preview_for_a_criterion_only_an_observation_proves(
         "offer the `pacenotes:preview` skill, where the person checks it by hand; "
         "under `autonomy`, as any other." in text
     )
+
+
+@pytest.mark.parametrize("folder", ["skills", "codex-skills"])
+def test_preview_finds_the_application_again_by_the_process_listening_on_its_port(
+    folder: str,
+) -> None:
+    text = " ".join((PLUGIN / folder / "preview" / "SKILL.md").read_text().split())
+    finds = re.findall(r"`(lsof [^`]*|Get-NetTCPConnection [^`]*)`", text)
+
+    assert "lsof -ti tcp:PORT -sTCP:LISTEN" in finds
+    assert "Get-NetTCPConnection -LocalPort PORT -State Listen" in finds
+    assert all("LISTEN" in found.upper() for found in finds)
