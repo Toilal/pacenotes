@@ -298,9 +298,10 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     ignore_file = root / ".gitignore"
     ignore_commits = _show_ignore(root, ignore_file, OWN_IGNORED)
     if apply:
+        worktree = files.make(root)
         if ignore_commits:
             _write_ignore(ignore_file, OWN_IGNORED)
-        for done in files.create(root):
+        for done in worktree + files.keep_out(root):
             print(f"Made {done}")
         if not told or (default and not named):
             data["host"] = "files"

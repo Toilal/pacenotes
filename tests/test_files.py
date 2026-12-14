@@ -124,6 +124,17 @@ def test_setup_files_leaves_a_gitignore_the_user_is_changing(
     )
 
 
+def test_a_failed_setup_files_leaves_the_gitignore_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _ignoring_build(tmp_path, monkeypatch)
+    (root / files.FOLDER).mkdir(parents=True)
+
+    assert main(["setup", "--files", "--apply"]) != 0
+
+    assert (root / ".gitignore").read_text(encoding="utf-8") == "build/\n"
+
+
 def test_setup_files_leaves_what_the_user_staged_of_the_gitignore(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
