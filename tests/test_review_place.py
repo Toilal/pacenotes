@@ -1111,3 +1111,24 @@ def test_check_takes_the_rule_file_for_no_change(
     assert main(["review", "7", "check", "F1", "--rule", _rule(tmp_path)]) == 1
 
     assert "nothing is changed since the last commit" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("assistant", "told"), [([], ""), (["--assistant", "codex"], " --assistant codex")]
+)
+def test_a_check_task_runs_the_cli_for_the_assistant_it_was_given_for(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    assistant: list[str],
+    told: str,
+) -> None:
+    host.put("pull/9", _reopened())
+    fake_git.on("merge-base", "--is-ancestor", "e" * 40, "HEAD")
+    fake_git.on("status", "--porcelain", returns=" M src/count.py\n")
+
+    rule = _rule(tmp_path)
+    assert main([*assistant, "review", "7", "check", "F1", "--rule", rule]) == 0
+
+    assert f"`{program()}{told} show 7 --comments none`" in capsys.readouterr().out

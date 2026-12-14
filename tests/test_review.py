@@ -1931,11 +1931,12 @@ def _briefed(
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
     *more: str,
+    assistant: tuple[str, ...] = (),
 ) -> tuple[str, Review]:
     _world(fake_gh, fake_git, _comment(_fixed_once()))
     native = tmp_path / "native.json"
     native.write_text(json.dumps(FOUND[:1]))
-    assert main(["review", "7", "brief", str(native), *AT, *more]) == 0
+    assert main([*assistant, "review", "7", "brief", str(native), *AT, *more]) == 0
     posted = of_comment(fake_gh.body_files[-1])
     return capsys.readouterr().out, posted
 
@@ -2290,3 +2291,25 @@ def test_a_model_claude_code_does_not_run_stops_its_review_with_the_key_named(
         "review.native.model: 'gpt-6.3-astra' is no model Claude Code runs"
         in capsys.readouterr().err
     )
+
+
+@pytest.mark.parametrize(
+    ("assistant", "told"), [((), ""), (("--assistant", "codex"), " --assistant codex")]
+)
+def test_the_brief_runs_the_cli_for_the_assistant_it_was_given_for(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    temporary: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    assistant: tuple[str, ...],
+    told: str,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["/opt/bin/pacenotes"])
+
+    out, _ = _briefed(fake_gh, fake_git, capsys, tmp_path, assistant=assistant)
+
+    [file] = re.findall(r"`(\S+\.json)`", out)
+    assert f"\n/opt/bin/pacenotes{told} review 7 pass {file}\n" in out
+    assert f"`/opt/bin/pacenotes{told} show 7 --comments none`" in out

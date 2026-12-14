@@ -16,7 +16,7 @@ from pacenotes.config import for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
 from pacenotes.links import review_links
-from pacenotes.models import model, native_review, unresolved
+from pacenotes.models import CLAUDE, model, native_review, unresolved
 from pacenotes.review import (
     CAP,
     CLEAN,
@@ -375,24 +375,27 @@ def _move(number: int, item: Issue, pr: ChangeRequest, host: Host) -> None:
     print(f"#{number}: review moved to {pr.url}")
 
 
-def _specs(numbers: list[int]) -> str:
-    return " and ".join(f"`{program()} show {n} --comments none`" for n in numbers)
+def _specs(numbers: list[int], assistant: str) -> str:
+    return " and ".join(
+        f"`{program(assistant)} show {n} --comments none`" for n in numbers
+    )
 
 
 def _listed(lines: list[str]) -> str:
     return "\n".join(f"   - {line}" for line in lines or ["none"])
 
 
-def program() -> str:
+def program(assistant: str = CLAUDE) -> str:
     """The command that runs this CLI again, as it was started: the plugin's script
-    through uv, else the program installed."""
+    through uv, else the program installed, for the same assistant."""
+    told = "" if assistant == CLAUDE else f" --assistant {assistant}"
     started = Path(sys.argv[0]).absolute()
     script = Path(__file__).resolve().parents[3] / "scripts" / "pacenotes"
     if started.resolve() == script.resolve():
-        return f"uv run -q --script {shlex.quote(str(script.resolve()))}"
+        return f"uv run -q --script {shlex.quote(str(script.resolve()))}{told}"
     if started.name == "__main__.py":
-        return f"{shlex.quote(sys.executable)} -m pacenotes"
-    return shlex.quote(str(started))
+        return f"{shlex.quote(sys.executable)} -m pacenotes{told}"
+    return f"{shlex.quote(str(started))}{told}"
 
 
 def answer_file(number: int, brief: str) -> Path:
@@ -469,10 +472,11 @@ def _brief(
     review: Review,
     item: Issue,
     opened: Opened,
+    assistant: str,
 ) -> str:
     root = Path.cwd()
     file = answer_file(numbers[0], opened.id)
-    record = f"{program()} review {numbers[0]} pass {shlex.quote(str(file))}"
+    record = f"{program(assistant)} review {numbers[0]} pass {shlex.quote(str(file))}"
     fixed = [
         f"{f.id} {f.grade}{f' `{f.where}`' if f.where else ''}: {f.title}. "
         f"{_told(f.problem, f.scenario, f.consequence)} "
@@ -502,7 +506,7 @@ def _brief(
         looks=LATER_LOOKS if review.passes else LOOKS,
         branch=git.branch(root),
         issues=" and ".join(f"issue #{n}" for n in numbers),
-        specs=_specs(numbers),
+        specs=_specs(numbers, assistant),
         decisions=_decisions(opened.base, opened.head, root),
         root=root,
         base=opened.base,
@@ -524,6 +528,7 @@ def _check(
     key: str,
     rule_file: Path,
     rule: str,
+    assistant: str,
 ) -> str:
     """The task of whoever checks a reopened finding's new fix before its commit."""
     finding = review.get([key])[0]
@@ -575,7 +580,7 @@ def _check(
         head=last.head,
         why=str(last.checked[finding.id]),
         rule=rule.strip(),
-        specs=_specs(numbers),
+        specs=_specs(numbers, assistant),
         language=_language(item),
     )
 
@@ -591,7 +596,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
     review = review_place.load(item, found, repo)
     if action == "check":
         numbers = review_place.issues(number, found)
-        print(_check(numbers, review, item, args.id, Path(args.rule), rule))
+        print(
+            _check(
+                numbers, review, item, args.id, Path(args.rule), rule, args.assistant
+            )
+        )
         return 0
     if action == "brief":
         if args.file:
@@ -637,7 +646,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 f"on `{here}`: run it in the worktree of that branch"
             )
         numbers = review_place.issues(number, found)
-        print(_brief(numbers, review, item, review.opened))
+        print(_brief(numbers, review, item, review.opened, args.assistant))
         return 0
     if action is None:
         if args.json:
