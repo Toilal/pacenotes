@@ -881,3 +881,28 @@ def test_setup_commits_the_line_a_prototype_left_uncommitted(
         capsys.readouterr().out
     )
     assert _real_git(real_repo, "status", "--porcelain", "--", ".gitignore") == ""
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("line_committed", [True, False])
+def test_setup_never_commits_the_users_own_gitignore_edits(
+    real_repo: Path,
+    labelled: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    line_committed: bool,
+) -> None:
+    ignore = real_repo / ".gitignore"
+    ignore.write_text("/.pacenotes/prototype/\n" if line_committed else "build/\n")
+    _real_git(real_repo, "add", ".gitignore")
+    _real_git(real_repo, "commit", "-q", "-m", "ignore")
+    ignore.write_text(ignore.read_text() + "node_modules/\nhalf-wri\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    out = capsys.readouterr().out
+    shown = _real_git(real_repo, "show", "--name-only", "--format=", "HEAD")
+    assert ".gitignore" not in shown.split()
+    assert "node_modules/" in _real_git(real_repo, "diff", "--", ".gitignore")
+    assert "/.pacenotes/prototype/" in ignore.read_text().splitlines()
+    if not line_committed:
+        assert "other changes, yours to commit" in out

@@ -194,12 +194,11 @@ def _templates(
     message = UPDATED if committed else ADDED
     ignore_file = root / ".gitignore"
     ignoring = git.ignores(ignore_file, prototype.IGNORED)
-    ignore_left = ignoring and bool(git.uncommitted(root, [ignore_file]))
-    after = " (not committed)" if ignore_left else ""
-    print(f"{'=' if ignoring else '+'} .gitignore ({prototype.IGNORED}){after}")
+    ignore_commits, ignore_note = _ignore_to_commit(root, ignore_file, ignoring)
+    print(f"{'=' if ignoring else '+'} .gitignore ({prototype.IGNORED}){ignore_note}")
     if not to_commit:
         message = IGNORED
-    if not ignoring or ignore_left:
+    if ignore_commits:
         to_commit.append(ignore_file)
     if to_write and apply:
         for path in to_write:
@@ -216,9 +215,28 @@ def _templates(
         told[0].write_text(told[1], encoding="utf-8", newline="")
         print(f"Wrote where the decisions are in {shown}, not committed.")
     hidden = {kinds[path] for path in hiding}
-    return len(to_write) + len(left) + (1 if told else 0) + (
-        not ignoring or ignore_left
-    ), hidden
+    return len(to_write) + len(left) + (1 if told else 0) + ignore_commits, hidden
+
+
+def _ignore_to_commit(
+    root: Path, ignore_file: Path, ignoring: bool
+) -> tuple[bool, str]:
+    """Whether `.gitignore` is to commit for the prototypes' line, and what to say of
+    it: only when the line is all it changes, so that no edit of the user's goes in."""
+    if not ignore_file.exists():
+        return True, ""
+    committed = git.file_at("HEAD", ".gitignore", root)
+    if committed is not None and prototype.IGNORED in committed.splitlines():
+        return False, ""
+    current = ignore_file.read_text(encoding="utf-8")
+    others = _without_line(current) != _without_line(committed or "")
+    if others:
+        return False, " (not committed: .gitignore has other changes, yours to commit)"
+    return True, " (not committed)" if ignoring else ""
+
+
+def _without_line(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line != prototype.IGNORED]
 
 
 def _checked_out(root: Path) -> str | None:
