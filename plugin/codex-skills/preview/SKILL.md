@@ -16,7 +16,8 @@ uv failing on its folders or its downloads, as in Codex's sandbox: show the user
 https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-codexs-sandbox,
 and stop.
 Talk to the user in their language; ask them with a numbered list of choices, the recommended
-option first.
+option first. What goes to git and to the host is in the repository's language, without
+personal data, credentials or internal names.
 An issue is written wholly in its own language (`language:` in what pacenotes prints;
 `not said`: the one its text is in): title, sections, criteria, findings and notes; only
 code, commands and names stay as they are.

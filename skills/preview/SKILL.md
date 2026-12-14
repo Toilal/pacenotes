@@ -20,7 +20,8 @@ uv failing on its folders or its downloads, as in <!-- assistant:claude -->Claud
 https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#<!-- assistant:claude -->in-claude-codes-sandbox<!-- /assistant:claude --><!-- assistant:codex -->in-codexs-sandbox<!-- /assistant:codex -->,
 and stop.
 Talk to the user in their language; ask them <!-- assistant:claude -->through `AskUserQuestion`<!-- /assistant:claude --><!-- assistant:codex -->with a numbered list of choices<!-- /assistant:codex -->, the recommended
-option first.
+option first. What goes to git and to the host is in the repository's language, without
+personal data, credentials or internal names.
 An issue is written wholly in its own language (`language:` in what pacenotes prints;
 `not said`: the one its text is in): title, sections, criteria, findings and notes; only
 code, commands and names stay as they are.

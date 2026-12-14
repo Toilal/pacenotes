@@ -152,6 +152,7 @@ SHARED = {
         "verify",
         "update",
         "merge",
+        "preview",
     },
     WRITES_ISSUE: {"new", "refine", "review", "verify", "preview"},
     AUTONOMY: {
