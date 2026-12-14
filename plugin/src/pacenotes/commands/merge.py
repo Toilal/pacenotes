@@ -90,14 +90,22 @@ def _is_closed(host: Host, number: int) -> bool:
     return host.issue(number).state == "closed"
 
 
-def _close(host: Host, numbers: list[int], body: str) -> None:
-    closed = _closed(host, numbers)
-    for number in numbers:
+def _closer(body: str, issue: Issue) -> str:
+    """What closes the issue once the merge reaches the default branch."""
+    if closes(body, issue.number):
+        return f"`Closes #{issue.number}`"
+    return "its closing link" if closes(body, issue.number, issue.url) else "the host"
+
+
+def _close(host: Host, issues: list[Issue], body: str) -> None:
+    closed = _closed(host, [issue.number for issue in issues])
+    for issue in issues:
+        number = issue.number
         if number in closed:
             changes = relabel(host, number, status="none")
             print(f"#{number} closed{', ' + ' '.join(changes) if changes else ''}")
         else:
-            closer = f"`Closes #{number}`" if closes(body, number) else "the host"
+            closer = _closer(body, issue)
             print(
                 f"#{number} is still open: {closer} closes it only "
                 f"once merged into the default branch; its status is kept"
@@ -243,7 +251,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"{host.words.of(number)} merged ({chosen}): {url}")
     else:
         print(f"{host.words.of(number)} already merged: {url}")
-    _close(host, [each.number for each in closing], pr.body)
+    _close(host, closing, pr.body)
     main = git.main_checkout(root)
     for each in closing:
         found = prototype.folder(main, each.number)

@@ -814,6 +814,24 @@ def test_an_issue_the_host_links_without_a_closing_line_is_said_open_by_the_host
     assert "#8 is still open: the host closes it only once merged" in out
 
 
+def test_an_issue_closed_by_its_link_is_said_open_by_that_link(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    body = f"Closes {ISSUE_7}"
+    _merge_world(fake_gh, fake_git, body=body)
+    fake_gh.on("issue", "view", returns={**_issue(body=ACCEPTED)})
+    fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED", "body": body})
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 0
+
+    out = capsys.readouterr().out
+    assert "#7 is still open: its closing link closes it only once merged" in out
+
+
 def test_search_says_when_nothing_matches(
     fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
