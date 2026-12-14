@@ -1083,6 +1083,30 @@ def test_pr_refuses_to_close_an_issue_it_cannot_read_and_changes_nothing(
     assert not any(call[0] == "push" for call in fake_git.calls)
 
 
+def test_pr_refuses_a_body_given_that_closes_an_issue_it_cannot_read(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("push")
+    fake_gh.on("repo", "view", returns=VIEW)
+    fake_gh.on("api", returns=REPO)
+    listed = {"number": 9, "url": "u", "baseRefName": "develop", "body": "Closes #7"}
+    fake_gh.on("pr", "list", returns=[listed])
+    fake_gh.on("issue", "view", "7", fails="HTTP 502")
+    body = tmp_path / "pr.md"
+    body.write_text("What and why.\n")
+
+    assert main(["pr", "7", "--body", str(body), "--repo", "o/r"]) == 1
+
+    assert capsys.readouterr().err == (
+        "pacenotes: #7 cannot be read, PR #9 is left without `Closes #7`: HTTP 502\n"
+    )
+    assert not any(call[:2] == ["pr", "edit"] for call in fake_gh.calls)
+
+
 def test_pr_closing_the_issue_already_neither_reads_it_nor_says_it_closes_it(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:

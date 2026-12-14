@@ -147,9 +147,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
     base = found[0].base if found else default
     pull = found[0] if found else None
     issue = None
-    if pull is not None and not description.closes(pull.body, number):
+    bodies = [pull.body if pull else "", *([] if given is None else [given])]
+    if pull is not None and not all(description.closes(b, number) for b in bodies):
         issue = _closable(host, number, pull)
-    elif contents or pull is None or (given and not description.closes(given, number)):
+    elif contents or pull is None:
         issue = host.issue(number)
     address = issue.url if issue else ""
     inherits = Inherits(host.inherited)
