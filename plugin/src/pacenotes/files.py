@@ -1033,10 +1033,23 @@ def _squashed(number: int) -> str:
 
 def _holds(root: Path, base: str, head: str, number: int) -> bool:
     """Whether `base` holds change request `number`'s merge already, whatever the
-    method: `head` is one of its commits, or one of its first-parent commits has the
-    subject of a squash of it. That subject is looked for in the whole history, as
-    the base merged into the branch since moves where the two parted past it."""
-    return _contains(root, base, head) or _squashed_into(root, base, number)
+    method: `head` is one of its commits, or a squash of it is, by its subject, and
+    `head` has the files of that squash, or of the base it was brought up to date
+    with since. A squash is made of a branch up to date with its base, so it has the
+    branch's files; whatever the base changed after it does not count."""
+    if _contains(root, base, head):
+        return True
+    squash = _squash(root, base, number)
+    if squash is None:
+        return False
+    try:
+        taken = git.run(["merge-base", base, head], root).strip()
+        files = {_tree(root, squash)}
+        if _contains(root, taken, squash):
+            files.add(_tree(root, taken))
+        return _tree(root, head) in files
+    except git.GitError:
+        return False
 
 
 def _contains(root: Path, base: str, head: str) -> bool:
@@ -1047,44 +1060,47 @@ def _contains(root: Path, base: str, head: str) -> bool:
     return True
 
 
-def _squashed_into(root: Path, base: str, number: int) -> bool:
+def _squash(root: Path, base: str, number: int) -> str | None:
+    """The latest first-parent commit of `base` with the subject of a squash of
+    change request `number`, looked for in the whole history, as the base merged into
+    the branch since moves where the two parted past it."""
     try:
-        subjects = git.run(
+        found = git.run(
             [
                 "log",
                 "--no-show-signature",
                 "--first-parent",
                 "--fixed-strings",
                 f"--grep={_squashed(number)}",
-                "--format=%s",
+                "--format=%H %s",
                 base,
             ],
             root,
         )
     except git.GitError:
-        return False
-    return any(s.endswith(_squashed(number)) for s in subjects.splitlines())
+        return None
+    for line in found.splitlines():
+        sha, _, subject = line.partition(" ")
+        if subject.endswith(_squashed(number)):
+            return sha
+    return None
 
 
-def _adds_nothing(there: Path, head: str) -> bool:
-    """Whether squashing `head` into the base checked out at `there` stages nothing,
-    by git's own merge, which merges the lines of a file both sides changed."""
-    git.run(["merge", "--squash", "--quiet", head], there)
-    try:
-        git.run(["diff", "--cached", "--quiet"], there)
-    except git.GitError:
-        return False
-    finally:
-        git.run(["reset", "--quiet", "--merge"], there)
-    return True
+def _tree(root: Path, commit: str) -> str:
+    return git.run(["rev-parse", f"{commit}^{{tree}}"], root).strip()
 
 
 def _merge_by(method: str, head: str, message: Sequence[str], there: Path) -> None:
+    """Merges `head` into the base checked out at `there`; a squash that stages
+    nothing, the base holding all the branch brings, commits nothing."""
     if method == "rebase":
         git.run(["merge", "--ff-only", "--quiet", head], there)
     elif method == "squash":
         git.run(["merge", "--squash", "--quiet", head], there)
-        git.run(["commit", "--quiet", *message], there)
+        try:
+            git.run(["diff", "--cached", "--quiet"], there)
+        except git.GitError:
+            git.run(["commit", "--quiet", *message], there)
     else:
         git.run(["merge", "--no-ff", "--quiet", *message, head], there)
 
@@ -1114,10 +1130,7 @@ def _merged_by_git(
         try:
             if target != base:
                 git.run(["merge", "--ff-only", "--quiet", target], there)
-            held = _contains(there, "HEAD", head) or (
-                _squashed_into(there, "HEAD", number) and _adds_nothing(there, head)
-            )
-            if not held:
+            if not _holds(there, "HEAD", head, number):
                 _merge_by(method, head, message, there)
         except git.GitError as error:
             with contextlib.suppress(git.GitError):

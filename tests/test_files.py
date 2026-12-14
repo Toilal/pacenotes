@@ -956,10 +956,12 @@ def test_a_merge_stopped_after_git_merged_is_finished_by_running_it_again(
     assert Files(folder).issue(1).state == "closed"
 
 
+@pytest.mark.parametrize("moved", [False, True])
 def test_a_squash_stopped_after_git_is_still_seen_once_the_base_came_into_the_branch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    moved: bool,
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
@@ -968,11 +970,39 @@ def test_a_squash_stopped_after_git_is_still_seen_once_the_base_came_into_the_br
     with monkeypatch.context() as failed:
         _record_fails(failed)
         assert main(["merge", "1", "--method", "squash"]) == 1
+    if moved:
+        (root / "later.txt").write_text("later\n", encoding="utf-8")
+        git.run(["add", "later.txt"], root)
+        git.run(["commit", "--quiet", "-m", "feat: later"], root)
     merged = git.head(root)
     git.run(["merge", "--quiet", "--no-edit", "main"], tree)
     assert Files(folder).behind(2) == 0
 
     assert main(["merge", "1", "--method", "squash"]) == 0
+
+    assert git.head(root) == merged
+    assert Files(folder)._one_change(2).state == "merged"
+
+
+def test_a_squash_stopped_after_git_of_a_branch_behind_its_base_is_finished(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "feat: before"], root)
+    (root / "b.txt").write_text("b\n", encoding="utf-8")
+    git.run(["add", "b.txt"], root)
+    git.run(["commit", "--quiet", "-m", "feat: b"], root)
+    folder = root / files.FOLDER
+    with monkeypatch.context() as failed:
+        _record_fails(failed)
+        assert main(["merge", "1", "--method", "squash", "--force"]) == 1
+    merged = git.head(root)
+
+    assert main(["merge", "1", "--method", "squash", "--force"]) == 0
 
     assert git.head(root) == merged
     assert Files(folder)._one_change(2).state == "merged"
@@ -992,10 +1022,15 @@ def test_only_a_squash_of_this_change_request_is_its_merge(repo: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("line", "later"), [(9, "line nine\n"), (2, "line other\n"), (2, "line 2\n")]
+)
 def test_a_squash_stopped_after_git_is_seen_once_the_base_changed_its_files_since(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    line: int,
+    later: str,
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     lines = [f"line {n}\n" for n in range(10)]
@@ -1011,9 +1046,9 @@ def test_a_squash_stopped_after_git_is_seen_once_the_base_changed_its_files_sinc
     with monkeypatch.context() as failed:
         _record_fails(failed)
         assert main(["merge", "1", "--method", "squash"]) == 1
-    lines[9] = "line nine\n"
+    lines[line] = later
     (root / "a.txt").write_text("".join(lines), encoding="utf-8")
-    git.run(["commit", "--quiet", "-am", "feat: line nine"], root)
+    git.run(["commit", "--quiet", "-am", "feat: later"], root)
     later = git.head(root)
     assert Files(folder).behind(2) == 0
 
