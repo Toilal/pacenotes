@@ -220,8 +220,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
     _close(host, [each.number for each in closing], pr.body)
     main = git.main_checkout(root)
     for each in closing:
-        if prototype.remove(main, each.number):
-            print(f"{prototype.folder(main, each.number)}: removed")
+        found = prototype.folder(main, each.number)
+        try:
+            if prototype.remove(main, each.number):
+                print(f"{found}: removed")
+        except OSError as error:
+            print(f"{found}: not removed ({error.strerror or error})")
     if not git.has_remote(root):
         print(f"{base}: nothing pushed nor pulled, the repository has no remote")
         return 0

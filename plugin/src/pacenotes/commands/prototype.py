@@ -23,30 +23,36 @@ def folder(main: Path, number: int) -> Path:
 
 
 def remove(main: Path, number: int) -> bool:
-    """Deletes the issue's prototype; False when there was none."""
+    """Deletes whatever is at the issue's prototype; False when there was nothing."""
     found = folder(main, number)
-    if not found.is_dir():
+    if found.is_symlink() or found.is_file():
+        found.unlink()
+    elif found.is_dir():
+        shutil.rmtree(found)
+    else:
         return False
-    shutil.rmtree(found)
     return True
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
     main = git.main_checkout(Path.cwd())
-    if args.remove:
-        if remove(main, args.number):
-            print(f"{folder(main, args.number)}: removed")
-        else:
-            print(f"{folder(main, args.number)}: already gone")
-        return 0
-    if not git.ignores(main / ".gitignore", IGNORED):
-        exclude = git.exclude_file(main)
-        if git.ignore(exclude, IGNORED):
-            sys.stderr.write(
-                f"{exclude}: {IGNORED} added, as .gitignore lacks it "
-                "(`pacenotes setup --apply` adds it there)\n"
-            )
     made = folder(main, args.number)
-    made.mkdir(parents=True, exist_ok=True)
+    try:
+        if args.remove:
+            print(
+                f"{made}: {'removed' if remove(main, args.number) else 'already gone'}"
+            )
+            return 0
+        made.mkdir(parents=True, exist_ok=True)
+        if not git.ignores(main / ".gitignore", IGNORED):
+            exclude = git.exclude_file(main)
+            if git.ignore(exclude, IGNORED):
+                sys.stderr.write(
+                    f"{exclude}: {IGNORED} added, as .gitignore lacks it "
+                    "(`pacenotes setup --apply` adds it there)\n"
+                )
+    except OSError as error:
+        sys.stderr.write(f"pacenotes: {made}: {error.strerror or error}\n")
+        return 1
     print(made)
     return 0

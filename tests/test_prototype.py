@@ -127,3 +127,24 @@ def test_setup_adds_the_line_keeping_every_byte_of_the_gitignore(
     ended = before if before.endswith(b"\n") else before + newline
     assert ignore.read_bytes() == ended + IGNORED.encode() + newline
     assert _git(checkout, "status", "--porcelain", "--", ".gitignore") == ""
+
+
+def test_what_is_not_a_folder_at_the_prototypes_place_is_said_or_removed(
+    checkout: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prototypes = checkout / ".pacenotes" / "prototype"
+    prototypes.mkdir(parents=True)
+    (prototypes / "12").write_text("a file\n")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "kept.py").write_text("x\n")
+    (prototypes / "13").symlink_to(elsewhere)
+
+    assert main(["prototype", "12"]) == 1
+    assert "pacenotes: " in capsys.readouterr().err
+    assert main(["prototype", "12", "--remove"]) == 0
+    assert main(["prototype", "13", "--remove"]) == 0
+
+    assert not (prototypes / "12").exists()
+    assert not (prototypes / "13").is_symlink()
+    assert (elsewhere / "kept.py").exists()

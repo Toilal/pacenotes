@@ -1023,3 +1023,28 @@ def test_merge_removes_the_prototype_of_the_issue_it_closes(
     assert not removed.exists()
     assert kept.is_dir()
     assert f"{removed}: removed" in capsys.readouterr().out
+
+
+def test_merge_goes_on_with_its_cleanup_when_a_prototype_cannot_be_removed(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    fake_git.on("worktree", "list", returns=f"worktree {tmp_path}\nHEAD abc\n")
+    fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
+    fake_gh.on("issue", "edit")
+    (tmp_path / ".pacenotes" / "prototype" / "7").mkdir(parents=True)
+
+    def refused(path: Any) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr("shutil.rmtree", refused)
+
+    assert main(["merge", "7"]) == 0
+
+    out = capsys.readouterr().out
+    assert "7: not removed (Permission denied)" in out
+    assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
