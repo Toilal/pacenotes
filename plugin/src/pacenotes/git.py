@@ -150,7 +150,7 @@ def ignore(ignore_file: Path, line: str) -> bool:
 def change(path: str, cwd: Path) -> tuple[str, list[str]]:
     """How a file stands against HEAD: its two-letter `git status` code, empty when
     unchanged, and the lines its working tree adds (`+`) or removes (`-`) against the
-    index."""
+    index, with `old mode …` and `new mode …` when its mode changed."""
     status = run(["status", "--porcelain", "--untracked-files=all", "--", path], cwd)
     diff = run(["diff", "--no-color", "--no-ext-diff", "-U0", "--", path], cwd)
     lines: list[str] = []
@@ -158,7 +158,9 @@ def change(path: str, cwd: Path) -> tuple[str, list[str]]:
     for line in diff.splitlines():
         if line.startswith("@@"):
             in_hunk = True
-        elif in_hunk and line.startswith(("+", "-")):
+        elif (in_hunk and line.startswith(("+", "-"))) or (
+            not in_hunk and line.startswith(("old mode ", "new mode "))
+        ):
             lines.append(line)
     return status[:2], lines
 

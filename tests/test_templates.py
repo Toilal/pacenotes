@@ -1053,6 +1053,29 @@ def test_setup_leaves_what_the_user_staged_of_the_gitignore(
 
 
 @pytest.mark.spawns
+@pytest.mark.parametrize("with_line", [False, True])
+def test_setup_leaves_a_gitignore_whose_mode_the_user_changed(
+    real_repo: Path,
+    labelled: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    with_line: bool,
+) -> None:
+    _committed_gitignore(real_repo, "build/\n")
+    ignore = real_repo / ".gitignore"
+    if with_line:
+        ignore.write_text("build/\n/.pacenotes/prototype/\n")
+    ignore.chmod(0o755)
+    before = ignore.read_text()
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert "(left as it is: .gitignore has other changes" in capsys.readouterr().out
+    assert ignore.read_text() == before
+    assert _real_git(real_repo, "show", "HEAD:.gitignore") == "build/\n"
+    assert _real_git(real_repo, "ls-files", "-s", ".gitignore").startswith("100644")
+
+
+@pytest.mark.spawns
 def test_setup_leaves_a_gitignore_whose_line_endings_the_user_changed(
     real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
