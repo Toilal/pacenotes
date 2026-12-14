@@ -51,7 +51,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `issues`, `show`, `search`, `template`, `branch`, `config`, `checks`); `decisions`,
   which lists the decisions or writes one in a file of the checkout, never on the host;
   `prototype`, which makes or removes an issue's folder `.pacenotes/prototype/<N>/` in
-  the main checkout, adding it to `.gitignore` when missing; `set`, `check`, `section`, `ac` and `review`, which change one issue's labels,
+  the main checkout, adding it to the repository's `info/exclude` when `.gitignore`
+  lacks it; `set`, `check`, `section`, `ac` and `review`, which change one issue's labels,
   readiness boxes, sections, acceptance criteria, or the review comment of its pull
   request. `pr` and `merge` always ask. Any command reads a file it is given only in
   the checkout or the temporary folder, and writes to no other repository than the
@@ -75,7 +76,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   request and its review, committed there and never pushed by pacenotes
   ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#issues-in-files)).
   The `prototype` skill keeps an issue's throwaway code in `.pacenotes/prototype/<N>/`
-  of the main checkout, which `.gitignore` keeps out of git, until it removes it or
+  of the main checkout, which `.gitignore` or `info/exclude` keeps out of git, until it
+  removes it or
   `merge` does.
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
   `.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the

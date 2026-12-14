@@ -504,7 +504,9 @@ code does not settle: `.pacenotes/prototype/NUMBER/` at the root of the main che
 whichever worktree it runs from, so that the code there can import the project's. It
 makes the folder and prints its path. `setup` adds `/.pacenotes/prototype/` to
 `.gitignore` and commits it; in a repository set up before, `prototype` adds the line
-itself, leaves it uncommitted and says so on stderr. `--remove` deletes that folder and
+to the repository's `info/exclude`, which every worktree reads, and says so on stderr:
+it never changes a file git tracks, which would keep the main checkout from being
+pulled. `--remove` deletes that folder and
 nothing else, a folder already gone included; `merge` removes those of the issues it
 closes. It reaches no host.
 

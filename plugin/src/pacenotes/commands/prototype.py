@@ -1,6 +1,8 @@
 """The folder where an issue's throwaway prototype lives: `.pacenotes/prototype/<N>/`
 of the main checkout, so that it can import the project's code, kept out of git by
-the repository's `.gitignore`."""
+the repository's `.gitignore`, else by its `info/exclude`: a tracked file left changed
+in the main checkout would keep it from being pulled, and the files host from
+merging."""
 
 from __future__ import annotations
 
@@ -37,11 +39,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
         else:
             print(f"{folder(main, args.number)}: already gone")
         return 0
-    if git.ignore(main / ".gitignore", IGNORED):
-        sys.stderr.write(
-            f".gitignore: {IGNORED} added, not committed "
-            "(`pacenotes setup --apply` commits it)\n"
-        )
+    if not git.ignores(main / ".gitignore", IGNORED):
+        exclude = git.exclude_file(main)
+        if git.ignore(exclude, IGNORED):
+            sys.stderr.write(
+                f"{exclude}: {IGNORED} added, as .gitignore lacks it "
+                "(`pacenotes setup --apply` adds it there)\n"
+            )
     made = folder(main, args.number)
     made.mkdir(parents=True, exist_ok=True)
     print(made)

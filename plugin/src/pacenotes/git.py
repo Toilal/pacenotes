@@ -65,11 +65,22 @@ def main_checkout(cwd: Path) -> Path:
     return Path(first.removeprefix("worktree "))
 
 
+def exclude_file(cwd: Path) -> Path:
+    """The repository's `info/exclude`, which every worktree of it reads."""
+    common = run(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
+    return Path(common.strip()) / "info" / "exclude"
+
+
+def ignores(ignore_file: Path, line: str) -> bool:
+    text = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
+    return line in text.splitlines()
+
+
 def ignore(ignore_file: Path, line: str) -> bool:
     """Adds `line` to this ignore file; False when it was there."""
-    text = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
-    if line in text.splitlines():
+    if ignores(ignore_file, line):
         return False
+    text = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
     before = text if not text or text.endswith("\n") else text + "\n"
     ignore_file.parent.mkdir(parents=True, exist_ok=True)
     ignore_file.write_text(f"{before}{line}\n", encoding="utf-8")

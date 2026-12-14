@@ -142,7 +142,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
       `commands/prototype.py` keeps an issue's throwaway prototype in
       `.pacenotes/prototype/<N>/` of the main checkout, which `setup` has `.gitignore`
-      ignore and `merge` removes.
+      ignore (`info/exclude` until then: it never changes a tracked file) and `merge`
+      removes.
 
 ## Commands
 

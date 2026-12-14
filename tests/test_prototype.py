@@ -46,20 +46,27 @@ def test_the_folder_is_made_in_the_main_checkout_and_git_sees_nothing(
     assert _git(checkout, "status", "--porcelain") == ""
 
 
-def test_a_gitignore_without_the_line_gets_it_once_uncommitted(
-    checkout: Path, capsys: pytest.CaptureFixture[str]
+def test_without_the_line_in_gitignore_it_goes_once_to_info_exclude(
+    checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    (checkout / ".gitignore").write_text("__pycache__/")
+    (checkout / ".gitignore").write_text("__pycache__/\n")
     _git(checkout, "commit", "-q", "-am", "no line")
+    other = tmp_path / "other"
+    _git(checkout, "worktree", "add", "-q", "-b", "feat", str(other))
 
     assert main(["prototype", "12"]) == 0
+    monkeypatch.chdir(other)
     assert main(["prototype", "12"]) == 0
 
-    lines = (checkout / ".gitignore").read_text().splitlines()
-    assert lines == ["__pycache__/", IGNORED]
-    assert _git(checkout, "status", "--porcelain") == " M .gitignore\n"
-    err = capsys.readouterr().err
-    assert err.count(f".gitignore: {IGNORED} added, not committed") == 1
+    exclude = checkout / ".git" / "info" / "exclude"
+    assert exclude.read_text().splitlines().count(IGNORED) == 1
+    assert (checkout / ".gitignore").read_text() == "__pycache__/\n"
+    (checkout / ".pacenotes" / "prototype" / "12" / "try.py").write_text("x\n")
+    assert _git(checkout, "status", "--porcelain") == ""
+    assert capsys.readouterr().err.count(f"{exclude}: {IGNORED} added") == 1
 
 
 def test_from_a_worktree_the_folder_is_made_in_the_main_checkout(

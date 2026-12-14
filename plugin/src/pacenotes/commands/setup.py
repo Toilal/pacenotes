@@ -193,7 +193,7 @@ def _templates(
     committed = [p for p in to_commit if (left[p] if p in left else p.exists())]
     message = UPDATED if committed else ADDED
     ignore_file = root / ".gitignore"
-    ignoring = _ignores(ignore_file)
+    ignoring = git.ignores(ignore_file, prototype.IGNORED)
     ignore_left = ignoring and bool(git.uncommitted(root, [ignore_file]))
     after = " (not committed)" if ignore_left else ""
     print(f"{'=' if ignoring else '+'} .gitignore ({prototype.IGNORED}){after}")
@@ -219,11 +219,6 @@ def _templates(
     return len(to_write) + len(left) + (1 if told else 0) + (
         not ignoring or ignore_left
     ), hidden
-
-
-def _ignores(ignore_file: Path) -> bool:
-    text = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
-    return prototype.IGNORED in text.splitlines()
 
 
 def _checked_out(root: Path) -> str | None:

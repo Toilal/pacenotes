@@ -974,8 +974,7 @@ def create(root: Path) -> list[str]:
     if git.ignore(root / ".gitignore", IGNORED):
         done.append(f".gitignore: {IGNORED}")
     if root.resolve() != main.resolve():
-        common = Path(git.run(["rev-parse", "--git-common-dir"], main).strip())
-        exclude = (common if common.is_absolute() else main / common) / "info/exclude"
+        exclude = git.exclude_file(main)
         if git.ignore(exclude, IGNORED):
             done.append(f"{exclude}: {IGNORED}, for the main checkout")
     return done
