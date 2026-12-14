@@ -48,7 +48,11 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `advisor: false`); none turns it on. The `ideate` skill has it search the web for
   comparable projects. The `audit` skill has it launch one agent per axis, on the model
   `audit.model` names (`fable` unless set), which reads the code, the docs and the
-  templates, runs nothing of the application and changes nothing.
+  templates, runs nothing of the application and changes nothing. The `preview` skill
+  has it start the repository's application in the background, on the issue's branch,
+  open its page with the system's opener (`xdg-open`, `open`, `start`) and stop it at
+  the end; it may offer to write how the application starts as a skill of the project,
+  for you to commit.
 - **Pre-approves** only these commands: those that only read (`labels`, `next`,
   `issues`, `show`, `search`, `template`, `branch`, `config`, `checks`); `decisions`,
   which lists the decisions or writes one in a file of the checkout, never on the host;
