@@ -21,7 +21,7 @@ LISTED = (
 )
 
 
-CATALOG = models.catalog
+CATALOG = models._catalog
 
 
 @pytest.fixture(autouse=True)
@@ -200,3 +200,15 @@ def test_a_codex_that_cannot_start_is_said(monkeypatch: pytest.MonkeyPatch) -> N
 
     with pytest.raises(CatalogError, match="`codex debug models` failed"):
         models.catalog()
+
+
+def test_a_catalog_codex_fails_to_give_is_asked_for_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _ran(monkeypatch, returncode=1)
+
+    for _ in range(2):
+        with pytest.raises(CatalogError):
+            models.catalog()
+
+    assert calls == [["codex", "debug", "models"]]

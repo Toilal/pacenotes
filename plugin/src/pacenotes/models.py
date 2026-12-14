@@ -75,9 +75,24 @@ def newest(family: str) -> Model:
     return Model(max(versions)[1])
 
 
-@cache
 def catalog() -> tuple[str, ...]:
-    """The models Codex offers the user, as its model picker lists them."""
+    """The models Codex offers the user, as its model picker lists them, read once
+    even when Codex fails to give them."""
+    read = _catalog()
+    if isinstance(read, CatalogError):
+        raise read
+    return read
+
+
+@cache
+def _catalog() -> tuple[str, ...] | CatalogError:
+    try:
+        return _read_catalog()
+    except CatalogError as error:
+        return error
+
+
+def _read_catalog() -> tuple[str, ...]:
     try:
         done = subprocess.run(
             CATALOG,
