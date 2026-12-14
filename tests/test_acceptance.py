@@ -29,6 +29,8 @@ from pacenotes.acceptance import (
     with_seal,
 )
 from pacenotes.cli import main
+from pacenotes.commands.merge import _accepted
+from pacenotes.issues import Issue
 from pacenotes.sections import fill, tick
 from pacenotes.templates import render as render_template
 from pacenotes.templates import split_meta
@@ -913,3 +915,40 @@ def test_an_issue_whose_status_cannot_change_is_not_sealed(fake_gh: FakeGh) -> N
     assert main(["set", "7", "--status", "ready"]) == 1
 
     assert fake_gh.body_files == []
+
+
+@pytest.mark.parametrize(
+    ("criteria", "said", "unsaid"),
+    [
+        (
+            CRITERIA,
+            "pacenotes ac 7; AC-… --proof TEXT",
+            "pacenotes seal 7",
+        ),
+        (
+            CRITERIA.replace(
+                "[ ] <!-- pacenotes:ac AC-3 -->", "[x] <!-- pacenotes:ac AC-3 -->"
+            ).replace("it says so.", "it hides.")
+            + "\n  👁️ seen",
+            "`pacenotes seal 7` once the criteria changed are approved",
+            "--proof TEXT",
+        ),
+        (
+            CRITERIA.replace("it says so.", "it hides.") + "\nA line by hand.",
+            "pacenotes ac 7 --format",
+            "pacenotes seal 7",
+        ),
+    ],
+)
+def test_the_merge_refused_says_only_what_lets_it_through(
+    criteria: str, said: str, unsaid: str
+) -> None:
+    seal = seal_of(_sealed())
+    content = with_seal(criteria, seal)
+    held = Issue(7, "t", (), "", URL, body=_body(content))
+
+    with pytest.raises(AcceptanceError) as refused:
+        _accepted([held], forced=False)
+
+    assert said in str(refused.value)
+    assert unsaid not in str(refused.value)

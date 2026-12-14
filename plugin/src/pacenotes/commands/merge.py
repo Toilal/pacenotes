@@ -8,7 +8,10 @@ from pathlib import Path
 
 from pacenotes import git, review_place
 from pacenotes.acceptance import (
+    PENDING,
     AcceptanceError,
+    Criterion,
+    Seal,
     adding_it,
     blocking,
     changed,
@@ -115,17 +118,7 @@ def _accepted(issues: list[Issue], *, forced: bool) -> None:
         seal = seal_of(issue.body)
         held = blocking(present, criteria, malformed, seal)
         if held and not forced:
-            way = (
-                f"pacenotes ac {issue.number}; AC-… --proof TEXT once verified, "
-                f"--defer HOW for one checkable only once deployed"
-                if present
-                else adding_it(issue.number, issue.body, issue.labels)
-            )
-            if changed(seal, criteria):
-                way += (
-                    f"; `pacenotes seal {issue.number}` once the criteria changed "
-                    f"are approved"
-                )
+            way = _way(issue, present, criteria, malformed, seal)
             holding.append(f"#{issue.number} is not accepted: {held} ({way}")
         elif criteria:
             print(f"#{issue.number} {summary(criteria)}{' (forced)' if held else ''}")
@@ -133,6 +126,31 @@ def _accepted(issues: list[Issue], *, forced: bool) -> None:
             print(f"#{issue.number}: {held} (forced)")
     if holding:
         raise AcceptanceError(f"{'); '.join(holding)}; --force to merge anyway)")
+
+
+def _way(
+    issue: Issue,
+    present: bool,
+    criteria: list[Criterion],
+    malformed: list[str],
+    seal: Seal | None,
+) -> str:
+    """What lets the merge through, for what holds it."""
+    if not present:
+        return adding_it(issue.number, issue.body, issue.labels)
+    if malformed or not criteria:
+        return f"pacenotes ac {issue.number} --format"
+    ways = []
+    if any(c.status == PENDING for c in criteria):
+        ways.append(
+            f"pacenotes ac {issue.number}; AC-… --proof TEXT once verified, "
+            f"--defer HOW for one checkable only once deployed"
+        )
+    if changed(seal, criteria):
+        ways.append(
+            f"`pacenotes seal {issue.number}` once the criteria changed are approved"
+        )
+    return "; ".join(ways)
 
 
 def _credits(host: Host, number: int, chosen: str) -> str:
