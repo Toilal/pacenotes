@@ -1417,7 +1417,12 @@ def test_a_merge_into_another_branch_than_the_default_closes_nothing(
     git.run(["branch", "feat-0-below"], root)
     git.run(["branch", "feat-1-above"], root)
     files_repo.change(folder, 2, head="feat-1-above", base="feat-0-below")
-    git.commit(folder, [folder / files.CHANGES], "change request #2", hooks=False)
+    git.commit(
+        folder,
+        [folder / files.CHANGES],
+        "change request 2: opened, feat-1-above",
+        hooks=False,
+    )
     Files(folder).edit_change_request(2, body="Closes #1\n")
 
     Files(folder).merge(2, "merge")
