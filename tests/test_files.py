@@ -1348,6 +1348,154 @@ def test_a_change_request_that_cannot_be_opened_leaves_no_folder(
     assert Files(folder).issue(1).title == "One"
 
 
+def _index_lock(folder: Path) -> Path:
+    """The lock that keeps git from staging or committing in the issues' worktree."""
+    return folder / git.run(["rev-parse", "--git-path", "index.lock"], folder).strip()
+
+
+def _commented(folder: Path) -> None:
+    """Issue #1, and its change request #2 with one comment, all committed."""
+    first = files_repo.write(folder, 1, title="One")
+    change = files_repo.change(folder, 2, head="feat-1", comments=[("t", "Hello")])
+    git.commit(folder, [first, change, change.parent / "1.md"], "issues")
+
+
+def _held(folder: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file() and path.name != ".git"
+    }
+
+
+WRITERS = {
+    "edit": lambda host: host.edit_body(1, "Changed"),
+    "label": lambda host: host.label(1, add=["size:S"]),
+    "labels": lambda host: host.put_label(Label("Bug", "ff0000", "")),
+    "open": lambda host: host.open_issue("Two", "Body", []),
+    "change": lambda host: host.edit_change_request(2, body="Closes #1"),
+    "comment": lambda host: host.comment(2, "Again"),
+    "edit comment": lambda host: host.edit_comment(
+        host.change_request(2).comments[0], "Edited"
+    ),
+    "delete comment": lambda host: host.delete_comment(
+        host.change_request(2).comments[0]
+    ),
+}
+
+
+@pytest.mark.parametrize("failing", ["staging", "commit"])
+@pytest.mark.parametrize("writer", sorted(WRITERS))
+def test_a_change_whose_commit_fails_leaves_the_issues_as_they_were(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, writer: str, failing: str
+) -> None:
+    folder = repo / files.FOLDER
+    _commented(folder)
+    before, log = _held(folder), _log(folder)
+    if failing == "staging":
+        _index_lock(folder).write_text("", encoding="utf-8")
+    else:
+        run = git.run
+
+        def refused(args: list[str], cwd: Path, **kwargs: bool) -> str:
+            if "commit" in args:
+                raise git.GitError("disk full")
+            return run(args, cwd, **kwargs)
+
+        monkeypatch.setattr(git, "run", refused)
+
+    with pytest.raises(HostError) as raised:
+        WRITERS[writer](Files(folder))
+
+    said = str(raised.value)
+    assert "so nothing is changed; run the command again" in said
+    assert "written but not committed" not in said
+    assert _held(folder) == before
+    assert _log(folder) == log
+    monkeypatch.undo()
+    _index_lock(folder).unlink(missing_ok=True)
+    assert git.run(["status", "--porcelain"], folder) == ""
+
+
+def test_a_change_whose_files_cannot_be_put_back_names_them(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = repo / files.FOLDER
+    first = files_repo.write(folder, 1, title="One")
+    git.commit(folder, [first], "one")
+    _index_lock(folder).write_text("", encoding="utf-8")
+    host = Files(folder)
+    write = host._write
+
+    def once(path: Path, data: bytes) -> None:
+        monkeypatch.setattr(host, "_write", _refused)
+        write(path, data)
+
+    def _refused(path: Path, data: bytes) -> None:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(host, "_write", once)
+
+    with pytest.raises(HostError, match=r"not committed .*1-issue\.md cannot be put"):
+        host.edit_body(1, "Changed")
+
+    assert host._read(first).body == "Changed"
+
+
+def test_a_command_whose_change_cannot_be_committed_says_nothing_changed(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = repo / files.FOLDER
+    first = files_repo.write(folder, 1, title="One", labels=["status:ready"])
+    git.commit(folder, [first], "one")
+    lock = _index_lock(folder)
+    lock.write_text("", encoding="utf-8")
+    capsys.readouterr()
+
+    assert main(["set", "1", "--status", "doing"]) == 1
+
+    assert "so nothing is changed; run the command again" in capsys.readouterr().err
+    assert Files(folder).issue(1).labels == ("status:ready",)
+    lock.unlink()
+    assert main(["set", "1", "--status", "doing"]) == 0
+    assert Files(folder).issue(1).labels == ("status:doing",)
+
+
+def test_a_merge_whose_record_cannot_be_committed_records_it_when_run_again(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    folder = root / files.FOLDER
+    lock = _index_lock(folder)
+    merged_by_git = files._merged_by_git
+
+    def locked_after(*args: object) -> str:
+        pushed = merged_by_git(*args)  # type: ignore[arg-type]
+        lock.write_text("", encoding="utf-8")
+        return pushed
+
+    with monkeypatch.context() as failed:
+        failed.setattr(files, "_merged_by_git", locked_after)
+        assert main(["merge", "1", "--method", "squash"]) == 1
+    assert "so nothing is changed" in capsys.readouterr().err
+    merged = git.head(root)
+    assert Files(folder)._one_change(2).state == "open"
+    assert Files(folder).issue(1).state == "open"
+    lock.unlink()
+
+    assert main(["merge", "1", "--method", "squash"]) == 0
+
+    assert git.head(root) == merged
+    assert Files(folder)._one_change(2).state == "merged"
+    assert Files(folder).issue(1).state == "closed"
+    assert git.run(["status", "--porcelain"], folder) == ""
+    assert "change request #2: merged (squash)" in _log(folder)
+
+
 def test_a_squash_merges_a_base_the_checkout_has_only_from_origin(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -233,6 +233,12 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
 - **Writers take turns**: two commands writing at once, as two runs of the autopilot,
   take a lock in git's folder, so no number is given twice; each file is written whole,
   aside then renamed.
+- **A change is written and committed as one step**: when its writing or its commit
+  fails (an `index.lock` left by another git, a full disk), each file it touched gets
+  back what it held, one it created removed and one it deleted written again, what it
+  staged is unstaged when git allows it, and the command fails saying nothing is
+  changed: run again, it does the change. Only a file that cannot be put back is named,
+  left as the change wrote it.
 - **A file that cannot be read** (its front matter broken, a number given to two files,
   a name without one) is named, and the command changes nothing.
 - **No links**: a reference to the code, a test or a commit stays as it was written.

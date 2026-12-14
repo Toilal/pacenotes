@@ -359,11 +359,11 @@ class Files:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
             yield
 
-    def _write(self, path: Path, text: str) -> None:
+    def _write(self, path: Path, data: bytes) -> None:
         handle, aside = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
         try:
-            with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
-                out.write(text)
+            with os.fdopen(handle, "wb") as out:
+                out.write(data)
             os.replace(aside, path)
         except BaseException:
             with contextlib.suppress(OSError):
@@ -389,19 +389,57 @@ class Files:
         _ordered().dump(data, out)
         return f"---\n{out.getvalue()}---\n{stored.body}"
 
-    def _commit(self, paths: Sequence[Path], message: str) -> None:
+    def _commit(self, texts: Mapping[Path, str | None], message: str) -> None:
+        """Writes each path's text, deleting the paths given None, and commits them
+        as one change: when the writing or the commit fails, each path gets back what
+        it held, and what was staged of them is unstaged."""
         try:
-            git.commit(self.folder, list(paths), message, hooks=False)
-        except git.GitError as error:
+            held = {path: _held(path) for path in texts}
+        except OSError as error:
+            raise HostError(f"the issues cannot be read: {error}") from None
+        try:
+            for path, text in texts.items():
+                if text is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    self._write(path, text.encode("utf-8"))
+            git.commit(self.folder, list(texts), message, hooks=False)
+        except BaseException as error:
+            left = self._put_back(held)
+            if not isinstance(error, (git.GitError, OSError)):
+                raise
+            if left:
+                named = ", ".join(p.relative_to(self.folder).as_posix() for p in left)
+                raise HostError(
+                    f"the change is written but not committed in {self.folder}, and "
+                    f"{named} cannot be put back as they were: {error}"
+                ) from None
             raise HostError(
-                f"the change is written but not committed in {self.folder}: {error}"
+                f"the change cannot be committed in {self.folder}, so nothing is "
+                f"changed; run the command again once git can commit there: {error}"
             ) from None
+
+    def _put_back(self, held: Mapping[Path, bytes | None]) -> list[Path]:
+        """Gives each path what it held, then unstages them when git can: the paths
+        that could not be put back."""
+        left = []
+        for path, data in held.items():
+            try:
+                if data is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    self._write(path, data)
+            except OSError:
+                left.append(path)
+        with contextlib.suppress(git.GitError):
+            names = [path.relative_to(self.folder).as_posix() for path in held]
+            git.run(["reset", "--quiet", "--", *names], self.folder, hooks=False)
+        return left
 
     def _save(self, changed: Sequence[_Stored], message: str) -> None:
         for stored in changed:
             stored.updated = _now()
-            self._write(stored.path, self._text(stored))
-        self._commit([s.path for s in changed], message)
+        self._commit({s.path: self._text(s) for s in changed}, message)
 
     def _change(self, number: int, message: str, change: Any) -> None:
         with self._locked():
@@ -430,8 +468,9 @@ class Files:
             now = _now()
             stored = _Stored(path, number, title, OPEN, list(labels), [], now, now)
             stored.body = body
-            self._write(path, self._text(stored))
-            self._commit([path], _issue_subject(number, f"opened, {title}"))
+            self._commit(
+                {path: self._text(stored)}, _issue_subject(number, f"opened, {title}")
+            )
         return self._issue(stored, {}, {})
 
     def edit_body(self, number: int, body: str) -> None:
@@ -515,9 +554,7 @@ class Files:
         for stored in issues:
             stored.updated = _now()
             texts[stored.path] = self._text(stored)
-        for path, text in texts.items():
-            self._write(path, text)
-        self._commit(list(texts), message)
+        self._commit(texts, message)
 
     def put_label(self, label: Label) -> None:
         with self._locked():
@@ -728,9 +765,7 @@ class Files:
         for stored in others:
             stored.updated = now
             texts[stored.path] = self._text(stored)
-        for path, text in texts.items():
-            self._write(path, text)
-        self._commit(list(texts), _change_subject(change.number, message))
+        self._commit(texts, _change_subject(change.number, message))
 
     def change_requests(
         self, branch: str, *, closed: bool = False
@@ -908,14 +943,14 @@ class Files:
             folder.mkdir(exist_ok=True)
             taken = [int(p.stem) for p in folder.glob("*.md") if p.stem.isdigit()]
             path = folder / f"{max(taken, default=0) + 1}.md"
-            self._write_comment(path, self._user(), _now(), body)
-            self._commit([path], _change_subject(number, "comment"))
+            text = self._comment_text(self._user(), _now(), body)
+            self._commit({path: text}, _change_subject(number, "comment"))
         return self._address(path)
 
-    def _write_comment(self, path: Path, author: str, created: str, body: str) -> None:
+    def _comment_text(self, author: str, created: str, body: str) -> str:
         out = StringIO()
         _ordered().dump({"author": author, "created": created}, out)
-        self._write(path, f"---\n{out.getvalue()}---\n{body}")
+        return f"---\n{out.getvalue()}---\n{body}"
 
     def _commented(self, comment: Comment) -> tuple[Path, int]:
         path = self._root() / comment.url
@@ -932,14 +967,13 @@ class Files:
         with self._locked():
             data, _ = self._front(path)
             author = str(data.get("author") or "")
-            self._write_comment(path, author, str(data.get("created") or ""), body)
-            self._commit([path], _change_subject(number, "comment edited"))
+            text = self._comment_text(author, str(data.get("created") or ""), body)
+            self._commit({path: text}, _change_subject(number, "comment edited"))
 
     def delete_comment(self, comment: Comment) -> None:
         path, number = self._commented(comment)
         with self._locked():
-            path.unlink()
-            self._commit([path], _change_subject(number, "comment deleted"))
+            self._commit({path: None}, _change_subject(number, "comment deleted"))
 
     def checks(self, number: int) -> list[Check] | None:
         return []
@@ -1034,6 +1068,14 @@ def _change_subject(number: int, told: str) -> str:
     """The subject of a change request's commit on the issues' branch, without `#N`
     for the same reason."""
     return f"change request {number}: {told}"
+
+
+def _held(path: Path) -> bytes | None:
+    """What the file at `path` holds, None when there is none."""
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
 
 
 def _squashed(number: int) -> str:
