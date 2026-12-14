@@ -939,3 +939,14 @@ def test_merge_removes_a_worktree_entered_by_its_path_with_git() -> None:
         "folder (`--force` only when all it holds is merged), then `git branch -D` on "
         "its branch" in body
     )
+
+
+@pytest.mark.parametrize("folder", ["skills", "codex-skills"])
+def test_refine_hands_a_technical_point_to_the_prototype_at_its_step_2(
+    folder: str,
+) -> None:
+    body = (PLUGIN / folder / "refine" / "SKILL.md").read_text()
+    step = body.split("\n2. **Settle**", 1)[1].split("\n3. **Write**", 1)[0]
+
+    assert "pacenotes:prototype" in step
+    assert (PLUGIN / folder / "prototype" / "SKILL.md").exists()
