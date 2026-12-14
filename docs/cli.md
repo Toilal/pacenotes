@@ -211,7 +211,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   history in common with the code, checked out as a worktree at `.pacenotes/issues/` of
   the main checkout. Every worktree of the repository reads and writes that copy, so an
   issue set to `doing` in one is `doing` everywhere. The code's branches leave the
-  folder out (`.gitignore`): none carries the issues, and they never conflict at a merge.
+  folder out (`.gitignore`, else the repository's `info/exclude` while `setup` leaves
+  `.gitignore` to the user): none carries the issues, and they never conflict at a
+  merge.
 - **An issue** is one file, `<number>-<words>.md`, readable and editable by hand: a YAML
   front matter (`number`, `title`, `state` `open` or `closed`, `labels`, `waits_on`
   issue numbers, `created`, `updated`, and once closed `closed`), then its body, as on
