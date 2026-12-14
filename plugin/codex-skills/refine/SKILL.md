@@ -37,6 +37,11 @@ it; under `autonomy`, it is kept.
    is written in.
 2. **Settle** each point it leaves open: a behaviour, a migration, a compatibility, the
    edge of the scope. For a bug, find the root cause.
+   A technical point reading the code does not settle (whether an approach works, how a
+   library or an API really behaves, what a query costs, a bug to reproduce) goes to
+   the `pacenotes:prototype` skill (its `SKILL.md` in `<plugin>/codex-skills/prototype/`), with args
+   `<N>` and the point, plus `autonomy` when given, before it becomes a question; its
+   finding is written at step 3 like any point settled.
 3. **Write** it all into the issue's description, and nowhere else: never a comment.
    One temporary file outside the checkout for each section that changes, all in one call:
    `pacenotes section <N> --fill ID=FILE --fill ID=FILE`.

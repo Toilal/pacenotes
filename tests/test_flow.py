@@ -998,3 +998,28 @@ def test_merge_names_what_adds_the_acceptance_section_an_issue_lacks(
         "anyway)\n"
     )
     assert not any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
+
+
+def test_merge_removes_the_prototype_of_the_issue_it_closes(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    fake_git.on("worktree", "list", returns=f"worktree {tmp_path}\nHEAD abc\n")
+    fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
+    fake_gh.on("issue", "edit")
+    kept = tmp_path / ".pacenotes" / "prototype" / "8"
+    kept.mkdir(parents=True)
+    removed = tmp_path / ".pacenotes" / "prototype" / "7"
+    (removed / "deep").mkdir(parents=True)
+    (removed / "deep" / "try.py").write_text("print(1)\n")
+
+    assert main(["merge", "7"]) == 0
+
+    assert not removed.exists()
+    assert kept.is_dir()
+    assert f"{removed}: removed" in capsys.readouterr().out

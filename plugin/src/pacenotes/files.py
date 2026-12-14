@@ -971,25 +971,14 @@ def create(root: Path) -> list[str]:
         except git.GitError as error:
             raise HostError(f"{folder} cannot be made: {error}") from None
         done.append(f"{FOLDER.as_posix()}/: a worktree of {BRANCH}")
-    if _left_out(root / ".gitignore"):
+    if git.ignore(root / ".gitignore", IGNORED):
         done.append(f".gitignore: {IGNORED}")
     if root.resolve() != main.resolve():
         common = Path(git.run(["rev-parse", "--git-common-dir"], main).strip())
         exclude = (common if common.is_absolute() else main / common) / "info/exclude"
-        if _left_out(exclude):
+        if git.ignore(exclude, IGNORED):
             done.append(f"{exclude}: {IGNORED}, for the main checkout")
     return done
-
-
-def _left_out(ignore: Path) -> bool:
-    """Adds the issues' folder to this ignore file; False when it was there."""
-    text = ignore.read_text(encoding="utf-8") if ignore.exists() else ""
-    if IGNORED in text.splitlines():
-        return False
-    before = text if not text or text.endswith("\n") else text + "\n"
-    ignore.parent.mkdir(parents=True, exist_ok=True)
-    ignore.write_text(f"{before}{IGNORED}\n", encoding="utf-8")
-    return True
 
 
 def _first_commit(root: Path) -> str:

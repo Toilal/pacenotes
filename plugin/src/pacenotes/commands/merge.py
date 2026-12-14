@@ -14,6 +14,7 @@ from pacenotes.acceptance import (
     of_issue,
     summary,
 )
+from pacenotes.commands import prototype
 from pacenotes.commands.pr import pull_request
 from pacenotes.commands.set import relabel
 from pacenotes.config import for_checkout
@@ -217,6 +218,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
     else:
         print(f"{host.words.of(number)} already merged: {url}")
     _close(host, [each.number for each in closing], pr.body)
+    main = git.main_checkout(root)
+    for each in closing:
+        if prototype.remove(main, each.number):
+            print(f"{prototype.folder(main, each.number)}: removed")
     if not git.has_remote(root):
         print(f"{base}: nothing pushed nor pulled, the repository has no remote")
         return 0
@@ -226,7 +231,6 @@ def run(args: argparse.Namespace, host: Host) -> int:
             print(f"{head} deleted on origin")
         except git.GitError:
             pass
-    main = git.main_checkout(root)
     try:
         if git.branch(main) == base:
             git.run(["pull", "--ff-only", "--quiet"], main)

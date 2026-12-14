@@ -59,7 +59,10 @@ all:
   or another language; overwritten with `--force` only). A pull request template that
   is not pacenotes' is kept, even with `--force`.
   The templates written and those up to date but not committed, and only them, are
-  committed, unless `--no-commit`.
+  committed, unless `--no-commit`. With them goes the line of `.gitignore` that keeps
+  [prototypes](#prototypes) out of git, `/.pacenotes/prototype/`: `+` to add, `=` there
+  (`(not committed)` likewise), committed alone when the templates are
+  (`chore: keep pacenotes' prototypes out of git`).
   In a repository that [inherits](templates.md#inherited-from-an-organization-or-a-group)
   pacenotes' templates and has none of its own, none is written, each shown as
   `= NAME (from WHERE)`, `WHERE` the owner's `.github` repository or the group's
@@ -490,6 +493,21 @@ language. A path is given from the current folder and must exist in the checkout
 A pass's reviewer is given the decisions in force on the files the branch changes: one
 the change goes against, with no decision of the branch that replaces it, is a finding.
 
+### Prototypes
+
+```
+pacenotes prototype NUMBER [--remove]
+```
+
+The folder where the `prototype` skill tries, with throwaway code, what reading the
+code does not settle: `.pacenotes/prototype/NUMBER/` at the root of the main checkout,
+whichever worktree it runs from, so that the code there can import the project's. It
+makes the folder and prints its path. `setup` adds `/.pacenotes/prototype/` to
+`.gitignore` and commits it; in a repository set up before, `prototype` adds the line
+itself, leaves it uncommitted and says so on stderr. `--remove` deletes that folder and
+nothing else, a folder already gone included; `merge` removes those of the issues it
+closes. It reaches no host.
+
 ## Shipping
 
 They run in the checkout of the work's branch (a worktree).
@@ -748,7 +766,8 @@ on any error.
 | `new` | `labels`, `search`, `template`, `new`, `config` | `setup`, `card`, `refine` |
 | `card` | `show` | |
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
-| `refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `card`, `deliver` |
+| `refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
+| `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
 | `autopilot` | `next`, `show`, `branch` | `new`, `refine`, `deliver`, `merge` |
 | `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
 | `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |

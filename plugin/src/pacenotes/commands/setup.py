@@ -7,7 +7,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
 from pacenotes import config, files, git, hosts, label_map
-from pacenotes.commands import adopt, labels
+from pacenotes.commands import adopt, labels, prototype
 from pacenotes.decisions import CLAUDE_MD_LINE, CLAUDE_MD_MARKER, claude_md
 from pacenotes.host import CHANGE_REQUESTS, Host
 from pacenotes.templates import (
@@ -37,6 +37,7 @@ from pacenotes.templates import (
 ADDED = "chore: add pacenotes' templates"
 UPDATED = "chore: update pacenotes' templates"
 IN_FILES = "chore: keep pacenotes' issues in files"
+IGNORED = "chore: keep pacenotes' prototypes out of git"
 
 
 def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
@@ -191,11 +192,22 @@ def _templates(
     to_commit = [path for path in wanted if path in to_write or path in left]
     committed = [p for p in to_commit if (left[p] if p in left else p.exists())]
     message = UPDATED if committed else ADDED
+    ignore_file = root / ".gitignore"
+    ignoring = _ignores(ignore_file)
+    ignore_left = ignoring and bool(git.uncommitted(root, [ignore_file]))
+    after = " (not committed)" if ignore_left else ""
+    print(f"{'=' if ignoring else '+'} .gitignore ({prototype.IGNORED}){after}")
+    if not to_commit:
+        message = IGNORED
+    if not ignoring or ignore_left:
+        to_commit.append(ignore_file)
     if to_write and apply:
         for path in to_write:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(wanted[path], encoding="utf-8")
         print(f"Wrote {len(to_write)} template(s) in {lang}.")
+    if not ignoring and apply:
+        git.ignore(ignore_file, prototype.IGNORED)
     if to_commit and apply and commit:
         if git.commit(root, to_commit, message):
             print(f"Committed: {message}")
@@ -204,7 +216,14 @@ def _templates(
         told[0].write_text(told[1], encoding="utf-8", newline="")
         print(f"Wrote where the decisions are in {shown}, not committed.")
     hidden = {kinds[path] for path in hiding}
-    return len(to_write) + len(left) + (1 if told else 0), hidden
+    return len(to_write) + len(left) + (1 if told else 0) + (
+        not ignoring or ignore_left
+    ), hidden
+
+
+def _ignores(ignore_file: Path) -> bool:
+    text = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
+    return prototype.IGNORED in text.splitlines()
 
 
 def _checked_out(root: Path) -> str | None:

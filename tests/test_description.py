@@ -201,7 +201,7 @@ def test_setup_writes_the_pull_request_template_and_commits_it_with_the_others(
     assert main(["setup", "--lang", "fr", "--apply"]) == 0
     assert written.read_text("utf-8") == render(PR, "fr")
     assert len(committed) == 1
-    assert len(committed[0]) == 4
+    assert len(committed[0]) == 5
     assert str(written) in committed[0]
 
     capsys.readouterr()

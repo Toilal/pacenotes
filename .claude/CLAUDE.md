@@ -6,7 +6,7 @@ Guidance for Claude Code (and humans) working in this repository.
 
 `pacenotes` makes a repository's issues, on GitHub or GitLab, the database of its
 development. It
-ships as a Claude Code plugin named `pacenotes` (fourteen skills, also slash commands
+ships as a Claude Code plugin named `pacenotes` (fifteen skills, also slash commands
 `/pacenotes:…`), as a Codex plugin with the same skills worded for it, and as a Python CLI (PyPI `pacenotes`) the skills run:
 
 - `setup`: set a repository up (labels, issue and pull request templates, open issues
@@ -20,6 +20,8 @@ ships as a Claude Code plugin named `pacenotes` (fourteen skills, also slash com
 - `card`: show an issue on one screen, alone, after `new` or in `refine`;
 - `refine`: settle what an issue leaves open, write it into its description (never a
   comment), have the user validate it;
+- `prototype`: settle a technical point of `refine` with throwaway code, in
+  `.pacenotes/prototype/<N>/`, and give back what it found;
 - `next`: rank the open issues and pick the next one;
 - `autopilot`: run issues all the way without stopping: `refine`, then `deliver`,
   several at once (`autopilot.parallel`), each in a subagent and a worktree of its own,
@@ -51,7 +53,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
 - `.claude-plugin/marketplace.json` — a single-plugin marketplace: `plugin/` from
   `main`, a `git-subdir` source over HTTPS. `.agents/plugins/marketplace.json` is
   Codex's, `plugin/` by its local path.
-- `skills/` — the fourteen skills, written once: `pacenotes.skill_versions` converts
+- `skills/` — the fifteen skills, written once: `pacenotes.skill_versions` converts
   each into Claude Code's version and Codex's, in `plugin/`. What only one assistant
   reads is between `<!-- assistant:claude|codex -->` tags (`docs/development.md`).
 - `plugin/` — the plugin, the one folder that ships; every path a skill uses stays
@@ -62,8 +64,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
   - `skills/` — the skills as Claude Code reads them, converted. Each tells how to run
     `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
     `allowed-tools` rules match. Only read-only commands, `set`, `check`,
-    `section --fill`, `ac`, `review` (one issue each) and `decisions` (a file of the
-    checkout) are pre-approved,
+    `section --fill`, `ac`, `review` (one issue each), `decisions` (a file of the
+    checkout) and `prototype` (a folder of the checkout) are pre-approved,
     each named in `tests/test_skills.py`. Descriptions stay under 250
     characters, without `<` or `>`: Claude Code lists every plugin's skills within one
     budget.
@@ -138,6 +140,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       path.
     - `skill_versions.py` — the skills' two versions, from their source in `skills/`.
     - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
+      `commands/prototype.py` keeps an issue's throwaway prototype in
+      `.pacenotes/prototype/<N>/` of the main checkout, which `setup` has `.gitignore`
+      ignore and `merge` removes.
 
 ## Commands
 

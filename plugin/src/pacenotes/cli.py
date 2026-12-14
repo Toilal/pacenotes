@@ -319,6 +319,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--replaces", metavar="NAME", help="the decision in force it goes back on"
     )
 
+    prototype = _add_command(
+        sub,
+        "prototype",
+        "The folder of an issue's throwaway prototype, .pacenotes/prototype/N/ of "
+        "the main checkout: made, kept out of git, its path printed.",
+    )
+    prototype.add_argument("number", type=int, metavar="NUMBER", help="the issue")
+    prototype.add_argument(
+        "--remove", action="store_true", help="delete that folder, and nothing else"
+    )
+
     branch = _add_command(
         sub,
         "branch",

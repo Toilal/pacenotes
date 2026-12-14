@@ -838,3 +838,46 @@ def test_a_gitlab_project_reads_its_own_templates_first(
     assert capsys.readouterr().err.startswith(
         "template: .gitlab/issue_templates/bug.md\nlanguage: Français (fr)\n"
     )
+
+
+@pytest.mark.spawns
+def test_setup_keeps_the_prototypes_out_of_git_once_with_the_templates(
+    real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (real_repo / ".gitignore").write_text("__pycache__/")
+    _real_git(real_repo, "add", ".gitignore")
+    _real_git(real_repo, "commit", "-q", "-m", "ignore")
+
+    assert main(["setup", "--apply"]) == 0
+    assert "+ .gitignore (/.pacenotes/prototype/)" in capsys.readouterr().out
+    assert main(["setup", "--apply"]) == 0
+
+    assert "= .gitignore (/.pacenotes/prototype/)\n" in capsys.readouterr().out
+    ignored = (real_repo / ".gitignore").read_text().splitlines()
+    assert ignored == ["__pycache__/", "/.pacenotes/prototype/"]
+    assert _real_git(real_repo, "status", "--porcelain", "--", ".gitignore") == ""
+    changed = _real_git(real_repo, "show", "--name-only", "--format=%s", "HEAD")
+    assert changed.splitlines()[0] == "chore: add pacenotes' templates"
+    assert ".gitignore" in changed.splitlines()
+
+
+@pytest.mark.spawns
+def test_setup_commits_the_line_a_prototype_left_uncommitted(
+    real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["setup", "--apply"]) == 0
+    (real_repo / ".gitignore").write_text("/.pacenotes/prototype/\n")
+    _real_git(real_repo, "rm", "-q", "--cached", ".gitignore")
+    _real_git(real_repo, "commit", "-q", "-m", "no line")
+    capsys.readouterr()
+
+    assert main(["setup"]) == 0
+    assert "= .gitignore (/.pacenotes/prototype/) (not committed)" in (
+        capsys.readouterr().out
+    )
+    assert main(["setup", "--apply"]) == 0
+
+    assert "Committed: chore: keep pacenotes' prototypes out of git" in (
+        capsys.readouterr().out
+    )
+    assert _real_git(real_repo, "status", "--porcelain", "--", ".gitignore") == ""

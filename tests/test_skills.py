@@ -49,6 +49,7 @@ PRE_APPROVED = {
         "config:*",
         "decisions:*",
     ],
+    "prototype": ["prototype:*", "show:*", "config:*"],
     "autopilot": ["next:*", "show:*"],
     "implement": ["show:*", "set:*", "branch:*", "config:*", "decisions:*"],
     "merge": ["config:*"],
@@ -59,8 +60,17 @@ PRE_APPROVED = {
     "verify": ["ac:*", "section:*", "config:*"],
 }
 
-# The pre-approved commands that write: to one issue, or a file of the checkout.
-PRE_APPROVED_WRITES = {"set", "check", "section", "ac", "review", "decisions"}
+# The pre-approved commands that write: to one issue, or a file or folder of the
+# checkout.
+PRE_APPROVED_WRITES = {
+    "set",
+    "check",
+    "section",
+    "ac",
+    "review",
+    "decisions",
+    "prototype",
+}
 
 # What several skills need to say, in the same words in each.
 ASKS = (
@@ -146,6 +156,7 @@ SHARED = {
     AUTONOMY: {
         "new",
         "refine",
+        "prototype",
         "deliver",
         "implement",
         "review",
@@ -156,6 +167,7 @@ SHARED = {
     CONFIGURED_AUTONOMY: {
         "new",
         "refine",
+        "prototype",
         "deliver",
         "implement",
         "review",

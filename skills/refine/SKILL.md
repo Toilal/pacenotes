@@ -50,6 +50,11 @@ it; under `autonomy`, it is kept.
    is written in.
 2. **Settle** each point it leaves open: a behaviour, a migration, a compatibility, the
    edge of the scope. For a bug, find the root cause.
+   A technical point reading the code does not settle (whether an approach works, how a
+   library or an API really behaves, what a query costs, a bug to reproduce) goes to
+   the `pacenotes:prototype` skill <!-- assistant:claude -->(`Skill` tool)<!-- /assistant:claude --><!-- assistant:codex -->(its `SKILL.md` in `<plugin>/codex-skills/prototype/`)<!-- /assistant:codex -->, with args
+   `<N>` and the point, plus `autonomy` when given, before it becomes a question; its
+   finding is written at step 3 like any point settled.
 <!-- assistant:claude -->
    **The advisor**, size `M` or more (none yet: as the points settled make it, else `M`):
    the points settled, before they are written, submitted with what was left out.

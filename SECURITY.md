@@ -21,8 +21,9 @@ pacenotes runs on your machine, as you, and reaches GitHub only through `gh`, Gi
 only through `glab`, with your login. Its skills pre-approve the `pacenotes` commands
 that only read (`labels`, `next`, `issues`, `show`, `search`, `template`, `branch`,
 `config`, `checks`), those that change one issue as asked (`set`, `check`, `section`,
-`ac`, `review`), and `decisions`, which lists the decisions or writes one in a file of
-the checkout; everything else Claude runs meets your permission rules. Whether
+`ac`, `review`), `decisions`, which lists the decisions or writes one in a file of
+the checkout, and `prototype`, which makes or removes an issue's folder
+`.pacenotes/prototype/<N>/` in the checkout; everything else Claude runs meets your permission rules. Whether
 pre-approved or not, a command reads a file it is given only in the checkout or the
 temporary folder, writes no file at a path it is given, and writes to no other
 repository than the checkout's, but `new`, which always asks.

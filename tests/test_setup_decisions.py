@@ -207,7 +207,7 @@ def test_the_line_is_written_and_never_committed(
     files = git.run(["diff", "--name-only", before, "HEAD"], root).split()
     assert sorted(files) == sorted(
         [f".github/ISSUE_TEMPLATE/{k}.md" for k in ("bug", "feature", "tech")]
-        + [".github/pull_request_template.md"]
+        + [".github/pull_request_template.md", ".gitignore"]
     )
     assert written.read_text().rstrip("\n").endswith(MARKER)
     assert f"decisions are in {shown}, not committed." in out

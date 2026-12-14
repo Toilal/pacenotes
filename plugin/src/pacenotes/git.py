@@ -65,6 +65,17 @@ def main_checkout(cwd: Path) -> Path:
     return Path(first.removeprefix("worktree "))
 
 
+def ignore(ignore_file: Path, line: str) -> bool:
+    """Adds `line` to this ignore file; False when it was there."""
+    text = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
+    if line in text.splitlines():
+        return False
+    before = text if not text or text.endswith("\n") else text + "\n"
+    ignore_file.parent.mkdir(parents=True, exist_ok=True)
+    ignore_file.write_text(f"{before}{line}\n", encoding="utf-8")
+    return True
+
+
 def has_remote(cwd: Path) -> bool:
     """Whether the repository has any remote: one not named `origin` still has its
     fetches and pushes tried, and refused by name."""
