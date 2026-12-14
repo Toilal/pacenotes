@@ -89,9 +89,9 @@ def relabel(
             )
     add = [str(wanted[g]) for g in given if wanted[g] and wanted[g] not in groups]
     remove = [x for x, g in groups.items() if g in given and x != wanted[g or ""]]
-    sealed = _seal(host, number, issue.body) if status == "ready" else []
     if add or remove:
         host.label(number, add=add, remove=remove)
+    sealed = _seal(host, number, issue.body) if status == "ready" else []
     return [f"+{x}" for x in add] + [f"-{x}" for x in remove] + sealed
 
 

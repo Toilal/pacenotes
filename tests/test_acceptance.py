@@ -902,3 +902,14 @@ def test_an_issue_sealed_made_ready_again_keeps_its_seal_and_says_what_changed(
     assert not any("pacenotes:ac-sealed" in w and w != body for w in fake_gh.body_files)
     out = capsys.readouterr().out
     assert "seal kept, changed since: AC-1 reworded; `pacenotes seal 7`" in out
+
+
+def test_an_issue_whose_status_cannot_change_is_not_sealed(fake_gh: FakeGh) -> None:
+    body = tick(_body(), None, True)
+    fake_gh.on("issue", "view", returns={"body": body, "labels": [], "url": URL})
+    fake_gh.on("issue", "edit", "7", "--add-label", fails="label not found")
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--status", "ready"]) == 1
+
+    assert fake_gh.body_files == []
