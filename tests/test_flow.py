@@ -944,6 +944,7 @@ def test_pr_refuses_to_close_an_issue_it_cannot_read_and_changes_nothing(
 ) -> None:
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("push")
+    fake_gh.on("repo", "view", returns=VIEW)
     fake_gh.on("api", returns=REPO)
     fake_gh.on(
         "pr",
@@ -970,6 +971,7 @@ def test_pr_closing_the_issue_already_neither_reads_it_nor_says_it_closes_it(
     fake_git.on("push")
     fake_git.on("fetch")
     fake_git.on("log", returns="feat: trips\n")
+    fake_gh.on("repo", "view", returns=VIEW)
     fake_gh.on("api", returns=REPO)
     body = "What.\n\nCloses #7\n"
     fake_gh.on("pr", "view", returns={"body": body})
