@@ -64,20 +64,32 @@ def main_checkout(cwd: Path) -> Path:
     clone, which has none, the worktree on the bare repository's `HEAD` branch, else
     the first one listed: git lists them by path, so the first changes as worktrees
     are added, while the default branch's stays."""
-    entries = [
-        entry.splitlines()
-        for entry in run(["worktree", "list", "--porcelain"], cwd).split("\n\n")
-        if entry.strip()
-    ]
-    first = entries[0]
+    first, *others = _worktrees(cwd)
     if "bare" not in first:
         return _worktree_path(first)
-    trees = [entry for entry in entries[1:] if not _flagged(entry, "prunable")]
+    trees = [entry for entry in others if not _flagged(entry, "prunable")]
     if not trees:
         raise GitError(f"{_worktree_path(first)} is bare, with no working tree")
     head = f"branch {_head_branch(_worktree_path(first))}"
     on_head = [entry for entry in trees if head in entry]
     return _worktree_path((on_head or trees)[0])
+
+
+def default_branch(cwd: Path) -> str:
+    """The branch the checkout plays as the default one: a bare clone's `HEAD` branch,
+    else the main checkout's, wherever `cwd` is."""
+    first = _worktrees(cwd)[0]
+    if "bare" not in first:
+        return branch(_worktree_path(first))
+    name = _head_branch(_worktree_path(first)).removeprefix("refs/heads/")
+    if not name:
+        raise GitError(f"{_worktree_path(first)} is bare with a detached HEAD")
+    return name
+
+
+def _worktrees(cwd: Path) -> list[list[str]]:
+    listed = run(["worktree", "list", "--porcelain"], cwd).split("\n\n")
+    return [entry.splitlines() for entry in listed if entry.strip()]
 
 
 def _worktree_path(entry: list[str]) -> Path:

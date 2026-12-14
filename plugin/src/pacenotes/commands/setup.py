@@ -246,9 +246,9 @@ def _ignore_to_commit(
 
 
 def _checked_out(root: Path) -> str | None:
-    """The branch of the main checkout, none when its HEAD is detached."""
+    """The branch the checkout plays as the default one, none when it cannot tell."""
     try:
-        return git.branch(git.main_checkout(root))
+        return git.default_branch(root)
     except git.GitError:
         return None
 

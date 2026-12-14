@@ -143,3 +143,29 @@ def test_a_bare_clones_worktree_whose_folder_is_gone_is_never_its_main_checkout(
     shutil.rmtree(tmp_path / "aa")
 
     assert git.main_checkout(tmp_path / "zz") == tmp_path / "zz"
+
+
+@pytest.mark.spawns
+def test_the_default_branch_of_a_repository_with_no_bare_entry_is_its_main_checkouts(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    main = tmp_path / "main"
+    _real_git(tmp_path, "clone", "-q", str(bare_clone), str(main))
+    _real_git(main, "worktree", "add", "-q", "-b", "a", str(tmp_path / "a"))
+
+    assert git.default_branch(tmp_path / "a") == "develop"
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("on_head", [True, False])
+def test_a_bare_clones_default_branch_is_its_head_branch_wherever_it_is_checked_out(
+    tmp_path: Path, bare_clone: Path, on_head: bool
+) -> None:
+    _real_git(bare_clone, "worktree", "add", "-q", "-b", "feat", str(tmp_path / "aa"))
+    if on_head:
+        _real_git(bare_clone, "worktree", "add", "-q", str(tmp_path / "zz"), "develop")
+    else:
+        _real_git(bare_clone, "worktree", "add", "-q", "-b", "z", str(tmp_path / "zz"))
+
+    assert git.default_branch(tmp_path / "zz") == "develop"
+    assert git.default_branch(tmp_path / "aa") == "develop"

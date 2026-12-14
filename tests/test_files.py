@@ -1379,3 +1379,40 @@ def test_a_squash_of_signed_commits_shown_with_their_signature_keeps_their_subje
 
     subject = git.run(["log", "-1", "--no-show-signature", "--format=%s", "main"], root)
     assert subject == "feat: trips (change request 2)\n"
+
+
+@pytest.fixture
+def bare_clone_off_its_head(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A bare clone whose `HEAD` is `develop`, its worktrees `aa` on `feat` and `zz`
+    on `other`, none on `develop`: the one commands run in is `zz`."""
+    files_repo.identity(monkeypatch)
+    source = tmp_path / "source"
+    source.mkdir()
+    git.run(["init", "--quiet", "-b", "develop"], source)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], source)
+    bare = tmp_path / "repo.git"
+    git.run(["clone", "--quiet", "--bare", str(source), str(bare)], tmp_path)
+    for name, branch in (("aa", "feat"), ("zz", "other")):
+        git.run(
+            ["worktree", "add", "--quiet", "-b", branch, str(tmp_path / name)], bare
+        )
+    monkeypatch.chdir(tmp_path / "zz")
+    return tmp_path / "zz"
+
+
+def test_setup_files_in_a_bare_clone_names_its_head_branch_as_base_branch(
+    bare_clone_off_its_head: Path,
+) -> None:
+    assert main(["setup", "--files", "--apply", "--no-commit"]) == 0
+
+    written = config.at(bare_clone_off_its_head).get("base_branch")
+    assert written == "develop"
+
+
+def test_the_files_of_a_bare_clone_tell_its_head_branch_for_the_default_one(
+    bare_clone_off_its_head: Path,
+) -> None:
+    files.create(bare_clone_off_its_head)
+    host = Files(files.folder_of(bare_clone_off_its_head), bare_clone_off_its_head)
+
+    assert host.settings().default_branch == "develop"

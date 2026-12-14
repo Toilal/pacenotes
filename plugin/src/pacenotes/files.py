@@ -588,7 +588,7 @@ class Files:
             default = config.of_repository(self.checkout).get("base_branch")
         if not default:
             try:
-                default = git.branch(root)
+                default = git.default_branch(root)
             except git.GitError as error:
                 raise HostError(f"the default branch cannot be told: {error}") from None
         return Settings(
