@@ -215,10 +215,14 @@ def test_a_worktree_whose_path_holds_a_blank_line_is_one_entry_with_its_branch(
     assert files._checkout_of(tmp_path / "aa", "develop") == develop
 
 
+@pytest.mark.parametrize(
+    "refusal",
+    ["error: unknown switch `z'", "error : bascule inconnue « z »"],
+)
 def test_a_git_that_refuses_z_has_its_worktrees_read_without_it(
-    fake_git: FakeGit,
+    fake_git: FakeGit, refusal: str
 ) -> None:
-    fake_git.on("worktree", "list", "--porcelain", "-z", fails="unknown switch `z'")
+    fake_git.on("worktree", "list", "--porcelain", "-z", fails=refusal)
     fake_git.on(
         "worktree", "list", "--porcelain",
         returns="worktree /r\nHEAD abc\nbranch refs/heads/main\n\n"
@@ -230,3 +234,10 @@ def test_a_git_that_refuses_z_has_its_worktrees_read_without_it(
         ["worktree /w", "HEAD abc", "branch refs/heads/x"],
     ]
     assert git.main_checkout(Path("/w")) == Path("/r")
+
+
+def test_worktrees_git_cannot_list_at_all_raise_its_error(fake_git: FakeGit) -> None:
+    fake_git.on("worktree", "list", fails="fatal: not a git repository")
+
+    with pytest.raises(git.GitError, match="not a git repository"):
+        git.worktrees(Path("/nowhere"))

@@ -89,12 +89,12 @@ def default_branch(cwd: Path) -> str:
 
 def worktrees(cwd: Path) -> list[list[str]]:
     """The repository's worktrees, each the lines git lists it with, its path whole:
-    `-z` keeps a newline in a path, read without it from a git older than 2.36."""
+    `-z` keeps a newline in a path. A git older than 2.36 refuses it, in the words of
+    the user's locale: the listing is then read without it, and a real failure is
+    raised by that second call."""
     try:
         listed = run(["worktree", "list", "--porcelain", "-z"], cwd)
-    except GitError as error:
-        if "unknown switch" not in str(error):
-            raise
+    except GitError:
         plain = run(["worktree", "list", "--porcelain"], cwd).split("\n\n")
         return [entry.splitlines() for entry in plain if entry.strip()]
     entries: list[list[str]] = [[]]
