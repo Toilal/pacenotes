@@ -1481,7 +1481,10 @@ def test_a_merge_whose_record_cannot_be_committed_records_it_when_run_again(
     with monkeypatch.context() as failed:
         failed.setattr(files, "_merged_by_git", locked_after)
         assert main(["merge", "1", "--method", "squash"]) == 1
-    assert "so nothing is changed" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "main holds the merge, pushed when there is an origin, but change " in err
+    assert "#2 is not recorded merged" in err
+    assert "run again records it, without merging again" in err
     merged = git.head(root)
     assert Files(folder)._one_change(2).state == "open"
     assert Files(folder).issue(1).state == "open"

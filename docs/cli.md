@@ -263,7 +263,8 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   that cannot be read refuses the merge, the base unchanged. The change request is
   `merged` and the issues it closes closed only once the base holds the merge and, with
   an `origin`, origin has it: a refused push puts the base back as it was, says so,
-  and records nothing. Run again, `merge` goes on from where it stopped: a base
+  and records nothing; a record that cannot be committed says the base holds the merge
+  and the change request is not recorded. Run again, `merge` goes on from where it stopped: a base
   that holds the merge already (the branch is in it, or a commit of its own ends with
   `(change request N)` and the branch has its files, or those of the base it took in
   since) is not merged again, whatever the method, nor counted behind, and a squash

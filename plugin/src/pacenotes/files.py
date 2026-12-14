@@ -927,13 +927,20 @@ class Files:
                 f"is left as it was and nothing is recorded; the same `merge` run "
                 f"again once origin accepts it merges, pushes, then records it"
             )
-        with self._locked():
-            change = self._open_change(number)
-            closed = self._ending(change)
-            change.state, change.merged_at = MERGED, _now()
-            for stored in closed:
-                stored.state, stored.closed = CLOSED, change.merged_at
-            self._save_change(change, f"merged ({method})", closed)
+        try:
+            with self._locked():
+                change = self._open_change(number)
+                closed = self._ending(change)
+                change.state, change.merged_at = MERGED, _now()
+                for stored in closed:
+                    stored.state, stored.closed = CLOSED, change.merged_at
+                self._save_change(change, f"merged ({method})", closed)
+        except HostError as error:
+            raise HostError(
+                f"{change.base} holds the merge, pushed when there is an origin, but "
+                f"{self.words.of(number)} is not recorded merged: {error}. The same "
+                f"`merge` run again records it, without merging again"
+            ) from None
 
     def comment(self, number: int, body: str) -> str:
         if number not in self._change_paths():
