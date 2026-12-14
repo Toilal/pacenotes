@@ -13,7 +13,9 @@ is logged in to it; nothing telling it, the command stops and says so, naming
 `pacenotes setup --files`, as it does in a checkout with no remote and no `host` key. The `host` key is read, in a worktree, from
 the main checkout's `.pacenotes/config.yaml` when it says one, else from the
 worktree's: whatever the branch checked out, the issues are where the repository keeps
-them. They take
+them. The main checkout is the repository's first worktree; in a bare clone, which has
+none, the worktree on the bare repository's `HEAD` branch, else the first one listed.
+They take
 `--repo OWNER/NAME`, a GitLab project by its full path or its address (default: the
 checkout's). Those that
 change something show what they would do and wait for `--apply`, unless they change a

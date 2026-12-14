@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import shutil
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -67,3 +69,77 @@ def test_a_fetch_still_raced_after_its_last_wait_fails(
 
     assert len(calls) == len(git.FETCH_WAIT) + 1
     assert waited == list(git.FETCH_WAIT)
+
+
+def _real_git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True)
+
+
+@pytest.fixture
+def bare_clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A bare clone whose default branch is `develop`, with no worktree yet."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "no-global-config"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    source = tmp_path / "source"
+    source.mkdir()
+    _real_git(source, "init", "-q", "-b", "develop")
+    _real_git(
+        source, "-c", "user.name=T", "-c", "user.email=t@example.com",
+        "commit", "-q", "--allow-empty", "-m", "first",
+    )  # fmt: skip
+    _real_git(tmp_path, "clone", "-q", "--bare", str(source), "repo.git")
+    return tmp_path / "repo.git"
+
+
+@pytest.mark.spawns
+def test_the_main_checkout_of_a_repository_with_no_bare_entry_is_its_first_worktree(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    main = tmp_path / "main"
+    _real_git(tmp_path, "clone", "-q", str(bare_clone), str(main))
+    _real_git(main, "worktree", "add", "-q", "-b", "a", str(tmp_path / "a"))
+
+    assert git.main_checkout(tmp_path / "a") == main
+    assert git.main_checkout(main) == main
+
+
+@pytest.mark.spawns
+def test_a_bare_clones_main_checkout_is_the_worktree_on_its_head_branch(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    develop = tmp_path / "zz-develop"
+    first = tmp_path / "aa-feature"
+    _real_git(bare_clone, "worktree", "add", "-q", str(develop), "develop")
+    _real_git(bare_clone, "worktree", "add", "-q", "-b", "feat", str(first))
+
+    assert git.main_checkout(first) == develop
+    assert git.main_checkout(develop) == develop
+
+
+@pytest.mark.spawns
+def test_a_bare_clone_with_no_worktree_on_its_head_branch_takes_the_first_listed(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    _real_git(bare_clone, "worktree", "add", "-q", "-b", "b", str(tmp_path / "bb"))
+    _real_git(bare_clone, "worktree", "add", "-q", "-b", "a", str(tmp_path / "aa"))
+
+    assert git.main_checkout(tmp_path / "bb") == tmp_path / "aa"
+
+
+@pytest.mark.spawns
+def test_a_bare_repository_with_no_working_tree_has_no_main_checkout(
+    bare_clone: Path,
+) -> None:
+    with pytest.raises(git.GitError, match="no working tree"):
+        git.main_checkout(bare_clone)
+
+
+@pytest.mark.spawns
+def test_a_bare_clones_worktree_whose_folder_is_gone_is_never_its_main_checkout(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    _real_git(bare_clone, "worktree", "add", "-q", str(tmp_path / "aa"), "develop")
+    _real_git(bare_clone, "worktree", "add", "-q", "-b", "z", str(tmp_path / "zz"))
+    shutil.rmtree(tmp_path / "aa")
+
+    assert git.main_checkout(tmp_path / "zz") == tmp_path / "zz"

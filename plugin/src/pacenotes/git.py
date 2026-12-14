@@ -60,9 +60,39 @@ def branch(cwd: Path) -> str:
 
 
 def main_checkout(cwd: Path) -> Path:
-    """The repository's main working tree, whichever worktree `cwd` is in."""
-    first = run(["worktree", "list", "--porcelain"], cwd).splitlines()[0]
-    return Path(first.removeprefix("worktree "))
+    """The repository's main working tree, whichever worktree `cwd` is in. In a bare
+    clone, which has none, the worktree on the bare repository's `HEAD` branch, else
+    the first one listed: git lists them by path, so the first changes as worktrees
+    are added, while the default branch's stays."""
+    entries = [
+        entry.splitlines()
+        for entry in run(["worktree", "list", "--porcelain"], cwd).split("\n\n")
+        if entry.strip()
+    ]
+    first = entries[0]
+    if "bare" not in first:
+        return _worktree_path(first)
+    trees = [entry for entry in entries[1:] if not _flagged(entry, "prunable")]
+    if not trees:
+        raise GitError(f"{_worktree_path(first)} is bare, with no working tree")
+    head = f"branch {_head_branch(_worktree_path(first))}"
+    on_head = [entry for entry in trees if head in entry]
+    return _worktree_path((on_head or trees)[0])
+
+
+def _worktree_path(entry: list[str]) -> Path:
+    return Path(entry[0].removeprefix("worktree "))
+
+
+def _flagged(entry: list[str], flag: str) -> bool:
+    return any(line == flag or line.startswith(f"{flag} ") for line in entry)
+
+
+def _head_branch(bare: Path) -> str:
+    try:
+        return run(["symbolic-ref", "--quiet", "HEAD"], bare).strip()
+    except GitError:
+        return ""
 
 
 def exclude_file(cwd: Path) -> Path:

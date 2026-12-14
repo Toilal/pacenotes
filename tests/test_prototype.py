@@ -148,3 +148,18 @@ def test_what_is_not_a_folder_at_the_prototypes_place_is_said_or_removed(
     assert not (prototypes / "12").exists()
     assert not (prototypes / "13").is_symlink()
     assert (elsewhere / "kept.py").exists()
+
+
+def test_in_a_worktree_of_a_bare_clone_the_folder_is_made_in_a_working_tree(
+    checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bare = tmp_path / "repo.git"
+    _git(tmp_path, "clone", "-q", "--bare", str(checkout), str(bare))
+    develop = tmp_path / "develop"
+    _git(bare, "worktree", "add", "-q", str(develop), "develop")
+    monkeypatch.chdir(develop)
+
+    assert main(["prototype", "3"]) == 0
+
+    assert (develop / ".pacenotes" / "prototype" / "3").is_dir()
+    assert not (bare / ".pacenotes").exists()
