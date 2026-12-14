@@ -1137,6 +1137,32 @@ def test_setup_leaves_a_gitignore_git_would_normalize(
 
 
 @pytest.mark.spawns
+@pytest.mark.parametrize("conversion", ["autocrlf", "text=auto"])
+def test_setup_adds_its_line_to_a_crlf_gitignore_git_keeps_as_it_is(
+    real_repo: Path, labelled: FakeGh, conversion: str
+) -> None:
+    (real_repo / ".gitignore").write_bytes(b"build/\r\n")
+    _real_git(real_repo, "add", ".gitignore")
+    _real_git(real_repo, "commit", "-q", "-m", "crlf")
+    if conversion == "autocrlf":
+        _real_git(real_repo, "config", "core.autocrlf", "true")
+    else:
+        (real_repo / ".gitattributes").write_text("* text=auto\n")
+        _real_git(real_repo, "add", ".gitattributes")
+        _real_git(real_repo, "commit", "-q", "-m", "attributes")
+
+    assert main(["setup", "--apply"]) == 0
+
+    committed = subprocess.run(
+        ["git", "cat-file", "blob", "HEAD:.gitignore"],
+        cwd=real_repo,
+        capture_output=True,
+        check=True,
+    ).stdout
+    assert committed == b"build/\r\n/.pacenotes/prototype/\r\n"
+
+
+@pytest.mark.spawns
 def test_setup_commits_its_line_under_autocrlf(
     real_repo: Path, labelled: FakeGh
 ) -> None:

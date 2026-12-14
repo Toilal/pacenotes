@@ -6,7 +6,9 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -161,12 +163,10 @@ def indexed(path: str, cwd: Path) -> bytes:
     return done.stdout if done.returncode == 0 else b""
 
 
-def blob_id(data: bytes, cwd: Path, path: str | None = None) -> str:
-    """The id of the blob git makes of these bytes: as `git add` would for `path`,
-    through its filters and line-ending conversions, else as they are."""
-    how = [f"--path={path}"] if path else ["--no-filters"]
+def blob_id(data: bytes, cwd: Path) -> str:
+    """The id of the blob of these bytes, as they are."""
     done = subprocess.run(
-        ["git", "hash-object", *how, "--stdin"],
+        ["git", "hash-object", "--no-filters", "--stdin"],
         cwd=cwd,
         input=data,
         capture_output=True,
@@ -177,10 +177,48 @@ def blob_id(data: bytes, cwd: Path, path: str | None = None) -> str:
     return done.stdout.decode().strip()
 
 
-def mode_changed(path: str, cwd: Path) -> bool:
-    """Whether the working tree has changed a file's mode against the index."""
-    raw = run(["diff", "--raw", "--", path], cwd).split()
-    return len(raw) > 1 and raw[0].lstrip(":") != raw[1]
+def entry(path: str, cwd: Path, index: Path | None = None) -> tuple[str, str] | None:
+    """A file's mode and blob id in the index, or in this copy of it; none when it
+    holds none."""
+    env = {**os.environ, "GIT_INDEX_FILE": str(index)} if index else None
+    listed = subprocess.run(
+        ["git", "ls-files", "--stage", "--", path],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    ).stdout.split()
+    return (listed[0], listed[1]) if len(listed) > 1 else None
+
+
+def staged_as(path: str, cwd: Path) -> tuple[str, str] | None:
+    """The mode and blob id `git add` would stage for a file, read from a copy of
+    the index: its filters, line-ending conversions and what the index already holds
+    all apply, and a file git takes as unchanged is read again. None when git would
+    not add it."""
+    index = Path(
+        run(["rev-parse", "--path-format=absolute", "--git-path", "index"], cwd).strip()
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "index"
+        if index.exists():
+            shutil.copyfile(index, copy)
+        env = {**os.environ, "GIT_INDEX_FILE": str(copy)}
+        read_again = ["--no-assume-unchanged", "--no-skip-worktree"]
+        subprocess.run(
+            ["git", "update-index", *read_again, "--", path],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            check=False,
+        )
+        added = subprocess.run(
+            ["git", "add", "--", path], cwd=cwd, env=env, capture_output=True
+        )
+        if added.returncode != 0:
+            return None
+        return entry(path, cwd, copy)
 
 
 def has_remote(cwd: Path) -> bool:

@@ -144,10 +144,19 @@ class FakeGit:
 
 def gitignore_as_committed(monkeypatch: pytest.MonkeyPatch) -> None:
     """In a checkout faked by its `.git` folder alone, `.gitignore` is as committed."""
+
+    def committed(path: str, cwd: Path) -> bytes:
+        file = cwd / path
+        return file.read_bytes() if file.exists() else b""
+
+    def entry(path: str, cwd: Path) -> tuple[str, str]:
+        return "100644", committed(path, cwd).hex()
+
     monkeypatch.setattr(git, "status", lambda path, cwd: "")
-    monkeypatch.setattr(git, "indexed", lambda path, cwd: b"")
-    monkeypatch.setattr(git, "mode_changed", lambda path, cwd: False)
-    monkeypatch.setattr(git, "blob_id", lambda data, cwd, path=None: data.hex())
+    monkeypatch.setattr(git, "indexed", committed)
+    monkeypatch.setattr(git, "entry", entry)
+    monkeypatch.setattr(git, "staged_as", entry)
+    monkeypatch.setattr(git, "blob_id", lambda data, cwd: data.hex())
 
 
 @pytest.fixture

@@ -250,10 +250,12 @@ def _ignore_to_commit(
     index = git.indexed(".gitignore", root)
     if not missing and set(wanted) <= _lines(index):
         return False, ""
-    tree = ignore_file.read_bytes() if ignore_file.exists() else b""
-    if git.mode_changed(".gitignore", root) or git.blob_id(
-        tree, root, ".gitignore"
-    ) != git.blob_id(_with_own(index, tree), root):
+    if not ignore_file.exists():
+        return True, ""
+    held = git.entry(".gitignore", root)
+    mode = held[0] if held else "100644"
+    own = git.blob_id(_with_own(index, ignore_file.read_bytes()), root)
+    if git.staged_as(".gitignore", root) != (mode, own):
         return False, f"{LEFT} .gitignore has other changes, yours to commit{adding})"
     return True, " (not committed)" if status else ""
 
