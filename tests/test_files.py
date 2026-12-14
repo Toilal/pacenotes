@@ -78,6 +78,100 @@ def test_setup_keeps_the_issues_in_files_whatever_the_remote(
 
     assert main(["new", "bug", "--title", "Trips on the map"]) == 0
     assert "#1 .pacenotes/issues/1-trips-on-the-map.md" in capsys.readouterr().out
+
+
+OWN_LINES = [files.IGNORED, "/.pacenotes/prototype/"]
+
+
+def _ignoring_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A repository whose committed `.gitignore` holds `build/`, not set up yet."""
+    root = tmp_path / "repo"
+    files_repo.identity(monkeypatch)
+    root.mkdir()
+    git.run(["init", "--quiet", "-b", "main"], root)
+    (root / ".gitignore").write_text("build/\n", encoding="utf-8")
+    git.run(["add", ".gitignore"], root)
+    git.run(["commit", "--quiet", "-m", "init"], root)
+    monkeypatch.chdir(root)
+    return root
+
+
+def _gitignore_history(root: Path) -> str:
+    return git.run(["log", "-p", "--format=%s", "--", ".gitignore"], root)
+
+
+def test_setup_files_leaves_a_gitignore_the_user_is_changing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _ignoring_build(tmp_path, monkeypatch)
+    (root / ".gitignore").write_text("build/\nnode_modules/\n", encoding="utf-8")
+
+    assert main(["setup", "--files", "--apply"]) == 0
+
+    out = capsys.readouterr().out
+    assert (root / ".gitignore").read_text(
+        encoding="utf-8"
+    ) == "build/\nnode_modules/\n"
+    assert "node_modules" not in _gitignore_history(root)
+    assert (
+        f"~ .gitignore ({' '.join(OWN_LINES)}) (left as it is: .gitignore has other "
+        f"changes, yours to commit; {' '.join(OWN_LINES)} yours to add)"
+    ) in out
+    status = git.run(["status", "--porcelain", "--untracked-files=all"], root)
+    assert ".pacenotes/issues" not in status
+    assert git.run(["status", "--porcelain", "--", ".gitignore"], root) == (
+        " M .gitignore\n"
+    )
+
+
+def test_setup_files_leaves_what_the_user_staged_of_the_gitignore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _ignoring_build(tmp_path, monkeypatch)
+    (root / ".gitignore").write_text("build/\nstaged/\n", encoding="utf-8")
+    git.run(["add", ".gitignore"], root)
+
+    assert main(["setup", "--files", "--apply"]) == 0
+
+    staged = git.run(["diff", "--cached", "--no-color", "--", ".gitignore"], root)
+    assert "+staged/" in staged
+    assert files.IGNORED not in staged
+    assert "staged/" not in _gitignore_history(root)
+
+
+def test_setup_files_writes_both_lines_with_no_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _ignoring_build(tmp_path, monkeypatch)
+
+    assert main(["setup", "--files", "--apply", "--no-commit"]) == 0
+
+    assert (root / ".gitignore").read_text(encoding="utf-8").splitlines() == [
+        "build/",
+        *OWN_LINES,
+    ]
+
+
+def test_setup_files_commits_both_lines_together(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _ignoring_build(tmp_path, monkeypatch)
+
+    assert main(["setup", "--files", "--apply"]) == 0
+
+    commits = git.run(["log", "--format=%H", "--", ".gitignore"], root).split()
+    assert len(commits) == 2
+    diff = git.run(
+        ["show", "--no-color", "-U0", "--format=", commits[0], "--", ".gitignore"],
+        root,
+    )
+    changed = [
+        line
+        for line in diff.splitlines()
+        if line[:1] in "+-" and not line.startswith(("+++", "---"))
+    ]
+    assert changed == [f"+{line}" for line in OWN_LINES]
+    assert git.run(["status", "--porcelain", "--", ".gitignore"], root) == ""
     assert main(["setup", "--files", "--apply"]) == 0
 
 

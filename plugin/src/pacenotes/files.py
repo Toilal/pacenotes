@@ -946,8 +946,9 @@ class Files:
 
 
 def create(root: Path) -> list[str]:
-    """Makes the issues' worktree of the repository whose checkout is `root`, and
-    leaves it out of the code's branches: what was done, nothing when it was there."""
+    """Makes the issues' worktree of the repository whose checkout is `root`, left
+    out of git by the main checkout's `.gitignore`, else by the repository's
+    `info/exclude`, never a tracked file: what was done, nothing when it was there."""
     folder = folder_of(root)
     main = folder.parent.parent
     done = []
@@ -971,9 +972,7 @@ def create(root: Path) -> list[str]:
         except git.GitError as error:
             raise HostError(f"{folder} cannot be made: {error}") from None
         done.append(f"{FOLDER.as_posix()}/: a worktree of {BRANCH}")
-    if git.ignore(root / ".gitignore", IGNORED):
-        done.append(f".gitignore: {IGNORED}")
-    if root.resolve() != main.resolve():
+    if not git.ignores(main / ".gitignore", IGNORED):
         exclude = git.exclude_file(main)
         if git.ignore(exclude, IGNORED):
             done.append(f"{exclude}: {IGNORED}, for the main checkout")

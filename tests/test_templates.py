@@ -930,9 +930,11 @@ def test_setup_leaves_a_gitignore_the_user_deleted_deleted(
 
     assert main(["setup", "--apply"]) == 0
 
-    assert "(left as it is: .gitignore deleted, yours to commit)" in (
-        capsys.readouterr().out
+    said = (
+        "(left as it is: .gitignore deleted, yours to commit; "
+        "/.pacenotes/prototype/ yours to add)"
     )
+    assert said in capsys.readouterr().out
     assert not (real_repo / ".gitignore").exists()
     assert _real_git(real_repo, "show", "HEAD:.gitignore") == "build/\n"
 

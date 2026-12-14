@@ -45,10 +45,13 @@ Everything at once, from a checkout of the repository; without `--apply`, the pl
 all:
 
 - with `--files`, the [issues in files](#issues-in-files), whatever the remote: the
-  worktree of their branch at `.pacenotes/issues/`, the line that leaves it out of
-  `.gitignore`, and `host: files` in `.pacenotes/config.yaml` with `base_branch`, the
-  branch checked out (the [configuration](configuration.md)), committed together unless
-  `--no-commit`; refused in a worktree whose main checkout's `.pacenotes/config.yaml`
+  worktree of their branch at `.pacenotes/issues/`, the lines of `.gitignore` that
+  leave it and the [prototypes](#prototypes) out of git (`/.pacenotes/issues/`,
+  `/.pacenotes/prototype/`), and `host: files` in `.pacenotes/config.yaml` with
+  `base_branch`, the branch checked out (the [configuration](configuration.md)),
+  committed together unless `--no-commit`. `.gitignore` follows the rule below: left as
+  it is, its lines are the user's to add (`… yours to add`), and the worktree is left
+  out of git by the repository's `info/exclude` meanwhile; refused in a worktree whose main checkout's `.pacenotes/config.yaml`
   says another host, which decides for every worktree. The templates then go to
   `.pacenotes/templates/`, the change request's as `change_request.md`, and the labels
   to `.pacenotes/issues/labels.yaml`;
@@ -65,9 +68,10 @@ all:
   [prototypes](#prototypes) out of git, `/.pacenotes/prototype/`: `+` to add, `=` there
   (`(not committed)` likewise), committed alone when the templates are
   (`chore: keep pacenotes' prototypes out of git`). It is written and committed only
-  when `.gitignore` is as HEAD has it, in the index and the working tree, but for that
-  line: staged, deleted or with other changes, it is left as it is, the user's to
-  commit (`~ … (left as it is: …)`).
+  when `.gitignore` is as HEAD has it, in the index and the working tree, but for
+  pacenotes' own lines, that one and `/.pacenotes/issues/`: staged, deleted or with
+  other changes, it is left as it is, the user's to commit, the lines it lacks theirs
+  to add (`~ … (left as it is: …)`).
   In a repository that [inherits](templates.md#inherited-from-an-organization-or-a-group)
   pacenotes' templates and has none of its own, none is written, each shown as
   `= NAME (from WHERE)`, `WHERE` the owner's `.github` repository or the group's

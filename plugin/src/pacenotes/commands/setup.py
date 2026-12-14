@@ -39,6 +39,7 @@ UPDATED = "chore: update pacenotes' templates"
 IN_FILES = "chore: keep pacenotes' issues in files"
 IGNORED = "chore: keep pacenotes' prototypes out of git"
 LEFT = " (left as it is:"
+OWN_IGNORED = [files.IGNORED, prototype.IGNORED]
 
 
 def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
@@ -194,10 +195,7 @@ def _templates(
     committed = [p for p in to_commit if (left[p] if p in left else p.exists())]
     message = UPDATED if committed else ADDED
     ignore_file = root / ".gitignore"
-    ignoring = git.ignores(ignore_file, prototype.IGNORED)
-    ignore_commits, ignore_note = _ignore_to_commit(root, ignore_file, ignoring)
-    sign = "~" if ignore_note.startswith(LEFT) else "=" if ignoring else "+"
-    print(f"{sign} .gitignore ({prototype.IGNORED}){ignore_note}")
+    ignore_commits = _show_ignore(root, ignore_file, [prototype.IGNORED])
     if not to_commit:
         message = IGNORED
     if ignore_commits:
@@ -208,7 +206,7 @@ def _templates(
             path.write_text(wanted[path], encoding="utf-8")
         print(f"Wrote {len(to_write)} template(s) in {lang}.")
     if ignore_commits and apply:
-        git.ignore(ignore_file, prototype.IGNORED)
+        _write_ignore(ignore_file, [prototype.IGNORED])
     if to_commit and apply and commit:
         if git.commit(root, to_commit, message):
             print(f"Committed: {message}")
@@ -220,29 +218,46 @@ def _templates(
     return len(to_write) + len(left) + (1 if told else 0) + ignore_commits, hidden
 
 
+def _show_ignore(root: Path, ignore_file: Path, wanted: list[str]) -> bool:
+    """Shows what becomes of these lines of `.gitignore`; True when it is to write
+    and commit."""
+    missing = [line for line in wanted if not git.ignores(ignore_file, line)]
+    commits, note = _ignore_to_commit(root, ignore_file, wanted, missing)
+    sign = "~" if note.startswith(LEFT) else "+" if missing else "="
+    print(f"{sign} .gitignore ({' '.join(wanted)}){note}")
+    return commits
+
+
+def _write_ignore(ignore_file: Path, wanted: list[str]) -> None:
+    for line in wanted:
+        git.ignore(ignore_file, line)
+
+
 def _ignore_to_commit(
-    root: Path, ignore_file: Path, ignoring: bool
+    root: Path, ignore_file: Path, wanted: list[str], missing: list[str]
 ) -> tuple[bool, str]:
-    """Whether `.gitignore` is to write and commit for the prototypes' line, and what
-    to say of it: only when its index is as HEAD has it and its working tree too, the
-    line aside, so that no change of the user's goes in nor is lost."""
+    """Whether `.gitignore` is to write and commit for these lines, and what to say
+    of it: only when its index is as HEAD has it and its working tree too, pacenotes'
+    own lines aside, so that no change of the user's goes in nor is lost."""
     status, lines = git.change(".gitignore", root)
-    added = f"+{prototype.IGNORED}"
+    own = {f"+{line}" for line in OWN_IGNORED}
+    adding = f"; {' '.join(missing)} yours to add" if missing else ""
     if status[:1] not in " ?":
-        return False, f"{LEFT} .gitignore has staged changes, yours to commit)"
+        return False, f"{LEFT} .gitignore has staged changes, yours to commit{adding})"
     if status == " D":
-        return False, f"{LEFT} .gitignore deleted, yours to commit)"
+        return False, f"{LEFT} .gitignore deleted, yours to commit{adding})"
     if status == "":
-        return not ignoring, ""
+        return bool(missing), ""
     if status == "??":
-        only_line = git.ignore_text(ignore_file).splitlines() == [prototype.IGNORED]
+        held = git.ignore_text(ignore_file).splitlines()
+        only_own = bool(held) and set(held) <= set(OWN_IGNORED)
     else:
-        only_line = lines == [added]
-        if ignoring and added not in lines:
+        only_own = set(lines) <= own
+        if not missing and not {f"+{line}" for line in wanted} & set(lines):
             return False, ""
-    if only_line:
+    if only_own:
         return True, " (not committed)"
-    return False, f"{LEFT} .gitignore has other changes, yours to commit)"
+    return False, f"{LEFT} .gitignore has other changes, yours to commit{adding})"
 
 
 def _checked_out(root: Path) -> str | None:
@@ -280,7 +295,11 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     if default:
         shown = config.REPO_FILE.as_posix()
         print(f"{'=' if named else '+'} {shown}: base_branch: {default}")
+    ignore_file = root / ".gitignore"
+    ignore_commits = _show_ignore(root, ignore_file, OWN_IGNORED)
     if apply:
+        if ignore_commits:
+            _write_ignore(ignore_file, OWN_IGNORED)
         for done in files.create(root):
             print(f"Made {done}")
         if not told or (default and not named):
@@ -290,7 +309,8 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("w", encoding="utf-8") as out:
                 yaml.dump(data, out)
-        if commit and git.commit(root, [path, root / ".gitignore"], IN_FILES):
+        committed = [path, ignore_file] if ignore_commits else [path]
+        if commit and git.commit(root, committed, IN_FILES):
             print(f"Committed: {IN_FILES}")
     return files.Files(folder)
 
