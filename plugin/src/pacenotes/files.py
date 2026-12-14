@@ -395,7 +395,8 @@ class Files:
         it held, and what was staged of them is unstaged."""
         try:
             held = {path: _held(path) for path in texts}
-        except OSError as error:
+            head = git.head(self.folder)
+        except (OSError, git.GitError) as error:
             raise HostError(f"the issues cannot be read: {error}") from None
         try:
             for path, text in texts.items():
@@ -405,6 +406,8 @@ class Files:
                     self._write(path, text.encode("utf-8"))
             git.commit(self.folder, list(texts), message, hooks=False)
         except BaseException as error:
+            if _moved(self.folder, head):
+                raise
             left = self._put_back(held)
             if not isinstance(error, (git.GitError, OSError)):
                 raise
@@ -1083,6 +1086,14 @@ def _held(path: Path) -> bytes | None:
         return path.read_bytes()
     except FileNotFoundError:
         return None
+
+
+def _moved(folder: Path, head: str) -> bool:
+    """Whether the issues' branch is no longer at `head`: a commit landed."""
+    try:
+        return git.head(folder) != head
+    except git.GitError:
+        return False
 
 
 def _squashed(number: int) -> str:

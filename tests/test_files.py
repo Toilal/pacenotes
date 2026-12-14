@@ -1417,6 +1417,29 @@ def test_a_change_whose_commit_fails_leaves_the_issues_as_they_were(
     assert git.run(["status", "--porcelain"], folder) == ""
 
 
+def test_a_change_interrupted_once_committed_is_kept(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = repo / files.FOLDER
+    first = files_repo.write(folder, 1, title="One")
+    git.commit(folder, [first], "one")
+    commit = git.commit
+
+    def interrupted(*args: object, **kwargs: bool) -> bool:
+        commit(*args, **kwargs)  # type: ignore[arg-type]
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(git, "commit", interrupted)
+
+    with pytest.raises(KeyboardInterrupt):
+        Files(folder).edit_body(1, "Changed")
+
+    monkeypatch.undo()
+    assert Files(folder)._read(first).body == "Changed"
+    assert _log(folder)[0] == "#1: body"
+    assert git.run(["status", "--porcelain"], folder) == ""
+
+
 def test_a_change_whose_files_cannot_be_put_back_names_them(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
