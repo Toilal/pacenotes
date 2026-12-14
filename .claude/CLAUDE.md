@@ -22,6 +22,8 @@ ships as a Claude Code plugin named `pacenotes` (sixteen skills, also slash comm
   comment), have the user validate it;
 - `prototype`: settle a technical point of `refine` with throwaway code, in
   `.pacenotes/prototype/<N>/`, and give back what it found;
+- `preview`: start the application on an issue's branch, open it where the change
+  shows, list what to check by hand, record the criteria the person confirms;
 - `next`: rank the open issues and pick the next one;
 - `autopilot`: run issues all the way without stopping: `refine`, then `deliver`,
   several at once (`autopilot.parallel`), each in a subagent and a worktree of its own,
@@ -31,8 +33,6 @@ ships as a Claude Code plugin named `pacenotes` (sixteen skills, also slash comm
 - `review`: the review loop: at each pass, Claude Code's native `code-review`,
   then a fresh reviewer who sorts its findings, all in one comment of the pull request;
 - `verify`: prove each acceptance criterion and record it on the issue;
-- `preview`: start the application on an issue's branch, open it where the change
-  shows, list what to check by hand, record the criteria the person confirms;
 - `update`: bring the branch up to date, its conflicts reviewed, its checks green;
 - `merge`: `update` first, the merge gate, the PR description, the merge, the cleanup.
 
