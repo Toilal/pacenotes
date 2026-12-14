@@ -137,9 +137,11 @@ def _templates(
     inherits: Inherits,
     asked_lang: str | None = None,
     change_requests: bool = True,
+    gitignore: bool = True,
 ) -> tuple[int, set[str]]:
     """Shows the templates to write where the host reads them and, with `apply`,
     writes them (and commits them, with `commit`), but those the repository inherits.
+    With `gitignore`, the same for the prototypes' line of `.gitignore`.
     Returns how many are to write, and the kinds of those that hide inherited ones."""
     folder = root / layout.issues
     foreign = foreign_pr_template(root, layout)
@@ -195,7 +197,7 @@ def _templates(
     committed = [p for p in to_commit if (left[p] if p in left else p.exists())]
     message = UPDATED if committed else ADDED
     ignore_file = root / ".gitignore"
-    ignore_commits = _show_ignore(root, ignore_file, [prototype.IGNORED])
+    ignore_commits = gitignore and _show_ignore(root, ignore_file, [prototype.IGNORED])
     if not to_commit:
         message = IGNORED
     if ignore_commits:
@@ -353,6 +355,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         inherits,
         asked_lang,
         CHANGE_REQUESTS not in host.lacks,
+        not args.files,
     )
     print("\nLabels")
     pending += labels.step(host, args.apply)

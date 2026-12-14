@@ -124,6 +124,19 @@ def test_setup_files_leaves_a_gitignore_the_user_is_changing(
     )
 
 
+def test_setup_files_plans_the_gitignore_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _ignoring_build(tmp_path, monkeypatch)
+
+    assert main(["setup", "--files"]) == 0
+
+    planned = [
+        line for line in capsys.readouterr().out.splitlines() if ".gitignore (" in line
+    ]
+    assert planned == [f"+ .gitignore ({' '.join(OWN_LINES)})"]
+
+
 def test_a_failed_setup_files_leaves_the_gitignore_as_it_was(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
