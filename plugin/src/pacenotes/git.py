@@ -72,18 +72,26 @@ def exclude_file(cwd: Path) -> Path:
 
 
 def ignores(ignore_file: Path, line: str) -> bool:
-    text = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
-    return line in text.splitlines()
+    return line in ignore_text(ignore_file).splitlines()
+
+
+def ignore_text(ignore_file: Path) -> str:
+    """An ignore file as text, whatever its encoding: git reads it as bytes."""
+    if not ignore_file.exists():
+        return ""
+    return ignore_file.read_bytes().decode("utf-8", errors="replace")
 
 
 def ignore(ignore_file: Path, line: str) -> bool:
-    """Adds `line` to this ignore file; False when it was there."""
+    """Adds `line` to this ignore file, its bytes and line endings kept; False when it
+    was there."""
     if ignores(ignore_file, line):
         return False
-    text = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
-    before = text if not text or text.endswith("\n") else text + "\n"
+    data = ignore_file.read_bytes() if ignore_file.exists() else b""
+    newline = b"\r\n" if b"\r\n" in data else b"\n"
+    before = data if not data or data.endswith(b"\n") else data + newline
     ignore_file.parent.mkdir(parents=True, exist_ok=True)
-    ignore_file.write_text(f"{before}{line}\n", encoding="utf-8")
+    ignore_file.write_bytes(before + line.encode("utf-8") + newline)
     return True
 
 

@@ -98,3 +98,32 @@ def test_remove_deletes_that_folder_alone_and_again_is_no_error(
     out = capsys.readouterr().out
     assert f"{prototypes / '12'}: removed\n" in out
     assert f"{prototypes / '12'}: already gone\n" in out
+
+
+@pytest.mark.parametrize(
+    "before",
+    [b"a/\r\nb/\r\n", b"/donn\xe9es/\n", b"a/\r\nb/"],
+    ids=["crlf", "latin-1", "crlf without a last newline"],
+)
+def test_setup_adds_the_line_keeping_every_byte_of_the_gitignore(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, before: bytes
+) -> None:
+    from tests.conftest import FakeGh
+
+    ignore = checkout / ".gitignore"
+    ignore.write_bytes(before)
+    _git(checkout, "commit", "-q", "-am", "ignore")
+    fake = FakeGh()
+    fake.on("label", "list", returns=[])
+    fake.on("label", "create")
+    fake.on("api", returns={})
+    fake.on("repo", "view", returns={"nameWithOwner": "o/r", "url": "u"})
+    monkeypatch.setattr("pacenotes.gh.run", fake.run)
+
+    assert main(["prototype", "12"]) == 0
+    assert main(["setup", "--apply"]) == 0
+
+    newline = b"\r\n" if b"\r\n" in before else b"\n"
+    ended = before if before.endswith(b"\n") else before + newline
+    assert ignore.read_bytes() == ended + IGNORED.encode() + newline
+    assert _git(checkout, "status", "--porcelain", "--", ".gitignore") == ""

@@ -228,7 +228,7 @@ def _ignore_to_commit(
     committed = git.file_at("HEAD", ".gitignore", root)
     if committed is not None and prototype.IGNORED in committed.splitlines():
         return False, ""
-    current = ignore_file.read_text(encoding="utf-8")
+    current = git.ignore_text(ignore_file)
     others = _without_line(current) != _without_line(committed or "")
     if others:
         return False, " (not committed: .gitignore has other changes, yours to commit)"
