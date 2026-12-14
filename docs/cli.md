@@ -406,7 +406,9 @@ pacenotes check NUMBER (BOX… | --all) [--uncheck] [--ready]
 Ticks (or unticks) readiness boxes by their id (`context`, `specs`, `description`,
 `acceptance`, `out_of_scope`, `questions`), and says which are left. `--ready` then
 sets `status:ready`, refused as `set --status ready` is. The bug template has no box:
-`--all --ready` sets the status alone.
+`--all --ready` sets the status alone. Both seal the acceptance criteria of an issue
+that has no seal yet; on one sealed, they leave the seal as it is and say which
+criteria changed since (see `seal`).
 
 ```
 pacenotes ac NUMBER [AC… (--proof TEXT | --defer HOW | --reset)] [--format] [--json]
@@ -419,7 +421,21 @@ On the issue, an emoji says the [kind of proof](templates.md#acceptance-criteria
 a test (`path/to/file.ext::name`) links to its line in the checkout's commit, which
 must be on the host. `--format` puts lines written by hand (`AC-1 When…`, a list item, a
 sentence) and proofs written `proof: …` in pacenotes' format. `--json` adds what keeps
-the issue from being merged (`blocking`).
+the issue from being merged (`blocking`). On a sealed issue, a `seal:` line says
+whether the criteria still match their seal, else which were reworded, added and
+removed since; marking a criterion keeps the seal.
+
+```
+pacenotes seal NUMBER
+```
+
+Seals the issue's acceptance criteria as they are: one fingerprint of each one's text,
+in the acceptance section ([its anchor](templates.md#acceptance-criteria)), whatever
+their status or proof. The criteria are sealed when the issue first becomes ready;
+those changed since keep it from being merged until `seal` takes them in, and it
+prints what it took in. `section --fill acceptance=FILE` keeps the seal as it was,
+whatever the file holds: no fill writes one. It is evidence of a change, not a lock:
+whoever runs it, or edits the body, can reseal.
 
 ```
 pacenotes section NUMBER [ID] [--fill ID=FILE]…
@@ -707,8 +723,9 @@ pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 
 Merges the current branch's pull request (or `--pr`), which must close the issue, once
 every acceptance criterion of the issue, and of each other open issue it closes, is
-verified or deferred (any of them is given, once for the pull request; one that holds
-it is named) and its review has no
+verified or deferred and matches its seal when the issue has one (any of them is
+given, once for the pull request; one that holds it is named, a criterion changed since
+its seal with `seal` to take it in) and its review has no
 critical or major finding of the change open, nor the fix of one (or of a finding a
 pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
@@ -779,13 +796,13 @@ on any error.
 | `new` | `labels`, `search`, `template`, `new`, `config` | `setup`, `card`, `refine` |
 | `card` | `show` | |
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
-| `refine` | `show`, `adopt`, `section`, `ac`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
+| `refine` | `show`, `adopt`, `section`, `ac`, `seal`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
 | `autopilot` | `next`, `show`, `branch` | `new`, `refine`, `deliver`, `merge` |
 | `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
 | `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
-| `verify` | `ac`, `section`, `pr`, `config` | `preview`, `review` |
+| `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
 | `preview` | `show`, `ac` | `review` |
 | `update` | `pr`, `checks`, `config` | `review` |
 | `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |

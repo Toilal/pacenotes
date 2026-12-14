@@ -2,7 +2,7 @@
 name: refine
 description: "Refine an issue before building it: read the code it touches, settle what it leaves open, fill its sections and have the user validate it. 'refine #12', 'clarify this ticket', 'is #12 ready to build'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes check:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes check:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes seal:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
 ---
 
 # Refine an issue
@@ -71,6 +71,14 @@ it; under `autonomy`, it is kept.
      command or an observation, and nothing else; one only a deployment can check says
      where, when and what is measured. Lines `show` reports out of format:
      `pacenotes ac <N> --format`.
+   - Criteria changed on an issue whose criteria are sealed (a `seal:` line in what
+     `pacenotes ac <N>` prints): when the change keeps what they check, a rewording, a
+     criterion split in two or one added for a case the issue already says,
+     `pacenotes seal <N>` takes it in; when a criterion is removed or weakened, or checks
+     something else, show the person what changed and seal only once they approve it:
+     under `autonomy`, a decision that blocks, and with `pacenotes config autonomy`
+     printing `true`, left unsealed for the merge to refuse. Report each seal with the
+     criteria it took in.
    - Labels wrong or missing: `pacenotes set <N> --kind feature --priority medium --size M`,
      from what `pacenotes labels` says each means. The size is the largest of the
      change's scope, uncertainty and risk; `XL`: offer to split it.

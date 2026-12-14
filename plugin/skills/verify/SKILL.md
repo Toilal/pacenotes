@@ -2,7 +2,7 @@
 name: verify
 description: "Prove each acceptance criterion of an issue from its branch (a test, a command, a check) and record it on the issue, or defer one only a deployment can check. 'verify the criteria of #12', 'is #12 accepted'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes section:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes seal:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Verify the acceptance criteria
@@ -43,6 +43,14 @@ format: `pacenotes ac <N> --format`. For each one pending:
 - **It is wrong**: ask, then rewrite the whole list, one criterion a line:
   `pacenotes section <N> --fill acceptance=FILE`. Those kept word for word keep their
   status.
+- Criteria changed on an issue whose criteria are sealed (a `seal:` line in what
+  `pacenotes ac <N>` prints): when the change keeps what they check, a rewording, a
+  criterion split in two or one added for a case the issue already says,
+  `pacenotes seal <N>` takes it in; when a criterion is removed or weakened, or checks
+  something else, show the person what changed and seal only once they approve it:
+  under `autonomy`, a decision that blocks, and with `pacenotes config autonomy`
+  printing `true`, left unsealed for the merge to refuse. Report each seal with the
+  criteria it took in.
 
 Never mark one to get past the merge; `pacenotes ac <N> AC-1 --reset` undoes a mark.
 

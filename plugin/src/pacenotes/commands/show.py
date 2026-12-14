@@ -124,6 +124,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
     prefix, sections = parse(body)
     boxes = checks(body)
     present, criteria, malformed = acceptance.of_issue(body)
+    seal = acceptance.seal_of(body)
     pr, reviewed, review = _reviewed(issue, host, repo)
     state = issue.state
     doing = state != "closed" and issue.status == "doing"
@@ -142,6 +143,11 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
         "template": bool(sections),
         "language": templates.said(body) if sections else "",
         "acceptance": acceptance.summary(criteria) if criteria else "",
+        "seal": (
+            acceptance.sealed_state(issue.number, seal, criteria)
+            if seal is not None
+            else ""
+        ),
         "pull_request": pr,
         "review": reviewed,
         "held_by": hold.as_json() if hold else None,
@@ -165,7 +171,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
             state,
             issue.status,
             review,
-            acceptance.blocking(present, criteria, malformed),
+            acceptance.blocking(present, criteria, malformed, seal),
             issue.waits_on,
             present,
         ),
@@ -197,6 +203,8 @@ def _text(found: dict[str, Any]) -> str:
         lines.append(f"readiness {len(readiness['ticked'])}/{total}{tail}")
     if found["acceptance"]:
         lines.append(found["acceptance"])
+    if found["seal"]:
+        lines.append(f"seal: {found['seal']}")
     if found["pull_request"]:
         lines.append(f"{found['change_request']}: {found['pull_request']}")
     if found["review"]:

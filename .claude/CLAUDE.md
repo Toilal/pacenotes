@@ -99,7 +99,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `description.py` — a pull request's description: its sections, the lines that
       close issues after them, the commit it was written at.
     - `acceptance.py` — the acceptance criteria's one format, read, written,
-      marked, and what keeps an issue from being merged.
+      marked, sealed, and what keeps an issue from being merged.
     - `links.py` — the references to the code a text writes in code spans, as links
       to the commit they are about, and back to what was written.
     - `proof.py` — a proof as its host shows it: the emoji of its kind, its tests as
@@ -214,7 +214,8 @@ module is imported only when it runs.
   `tests/test_gitlab_flow.py` takes an issue from `new` to `merge` on a fake GitLab.
 - **Section anchors are a contract**: `<!-- pacenotes:section ID -->`,
   `<!-- pacenotes:check ID -->`, `<!-- pacenotes:ac AC-n -->` (and the criteria
-  format around it, `docs/templates.md`), `<!-- pacenotes:template KIND -->`,
+  format around it, `docs/templates.md`), `<!-- pacenotes:ac-sealed AC-n=… -->` (the
+  seal of the criteria), `<!-- pacenotes:template KIND -->`,
   `<!-- pacenotes:lang LANG -->`, `<!-- pacenotes:closes -->`,
   `<!-- pacenotes:written COMMIT -->`, `<!-- pacenotes:review -->` (with its
   `pacenotes:review-state` JSON) and `<!-- pacenotes:decisions -->` (the line `setup`

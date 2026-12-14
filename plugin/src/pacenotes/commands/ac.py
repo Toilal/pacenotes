@@ -14,13 +14,17 @@ from pacenotes.acceptance import (
     AcceptanceError,
     adding_it,
     blocking,
+    changed,
     mark,
     normalize,
     of_issue,
     read,
     render,
+    seal_of,
+    sealed_state,
     shown,
     summary,
+    with_seal,
 )
 from pacenotes.host import Addresses, Host
 from pacenotes.issues import Issue
@@ -85,6 +89,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         Inherits(host.inherited),
     )
     present, criteria, malformed = of_issue(body)
+    seal = seal_of(body)
     if not present:
         way = adding_it(args.number, body, issue.labels)
         raise AcceptanceError(f"#{args.number} has no acceptance section: {way}")
@@ -100,7 +105,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
             if not by_hand:
                 raise
         host.edit_body(
-            args.number, replace(body, ACCEPTANCE, render(criteria), template)
+            args.number,
+            replace(body, ACCEPTANCE, with_seal(render(criteria), seal), template),
         )
     if args.ids and malformed:
         raise AcceptanceError(
@@ -114,7 +120,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
             found = _locate(host, issue, addresses)
         criteria = mark(criteria, args.ids, status, note, found, addresses.is_run)
         host.edit_body(
-            args.number, replace(body, ACCEPTANCE, render(criteria), template)
+            args.number,
+            replace(body, ACCEPTANCE, with_seal(render(criteria), seal), template),
         )
     if args.json:
         print(
@@ -122,7 +129,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 {
                     "criteria": [c.as_json() for c in criteria],
                     "malformed": malformed,
-                    "blocking": blocking(present, criteria, malformed),
+                    "blocking": blocking(present, criteria, malformed, seal),
+                    "sealed": seal is not None,
+                    "changed_since_seal": changed(seal, criteria),
                 },
                 ensure_ascii=False,
             )
@@ -130,6 +139,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return 0
     print(f"#{args.number} {summary(criteria)}")
     print(f"language: {said(body)}")
+    if seal is not None:
+        print(f"seal: {sealed_state(args.number, seal, criteria)}")
     width = max((len(c.id) for c in criteria), default=0)
     for c in criteria:
         note = f"\n    {c.note}" if c.note else ""

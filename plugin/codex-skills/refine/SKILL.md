@@ -54,6 +54,14 @@ it; under `autonomy`, it is kept.
      command or an observation, and nothing else; one only a deployment can check says
      where, when and what is measured. Lines `show` reports out of format:
      `pacenotes ac <N> --format`.
+   - Criteria changed on an issue whose criteria are sealed (a `seal:` line in what
+     `pacenotes ac <N>` prints): when the change keeps what they check, a rewording, a
+     criterion split in two or one added for a case the issue already says,
+     `pacenotes seal <N>` takes it in; when a criterion is removed or weakened, or checks
+     something else, show the person what changed and seal only once they approve it:
+     under `autonomy`, a decision that blocks, and with `pacenotes config autonomy`
+     printing `true`, left unsealed for the merge to refuse. Report each seal with the
+     criteria it took in.
    - Labels wrong or missing: `pacenotes set <N> --kind feature --priority medium --size M`,
      from what `pacenotes labels` says each means. The size is the largest of the
      change's scope, uncertainty and risk; `XL`: offer to split it.

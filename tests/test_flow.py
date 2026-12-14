@@ -202,8 +202,10 @@ def test_check_ready_sets_a_bug_ready_though_its_template_has_no_box(
     assert main(["check", "7", "--all", "--ready"]) == 0
 
     edits = [call for call in fake_gh.calls if call[:2] == ["issue", "edit"]]
-    assert edits == [["issue", "edit", "7", "--add-label", "status:ready"]]
-    assert "no readiness box" in capsys.readouterr().out
+    assert edits[-1] == ["issue", "edit", "7", "--add-label", "status:ready"]
+    out = capsys.readouterr().out
+    assert "no readiness box" in out
+    assert "+ac-sealed:AC-1" in out
 
 
 def test_check_ready_refuses_an_issue_on_no_template(fake_gh: FakeGh) -> None:

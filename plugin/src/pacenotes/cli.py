@@ -240,6 +240,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="then set status:ready, refused while a box is unticked",
     )
 
+    seal = _add_command(
+        sub,
+        "seal",
+        "Seal an issue's acceptance criteria as they are: those changed since keep "
+        "it from being merged until sealed again.",
+        repo,
+    )
+    seal.add_argument("number", type=int, help="the issue's number")
+
     section = _add_command(
         sub,
         "section",
@@ -563,7 +572,7 @@ def _writes(args: argparse.Namespace) -> bool:
     """Whether the command, with these arguments, writes to the host or the checkout:
     `new` aside, it meets the permission rules."""
     return (
-        args.command in ("set", "check", "pr", "merge", "link")
+        args.command in ("set", "check", "seal", "pr", "merge", "link")
         or (args.command == "section" and bool(args.fill))
         or (args.command == "ac" and bool(args.ids or args.format))
         or (args.command == "review" and args.action is not None)

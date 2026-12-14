@@ -46,6 +46,7 @@ PRE_APPROVED = {
         "check:*",
         "set:*",
         "ac:*",
+        "seal:*",
         "config:*",
         "decisions:*",
     ],
@@ -58,7 +59,7 @@ PRE_APPROVED = {
     "setup": [],
     "deliver": ["show:*", "config:*"],
     "update": ["checks:*", "config:*"],
-    "verify": ["ac:*", "section:*", "config:*"],
+    "verify": ["ac:*", "section:*", "seal:*", "config:*"],
 }
 
 # The pre-approved commands that write: to one issue, or a file or folder of the
@@ -68,6 +69,7 @@ PRE_APPROVED_WRITES = {
     "check",
     "section",
     "ac",
+    "seal",
     "review",
     "decisions",
     "prototype",
@@ -140,7 +142,18 @@ REMINDS = (
     "taken, on which issue and why, then ask whether to keep it, the recommended "
     "answer, or go back on it; under `autonomy`, it is kept."
 )
+RESEALS = (
+    "Criteria changed on an issue whose criteria are sealed (a `seal:` line in what "
+    "`pacenotes ac <N>` prints): when the change keeps what they check, a rewording, "
+    "a criterion split in two or one added for a case the issue already says, "
+    "`pacenotes seal <N>` takes it in; when a criterion is removed or weakened, or "
+    "checks something else, show the person what changed and seal only once they "
+    "approve it: under `autonomy`, a decision that blocks, and with `pacenotes config "
+    "autonomy` printing `true`, left unsealed for the merge to refuse. Report each "
+    "seal with the criteria it took in."
+)
 SHARED = {
+    RESEALS: {"refine", "verify"},
     ASKS: set(PRE_APPROVED),
     UV_MISSING: set(PRE_APPROVED),
     UV_SANDBOXED: set(PRE_APPROVED),

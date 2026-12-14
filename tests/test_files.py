@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from pacenotes import config, files, git, hosts, templates
+from pacenotes.acceptance import seal_of
 from pacenotes.cli import main
 from pacenotes.files import Files
 from pacenotes.github import GitHub
@@ -1534,3 +1535,71 @@ def test_the_files_of_a_bare_clone_tell_its_head_branch_for_the_default_one(
     host = Files(files.folder_of(bare_clone_off_its_head), bare_clone_off_its_head)
 
     assert host.settings().default_branch == "develop"
+
+
+def _sealed_as(tree: Path, number: int = 1) -> dict[str, str] | None:
+    return seal_of(Files(tree.parent / "repo" / files.FOLDER).issue(number).body)
+
+
+def test_a_criterion_changed_after_its_seal_holds_the_merge_until_sealed_again(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    folder = root / files.FOLDER
+    sealed = _sealed_as(tree)
+    assert sealed is not None
+    assert list(sealed) == ["AC-1"]
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    assert _sealed_as(tree) == sealed
+    body = Files(folder).issue(1).body
+    Files(folder).edit_body(1, body.replace("When x, then y.", "When x, then z."))
+    capsys.readouterr()
+
+    assert main(["merge", "1"]) == 1
+    err = capsys.readouterr().err
+    assert "changed since their seal: AC-1 reworded" in err
+    assert "`pacenotes seal 1` once the criteria changed are approved" in err
+
+    assert main(["ac", "1"]) == 0
+    assert "seal: changed since, AC-1 reworded" in capsys.readouterr().out
+    assert main(["show", "1", "--comments", "none"]) == 0
+    assert "seal: changed since, AC-1 reworded" in capsys.readouterr().out
+
+    assert main(["seal", "1"]) == 0
+    assert "criteria sealed, AC-1, taking in AC-1 reworded" in capsys.readouterr().out
+    assert main(["ac", "1"]) == 0
+    assert "seal: the criteria match it" in capsys.readouterr().out
+
+    assert main(["merge", "1"]) == 0
+    assert Files(folder).issue(1).state == "closed"
+
+
+def test_a_fill_of_the_criteria_keeps_their_seal_whatever_the_file_holds(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    sealed = _sealed_as(tree)
+    forged = tmp_path / "forged.md"
+    forged.write_text(
+        "When x, then y.\nWhen a, then b.\n\n<!-- pacenotes:ac-sealed AC-1=00000000 "
+        "AC-2=00000000 -->\n",
+        encoding="utf-8",
+    )
+    specs = tmp_path / "specs.md"
+    specs.write_text("More said.\n", encoding="utf-8")
+
+    assert main(["section", "1", "--fill", f"acceptance={forged}"]) == 0
+    assert _sealed_as(tree) == sealed
+    assert main(["section", "1", "--fill", f"specs={specs}"]) == 0
+    assert _sealed_as(tree) == sealed
+    capsys.readouterr()
+    assert main(["ac", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "seal: changed since, AC-2 added" in out
+    assert "out of format" not in out

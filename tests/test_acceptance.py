@@ -16,15 +16,20 @@ from pacenotes.acceptance import (
     AcceptanceError,
     Criterion,
     blocking,
+    changed,
+    fingerprint,
     mark,
     normalize,
     of_issue,
     read,
     render,
+    seal_of,
+    sealing,
     summary,
+    with_seal,
 )
 from pacenotes.cli import main
-from pacenotes.sections import fill
+from pacenotes.sections import fill, tick
 from pacenotes.templates import render as render_template
 from pacenotes.templates import split_meta
 
@@ -780,3 +785,120 @@ def test_merge_force_goes_past_the_criteria_and_says_so(
         "#7 acceptance 1/3 verified, 1 after deployment, pending: AC-3 (forced)" in out
     )
     assert "PR #9 merged (squash)" in out
+
+
+# the seal
+
+URL = "https://github.com/o/r/issues/7"
+
+
+def _sealed(criteria: str = CRITERIA, seal: str = "") -> str:
+    found, _ = read(criteria)
+    return _body(with_seal(criteria, json.loads(seal) if seal else sealing(found)))
+
+
+def test_a_seal_holds_one_fingerprint_a_criterion_and_is_read_as_no_criterion() -> None:
+    body = _sealed()
+    _, criteria, malformed = of_issue(body)
+
+    assert seal_of(body) == {c.id: fingerprint(c.text) for c in criteria}
+    assert [c.id for c in criteria] == ["AC-1", "AC-2", "AC-3"]
+    assert malformed == []
+    assert seal_of(_body()) is None
+
+
+@pytest.mark.parametrize(
+    ("edit", "said"),
+    [
+        (lambda t: t, ""),
+        (lambda t: t.replace("it says so.", "it  says\tso."), ""),
+        (
+            lambda t: t.replace(
+                "- [ ] <!-- pacenotes:ac AC-3 -->", "- [x] <!-- pacenotes:ac AC-3 -->"
+            ).replace("it retries.", "it retries.\n  👁️ seen"),
+            "",
+        ),
+        (lambda t: t.replace("it says so.", "it hides."), "AC-1 reworded"),
+        (
+            lambda t: t + "\n- [ ] <!-- pacenotes:ac AC-4 --> **AC-4** When x, then y.",
+            "AC-4 added",
+        ),
+        (lambda t: t.rsplit("\n", 1)[0], "AC-3 removed"),
+        (
+            lambda t: (
+                t.replace("it says so.", "it hides.").rsplit("\n", 1)[0]
+                + "\n- [ ] <!-- pacenotes:ac AC-4 --> **AC-4** When x, then y."
+            ),
+            "AC-1 reworded, AC-4 added, AC-3 removed",
+        ),
+    ],
+)
+def test_the_criteria_changed_since_their_seal_are_named(edit: Any, said: str) -> None:
+    seal = seal_of(_sealed())
+    criteria, malformed = read(edit(CRITERIA))
+
+    assert malformed == []
+    assert changed(seal, criteria) == said
+    held = blocking(True, criteria, [], seal)
+    assert ("changed since their seal: " + said in held) == bool(said)
+
+
+def test_criteria_with_no_seal_are_held_by_nothing_but_their_status() -> None:
+    criteria, _ = read(
+        CRITERIA.replace(
+            "- [ ] <!-- pacenotes:ac AC-3 -->", "- [x] <!-- pacenotes:ac AC-3 -->"
+        )
+        + "\n  👁️ seen"
+    )
+
+    assert changed(None, criteria) == ""
+    assert blocking(True, criteria, [], None) == ""
+
+
+def test_marking_a_sealed_criterion_keeps_its_seal(
+    fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    body = _sealed()
+    fake_gh.on("issue", "view", returns={"body": body, "labels": [], "url": URL})
+    fake_gh.on("issue", "edit")
+
+    assert main(["ac", "7", "AC-2", "--defer", "prod, a week after"]) == 0
+
+    [written] = fake_gh.body_files
+    assert seal_of(written) == seal_of(body)
+    assert "AC-2" in written
+
+
+@pytest.mark.parametrize(
+    "how", [["check", "7", "--all", "--ready"], ["set", "7", "--status", "ready"]]
+)
+def test_an_issue_made_ready_gets_the_seal_of_its_criteria(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], how: list[str]
+) -> None:
+    body = tick(_body(), None, True)
+    fake_gh.on("issue", "view", returns={"body": body, "labels": [], "url": URL})
+    fake_gh.on("issue", "edit")
+
+    assert main(how) == 0
+
+    [written] = fake_gh.body_files
+    assert seal_of(written) == sealing(of_issue(body)[1])
+    assert "+ac-sealed:AC-1,AC-2,AC-3" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "how", [["check", "7", "--all", "--ready"], ["set", "7", "--status", "ready"]]
+)
+def test_an_issue_sealed_made_ready_again_keeps_its_seal_and_says_what_changed(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], how: list[str]
+) -> None:
+    body = tick(_sealed(), None, True).replace("it says so.", "it hides.")
+    fake_gh.on("issue", "view", returns={"body": body, "labels": [], "url": URL})
+    fake_gh.on("issue", "edit")
+
+    assert main(how) == 0
+
+    assert all(seal_of(w) == seal_of(body) for w in fake_gh.body_files)
+    assert not any("pacenotes:ac-sealed" in w and w != body for w in fake_gh.body_files)
+    out = capsys.readouterr().out
+    assert "seal kept, changed since: AC-1 reworded; `pacenotes seal 7`" in out

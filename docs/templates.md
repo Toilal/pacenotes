@@ -121,8 +121,20 @@ it reads as a checklist; the anchor keeps its id whatever the words.
   A test that is not found once in the file links to the file; a name with a comma in it
   goes between backticks with its file. A proof written `proof: …` (or
   `after deployment: …`) is read too; `--format` puts it in this form.
+- Sealed: when the issue first becomes ready (`check --ready`, `set --status ready`),
+  the section gets the seal of its criteria, one fingerprint of each one's text, after
+  them:
+
+  ```markdown
+  <!-- pacenotes:ac-sealed AC-1=3f2a1b9c AC-2=9c0d4e7a AC-3=05e2d7b1 -->
+  ```
+
+  Marking a criterion keeps it, as does `section --fill`, whatever the file holds. A
+  criterion reworded, added or removed since no longer matches it, and `ac` and `show`
+  say so; `pacenotes seal NUMBER` takes the criteria in as they are.
 - Gates: `set --status ready` waits for the section and criteria in format; `merge`
-  waits for every criterion verified or deferred.
+  waits for every criterion verified or deferred, and for the criteria to match their
+  seal when the issue has one.
 
 ## Languages
 

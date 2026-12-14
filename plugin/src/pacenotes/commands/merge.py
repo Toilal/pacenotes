@@ -11,7 +11,9 @@ from pacenotes.acceptance import (
     AcceptanceError,
     adding_it,
     blocking,
+    changed,
     of_issue,
+    seal_of,
     summary,
 )
 from pacenotes.commands import prototype
@@ -110,7 +112,8 @@ def _accepted(issues: list[Issue], *, forced: bool) -> None:
     holding: list[str] = []
     for issue in issues:
         present, criteria, malformed = of_issue(issue.body)
-        held = blocking(present, criteria, malformed)
+        seal = seal_of(issue.body)
+        held = blocking(present, criteria, malformed, seal)
         if held and not forced:
             way = (
                 f"pacenotes ac {issue.number}; AC-… --proof TEXT once verified, "
@@ -118,6 +121,11 @@ def _accepted(issues: list[Issue], *, forced: bool) -> None:
                 if present
                 else adding_it(issue.number, issue.body, issue.labels)
             )
+            if changed(seal, criteria):
+                way += (
+                    f"; `pacenotes seal {issue.number}` once the criteria changed "
+                    f"are approved"
+                )
             holding.append(f"#{issue.number} is not accepted: {held} ({way}")
         elif criteria:
             print(f"#{issue.number} {summary(criteria)}{' (forced)' if held else ''}")

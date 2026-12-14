@@ -42,6 +42,14 @@ format: `pacenotes ac <N> --format`. For each one pending:
 - **It is wrong**: ask, then rewrite the whole list, one criterion a line:
   `pacenotes section <N> --fill acceptance=FILE`. Those kept word for word keep their
   status.
+- Criteria changed on an issue whose criteria are sealed (a `seal:` line in what
+  `pacenotes ac <N>` prints): when the change keeps what they check, a rewording, a
+  criterion split in two or one added for a case the issue already says,
+  `pacenotes seal <N>` takes it in; when a criterion is removed or weakened, or checks
+  something else, show the person what changed and seal only once they approve it:
+  under `autonomy`, a decision that blocks, and with `pacenotes config autonomy`
+  printing `true`, left unsealed for the merge to refuse. Report each seal with the
+  criteria it took in.
 
 Never mark one to get past the merge; `pacenotes ac <N> AC-1 --reset` undoes a mark.
 

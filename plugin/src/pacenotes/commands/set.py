@@ -2,7 +2,15 @@ from __future__ import annotations
 
 import argparse
 
-from pacenotes.acceptance import adding_it, of_issue
+from pacenotes.acceptance import (
+    ACCEPTANCE,
+    adding_it,
+    changed,
+    of_issue,
+    seal_of,
+    sealing,
+    with_seal,
+)
 from pacenotes.host import WAITS_ON, Host, HostError, need
 from pacenotes.schema import (
     KIND_LABELS,
@@ -13,7 +21,7 @@ from pacenotes.schema import (
     STATUS_PREFIX,
     current_name,
 )
-from pacenotes.sections import checks
+from pacenotes.sections import checks, find, parse, replace
 
 GROUPS = ("kind", "priority", "size", "status")
 
@@ -81,10 +89,28 @@ def relabel(
             )
     add = [str(wanted[g]) for g in given if wanted[g] and wanted[g] not in groups]
     remove = [x for x, g in groups.items() if g in given and x != wanted[g or ""]]
-    if not add and not remove:
+    sealed = _seal(host, number, issue.body) if status == "ready" else []
+    if add or remove:
+        host.label(number, add=add, remove=remove)
+    return [f"+{x}" for x in add] + [f"-{x}" for x in remove] + sealed
+
+
+def _seal(host: Host, number: int, body: str) -> list[str]:
+    """Seals the criteria of an issue made ready that has no seal yet; one already
+    sealed keeps it: making it ready again approves nothing it changed."""
+    present, criteria, malformed = of_issue(body)
+    if not present or malformed or not criteria:
         return []
-    host.label(number, add=add, remove=remove)
-    return [f"+{x}" for x in add] + [f"-{x}" for x in remove]
+    seal = seal_of(body)
+    if seal is not None:
+        since = changed(seal, criteria)
+        if not since:
+            return []
+        return [f"(seal kept, changed since: {since}; `pacenotes seal {number}`)"]
+    _, sections = parse(body)
+    content = with_seal(find(sections, ACCEPTANCE).content, sealing(criteria))
+    host.edit_body(number, replace(body, ACCEPTANCE, content))
+    return [f"+ac-sealed:{','.join(c.id for c in criteria)}"]
 
 
 def describe(number: int, changes: list[str]) -> str:

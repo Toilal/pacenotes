@@ -36,8 +36,9 @@ Run in the worktree of the issue's branch.
    neither the proofs, the findings nor the test results.
 3. **Merge**: `pacenotes merge <N>` merges as the repository does, closes the issues
    the PR closes and deletes the branch on origin, when there is one.
-   - It refuses while a criterion of an issue the PR closes is pending (the
-     `pacenotes:verify` skill, on each issue it names) or the
+   - It refuses while a criterion of an issue the PR closes is pending, or changed
+     since the criteria were sealed (the `pacenotes:verify` skill, on each issue it
+     names), or the
      review is not clean (the `pacenotes:review` skill). `--force` is the user's call,
      never yours.
    - It refuses a branch behind its base, as when another merge landed meanwhile: back

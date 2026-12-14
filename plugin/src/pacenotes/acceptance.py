@@ -10,10 +10,16 @@ acceptance section, one line each:
 Each one pending, verified (ticked, with its proof, as `proof.py` shows it) or deferred
 to after deployment (with how to check it then). `proof: …` and `after deployment: …`
 are read too. A code block in the section is text, kept where it is: what it shows is no
-criterion."""
+criterion.
+
+Once the issue is ready, the section also holds the seal of its criteria, one
+fingerprint of each one's text, so that a criterion changed since shows:
+
+    <!-- pacenotes:ac-sealed AC-1=3f2a1b9c AC-2=9c0d4e7a -->"""
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -35,6 +41,12 @@ LOOSE = re.compile(
     r"^(?:[-*][ \t]+|\d+[.)][ \t]+)?(?:\[[ xX]\][ \t]+)?"
     r"(?:\**(AC-\d+)\**[ \t]*[:.)\-\u2013\u2014]?[ \t]*)?(.*)$"
 )
+
+
+SEAL = re.compile(
+    r"^<!-- pacenotes:ac-sealed((?: AC-\d+=[0-9a-f]{8})*) -->[ \t]*\n?", re.M
+)
+Seal = dict[str, str]
 
 
 class AcceptanceError(Exception):
@@ -167,7 +179,7 @@ def read(content: str) -> tuple[list[Criterion], list[str]]:
     criteria: list[Criterion] = []
     malformed: list[str] = []
     code = ""
-    for line, before, fits in _lines(without_hints(content)):
+    for line, before, fits in _lines(without_seal(without_hints(content))):
         if not fits:
             malformed += before.split("\n")
             before = ""
@@ -222,6 +234,69 @@ def adding_it(number: int, body: str, labels: Iterable[str]) -> str:
     return f"{fill} adds it"
 
 
+def fingerprint(text: str) -> str:
+    return hashlib.sha256(" ".join(text.split()).encode()).hexdigest()[:8]
+
+
+def sealing(criteria: list[Criterion]) -> Seal:
+    return {c.id: fingerprint(c.text) for c in criteria}
+
+
+def without_seal(content: str) -> str:
+    return markdown.sub_outside_code(SEAL, "", content).strip("\n")
+
+
+def seal_in(content: str) -> Seal | None:
+    """The seal an acceptance section holds, None when it holds none."""
+    found = markdown.outside_code(SEAL, content)
+    if not found:
+        return None
+    return dict(pair.split("=", 1) for pair in found[-1][1].split())
+
+
+def seal_of(body: str) -> Seal | None:
+    _, sections = parse(body.replace("\r\n", "\n"))
+    if not any(section.id == ACCEPTANCE for section in sections):
+        return None
+    return seal_in(find(sections, ACCEPTANCE).content)
+
+
+def with_seal(content: str, seal: Seal | None) -> str:
+    """An acceptance section's content with that seal as its own, at its end."""
+    bare = without_seal(content)
+    if seal is None:
+        return bare
+    pairs = "".join(f" {id_}={print_}" for id_, print_ in seal.items())
+    return "\n\n".join(filter(None, [bare, f"<!-- pacenotes:ac-sealed{pairs} -->"]))
+
+
+def changed(seal: Seal | None, criteria: list[Criterion]) -> str:
+    """The criteria reworded, added and removed since the seal, empty when they match
+    it or there is none."""
+    if seal is None:
+        return ""
+    now = sealing(criteria)
+    reworded = [i for i in now if i in seal and seal[i] != now[i]]
+    added = [i for i in now if i not in seal]
+    removed = [i for i in seal if i not in now]
+    return ", ".join(
+        f"{', '.join(ids)} {what}"
+        for ids, what in (
+            (reworded, "reworded"),
+            (added, "added"),
+            (removed, "removed"),
+        )
+        if ids
+    )
+
+
+def sealed_state(number: int, seal: Seal, criteria: list[Criterion]) -> str:
+    since = changed(seal, criteria)
+    if not since:
+        return "the criteria match it"
+    return f"changed since, {since}: `pacenotes seal {number}` once approved"
+
+
 def render(criteria: list[Criterion]) -> str:
     """The criteria one a line, a blank line around the code kept with them: without
     it, indented code would be read as part of the line above."""
@@ -267,7 +342,7 @@ def normalize(text: str, previous: list[Criterion]) -> str:
     written: list[Criterion] = []
     in_format, noted = False, ""
     code = ""
-    for line, before, fits in _lines(text.replace("\r\n", "\n")):
+    for line, before, fits in _lines(without_seal(text.replace("\r\n", "\n"))):
         if not fits:
             raise AcceptanceError(CODE_MOVED.format(line=before.split("\n")[0]))
         code = "\n".join(filter(None, [code, before]))
@@ -331,7 +406,8 @@ def prepared(body: str, contents: Mapping[str, str]) -> dict[str, str]:
     out = dict(contents)
     if ACCEPTANCE in out:
         _, previous, _ = of_issue(body)
-        out[ACCEPTANCE] = normalize(out[ACCEPTANCE], previous)
+        written = normalize(out[ACCEPTANCE], previous)
+        out[ACCEPTANCE] = with_seal(written, seal_of(body))
     return out
 
 
@@ -384,7 +460,12 @@ def shown(
     return [replace(c, shown=line(c)) for c in criteria]
 
 
-def blocking(present: bool, criteria: list[Criterion], malformed: list[str]) -> str:
+def blocking(
+    present: bool,
+    criteria: list[Criterion],
+    malformed: list[str],
+    seal: Seal | None = None,
+) -> str:
     """Why the criteria keep the issue from being merged, empty when nothing does."""
     if not present:
         return "no acceptance section"
@@ -393,7 +474,16 @@ def blocking(present: bool, criteria: list[Criterion], malformed: list[str]) -> 
     if not criteria:
         return "no acceptance criteria"
     pending = [c.id for c in criteria if c.status == PENDING]
-    return f"{', '.join(pending)} pending" if pending else ""
+    since = changed(seal, criteria)
+    return "; ".join(
+        filter(
+            None,
+            [
+                f"{', '.join(pending)} pending" if pending else "",
+                f"changed since their seal: {since}" if since else "",
+            ],
+        )
+    )
 
 
 def summary(criteria: list[Criterion]) -> str:
