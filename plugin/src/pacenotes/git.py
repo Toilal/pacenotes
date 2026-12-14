@@ -95,6 +95,22 @@ def ignore(ignore_file: Path, line: str) -> bool:
     return True
 
 
+def change(path: str, cwd: Path) -> tuple[str, list[str]]:
+    """How a file stands against HEAD: its two-letter `git status` code, empty when
+    unchanged, and the lines its working tree adds (`+`) or removes (`-`) against the
+    index."""
+    status = run(["status", "--porcelain", "--untracked-files=all", "--", path], cwd)
+    diff = run(["diff", "--no-color", "--no-ext-diff", "-U0", "--", path], cwd)
+    lines: list[str] = []
+    in_hunk = False
+    for line in diff.splitlines():
+        if line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith(("+", "-")):
+            lines.append(line)
+    return status[:2], lines
+
+
 def has_remote(cwd: Path) -> bool:
     """Whether the repository has any remote: one not named `origin` still has its
     fetches and pushes tried, and refused by name."""

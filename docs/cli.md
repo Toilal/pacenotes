@@ -62,7 +62,10 @@ all:
   committed, unless `--no-commit`. With them goes the line of `.gitignore` that keeps
   [prototypes](#prototypes) out of git, `/.pacenotes/prototype/`: `+` to add, `=` there
   (`(not committed)` likewise), committed alone when the templates are
-  (`chore: keep pacenotes' prototypes out of git`).
+  (`chore: keep pacenotes' prototypes out of git`). It is written and committed only
+  when `.gitignore` is as HEAD has it, in the index and the working tree, but for that
+  line: staged, deleted or with other changes, it is left as it is, the user's to
+  commit (`~ … (left as it is: …)`).
   In a repository that [inherits](templates.md#inherited-from-an-organization-or-a-group)
   pacenotes' templates and has none of its own, none is written, each shown as
   `= NAME (from WHERE)`, `WHERE` the owner's `.github` repository or the group's
@@ -503,11 +506,11 @@ The folder where the `prototype` skill tries, with throwaway code, what reading 
 code does not settle: `.pacenotes/prototype/NUMBER/` at the root of the main checkout,
 whichever worktree it runs from, so that the code there can import the project's. It
 makes the folder and prints its path. `setup` adds `/.pacenotes/prototype/` to
-`.gitignore` and commits it; in a repository set up before, `prototype` adds the line
+`.gitignore` and commits it (see `setup`); until then, `prototype` adds the line
 to the repository's `info/exclude`, which every worktree reads, and says so on stderr:
 it never changes a file git tracks, which would keep the main checkout from being
-pulled. `--remove` deletes that folder and
-nothing else, a folder already gone included; `merge` removes those of the issues it
+pulled. `--remove` deletes what is at that path and
+nothing else, a path already gone included; `merge` removes those of the issues it
 closes. It reaches no host.
 
 ## Shipping

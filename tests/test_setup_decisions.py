@@ -7,7 +7,7 @@ import pytest
 from pacenotes import git
 from pacenotes.cli import main
 from pacenotes.templates import locale
-from tests.conftest import FakeGit
+from tests.conftest import FakeGit, gitignore_as_committed
 
 from .conftest import FakeGh
 
@@ -17,6 +17,7 @@ MARKER = "<!-- pacenotes:decisions -->"
 @pytest.fixture
 def labelled(tmp_path: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / ".git").mkdir()
+    gitignore_as_committed(monkeypatch)
     fake_gh.on("label", "list", returns=[])
     fake_gh.on("label", "create")
     fake_gh.on("issue", "list", returns=[])

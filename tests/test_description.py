@@ -14,7 +14,7 @@ from pacenotes.cli import main
 from pacenotes.sections import SectionError
 from pacenotes.templates import PR, body_for, languages, pr_templates, render
 
-from .conftest import FakeGh, FakeGit, behind
+from .conftest import FakeGh, FakeGit, behind, gitignore_as_committed
 
 HEAD, OLD = "a" * 40, "b" * 40
 IDS = ["brief", "cause", "changes", "decisions", "to_know"]
@@ -173,8 +173,9 @@ def test_the_pull_request_template_alone_tells_the_repositorys_language(
 
 
 @pytest.fixture
-def labelled(tmp_path: Path, fake_gh: FakeGh) -> Path:
+def labelled(tmp_path: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / ".git").mkdir()
+    gitignore_as_committed(monkeypatch)
     fake_gh.on("label", "list", returns=[])
     fake_gh.on("label", "create")
     fake_gh.on("issue", "list", returns=[])

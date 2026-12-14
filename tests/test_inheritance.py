@@ -25,7 +25,7 @@ from pacenotes.templates import (
     render,
     sections_of,
 )
-from tests.conftest import FakeGh, FakeGit, FakeGlab, issue
+from tests.conftest import FakeGh, FakeGit, FakeGlab, gitignore_as_committed, issue
 
 pytestmark = pytest.mark.inherits
 
@@ -59,9 +59,10 @@ def current(lang: str = "en") -> dict[str, str]:
 
 
 @pytest.fixture
-def checkout(tmp_path: Path, fake_gh: FakeGh) -> Path:
+def checkout(tmp_path: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A checkout of o/r, with pacenotes' labels and no open issue."""
     (tmp_path / ".git").mkdir()
+    gitignore_as_committed(monkeypatch)
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     ours = [
         {"name": x.name, "color": x.color, "description": x.description} for x in LABELS
@@ -395,6 +396,7 @@ def test_setup_on_gitlab_writes_none_of_its_groups_templates(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     (tmp_path / ".git").mkdir()
+    gitignore_as_committed(monkeypatch)
     monkeypatch.setattr(hosts, "find", lambda repo: gitlab.GitLab("o/r", "gitlab.com"))
     _group_gives(fake_glab, {"feature": render("feature", "en", GITLAB_LAYOUT)})
     ours = [
@@ -559,6 +561,7 @@ def test_setup_on_gitlab_keeps_a_merge_request_template_gitlab_fills_with(
     kept: bool,
 ) -> None:
     (tmp_path / ".git").mkdir()
+    gitignore_as_committed(monkeypatch)
     monkeypatch.setattr(hosts, "find", lambda repo: gitlab.GitLab("o/r", "gitlab.com"))
     ours = render(PR, "en", GITLAB_LAYOUT)
     _group_gives(fake_glab, {}, merge_requests=dict.fromkeys(names, ours))

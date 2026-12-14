@@ -13,7 +13,7 @@ from pacenotes.cli import main
 from pacenotes.schema import LABELS
 from pacenotes.sections import checks, fill, parse, tick
 from pacenotes.templates import GITHUB_LAYOUT, render, split_meta
-from tests.conftest import FakeGh, issue
+from tests.conftest import FakeGh, gitignore_as_committed, issue
 
 FEATURE = split_meta(render("feature"))[1]
 ACCEPTED = fill(
@@ -30,6 +30,7 @@ def _without(body: str, section: str) -> str:
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / ".git").mkdir()
+    gitignore_as_committed(monkeypatch)
     monkeypatch.chdir(tmp_path)
     return tmp_path
 

@@ -142,6 +142,11 @@ class FakeGit:
         raise AssertionError(f"unexpected git call: {list(args)}")
 
 
+def gitignore_as_committed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """In a checkout faked by its `.git` folder alone, `.gitignore` is as committed."""
+    monkeypatch.setattr(git, "change", lambda path, cwd: ("", []))
+
+
 @pytest.fixture
 def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     """A checkout of o/r, its only remote `origin`."""
@@ -149,7 +154,8 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     fake.on("remote", returns="origin\n")
     fake.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
     fake.on("remote", "get-url", "origin", returns="git@github.com:o/r.git\n")
-    fake.on("show", "HEAD:.gitignore", fails="fatal: path '.gitignore' does not exist")
+    fake.on("status", "--porcelain", "--untracked-files=all", "--", ".gitignore")
+    fake.on("diff", "--no-color", "--no-ext-diff", "-U0", "--", ".gitignore")
     monkeypatch.setattr(git, "run", fake.run)
     return fake
 

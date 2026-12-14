@@ -25,7 +25,7 @@ from pacenotes.templates import (
     said,
     split_meta,
 )
-from tests.conftest import FakeGh, FakeGit, issue
+from tests.conftest import FakeGh, FakeGit, gitignore_as_committed, issue
 
 LANGUAGES = languages()
 
@@ -117,6 +117,7 @@ def test_the_french_feature_template_reads_as_pysae_writes_it() -> None:
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / ".git").mkdir()
+    gitignore_as_committed(monkeypatch)
     (tmp_path / "src").mkdir()
     monkeypatch.chdir(tmp_path / "src")
     return tmp_path
@@ -884,25 +885,217 @@ def test_setup_commits_the_line_a_prototype_left_uncommitted(
 
 
 @pytest.mark.spawns
-@pytest.mark.parametrize("line_committed", [True, False])
+@pytest.mark.parametrize(
+    ("committed", "edits", "shown"),
+    [
+        ("/.pacenotes/prototype/\n", "node_modules/\nhalf-wri\n", "= .gitignore"),
+        ("build/\n", "node_modules/\nhalf-wri\n", "~ .gitignore"),
+        ("build/\n", "node_modules/\n/.pacenotes/prototype/\n", "~ .gitignore"),
+    ],
+)
 def test_setup_never_commits_the_users_own_gitignore_edits(
     real_repo: Path,
     labelled: FakeGh,
     capsys: pytest.CaptureFixture[str],
-    line_committed: bool,
+    committed: str,
+    edits: str,
+    shown: str,
 ) -> None:
     ignore = real_repo / ".gitignore"
-    ignore.write_text("/.pacenotes/prototype/\n" if line_committed else "build/\n")
-    _real_git(real_repo, "add", ".gitignore")
-    _real_git(real_repo, "commit", "-q", "-m", "ignore")
-    ignore.write_text(ignore.read_text() + "node_modules/\nhalf-wri\n")
+    _committed_gitignore(real_repo, committed)
+    ignore.write_text(committed + edits)
 
     assert main(["setup", "--apply"]) == 0
 
     out = capsys.readouterr().out
-    shown = _real_git(real_repo, "show", "--name-only", "--format=", "HEAD")
-    assert ".gitignore" not in shown.split()
-    assert "node_modules/" in _real_git(real_repo, "diff", "--", ".gitignore")
-    assert "/.pacenotes/prototype/" in ignore.read_text().splitlines()
-    if not line_committed:
-        assert "other changes, yours to commit" in out
+    assert (
+        ".gitignore"
+        not in _real_git(real_repo, "show", "--name-only", "--format=", "HEAD").split()
+    )
+    assert ignore.read_text() == committed + edits
+    if shown.startswith("="):
+        assert "= .gitignore (/.pacenotes/prototype/)\n" in out
+    else:
+        assert "~ .gitignore (/.pacenotes/prototype/) (left as it is: .gitignore" in out
+
+
+@pytest.mark.spawns
+def test_setup_leaves_a_gitignore_the_user_deleted_deleted(
+    real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (real_repo / ".gitignore").write_text("build/\n")
+    _real_git(real_repo, "add", ".gitignore")
+    _real_git(real_repo, "commit", "-q", "-m", "ignore")
+    (real_repo / ".gitignore").unlink()
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert "(left as it is: .gitignore deleted, yours to commit)" in (
+        capsys.readouterr().out
+    )
+    assert not (real_repo / ".gitignore").exists()
+    assert _real_git(real_repo, "show", "HEAD:.gitignore") == "build/\n"
+
+
+@pytest.mark.spawns
+def test_setup_leaves_an_untracked_gitignore_of_the_users_alone(
+    real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (real_repo / ".gitignore").write_text("mine/\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert "(left as it is: .gitignore has other changes" in capsys.readouterr().out
+    assert (real_repo / ".gitignore").read_text() == "mine/\n"
+    assert _real_git(real_repo, "status", "--porcelain", "--", ".gitignore") == (
+        "?? .gitignore\n"
+    )
+
+
+@pytest.mark.spawns
+def test_setup_writes_the_line_uncommitted_with_no_commit(
+    real_repo: Path, labelled: FakeGh
+) -> None:
+    (real_repo / ".gitignore").write_text("build/\n")
+    _real_git(real_repo, "add", ".gitignore")
+    _real_git(real_repo, "commit", "-q", "-m", "ignore")
+
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+
+    assert (real_repo / ".gitignore").read_text() == "build/\n/.pacenotes/prototype/\n"
+    assert _real_git(real_repo, "status", "--porcelain", "--", ".gitignore") == (
+        " M .gitignore\n"
+    )
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize(("edited", "pending"), [(False, True), (True, False)])
+def test_setup_counts_the_line_pending_only_when_it_would_write_it(
+    real_repo: Path,
+    labelled: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    edited: bool,
+    pending: bool,
+) -> None:
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+    (real_repo / ".gitignore").write_text("build/\n")
+    _real_git(real_repo, "add", "-A")
+    _real_git(real_repo, "commit", "-q", "-m", "set up, no line")
+    if edited:
+        (real_repo / ".gitignore").write_text("build/\nmine/\n")
+    capsys.readouterr()
+
+    assert main(["setup"]) == 0
+
+    assert ("Run again with --apply" in capsys.readouterr().out) is pending
+
+
+def _committed_gitignore(root: Path, text: str) -> None:
+    (root / ".gitignore").write_text(text)
+    _real_git(root, "add", ".gitignore")
+    _real_git(root, "commit", "-q", "-m", "ignore")
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("deleted", [False, True])
+def test_setup_leaves_the_line_the_user_took_out_of_the_gitignore_out(
+    real_repo: Path,
+    labelled: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    deleted: bool,
+) -> None:
+    _committed_gitignore(real_repo, "build/\n/.pacenotes/prototype/\n")
+    if deleted:
+        (real_repo / ".gitignore").unlink()
+    else:
+        (real_repo / ".gitignore").write_text("build/\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    said = "deleted" if deleted else "has other changes"
+    assert (
+        f"~ .gitignore (/.pacenotes/prototype/) (left as it is: .gitignore {said}"
+        in (capsys.readouterr().out)
+    )
+    assert (real_repo / ".gitignore").exists() is not deleted
+    if not deleted:
+        assert (real_repo / ".gitignore").read_text() == "build/\n"
+    assert _real_git(real_repo, "show", "HEAD:.gitignore") == (
+        "build/\n/.pacenotes/prototype/\n"
+    )
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("staged", ["untracked", "edited"])
+def test_setup_leaves_what_the_user_staged_of_the_gitignore(
+    real_repo: Path,
+    labelled: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    staged: str,
+) -> None:
+    _committed_gitignore(real_repo, "build/\n")
+    if staged == "untracked":
+        _real_git(real_repo, "rm", "-q", "--cached", ".gitignore")
+    else:
+        (real_repo / ".gitignore").write_text("build/\nstaged/\n")
+        _real_git(real_repo, "add", ".gitignore")
+        (real_repo / ".gitignore").write_text("build/\n")
+    before = _real_git(real_repo, "status", "--porcelain", "--", ".gitignore")
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert "(left as it is: .gitignore has staged changes" in capsys.readouterr().out
+    assert (real_repo / ".gitignore").read_text() == "build/\n"
+    assert _real_git(real_repo, "status", "--porcelain", "--", ".gitignore") == before
+    assert _real_git(real_repo, "show", "HEAD:.gitignore") == "build/\n"
+
+
+@pytest.mark.spawns
+def test_setup_leaves_a_gitignore_whose_line_endings_the_user_changed(
+    real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _committed_gitignore(real_repo, "build/\nnode/\n")
+    (real_repo / ".gitignore").write_bytes(b"build/\r\nnode/\r\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert "(left as it is: .gitignore has other changes" in capsys.readouterr().out
+    assert (real_repo / ".gitignore").read_bytes() == b"build/\r\nnode/\r\n"
+    assert _real_git(real_repo, "show", "HEAD:.gitignore") == "build/\nnode/\n"
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize(
+    ("committed", "current", "pending"),
+    [
+        (None, None, True),
+        ("/.pacenotes/prototype/\n", "/.pacenotes/prototype/\n", False),
+        ("build/\n", "build/\n/.pacenotes/prototype/\n", True),
+        ("/.pacenotes/prototype/\n", "/.pacenotes/prototype/\nmine/\n", False),
+        ("build/\n", None, False),
+        (None, "mine/\n", False),
+    ],
+)
+def test_setup_counts_the_gitignore_pending_only_when_it_would_write_it(
+    real_repo: Path,
+    labelled: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    committed: str | None,
+    current: str | None,
+    pending: bool,
+) -> None:
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+    (real_repo / ".gitignore").unlink()
+    _real_git(real_repo, "add", "-A")
+    _real_git(real_repo, "commit", "-q", "-m", "set up")
+    if committed is not None:
+        _committed_gitignore(real_repo, committed)
+    if current is None:
+        (real_repo / ".gitignore").unlink(missing_ok=True)
+    else:
+        (real_repo / ".gitignore").write_text(current)
+    capsys.readouterr()
+
+    assert main(["setup"]) == 0
+
+    assert ("Run again with --apply" in capsys.readouterr().out) is pending
