@@ -37,6 +37,9 @@ format: `pacenotes ac <N> --format`. For each one pending:
   between backticks, in single quotes; a check run is given by its link.
 - **Only a deployment can check it**:
   `pacenotes ac <N> AC-3 --defer "where, when, what is measured"`.
+- **Only an observation proves it** (a screen, an empty state, a message): offer the
+  `pacenotes:preview` skill, where the person checks it by hand; under `autonomy`, as
+  any other.
 - **Nothing proves it**: work is left. Write the missing test, or the missing code and
   have it reviewed with the `pacenotes:review` skill; commit, then `pacenotes pr <N>`
   pushes.

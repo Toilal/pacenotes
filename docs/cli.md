@@ -777,6 +777,7 @@ on any error.
 | `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
 | `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
-| `verify` | `ac`, `section`, `pr`, `config` | `review` |
+| `verify` | `ac`, `section`, `pr`, `config` | `preview`, `review` |
+| `preview` | `show`, `ac` | `review` |
 | `update` | `pr`, `checks`, `config` | `review` |
 | `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |

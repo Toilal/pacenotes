@@ -50,6 +50,7 @@ PRE_APPROVED = {
         "decisions:*",
     ],
     "prototype": ["prototype:*", "show:*", "config:*"],
+    "preview": ["show:*", "ac:*"],
     "autopilot": ["next:*", "show:*"],
     "implement": ["show:*", "set:*", "branch:*", "config:*", "decisions:*"],
     "merge": ["config:*"],
@@ -152,7 +153,7 @@ SHARED = {
         "update",
         "merge",
     },
-    WRITES_ISSUE: {"new", "refine", "review", "verify"},
+    WRITES_ISSUE: {"new", "refine", "review", "verify", "preview"},
     AUTONOMY: {
         "new",
         "refine",
@@ -178,7 +179,7 @@ SHARED = {
     DESCRIPTION: {"review", "merge"},
     ADVISOR: set(ADVISOR_MOMENTS),
     DELEGATES: {"autopilot", "deliver"},
-    CHECKOUT: {"review", "verify", "update", "merge"},
+    CHECKOUT: {"review", "verify", "update", "merge", "preview"},
     REMINDS: {"ideate", "refine", "implement"},
 }
 
@@ -950,3 +951,28 @@ def test_refine_hands_a_technical_point_to_the_prototype_at_its_step_2(
 
     assert "pacenotes:prototype" in step
     assert (PLUGIN / folder / "prototype" / "SKILL.md").exists()
+
+
+def test_only_claude_codes_preview_starts_the_application_with_its_run_skill() -> None:
+    claude = " ".join((PLUGIN / "skills" / "preview" / "SKILL.md").read_text().split())
+    codex = " ".join(
+        (PLUGIN / "codex-skills" / "preview" / "SKILL.md").read_text().split()
+    )
+
+    assert "the built-in `run` skill (`Skill` tool)" in claude
+    assert "`run`" not in codex
+    assert "a skill of the project that starts it, in `.claude/skills/`" in claude
+    assert "a skill of the project that starts it, in `.agents/skills/`" in codex
+
+
+@pytest.mark.parametrize("folder", ["skills", "codex-skills"])
+def test_verify_offers_the_preview_for_a_criterion_only_an_observation_proves(
+    folder: str,
+) -> None:
+    text = " ".join((PLUGIN / folder / "verify" / "SKILL.md").read_text().split())
+
+    assert (
+        "**Only an observation proves it** (a screen, an empty state, a message): "
+        "offer the `pacenotes:preview` skill, where the person checks it by hand; "
+        "under `autonomy`, as any other." in text
+    )

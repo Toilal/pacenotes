@@ -1,10 +1,11 @@
 # pacenotes
 
-A repository's issues, on GitHub or GitLab, as the database of its development: fifteen skills set a
+A repository's issues, on GitHub or GitLab, as the database of its development: sixteen skills set a
 repository up, look for ideas with you, audit what is fragile or wrong in it, open an
 issue, show it on one screen, refine it with you, settle what reading the code does not
 with a throwaway prototype, pick the next one, build it in a
-worktree, review and fix it in a loop, prove its acceptance criteria, bring its branch up
+worktree, review and fix it in a loop, start it for you to try by hand, prove its
+acceptance criteria, bring its branch up
 to date and merge it; two of them chain the others. Install it from Claude Code:
 
 ```

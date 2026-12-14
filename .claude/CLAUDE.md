@@ -6,7 +6,7 @@ Guidance for Claude Code (and humans) working in this repository.
 
 `pacenotes` makes a repository's issues, on GitHub or GitLab, the database of its
 development. It
-ships as a Claude Code plugin named `pacenotes` (fifteen skills, also slash commands
+ships as a Claude Code plugin named `pacenotes` (sixteen skills, also slash commands
 `/pacenotes:…`), as a Codex plugin with the same skills worded for it, and as a Python CLI (PyPI `pacenotes`) the skills run:
 
 - `setup`: set a repository up (labels, issue and pull request templates, open issues
@@ -31,6 +31,8 @@ ships as a Claude Code plugin named `pacenotes` (fifteen skills, also slash comm
 - `review`: the review loop: at each pass, Claude Code's native `code-review`,
   then a fresh reviewer who sorts its findings, all in one comment of the pull request;
 - `verify`: prove each acceptance criterion and record it on the issue;
+- `preview`: start the application on an issue's branch, open it where the change
+  shows, list what to check by hand, record the criteria the person confirms;
 - `update`: bring the branch up to date, its conflicts reviewed, its checks green;
 - `merge`: `update` first, the merge gate, the PR description, the merge, the cleanup.
 
@@ -53,7 +55,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
 - `.claude-plugin/marketplace.json` — a single-plugin marketplace: `plugin/` from
   `main`, a `git-subdir` source over HTTPS. `.agents/plugins/marketplace.json` is
   Codex's, `plugin/` by its local path.
-- `skills/` — the fifteen skills, written once: `pacenotes.skill_versions` converts
+- `skills/` — the sixteen skills, written once: `pacenotes.skill_versions` converts
   each into Claude Code's version and Codex's, in `plugin/`. What only one assistant
   reads is between `<!-- assistant:claude|codex -->` tags (`docs/development.md`).
 - `plugin/` — the plugin, the one folder that ships; every path a skill uses stays
