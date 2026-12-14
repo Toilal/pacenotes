@@ -5,7 +5,7 @@ description: "Audit this repository for what is fragile or wrong: architecture, 
 
 # Audit the project
 
-The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes --assistant codex` (written `pacenotes` below).
 `<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.
@@ -28,8 +28,8 @@ nor its files. Nothing is written to the host before the user has chosen, and no
    Screens and a CLI (its output, messages and options) are an interface: a project with
    neither has no `ux` axis to audit.
 2. **Read**: `pacenotes config audit` gives the model, the effort and how many findings
-   to show. Launch, together, one general-purpose agent per axis to audit (a subagent each, else `codex exec` with its brief alone), every axis or only the one given, with that model, and that effort
-   unless it is `null`:
+   to show. Launch, together, one general-purpose agent per axis to audit (a subagent each, else `codex exec` with its brief alone), every axis or only the one given, with that model and that effort,
+   each unless it is `null`:
    - architecture: how the parts depend on each other, what one cannot change without
      another;
    - reliability: errors swallowed or unhandled, races, inputs not checked, what fails

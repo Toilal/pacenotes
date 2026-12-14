@@ -18,6 +18,11 @@ LEVELS_ALLOWED = ", ".join(LEVELS)
 SIZES = ("XS", "S", "M", "L", "XL")
 LIGHT = ("XS", "S")
 MODELS = ("sonnet", "opus", "haiku", "fable")
+ASSISTANTS = ("claude", "codex")
+CODEX_FAMILIES = {"fable": "astra", "opus": "astra", "sonnet": "sol", "haiku": "luna"}
+MODEL_ALLOWED = (
+    f"a model, or one for each assistant: {{claude: {'|'.join(MODELS)}, codex: NAME}}"
+)
 METHODS = ("auto", "squash", "rebase", "merge")
 WORKTREE = ("ask", "remove", "keep")
 HOSTS = ("github", "gitlab", "files")
@@ -61,8 +66,25 @@ def _language(value: Any) -> bool:
     return value in languages()
 
 
-def _branch(value: Any) -> bool:
+def _name(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _model(value: Any) -> bool:
+    """A model for whichever assistant runs, or one for each: Claude Code's checked
+    against its aliases, Codex's a family or a model of its own."""
+    if not isinstance(value, dict):
+        return _name(value)
+    return (
+        bool(value)
+        and set(value) <= set(ASSISTANTS)
+        and value.get("claude", "sonnet") in MODELS
+        and _name(value.get("codex", "sol"))
+    )
+
+
+def _models(*names: str, default: Any = None) -> list[Key]:
+    return [Key(name, default, MODEL_ALLOWED, _model) for name in names]
 
 
 def _levels(name: str, default: Callable[[str], str]) -> list[Key]:
@@ -75,26 +97,36 @@ def _levels(name: str, default: Callable[[str], str]) -> list[Key]:
 KEYS: tuple[Key, ...] = (
     *_levels("review.native.first", lambda s: "medium" if s in LIGHT else "high"),
     *_levels("review.native.next", lambda s: "medium"),
+    *_models("review.native.model"),
     *(
-        Key(f"review.analysis.{when}.{part}", None, ", ".join(values), _one_of(*values))
+        key
         for when in ("first", "next")
-        for part, values in (("model", MODELS), ("effort", LEVELS))
+        for key in (
+            *_models(f"review.analysis.{when}.model"),
+            Key(
+                f"review.analysis.{when}.effort", None, LEVELS_ALLOWED, _one_of(*LEVELS)
+            ),
+        )
     ),
     Key("review.passes", 5, "a number from 1 to 10", _number(1, 10)),
     Key("merge.method", "auto", ", ".join(METHODS), _one_of(*METHODS)),
     Key("merge.worktree", "ask", ", ".join(WORKTREE), _one_of(*WORKTREE)),
     Key("language", None, "a language pacenotes has words for", _language),
     Key("host", None, ", ".join(HOSTS), _one_of(*HOSTS), repo_values=("files",)),
-    Key("base_branch", None, "a branch name", _branch),
+    Key("base_branch", None, "a branch name", _name),
     Key("next.limit", 5, "a number from 1", _number(1)),
     Key("autopilot.parallel", 3, "a number from 1", _number(1)),
     Key("ideate.ideas", 7, "a number from 1", _number(1)),
-    Key("audit.model", "fable", ", ".join(MODELS), _one_of(*MODELS)),
+    *_models("audit.model", default="fable"),
     Key("audit.effort", None, LEVELS_ALLOWED, _one_of(*LEVELS)),
     Key("audit.findings", 10, "a number from 1", _number(1)),
     Key("autonomy", False, "true, false", _one_of(True, False), personal=True),
     Key("status_block", True, "true, false", _one_of(True, False)),
     Key("advisor", True, "true, false", _one_of(True, False)),
+    *(
+        Key(f"codex.models.{alias}", family, "a Codex family or model", _name)
+        for alias, family in CODEX_FAMILIES.items()
+    ),
 )
 BY_NAME = {key.name: key for key in KEYS}
 BY_SIZE = ("review.native.first", "review.native.next")

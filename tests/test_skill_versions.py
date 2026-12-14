@@ -70,7 +70,7 @@ def test_codex_reads_its_front_matter_and_words_of_its_own() -> None:
     shown = codex(SKILL)
 
     assert shown.startswith('---\nname: probe\ndescription: "A probe."\n---\n')
-    assert "Run `<plugin>/scripts/pacenotes`." in shown
+    assert "Run `<plugin>/scripts/pacenotes --assistant codex`." in shown
     assert (
         "Arguments: what it was given: the args of the skill that runs it, else the "
         "user's request: the issue." in shown
@@ -168,7 +168,7 @@ def test_a_claude_skill_is_told_nothing_only_codex_must_do(path: Path) -> None:
 def test_a_codex_skill_runs_the_cli_of_its_own_plugin(path: Path) -> None:
     text = path.read_text()
 
-    assert "`uv run -q --script <plugin>/scripts/pacenotes`" in text
+    assert "`uv run -q --script <plugin>/scripts/pacenotes --assistant codex`" in text
     assert (
         "`<plugin>` is the folder that holds `codex-skills/`, two levels above this "
         "skill's own folder." in " ".join(text.split())
@@ -183,7 +183,7 @@ def test_a_codex_skill_runs_the_cli_of_its_own_plugin(path: Path) -> None:
 def test_a_review_in_codex_has_its_native_findings_and_a_fresh_reviewer() -> None:
     text = " ".join((ROOT / "plugin/codex-skills/review/SKILL.md").read_text().split())
 
-    assert "Run `codex review --base BASE`" in text
+    assert "Run the `codex review` command `next:` gives" in text
     assert "write all its findings verbatim" in text.lower()
     assert (
         "give it, verbatim and alone, to a fresh context: a subagent, else "

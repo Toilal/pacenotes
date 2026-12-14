@@ -19,7 +19,7 @@
             "object",
             "null"
           ],
-          "description": "Claude Code's native review, run at each pass.",
+          "description": "The assistant's native review, run at each pass.",
           "properties": {
             "first": {
               "description": "The level of pass 1, for the largest issue reviewed (an issue with no size counts as M).",
@@ -90,6 +90,11 @@
                   "additionalProperties": false
                 }
               ]
+            },
+            "model": {
+              "$ref": "#/definitions/model",
+              "default": null,
+              "description": "The model of the native review; unset, the session's. On Claude Code, a fresh agent on that model runs it, at a fixed cost: worth it for a model much cheaper than the session's."
             }
           },
           "additionalProperties": false
@@ -256,13 +261,7 @@
       "description": "The audit skill: the agents that read the project, one per axis.",
       "properties": {
         "model": {
-          "enum": [
-            "sonnet",
-            "opus",
-            "haiku",
-            "fable",
-            null
-          ],
+          "$ref": "#/definitions/model",
           "default": "fable",
           "description": "The model of the audit's agents; one the session cannot run falls back to the session's."
         },
@@ -313,6 +312,50 @@
       ],
       "default": true,
       "description": "Whether the skills ask for Claude Code's advisor, when it is on, at the decisions that matter: the spec, the approach, the fix of a serious finding."
+    },
+    "codex": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What Codex runs for Claude Code's aliases.",
+      "properties": {
+        "models": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The Codex family or model each Claude alias gives Codex; a family is the newest model of it Codex lists.",
+          "properties": {
+            "fable": {
+              "type": "string",
+              "minLength": 1,
+              "default": "astra",
+              "description": "What `fable` gives Codex."
+            },
+            "opus": {
+              "type": "string",
+              "minLength": 1,
+              "default": "astra",
+              "description": "What `opus` gives Codex."
+            },
+            "sonnet": {
+              "type": "string",
+              "minLength": 1,
+              "default": "sol",
+              "description": "What `sonnet` gives Codex."
+            },
+            "haiku": {
+              "type": "string",
+              "minLength": 1,
+              "default": "luna",
+              "description": "What `haiku` gives Codex."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,
@@ -335,13 +378,7 @@
       ],
       "properties": {
         "model": {
-          "enum": [
-            "sonnet",
-            "opus",
-            "haiku",
-            "fable",
-            null
-          ],
+          "$ref": "#/definitions/model",
           "description": "The model of the reviewer's agent; unset, the session's.",
           "default": null
         },
@@ -359,6 +396,46 @@
         }
       },
       "additionalProperties": false
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "A model for whichever assistant runs: under Claude Code one of its aliases; under Codex a family (astra, sol, luna, terra), the newest model of it Codex lists, or a model; a Claude alias gives Codex its equivalent family (codex.models).",
+          "examples": [
+            "sonnet",
+            "opus",
+            "haiku",
+            "fable"
+          ]
+        },
+        {
+          "type": "object",
+          "description": "One model for each assistant.",
+          "properties": {
+            "claude": {
+              "enum": [
+                "sonnet",
+                "opus",
+                "haiku",
+                "fable"
+              ],
+              "description": "Claude Code's model."
+            },
+            "codex": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Codex's: a family (astra, sol, luna, terra), the newest model of it Codex lists, a model, or a Claude alias for its equivalent family."
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   }
 }

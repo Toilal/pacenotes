@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import config
+from pacenotes import config, models
 from pacenotes.cli import main
 from pacenotes.config import BY_NAME, KEYS, SIZES, ConfigError, load
 from pacenotes.templates import languages
@@ -254,6 +254,19 @@ def test_a_personal_file_sets_autonomy(home: Path) -> None:
             "review: {analysis: {first: {model: gpt}}}\n",
             "review.analysis.first.model",
             "sonnet, opus, haiku, fable",
+        ),
+        (
+            "review: {native: {model: {claude: gpt}}}\n",
+            "review.native.model",
+            "{claude: sonnet|opus|haiku|fable, codex: NAME}",
+        ),
+        ("review: {native: {model: ' '}}\n", "review.native.model", "a model"),
+        ("audit: {model: {copilot: x}}\n", "audit.model", "a model"),
+        ("audit: {model: {}}\n", "audit.model", "a model"),
+        (
+            "codex: {models: {sonnet: ''}}\n",
+            "codex.models.sonnet",
+            "a Codex family or model",
         ),
         ("language: xx\n", "language", "a language pacenotes has words for"),
         ("review: {native: 3}\n", "review.native", "a mapping"),
@@ -536,7 +549,11 @@ def test_the_schema_allows_what_the_code_does() -> None:
             == BY_NAME[f"review.{name}"].default
         )
     audit = props["audit"]["properties"]
-    assert audit["model"]["enum"][:-1] == list(config.MODELS)
+    model = schema["definitions"]["model"]["anyOf"][1]["properties"]["claude"]
+    assert model["enum"] == list(config.MODELS)
+    assert audit["model"]["default"] == BY_NAME["audit.model"].default
+    codex = props["codex"]["properties"]["models"]["properties"]
+    assert {a: k["default"] for a, k in codex.items()} == config.CODEX_FAMILIES
     assert audit["effort"]["enum"][:-1] == list(config.LEVELS)
     for name in ("model", "effort", "findings"):
         assert audit[name]["default"] == BY_NAME[f"audit.{name}"].default
@@ -640,3 +657,34 @@ def test_an_audit_value_not_allowed_is_refused_by_its_key(
 
     assert main(["config"]) == 1
     assert f"~/.pacenotes/config.yaml: {key}: " in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("assistant", "shown"),
+    [
+        ([], {"review.analysis.first.model": "sonnet", "audit.model": "fable"}),
+        (
+            ["--assistant", "codex"],
+            {
+                "review.analysis.first.model": "gpt-6.2-sol",
+                "audit.model": "gpt-6.3-astra",
+            },
+        ),
+    ],
+)
+def test_config_gives_the_models_of_the_assistant_running_it(
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    assistant: list[str],
+    shown: dict[str, str],
+) -> None:
+    monkeypatch.setattr(models, "catalog", lambda: ("gpt-6.3-astra", "gpt-6.2-sol"))
+    _personal(home, "review: {analysis: {first: {model: sonnet}}}\n")
+
+    for name, value in shown.items():
+        assert main([*assistant, "config", name]) == 0
+        assert capsys.readouterr().out == f"{value}\n"
+    assert main([*assistant, "config", "--json"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert {name: printed[name]["value"] for name in shown} == shown

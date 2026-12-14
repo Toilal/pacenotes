@@ -25,6 +25,9 @@ CODEX_WORDS = {
     "`$ARGUMENTS`": (
         "what it was given: the args of the skill that runs it, else the user's request"
     ),
+    "${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes`": (
+        "<plugin>/scripts/pacenotes --assistant codex`"
+    ),
     "${CLAUDE_PLUGIN_ROOT}": "<plugin>",
     "scratchpad file": "temporary file outside the checkout",
 }

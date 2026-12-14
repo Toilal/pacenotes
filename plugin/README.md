@@ -25,7 +25,9 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 
 - **Runs** `uv run -q --script scripts/pacenotes`, which calls the GitHub CLI `gh` or
   the GitLab CLI `glab` (`glab api`), whichever host the checkout's remote is on, with
-  your login, `ssh -G` to read the host an SSH alias of the remote stands for, and
+  your login, `ssh -G` to read the host an SSH alias of the remote stands for, under
+  Codex `codex debug models` to find the newest model of a family the configuration
+  names, and
   `git` in your checkout: it reads the repository's
   settings, labels, issues and comments; when asked, creates or updates pacenotes'
   labels, renames those under an old name (or, when the new one is there already, gives it

@@ -16,6 +16,7 @@ from pacenotes.config import for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
 from pacenotes.links import review_links
+from pacenotes.models import model, native_review, unresolved
 from pacenotes.review import (
     CAP,
     CLEAN,
@@ -182,15 +183,18 @@ def _level(
     return for_checkout(repo).level(_when(review), sizes)
 
 
-def _agent(review: Review, repo: str | None) -> str:
+def _agent(review: Review, repo: str | None, assistant: str) -> str:
     """The model and effort configured for the reviewer's agent, as `next:` says it."""
     config = for_checkout(repo)
+    when = _when(review)
+    chosen = model(config, f"review.analysis.{when}.model", assistant)
+    effort = config.get(f"review.analysis.{when}.effort")
     parts = [
-        f"{part} {value}"
-        for part in ("model", "effort")
-        if (value := config.get(f"review.analysis.{_when(review)}.{part}"))
+        *([f"model {chosen.name}"] if chosen.name else []),
+        *([f"effort {effort}"] if effort else []),
     ]
-    return f", to an agent with {' and '.join(parts)}" if parts else ""
+    told = f", to an agent with {' and '.join(parts)}" if parts else ""
+    return told + unresolved(chosen)
 
 
 def _start(review: Review, base: str, head: str, root: Path) -> str:
@@ -209,6 +213,7 @@ def _steps(
     pr: ChangeRequest | None,
     repo: str | None,
     host: Host,
+    assistant: str,
     extra: str = "",
 ) -> str:
     root = Path.cwd()
@@ -222,13 +227,17 @@ def _steps(
     start = _start(review, base, head, root)
     cli = f"pacenotes review {number}"
     level = _level(number, review, item, pr, repo, host)
-    options = "" if review.passes else f"{NATIVE_OPTIONS} "
+    native = native_review(
+        for_checkout(repo),
+        assistant,
+        level,
+        f"{'' if review.passes else NATIVE_OPTIONS + ' '}{start}...{head}",
+    )
     return f"""
-  1. the native review: the `code-review` skill, args "{level} \
-{options}{start}...{head}"
+  1. the native review: {native}
   2. its findings, all and as they are, as a JSON list to FILE, then \
 `{cli} brief FILE --commit {head[:12]}{extra}`: the task of a reviewer with a fresh \
-context{_agent(review, repo)}
+context{_agent(review, repo, assistant)}
   3. that reviewer records its answer, with the command its task ends with; \
 then `{cli}` says what comes next"""
 
@@ -249,11 +258,12 @@ def _steps_if_told(
     pr: ChangeRequest | None,
     repo: str | None,
     host: Host,
+    assistant: str,
     extra: str = "",
 ) -> str:
     """The steps of a pass that may not be needed, or why they cannot be told."""
     try:
-        return _steps(number, review, item, pr, repo, host, extra)
+        return _steps(number, review, item, pr, repo, host, assistant, extra)
     except (HostError, git.GitError) as error:
         return f" `pacenotes review {number}` gives it once this is solved: {error}"
 
@@ -265,6 +275,7 @@ def _next(
     pr: ChangeRequest | None,
     repo: str | None,
     host: Host,
+    assistant: str,
 ) -> str:
     step = review.next_step()
     cli = f"pacenotes review {number}"
@@ -283,11 +294,13 @@ def _next(
         return (
             f"{told}. To start it over on `{git.head(Path.cwd())[:7]}`, where the "
             f"branch is now:"
-            f"{_steps_if_told(number, review, item, pr, repo, host)}"
+            f"{_steps_if_told(number, review, item, pr, repo, host, assistant)}"
         )
     if step == CAP:
         ids = " ".join(f.id for f in review.unreviewed())
-        steps = _steps_if_told(number, review, item, pr, repo, host, " --extra")
+        steps = _steps_if_told(
+            number, review, item, pr, repo, host, assistant, " --extra"
+        )
         return (
             f"the user decides on the fixes not reviewed again, {ids}: "
             f"`{cli} dismiss ID --reason WHY`, `pacenotes merge {number} --force`, or "
@@ -295,7 +308,7 @@ def _next(
         )
     return (
         f"pass {len(review.passes) + 1} of {review.max_passes} at most:"
-        f"{_steps(number, review, item, pr, repo, host)}"
+        f"{_steps(number, review, item, pr, repo, host, assistant)}"
     )
 
 
@@ -306,6 +319,7 @@ def _print(
     pr: ChangeRequest | None,
     repo: str | None,
     host: Host,
+    assistant: str,
 ) -> None:
     print(f"#{number} review: {verdict(review).replace('**', '')}")
     print(f"language: {said(item.body)}")
@@ -321,7 +335,7 @@ def _print(
             f"on, or has the branch's own close the issue"
         )
         return
-    print(f"next: {_next(number, review, item, pr, repo, host)}")
+    print(f"next: {_next(number, review, item, pr, repo, host, assistant)}")
 
 
 def _body(review: Review, item: Issue, repo: str | None, host: Host) -> str:
@@ -638,7 +652,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 )
             )
         else:
-            _print(number, review, item, found, repo, host)
+            _print(number, review, item, found, repo, host, args.assistant)
         return 0
     pr = review_place.needed(number, found, host)
     if action == "move":
@@ -672,7 +686,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         review.settle(args.ids, SKIPPED, note=args.reason or "")
     print(_saved(number, review, item, pr, repo, host))
     try:
-        _print(number, review, item, pr, repo, host)
+        _print(number, review, item, pr, repo, host, args.assistant)
     except (HostError, git.GitError) as error:
         print(f"next: `pacenotes review {number}`, once this is solved: {error}")
     return 0

@@ -5,7 +5,7 @@ description: "Set pacenotes up in this repository: its labels on its host, its i
 
 # Set pacenotes up
 
-The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes --assistant codex` (written `pacenotes` below).
 `<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.

@@ -7,7 +7,7 @@ description: "Refine an issue before building it: read the code it touches, sett
 
 Make the issue a spec that can be built without guessing.
 
-The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes --assistant codex` (written `pacenotes` below).
 `<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.

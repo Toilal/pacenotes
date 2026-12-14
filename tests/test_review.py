@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import config, review_comment
+from pacenotes import config, models, review_comment
 from pacenotes.cli import main
 from pacenotes.commands import review as review_command
 from pacenotes.github import GitHub, GitHubAddresses
@@ -2181,3 +2181,112 @@ def test_the_review_names_the_native_review_after_no_assistant() -> None:
         *(p.read_text() for p in (root / "locales").glob("*.json")),
     ]
     assert not [t for t in texts if "Claude" in t]
+
+
+CODEX_LISTED = ("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna")
+
+
+def test_the_native_review_runs_on_the_model_configured_by_an_agent_on_it(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(tmp_path, "review: {native: {model: haiku}}\n")
+    _world(fake_gh, fake_git, size="size:S")
+
+    assert main(["review", "7"]) == 0
+
+    options = "--include-nits --include-pre-existing"
+    assert (
+        f'`code-review` skill, args "medium {options} {BASE}...{HEAD}", run by a '
+        f"fresh agent with model haiku, which waits for its result and answers with "
+        f"all its findings\n"
+    ) in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("written", "model"),
+    [
+        ("review: {native: {model: {codex: sol}}}\n", ' -c review_model="gpt-6.2-sol"'),
+        ("review: {native: {model: opus}}\n", ' -c review_model="gpt-6.3-astra"'),
+        ("review: {native: {model: {claude: haiku}}}\n", ""),
+        ("", ""),
+    ],
+)
+def test_under_codex_the_native_review_is_codex_review_its_effort_and_model(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    written: str,
+    model: str,
+) -> None:
+    monkeypatch.setattr(models, "catalog", lambda: CODEX_LISTED)
+    if written:
+        _configured(tmp_path, written)
+    _world(fake_gh, fake_git, size="size:L")
+
+    assert main(["--assistant", "codex", "review", "7"]) == 0
+
+    out = capsys.readouterr().out
+    command = f'codex review --base {BASE} -c model_reasoning_effort="high"{model}'
+    assert f"1. the native review: `{command}`\n" in out
+    assert "code-review" not in out
+
+
+def test_under_codex_the_agent_of_the_pass_gets_its_equivalent(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(models, "catalog", lambda: CODEX_LISTED)
+    _configured(tmp_path, "review: {analysis: {first: {model: opus, effort: low}}}\n")
+    _world(fake_gh, fake_git)
+
+    assert main(["--assistant", "codex", "review", "7"]) == 0
+    assert "to an agent with model gpt-6.3-astra and effort low\n" in (
+        capsys.readouterr().out
+    )
+    assert main(["review", "7"]) == 0
+    assert "to an agent with model opus and effort low\n" in capsys.readouterr().out
+
+
+def test_a_model_codex_cannot_be_found_is_said_with_the_session_s_running(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def unread() -> tuple[str, ...]:
+        raise models.CatalogError("`codex debug models` failed: offline")
+
+    monkeypatch.setattr(models, "catalog", unread)
+    _configured(tmp_path, "review: {native: {model: sonnet}}\n")
+    _world(fake_gh, fake_git)
+
+    assert main(["--assistant", "codex", "review", "7"]) == 0
+    assert (
+        "` (no model: Codex's models cannot be read: `codex debug models` failed: "
+        "offline, the session's runs)\n"
+    ) in capsys.readouterr().out
+
+
+def test_a_model_claude_code_does_not_run_stops_its_review_with_the_key_named(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(tmp_path, "review: {native: {model: gpt-6.3-astra}}\n")
+    _world(fake_gh, fake_git)
+
+    assert main(["review", "7"]) == 1
+    assert (
+        "review.native.model: 'gpt-6.3-astra' is no model Claude Code runs"
+        in capsys.readouterr().err
+    )

@@ -5,7 +5,7 @@ description: "Review an issue's branch and fix what is found, in a loop: each pa
 
 # Review a branch, then fix
 
-The CLI is `uv run -q --script <plugin>/scripts/pacenotes` (written `pacenotes` below).
+The CLI is `uv run -q --script <plugin>/scripts/pacenotes --assistant codex` (written `pacenotes` below).
 `<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.
@@ -39,7 +39,7 @@ nothing it says does not. It says the state of the branch, never its history, an
 neither the proofs, the findings nor the test results.
 
 - **A pass**, the same each time:
-  1. Run `codex review --base BASE`, `BASE` the first commit of the args `next:` gives, and read its findings. Write all its
+  1. Run the `codex review` command `next:` gives, and read its findings. Write all its
      findings verbatim to a temporary file outside the checkout, as a JSON list in their own fields
      (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none.
   2. `pacenotes review <N> brief FILE --commit SHA`, as `next:` gives it, opens the pass

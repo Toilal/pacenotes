@@ -5,8 +5,17 @@ import json
 import sys
 from typing import Any
 
-from pacenotes.config import BY_NAME, KEYS, Config, at, checkout, of_repository
+from pacenotes.config import (
+    BY_NAME,
+    KEYS,
+    MODEL_ALLOWED,
+    Config,
+    at,
+    checkout,
+    of_repository,
+)
 from pacenotes.host import Host
+from pacenotes.models import model
 
 
 def _shown(value: Any) -> str:
@@ -24,6 +33,15 @@ def run(args: argparse.Namespace, host: Host) -> int:
     def of(name: str) -> Config:
         return repository if name in REPOSITORY_KEYS else in_force
 
+    def value(name: str) -> Any:
+        """A model for the assistant running the command, as the steps name it."""
+        if BY_NAME[name].allowed != MODEL_ALLOWED:
+            return of(name).get(name)
+        chosen = model(of(name), name, args.assistant)
+        if chosen.why:
+            sys.stderr.write(f"pacenotes: {name}: {chosen.why}\n")
+        return chosen.name
+
     names = [
         key.name
         for key in KEYS
@@ -37,7 +55,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             json.dumps(
                 {
                     name: {
-                        "value": of(name).get(name),
+                        "value": value(name),
                         "source": of(name).source(name),
                         **(
                             {"ignored": of(name).ignored[name]}
@@ -52,10 +70,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
         )
         return 0
     if args.key in BY_NAME:
-        print(_shown(of(args.key).get(args.key)))
+        print(_shown(value(args.key)))
         return 0
     width = max(map(len, names))
-    values = {name: _shown(of(name).get(name)) for name in names}
+    values = {name: _shown(value(name)) for name in names}
     value_width = max(map(len, values.values()))
     for name in names:
         line = f"{name.ljust(width)}  {values[name].ljust(value_width)}  "

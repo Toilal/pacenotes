@@ -22,6 +22,10 @@ change something show what they would do and wait for `--apply`, unless they cha
 single issue as asked (`new`, `set`, `check`, `section --fill`), or
 work on the current branch's pull request (`pr`, `merge`).
 
+`--assistant codex`, given before the command, says Codex runs it, as Codex's version of
+the skills does; without it, Claude Code. It changes only the models a command names
+(`review`'s next steps, `config`) and how `review` says to run the native review.
+
 Those that write (`set`, `check`, `section --fill`, `ac` marking criteria or with
 `--format`, `review` with an action, `pr`, `merge`, `link`, `adopt --apply`) take
 `--repo` only when it names the checkout's only remote, by its whole path or its
@@ -610,8 +614,11 @@ written.
 
 Without an action, `review` says where the review stands and what comes next:
 
-1. A first pass, on the whole branch: Claude Code's native review, then a reviewer with
-   a fresh context who checks and sorts its findings.
+1. A first pass, on the whole branch: the assistant's native review, then a reviewer
+   with a fresh context who checks and sorts its findings. Under Claude Code, the
+   `code-review` skill, run by a fresh agent on `review.native.model` when that key
+   names one; under Codex, the `codex review` command to run, given the pass's level as
+   its effort and that key's model as its review model.
 2. The findings to settle.
 3. Another pass, the same way, when a critical or major finding the change adds, or a
    finding a pass reopened, was fixed since the last one. It is on the commits since
@@ -759,7 +766,9 @@ pacenotes config [KEY] [--json] [--repo OWNER/NAME]
 
 The configuration in force where it runs: each key, its value, and the file it comes
 from or `default`. A key the repository's file gives but only a personal file sets is
-said not read. With `KEY`, that value alone, or the keys of that group; `--json` gives
+said not read. A model is the one of the assistant running the command, Codex's family
+resolved to the newest model of it Codex lists, or `null` with why on stderr when none
+is found. With `KEY`, that value alone, or the keys of that group; `--json` gives
 each key's value and source. The files, the keys and what each changes are in
 [configuration.md](configuration.md). A value not allowed, or a file that is not YAML,
 stops every command that reads the configuration, naming the file and the key.

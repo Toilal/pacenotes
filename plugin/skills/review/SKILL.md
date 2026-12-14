@@ -47,7 +47,10 @@ nothing it says does not. It says the state of the branch, never its history, an
 neither the proofs, the findings nor the test results.
 
 - **A pass**, the same each time:
-  1. Run the `code-review` skill with exactly the args `next:` gives. Write all its
+  1. Run the `code-review` skill with exactly the args `next:` gives. When `next:` names
+     a model for it, give that instead to a fresh general-purpose agent (`Agent` tool,
+     never a fork) on that model: it runs the skill with those args, waits for its
+     result, which comes in the background, and answers with all its findings. Write all its
      findings verbatim to a scratchpad file, as a JSON list in their own fields
      (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none.
   2. `pacenotes review <N> brief FILE --commit SHA`, as `next:` gives it, opens the pass

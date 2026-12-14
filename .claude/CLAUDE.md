@@ -90,6 +90,10 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       alone.
     - `config.py` — the configuration: up to three YAML files merged key by key, each
       value checked; `config.schema.json` its schema (`docs/configuration.md`).
+    - `models.py` — the model a step runs on, for the assistant running the CLI
+      (`--assistant`): Claude Code's aliases; Codex's families, the newest model of each
+      `codex debug models` lists, and their equivalents for Claude Code's aliases; the
+      native review as each assistant runs it.
     - `status_block.py` — the three lines that end a working turn in a pacenotes
       repository: their labels in every locale, the instruction, whether a turn
       ended with them.

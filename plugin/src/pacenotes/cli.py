@@ -34,6 +34,13 @@ def build_parser() -> argparse.ArgumentParser:
         description="A repository's issues as the database of its development.",
     )
     parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument(
+        "--assistant",
+        choices=("claude", "codex"),
+        default="claude",
+        help="the assistant running the command, whose models it names (default: "
+        "claude)",
+    )
     repo = argparse.ArgumentParser(add_help=False)
     repo.add_argument(
         "--repo",

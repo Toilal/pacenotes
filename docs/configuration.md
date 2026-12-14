@@ -37,7 +37,8 @@ review:
 |---|---|---|
 | `review.native.first` | `low`, `medium`, `high`, `xhigh`, `max`, or one for each size, `XS` to `XL` | `medium` for `XS` and `S`, else `high` |
 | `review.native.next` | the same | `medium` |
-| `review.analysis.first.model` | `sonnet`, `opus`, `haiku`, `fable` | the session's |
+| `review.native.model` | a model, or one for each assistant (below) | the session's |
+| `review.analysis.first.model` | the same | the session's |
 | `review.analysis.first.effort` | `low` to `max` | the session's |
 | `review.analysis.next.model` | the same as `first` | the session's |
 | `review.analysis.next.effort` | the same as `first` | the session's |
@@ -50,19 +51,45 @@ review:
 | `next.limit` | a number | 5 |
 | `autopilot.parallel` | a number | 3 |
 | `ideate.ideas` | a number | 7 |
-| `audit.model` | `sonnet`, `opus`, `haiku`, `fable` | `fable` |
+| `audit.model` | a model, or one for each assistant (below) | `fable` |
 | `audit.effort` | `low` to `max` | the session's |
 | `audit.findings` | a number | 10 |
 | `autonomy` | `true`, `false` | `false` |
 | `status_block` | `true`, `false` | `true` |
 | `advisor` | `true`, `false` | `true` |
+| `codex.models.fable` | a Codex family or model | `astra` |
+| `codex.models.opus` | the same | `astra` |
+| `codex.models.sonnet` | the same | `sol` |
+| `codex.models.haiku` | the same | `luna` |
 
-- `review.native.first` is the level of Claude Code's native review at pass 1, taken for
-  the largest issue the branch closes (one with no size counts as `M`);
+- `review.native.first` is the level of the assistant's native review at pass 1, taken
+  for the largest issue the branch closes (one with no size counts as `M`);
   `review.native.next` at the passes after it. `ultra` is refused: it is billed apart,
-  and only you start it.
+  and only you start it. Codex is given it as `-c model_reasoning_effort=`, and brings
+  an effort its model lacks down to one it has.
+- `review.native.model` is the model of that review. Claude Code's `/code-review` runs
+  on the model of whoever calls it, so with this key set a fresh agent on that model
+  runs it and gives back its findings. That agent costs about the same whatever the
+  diff (it loads its context and makes three or four requests, never reading the
+  diff), at the price of the model chosen: a fourth of a mid-sized pass or so. The key
+  pays for a model much cheaper than the session's, barely for one a step down. Codex
+  is given it as `codex review -c review_model=`, with nothing in between.
 - `review.analysis` is the model and effort of the agent who sorts the native findings,
   named in what `pacenotes review` says to do next.
+- A model is named for the assistant running pacenotes, which Codex's version of the
+  skills tells the CLI (`--assistant codex`). A key takes a plain value, given to
+  whichever assistant runs, or one for each, `{claude: sonnet, codex: sol}`:
+  - Claude Code takes `sonnet`, `opus`, `haiku` or `fable`; a plain value it does not
+    take is refused, with the form for each assistant shown.
+  - Codex takes a family, `astra`, `sol`, `luna` or `terra`, which is the newest model
+    of it that `codex debug models` lists, so that a new model needs no change here; or
+    a model by its full name, `gpt-6.3-astra`. Codex has no alias of its own:
+    `gpt-astra` is refused. A family Codex lists no model of, or a catalog that cannot
+    be read, names no model, and `pacenotes review` says why: the session's runs.
+  - One of Claude Code's names given to Codex is its equivalent, `codex.models.NAME`:
+    `astra`, Codex's most capable, for `fable` and `opus`; `sol`, its everyday one,
+    for `sonnet`; `luna`, its fast and affordable one, for `haiku`. Set one to choose
+    another family or model.
 - `language` counts only when the repository's own templates tell none: a personal
   `language: fr` does not turn an English repository's issues French.
 - `host` is the host of a repository whose remote's name says neither `github` nor

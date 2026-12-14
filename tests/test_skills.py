@@ -23,7 +23,7 @@ CLI = "uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes"
 by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
 CODEX_SKILLS = sorted((PLUGIN / "codex-skills").glob("*/SKILL.md"))
 SOURCES = sorted((ROOT / "skills").glob("*/SKILL.md"))
-CODEX_CLI = "uv run -q --script <plugin>/scripts/pacenotes"
+CODEX_CLI = "uv run -q --script <plugin>/scripts/pacenotes --assistant codex"
 in_both = pytest.mark.parametrize(
     "path",
     [*SKILLS, *CODEX_SKILLS, *SOURCES],
@@ -620,7 +620,7 @@ def test_the_audits_agents_run_on_the_configured_model_or_the_sessions() -> None
     body = _audit()
 
     assert "`pacenotes config audit` gives the model, the effort" in body
-    assert "with that model, and that effort unless it is `null`" in body
+    assert "with that model and that effort, each unless it is `null`" in body
     assert "A launch refused for its model: launch it again without one" in body
     assert "say once that the audit runs on it" in body
 
@@ -856,6 +856,13 @@ def test_a_codex_skill_writes_the_cli_of_its_plugin(path: Path) -> None:
     assert f"The CLI is `{CODEX_CLI}` (written `pacenotes` below)." in _body(path)
 
 
+def test_only_codex_s_skills_tell_the_cli_which_assistant_runs_it() -> None:
+    codex = [p for p in CODEX_SKILLS if "--assistant codex" in p.read_text()]
+    claude = [p for p in SKILLS if "--assistant" in p.read_text()]
+
+    assert (codex, claude) == (CODEX_SKILLS, [])
+
+
 @pytest.mark.parametrize("sentence", CODEX_SHARED)
 def test_a_rule_several_codex_skills_share_is_worded_the_same(sentence: str) -> None:
     saying = {
@@ -1026,3 +1033,14 @@ def test_preview_starts_containers_under_a_compose_project_of_its_own(
     assert "whatever stop a skill of the project writes" in text
     assert "`docker compose down`" not in text
     assert "how it stops, a compose project under the variable above" in text
+
+
+def test_a_native_review_on_a_model_is_run_by_an_agent_on_it_that_waits() -> None:
+    body = " ".join(_body(PLUGIN / "skills" / "review" / "SKILL.md").split())
+
+    assert (
+        "When `next:` names a model for it, give that instead to a fresh "
+        "general-purpose agent (`Agent` tool, never a fork) on that model: it runs the "
+        "skill with those args, waits for its result, which comes in the background, "
+        "and answers with all its findings."
+    ) in body
