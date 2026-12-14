@@ -980,25 +980,36 @@ def test_verify_offers_the_preview_for_a_criterion_only_an_observation_proves(
 
 
 @pytest.mark.parametrize("folder", ["skills", "codex-skills"])
-def test_preview_finds_the_application_again_by_the_process_listening_on_its_port(
+def test_preview_stops_only_what_it_started_never_what_its_port_leads_to(
     folder: str,
 ) -> None:
     text = " ".join((PLUGIN / folder / "preview" / "SKILL.md").read_text().split())
-    finds = re.findall(r"`(lsof [^`]*|Get-NetTCPConnection [^`]*)`", text)
+    start = text.split("2. **Start the application**", 1)[1].split("3. **Land")[0]
+    stop = text.split("6. **Stop**", 1)[1]
 
-    assert "lsof -ti tcp:PORT -sTCP:LISTEN" in finds
-    assert "Get-NetTCPConnection -LocalPort PORT -State Listen" in finds
-    assert all("LISTEN" in found.upper() for found in finds)
+    assert "what this preview started and nothing else" in start
+    assert "its process group" in start
+    assert "`taskkill /T`" in start
+    assert "`docker run -d`, the id it prints" in start
+    assert "Never what its port leads to" in start
+    assert "never stopped by its port" in stop
+    assert not re.search(r"lsof|Get-NetTCPConnection|fuser|netstat", text)
 
 
 @pytest.mark.parametrize("folder", ["skills", "codex-skills"])
-def test_preview_stops_containers_by_what_started_them_never_by_their_port(
+def test_preview_starts_containers_under_a_compose_project_of_its_own(
     folder: str,
 ) -> None:
     text = " ".join((PLUGIN / folder / "preview" / "SKILL.md").read_text().split())
-    containers = text.split("Containers:", 1)[1].split("A process started directly:")[0]
 
-    assert "`docker compose down`" in containers
-    assert "`docker stop`" in containers
-    assert "never by their port" in containers
-    assert "lsof" not in containers
+    assert "`COMPOSE_PROJECT_NAME=<repository>-preview-<N>`" in text
+    assert "a script or a skill of the project included" in text
+    assert "prevails over the compose file's `name:`" in text
+    assert "`docker compose -p NAME down`" in text
+    assert "lowercased and anything but `a-z0-9_-` made `-`" in text
+    assert "A script that names its own project" in text
+    assert "is not run" in text
+    assert "`docker compose ls` shows that project" in text
+    assert "whatever stop a skill of the project writes" in text
+    assert "`docker compose down`" not in text
+    assert "how it stops, a compose project under the variable above" in text

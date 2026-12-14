@@ -33,14 +33,19 @@ Run in the worktree of the issue's branch.
 1. **Read** `pacenotes show <N> --comments none`, `pacenotes ac <N>` and the branch's
    diff against the default branch.
 2. **Start the application** in the background, on a free port, as several worktrees
-   may run at once, so the conversation goes on; keep what stops it, by what started
-   it. Containers: their compose project or their names, stopped with
-   `docker compose down` or `docker stop`, never by their port, where Docker's own
-   proxy listens. A process started directly: its task or process id, and its port,
-   which finds it again when that id does not: only the process listening on it, never
-   one connected to it, such as the browser (`lsof -ti tcp:PORT -sTCP:LISTEN`; on
-   Windows, `Get-NetTCPConnection -LocalPort PORT -State Listen`, its
-   `OwningProcess`). The first way that applies:
+   may run at once, so the conversation goes on. Keep what stops it, what this preview
+   started and nothing else: its task, or its process group (its tree on Windows,
+   `taskkill /T`), which takes a reloader or a watcher with it; a container of
+   `docker run -d`, the id it prints; containers of compose, under a project of its
+   own, `COMPOSE_PROJECT_NAME=<repository>-preview-<N>`, lowercased and anything but
+   `a-z0-9_-` made `-`, in the environment of whatever starts them, a script or a skill
+   of the project included: it prevails over the compose file's `name:`, so the
+   person's own containers are never taken. A script that names its own project (`-p`,
+   `--project-name`, `COMPOSE_PROJECT_NAME`) is not run: say so, the person decides.
+   Once started, `docker compose ls` shows that project, else stop there and say so.
+   `docker compose -p NAME down` stops it, whatever stop a skill of the project writes.
+   Never what its port leads to: the browser connects there, and Docker's proxy listens
+   there for containers. The first way that applies:
    - a skill of the project that starts it, in <!-- assistant:claude -->`.claude/skills/`<!-- /assistant:claude --><!-- assistant:codex -->`.agents/skills/` at the root of the repository<!-- /assistant:codex -->;
 <!-- assistant:claude -->
    - the built-in `run` skill (`Skill` tool), when it is listed: it looks for such a
@@ -50,7 +55,8 @@ Run in the worktree of the issue's branch.
    - what the repository says: its `CLAUDE.md`, `AGENTS.md`, `README` and scripts
      (`package.json`, `Makefile`, `docker-compose`…).
    Started without a skill of the project, offer to keep how it starts (the command,
-   the base URL, what it needs first) as one, in the folder named above, and in the
+   the base URL, what it needs first, how it stops, a compose project under the
+   variable above) as one, in the folder named above, and in the
    other of `.claude/skills/` and `.agents/skills/` too when the repository has it: the
    next start is then the same. It is the project's, not the issue's: written in the
    main checkout (the first of `git worktree list`), never in the issue's worktree, for
@@ -74,6 +80,7 @@ Run in the worktree of the issue's branch.
    was seen; the criterion stays pending, and fixing it is the branch's work, reviewed
    by the `pacenotes:review` skill.
 6. **Stop** everything it started, by what it kept, once the person is done; its port
-   no longer answers.
+   no longer answers. Still answering: say what listens there and leave it to the
+   person, never stopped by its port.
 
 Report each point with what was seen, the criteria marked, and those left pending.
