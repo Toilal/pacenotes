@@ -1034,14 +1034,20 @@ def _squashed(number: int) -> str:
 def _holds(root: Path, base: str, head: str, number: int) -> bool:
     """Whether `base` holds change request `number`'s merge already, whatever the
     method: `head` is one of its commits, or one of its first-parent commits has the
-    subject of a squash of it and merging `head` would change none of its files. That
-    subject is looked for in the whole history, as the base merged into the branch
-    since moves where the two parted past it."""
+    subject of a squash of it. That subject is looked for in the whole history, as
+    the base merged into the branch since moves where the two parted past it."""
+    return _contains(root, base, head) or _squashed_into(root, base, number)
+
+
+def _contains(root: Path, base: str, head: str) -> bool:
     try:
         git.run(["merge-base", "--is-ancestor", head, base], root)
-        return True
     except git.GitError:
-        pass
+        return False
+    return True
+
+
+def _squashed_into(root: Path, base: str, number: int) -> bool:
     try:
         subjects = git.run(
             [
@@ -1057,30 +1063,20 @@ def _holds(root: Path, base: str, head: str, number: int) -> bool:
         )
     except git.GitError:
         return False
-    squashed = any(s.endswith(_squashed(number)) for s in subjects.splitlines())
-    return squashed and _changes_nothing(root, base, head)
+    return any(s.endswith(_squashed(number)) for s in subjects.splitlines())
 
 
-def _changes_nothing(root: Path, base: str, head: str) -> bool:
-    """Whether merging `head` into `base` leaves every file of the base as it is: read
-    into an index of its own, as every git does, where `merge-tree --write-tree`
-    needs git 2.38. A file the two changed each its own way counts as a change."""
-    with tempfile.TemporaryDirectory() as scratch:
-        index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
-        try:
-            parted = git.run(["merge-base", base, head], root).strip()
-            git.run(
-                ["read-tree", "-m", "-i", "--aggressive", parted, base, head],
-                root,
-                env=index,
-            )
-            if git.run(["ls-files", "--unmerged"], root, env=index).strip():
-                return False
-            merged = git.run(["write-tree"], root, env=index).strip()
-            kept = git.run(["rev-parse", f"{base}^{{tree}}"], root).strip()
-        except git.GitError:
-            return False
-    return merged == kept
+def _adds_nothing(there: Path, head: str) -> bool:
+    """Whether squashing `head` into the base checked out at `there` stages nothing,
+    by git's own merge, which merges the lines of a file both sides changed."""
+    git.run(["merge", "--squash", "--quiet", head], there)
+    try:
+        git.run(["diff", "--cached", "--quiet"], there)
+    except git.GitError:
+        return False
+    finally:
+        git.run(["reset", "--quiet", "--merge"], there)
+    return True
 
 
 def _merge_by(method: str, head: str, message: Sequence[str], there: Path) -> None:
@@ -1118,7 +1114,10 @@ def _merged_by_git(
         try:
             if target != base:
                 git.run(["merge", "--ff-only", "--quiet", target], there)
-            if not _holds(there, "HEAD", head, number):
+            held = _contains(there, "HEAD", head) or (
+                _squashed_into(there, "HEAD", number) and _adds_nothing(there, head)
+            )
+            if not held:
                 _merge_by(method, head, message, there)
         except git.GitError as error:
             with contextlib.suppress(git.GitError):

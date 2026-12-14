@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 
@@ -23,20 +23,12 @@ REF_RACE = re.compile(
 FETCH_WAIT = (0.5, 1, 2)
 
 
-def run(
-    args: Sequence[str],
-    cwd: Path,
-    *,
-    hooks: bool = True,
-    env: Mapping[str, str] | None = None,
-) -> str:
-    """Runs git, with these variables added to its environment; without `hooks`, none
-    of the repository's hooks runs."""
+def run(args: Sequence[str], cwd: Path, *, hooks: bool = True) -> str:
+    """Runs git; without `hooks`, none of the repository's hooks runs."""
     unhooked = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
     done = subprocess.run(
         ["git", *unhooked, *args],
         cwd=cwd,
-        env={**os.environ, **env} if env else None,
         capture_output=True,
         encoding="utf-8",
         errors="replace",

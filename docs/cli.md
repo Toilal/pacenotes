@@ -239,8 +239,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   an `origin`, origin has it: a refused push puts the base back as it was, says so,
   and records nothing. Run again, `merge` goes on from where it stopped: a base
   that holds the merge already (the branch is in it, or a commit of its own ends with
-  `(change request N)` and merging the branch would change none of its files) is not merged again, whatever the method, nor counted behind;
-  it is pushed, then recorded.
+  `(change request N)`) is not counted behind, nor merged again when the branch is in
+  it or squashing the branch into it adds nothing, whatever the method; it is pushed,
+  then recorded.
 - **No checks**: the files run no CI; `checks` says so and succeeds: the tests run where
   the change is built.
 - **With or without a remote**: with an `origin`, `pr` pushes the branch, `merge` brings

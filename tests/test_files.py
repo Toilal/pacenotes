@@ -992,22 +992,38 @@ def test_only_a_squash_of_this_change_request_is_its_merge(repo: Path) -> None:
     ]
 
 
-def test_a_squash_subject_is_no_merge_of_a_branch_whose_files_it_lacks(
-    repo: Path,
+def test_a_squash_stopped_after_git_is_seen_once_the_base_changed_its_files_since(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    git.run(["switch", "--quiet", "-c", "feat-1"], repo)
-    (repo / "one.txt").write_text("one\n", encoding="utf-8")
-    git.run(["add", "one.txt"], repo)
-    git.run(["commit", "--quiet", "-m", "feat: one"], repo)
-    git.run(["switch", "--quiet", "main"], repo)
-    (repo / "one.txt").write_text("other\n", encoding="utf-8")
-    git.run(["add", "one.txt"], repo)
-    git.run(["commit", "--quiet", "-m", "feat: older (change request 2)"], repo)
-    git.run(
-        ["commit", "--quiet", "--allow-empty", "-m", "feat: x (change request 3)"], repo
-    )
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    lines = [f"line {n}\n" for n in range(10)]
+    (root / "a.txt").write_text("".join(lines), encoding="utf-8")
+    git.run(["add", "a.txt"], root)
+    git.run(["commit", "--quiet", "-m", "feat: a"], root)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    lines[2] = "line two\n"
+    (tree / "a.txt").write_text("".join(lines), encoding="utf-8")
+    git.run(["commit", "--quiet", "-am", "feat: line two"], tree)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    folder = root / files.FOLDER
+    with monkeypatch.context() as failed:
+        _record_fails(failed)
+        assert main(["merge", "1", "--method", "squash"]) == 1
+    lines[9] = "line nine\n"
+    (root / "a.txt").write_text("".join(lines), encoding="utf-8")
+    git.run(["commit", "--quiet", "-am", "feat: line nine"], root)
+    later = git.head(root)
+    assert Files(folder).behind(2) == 0
 
-    assert [files._holds(repo, "main", "feat-1", n) for n in (2, 3)] == [False, False]
+    assert main(["merge", "1", "--method", "squash"]) == 0
+
+    assert git.head(root) == later
+    assert not git.dirty(root)
+    squash_msg = git.run(["rev-parse", "--git-path", "SQUASH_MSG"], root).strip()
+    assert not (root / squash_msg).exists()
+    assert Files(folder)._one_change(2).state == "merged"
 
 
 def test_a_squash_stopped_after_git_takes_what_the_branch_gained_since(
