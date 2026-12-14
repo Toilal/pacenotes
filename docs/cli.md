@@ -566,7 +566,9 @@ against the default branch, titled as the issue, its description on the
 [pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
 With the pull request open, pushes and updates its title or description when given, and
 adds a missing `Closes #NUMBER`: it reads the issue first, refuses one it cannot read
-and changes nothing then, and says that the pull request now also closes it.
+and changes nothing then, and says that the pull request now also closes it. A closing
+line naming the issue by its own link, as the host gives it, closes it as `#NUMBER`
+does; a link to an issue of another repository, or of another number, does not.
 
 - **`--fill ID=FILE`** writes a section and keeps the others, what was changed by hand
   included; one the description lacks is added where the template has it. The root cause
@@ -740,7 +742,8 @@ GitLab, a pipeline without a job (as a broken `.gitlab-ci.yml` leaves it) is one
 pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
 ```
 
-Merges the current branch's pull request (or `--pr`), which must close the issue, once
+Merges the current branch's pull request (or `--pr`), which must close the issue
+(`Closes #NUMBER`, or the issue's own link), once
 every acceptance criterion of the issue, and of each other open issue it closes, is
 verified or deferred and matches its seal when the issue has one (any of them is
 given, once for the pull request; one that holds it is named, a criterion changed since

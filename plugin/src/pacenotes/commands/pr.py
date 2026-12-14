@@ -145,17 +145,20 @@ def run(args: argparse.Namespace, host: Host) -> int:
     found = host.change_requests(branch)
     number = args.number
     base = found[0].base if found else default
-    adding = bool(found) and not description.closes(found[0].body, number)
-    issue = _closable(host, number, found[0]) if adding else None
-    if issue is None and (contents or not found):
+    pull = found[0] if found else None
+    issue = None
+    if pull is not None and not description.closes(pull.body, number):
+        issue = _closable(host, number, pull)
+    elif contents or pull is None or (given and not description.closes(given, number)):
         issue = host.issue(number)
+    address = issue.url if issue else ""
     inherits = Inherits(host.inherited)
 
     def written(current: str) -> str:
         body = current.replace("\r\n", "\n") if given is None else given
         if contents or (given is None and not found):
             body = _filled(body, contents, issue, root, host.layout, inherits)
-        body = with_closes(body, number)
+        body = with_closes(body, number, address)
         writes = contents or given is not None
         return description.signed(body, git.head(root)) if writes else body
 
@@ -177,7 +180,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(
             f"{host.words.of(pull.number)} {', '.join(done) or 'as it was'}: {pull.url}"
         )
-        if changed and not description.closes(current, number):
+        if changed and not description.closes(current, number, address):
             print(f"{host.words.of(pull.number)} now also closes #{number}")
     else:
         title = args.title or (issue.title if issue else "")

@@ -262,6 +262,50 @@ def test_closes_reads_the_keywords_github_reads() -> None:
     assert with_closes("Closes #7", 7) == "Closes #7"
 
 
+ISSUE_7 = "https://github.com/o/r/issues/7"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"Closes {ISSUE_7}",
+        f"Fixes: {ISSUE_7}.",
+        f"- resolves {ISSUE_7}, closes #8",
+    ],
+)
+def test_closes_reads_the_issues_own_link(line: str) -> None:
+    assert closes(f"What.\n\n{line}\n", 7, ISSUE_7)
+    assert with_closes(f"What.\n\n{line}\n", 7, ISSUE_7) == f"What.\n\n{line}\n"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Closes https://github.com/other/r/issues/7",
+        "Closes https://github.com/o/r/issues/70",
+        f"Closes {ISSUE_7}/files",
+        f"Closes {ISSUE_7}0",
+        f"`Closes {ISSUE_7}`",
+    ],
+)
+def test_closes_reads_no_other_link_as_the_issues(line: str) -> None:
+    assert not closes(line, 7, ISSUE_7)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "",
+        ".pacenotes/issues/7.md",
+        "https://github.com/o/r/issues/70",
+        "https://github.com/o/r/pull/7",
+    ],
+)
+def test_closes_reads_no_address_but_a_link_to_the_issue(address: str) -> None:
+    assert not closes(f"Closes {ISSUE_7}", 7, address)
+    assert not closes(f"Closes {address}", 7, address)
+
+
 def test_pr_pushes_and_opens_a_draft_closing_the_issue(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -545,6 +589,37 @@ def test_merge_refuses_a_pr_that_does_not_close_the_issue(
 
     assert "does not close #7: `pacenotes pr 7` adds" in capsys.readouterr().err
     assert not any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Closes https://github.com/other/r/issues/7",
+        "Closes https://github.com/o/r/issues/70",
+    ],
+)
+def test_merge_refuses_a_pr_closing_another_issue_by_its_link(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], body: str
+) -> None:
+    _merge_world(fake_gh, fake_git, body=body)
+    fake_gh.on("issue", "view", returns={**_issue(body=ACCEPTED)})
+
+    assert main(["merge", "7"]) == 1
+
+    assert "does not close #7" in capsys.readouterr().err
+    assert not any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
+
+
+def test_merge_takes_a_pr_closing_the_issue_by_its_link(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge_world(fake_gh, fake_git, body=f"What.\n\nCloses {ISSUE_7}\n")
+    fake_gh.on("issue", "view", returns={**_issue(body=ACCEPTED)})
+
+    main(["merge", "7"])
+
+    assert "does not close" not in capsys.readouterr().err
+    assert any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
 
 
 def test_merge_stops_on_a_rule_that_holds_the_pr(
@@ -940,6 +1015,29 @@ def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
     assert fake_gh.body_files == ["What.\n\nCloses #7\n"]
     out = capsys.readouterr().out
     assert out.startswith("PR #9 pushed, body updated: u\nPR #9 now also closes #7\n")
+
+
+def test_pr_leaves_an_open_one_closing_the_issue_by_its_link_as_it_is(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("push")
+    fake_git.on("fetch")
+    fake_git.on("log", returns="feat: trips\n")
+    fake_gh.on("api", returns=REPO)
+    fake_gh.on("repo", "view", returns=VIEW)
+    body = f"What.\n\nCloses {ISSUE_7}\n"
+    fake_gh.on("pr", "view", returns={"body": body})
+    listed = {"number": 9, "url": "u", "baseRefName": "develop", "body": body}
+    fake_gh.on("pr", "list", returns=[listed])
+    fake_gh.on("issue", "view", "7", returns=_issue())
+
+    assert main(["pr", "7"]) == 0
+
+    assert not any(call[:2] == ["pr", "edit"] for call in fake_gh.calls)
+    out = capsys.readouterr().out
+    assert out.startswith("PR #9 pushed: u\n")
+    assert "now also closes" not in out
 
 
 def test_pr_refuses_to_close_an_issue_it_cannot_read_and_changes_nothing(

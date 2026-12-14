@@ -260,6 +260,27 @@ def test_a_branchs_pull_request_for_something_else_is_not_the_issues(
     assert found.number == 12
 
 
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (f"Closes {REPO}/issues/7", 9),
+        ("Closes https://github.com/other/r/issues/7", 12),
+        (f"Closes {REPO}/issues/70", 12),
+    ],
+)
+def test_a_branchs_pull_request_closing_the_issue_by_its_link_is_the_issues(
+    host: Host, body: str, expected: int
+) -> None:
+    host.pulls[12] = {"state": "OPEN", "mergedAt": None}
+    host.unlinked = {9}
+    host.bodies = {9: body}
+
+    found = pull_request(7, issue_of(host._issue("7")), GitHub(None))
+
+    assert found
+    assert found.number == expected
+
+
 def test_a_pull_request_linked_by_hand_is_the_branchs(host: Host) -> None:
     host.pulls[12] = {"state": "OPEN", "mergedAt": None}
     host.bodies = {9: "What and why."}

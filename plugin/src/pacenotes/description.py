@@ -15,7 +15,8 @@ CAUSE = "cause"
 CLOSES = "<!-- pacenotes:closes -->"
 WRITTEN = re.compile(r"\A<!-- pacenotes:written ([0-9a-f]{40}) -->[ \t]*\n?")
 KEYWORD = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
-ISSUE = r"(?:(?:[\w.-]+/[\w.-]+)?#\d*|https?://[^\s,]+/issues/\d+)"
+LINK = r"https?://[^\s,]+/issues/\d+"
+ISSUE = rf"(?:(?:[\w.-]+/[\w.-]+)?#\d*|{LINK})"
 CLOSING_LINE = re.compile(
     rf"^[ \t]*(?:[-*][ \t]+)?{KEYWORD}:?[ \t]+{ISSUE}"
     rf"(?:[ \t,.;&]+(?:(?:and[ \t]+)?{KEYWORD}:?[ \t]+)?{ISSUE})*[ \t,.;]*$",
@@ -80,18 +81,24 @@ def whole(text: str, where: str) -> str:
     return text
 
 
-def closes(body: str, number: int) -> bool:
+def closes(body: str, number: int, address: str = "") -> bool:
+    """Whether a closing keyword names the issue: by `#N`, or by `address`, the issue's
+    own link as its host gives it, when it is a `LINK` to that number. A link into
+    another repository names another issue."""
     plain = _plain(body.replace("\r\n", "\n"))
-    return re.search(rf"\b{KEYWORD}:?\s+#{number}\b", plain, re.I) is not None
+    named = rf"#{number}\b"
+    if re.fullmatch(LINK, address) and address.endswith(f"/{number}"):
+        named = rf"(?:{named}|{re.escape(address)}(?=[.,;)]*(?:\s|$)))"
+    return re.search(rf"\b{KEYWORD}:?\s+{named}", plain, re.I) is not None
 
 
-def with_closes(body: str, number: int) -> str:
+def with_closes(body: str, number: int, address: str = "") -> str:
     """The description closing that issue: its `Closes #` completed, else one added."""
     blanks = list(UNNUMBERED.finditer(_plain(body)))
     if blanks:
         end = blanks[-1].end(1)
         return f"{body[:end]}{number}{body[end:].lstrip(' ')}"
-    if closes(body, number):
+    if closes(body, number, address):
         return body
     body = body.strip("\n")
     return (f"{body}\n\n" if body else "") + f"Closes #{number}\n"

@@ -188,12 +188,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
         raise HostError(
             f"{host.words.of(number)} is closed without being merged: {url}"
         )
-    if not closes(pr.body, args.number):
+    issue = host.issue(args.number, comments=True)
+    if not closes(pr.body, args.number, issue.url):
         raise HostError(
             f"{host.words.of(number)} does not close #{args.number}: "
             f"`pacenotes pr {args.number}` adds `Closes #{args.number}`"
         )
-    issue = host.issue(args.number, comments=True)
     reviewed = review_place.load(issue, pr, args.repo)
     unclean = reviewed.blocking()
     if unclean and state != MERGED and not args.force:
