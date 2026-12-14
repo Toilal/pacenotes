@@ -989,3 +989,16 @@ def test_preview_finds_the_application_again_by_the_process_listening_on_its_por
     assert "lsof -ti tcp:PORT -sTCP:LISTEN" in finds
     assert "Get-NetTCPConnection -LocalPort PORT -State Listen" in finds
     assert all("LISTEN" in found.upper() for found in finds)
+
+
+@pytest.mark.parametrize("folder", ["skills", "codex-skills"])
+def test_preview_stops_containers_by_what_started_them_never_by_their_port(
+    folder: str,
+) -> None:
+    text = " ".join((PLUGIN / folder / "preview" / "SKILL.md").read_text().split())
+    containers = text.split("Containers:", 1)[1].split("A process started directly:")[0]
+
+    assert "`docker compose down`" in containers
+    assert "`docker stop`" in containers
+    assert "never by their port" in containers
+    assert "lsof" not in containers
