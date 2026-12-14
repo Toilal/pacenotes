@@ -78,6 +78,7 @@ def test_setup_keeps_the_issues_in_files_whatever_the_remote(
 
     assert main(["new", "bug", "--title", "Trips on the map"]) == 0
     assert "#1 .pacenotes/issues/1-trips-on-the-map.md" in capsys.readouterr().out
+    assert main(["setup", "--files", "--apply"]) == 0
 
 
 OWN_LINES = [files.IGNORED, "/.pacenotes/prototype/"]
@@ -196,7 +197,6 @@ def test_setup_files_commits_both_lines_together(
     ]
     assert changed == [f"+{line}" for line in OWN_LINES]
     assert git.run(["status", "--porcelain", "--", ".gitignore"], root) == ""
-    assert main(["setup", "--files", "--apply"]) == 0
 
 
 def test_without_host_files_the_host_is_chosen_as_before(repo: Path) -> None:
