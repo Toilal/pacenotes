@@ -407,7 +407,7 @@ class Files:
         with self._locked():
             stored = self._one(number)
             change(stored)
-            self._save([stored], f"#{number}: {message}")
+            self._save([stored], _issue_subject(number, message))
 
     def _highest(self) -> int:
         """The highest number given, a deleted issue's included: in the folder, or in
@@ -431,7 +431,7 @@ class Files:
             stored = _Stored(path, number, title, OPEN, list(labels), [], now, now)
             stored.body = body
             self._write(path, self._text(stored))
-            self._commit([path], f"#{number}: opened, {title}")
+            self._commit([path], _issue_subject(number, f"opened, {title}"))
         return self._issue(stored, {}, {})
 
     def edit_body(self, number: int, body: str) -> None:
@@ -730,7 +730,7 @@ class Files:
             texts[stored.path] = self._text(stored)
         for path, text in texts.items():
             self._write(path, text)
-        self._commit(list(texts), f"{self.words.of(change.number)}: {message}")
+        self._commit(list(texts), _change_subject(change.number, message))
 
     def change_requests(
         self, branch: str, *, closed: bool = False
@@ -909,7 +909,7 @@ class Files:
             taken = [int(p.stem) for p in folder.glob("*.md") if p.stem.isdigit()]
             path = folder / f"{max(taken, default=0) + 1}.md"
             self._write_comment(path, self._user(), _now(), body)
-            self._commit([path], f"{self.words.of(number)}: comment")
+            self._commit([path], _change_subject(number, "comment"))
         return self._address(path)
 
     def _write_comment(self, path: Path, author: str, created: str, body: str) -> None:
@@ -933,13 +933,13 @@ class Files:
             data, _ = self._front(path)
             author = str(data.get("author") or "")
             self._write_comment(path, author, str(data.get("created") or ""), body)
-            self._commit([path], f"{self.words.of(number)}: comment edited")
+            self._commit([path], _change_subject(number, "comment edited"))
 
     def delete_comment(self, comment: Comment) -> None:
         path, number = self._commented(comment)
         with self._locked():
             path.unlink()
-            self._commit([path], f"{self.words.of(number)}: comment deleted")
+            self._commit([path], _change_subject(number, "comment deleted"))
 
     def checks(self, number: int) -> list[Check] | None:
         return []
@@ -1021,6 +1021,19 @@ def _checkout_of(root: Path, branch: str) -> Path | None:
         if f"branch refs/heads/{branch}" in entry:
             return Path(entry[0].removeprefix("worktree "))
     return None
+
+
+def _issue_subject(number: int, told: str) -> str:
+    """The subject of an issue's commit on the issues' branch. It never says `#N`, as
+    printed: once that branch is pushed, the remote's host would read it as one of its
+    own."""
+    return f"issue {number}: {told}"
+
+
+def _change_subject(number: int, told: str) -> str:
+    """The subject of a change request's commit on the issues' branch, without `#N`
+    for the same reason."""
+    return f"change request {number}: {told}"
 
 
 def _squashed(number: int) -> str:

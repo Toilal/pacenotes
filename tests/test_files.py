@@ -507,7 +507,7 @@ def test_each_change_is_one_commit_of_the_issues_branch_alone(repo: Path) -> Non
 
     host.label(opened.number, add=["size:S"])
 
-    assert _log(folder) == ["#1: labels +size:S", *before]
+    assert _log(folder) == ["issue 1: labels +size:S", *before]
     touched = git.run(["show", "--format=", "--name-only", "HEAD"], folder).split()
     assert touched == ["1-one.md"]
     assert git.head(repo) == head
@@ -575,7 +575,7 @@ def test_the_codes_commit_hooks_do_not_run_on_the_issues_branch(
 
     Files(folder).open_issue("One", "", [])
 
-    assert _log(folder)[0] == "#1: opened, One"
+    assert _log(folder)[0] == "issue 1: opened, One"
     assert git.run(["status", "--porcelain"], folder) == ""
     assert list(marks.iterdir()) == []
 
@@ -590,7 +590,7 @@ def test_hooks_named_by_the_repositorys_hooks_path_do_not_run_on_the_issues(
 
     Files(folder).open_issue("One", "", [])
 
-    assert _log(folder)[0] == "#1: opened, One"
+    assert _log(folder)[0] == "issue 1: opened, One"
     assert list(marks.iterdir()) == []
 
 
@@ -962,6 +962,39 @@ def test_a_merge_pushed_to_origin_names_none_of_the_files_numbers(
     assert "Trips are listed." in message
     assert re.search(r"#\d", message) is None
     assert Files(root / files.FOLDER).issue(1).state == "closed"
+
+
+def test_the_issues_branch_names_none_of_its_numbers_as_the_hosts_do(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    out = capsys.readouterr().out
+    folder = root / files.FOLDER
+    host = Files(folder)
+    (review,) = host.change_request(2).comments
+    host.edit_comment(review, "edited")
+    host.delete_comment(host.change_request(2).comments[0])
+
+    subjects = _log(folder)
+
+    assert [s for s in subjects if re.search(r"#\d", s)] == []
+    for subject in (
+        "issue 1: opened, Trips",
+        "issue 1: labels +status:doing -status:ready",
+        "change request 2: opened, feat-1-trips",
+        "change request 2: comment",
+        "change request 2: comment edited",
+        "change request 2: comment deleted",
+        "change request 2: merged (squash)",
+    ):
+        assert subject in subjects
+    assert "change request #2 merged (squash)" in out
+    assert "#1 closed" in out
 
 
 def test_a_merge_with_the_base_checked_out_nowhere_uses_a_worktree_of_its_own(

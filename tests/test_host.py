@@ -894,15 +894,15 @@ class FilesWorld:
             ).split()
             if subject.endswith(" on issues"):
                 continue
-            if match := re.fullmatch(r"change request #(\d+): (.*)", subject):
+            if match := re.fullmatch(r"change request (\d+): (.*)", subject):
                 found.extend(self._changed(sha, int(match[1]), match[2], changed))
-            elif match := re.fullmatch(r"#(\d+): opened, (.*)", subject):
+            elif match := re.fullmatch(r"issue (\d+): opened, (.*)", subject):
                 stored = self.files._read(self.folder / changed[0])
                 found.append(("open", match[2], stored.labels, stored.body))
-            elif match := re.fullmatch(r"#(\d+): body", subject):
+            elif match := re.fullmatch(r"issue (\d+): body", subject):
                 text = self._at(sha, changed[0])
                 found.append(("body", int(match[1]), text.split("---\n", 2)[2]))
-            elif match := re.fullmatch(r"#(\d+): (labels|waits on) (.*)", subject):
+            elif match := re.fullmatch(r"issue (\d+): (labels|waits on) (.*)", subject):
                 what = "label" if match[2] == "labels" else "wait"
                 for sign in "+-":
                     names = [w[1:] for w in match[3].split() if w[0] == sign]
