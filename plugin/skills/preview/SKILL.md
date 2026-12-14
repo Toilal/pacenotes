@@ -31,7 +31,8 @@ Run in the worktree of the issue's branch.
    diff against the default branch.
 2. **Start the application** in the background, on a free port, as several worktrees
    may run at once, so the conversation goes on; keep what stops it, its task or its
-   process id. The first way that applies:
+   process id, and its port, which finds it again when that id does not (`lsof -ti
+   tcp:PORT`). The first way that applies:
    - a skill of the project that starts it, in `.claude/skills/`;
    - the built-in `run` skill (`Skill` tool), when it is listed: it looks for such a
      skill of the project too, else starts the application by its kind (CLI, server,
@@ -48,8 +49,9 @@ Run in the worktree of the issue's branch.
 3. **Land on the change**: from the issue's `screens` section and the routes and files
    the diff touches, the exact entry point. A web application's page opens in the
    person's browser at its URL, with the system's opener (`xdg-open` on Linux, `open` on
-   macOS, `start` on Windows); with no graphical session (on Linux, neither `DISPLAY`
-   nor `WAYLAND_DISPLAY`), the URL is printed instead. A CLI: the command to paste. An
+   macOS, `start` on Windows), its URL also given as a link, since an opener run from a
+   sandbox can succeed with no window showing; with no graphical session (on Linux,
+   neither `DISPLAY` nor `WAYLAND_DISPLAY`), the link alone. A CLI: the command to paste. An
    API: the request ready to send.
 4. **List what to check**, in the issue's language, one point a line, each saying what
    to do and what must show: first the pending criteria only an observation proves,
@@ -61,6 +63,7 @@ Run in the worktree of the issue's branch.
    a code span, so that the issue shows it as an observation. One that fails: say what
    was seen; the criterion stays pending, and fixing it is the branch's work, reviewed
    by the `pacenotes:review` skill.
-6. **Stop** everything it started, by what it kept, once the person is done.
+6. **Stop** everything it started, by what it kept, once the person is done; its port
+   no longer answers.
 
 Report each point with what was seen, the criteria marked, and those left pending.
