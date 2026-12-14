@@ -2313,3 +2313,20 @@ def test_the_brief_runs_the_cli_for_the_assistant_it_was_given_for(
     [file] = re.findall(r"`(\S+\.json)`", out)
     assert f"\n/opt/bin/pacenotes{told} review 7 pass {file}\n" in out
     assert f"`/opt/bin/pacenotes{told} show 7 --comments none`" in out
+
+
+def test_a_model_claude_code_does_not_run_is_refused_before_the_review_writes(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    _configured(tmp_path, "review: {analysis: {next: {model: sol}}}\n")
+    _world(fake_gh, fake_git, _comment(_fixed_once()))
+    native = tmp_path / "native.json"
+    native.write_text(json.dumps(FOUND[:1]))
+
+    assert main(["review", "7", "brief", str(native), *AT]) == 1
+
+    assert fake_gh.body_files == []
+    assert "review.analysis.next.model: 'sol' is no model" in capsys.readouterr().err

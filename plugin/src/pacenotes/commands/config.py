@@ -10,6 +10,7 @@ from pacenotes.config import (
     KEYS,
     MODEL_ALLOWED,
     Config,
+    ConfigError,
     at,
     checkout,
     of_repository,
@@ -33,11 +34,19 @@ def run(args: argparse.Namespace, host: Host) -> int:
     def of(name: str) -> Config:
         return repository if name in REPOSITORY_KEYS else in_force
 
+    refused: list[str] = []
+
     def value(name: str) -> Any:
-        """A model for the assistant running the command, as the steps name it."""
+        """A model for the assistant running the command, as the steps name it; one
+        it does not run is said, the other keys still shown."""
         if BY_NAME[name].allowed != MODEL_ALLOWED:
             return of(name).get(name)
-        chosen = model(of(name), name, args.assistant)
+        try:
+            chosen = model(of(name), name, args.assistant)
+        except ConfigError as error:
+            refused.append(name)
+            sys.stderr.write(f"pacenotes: {error}\n")
+            return None
         if chosen.why:
             sys.stderr.write(f"pacenotes: {name}: {chosen.why}\n")
         return chosen.name
@@ -68,10 +77,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 indent=2,
             )
         )
-        return 0
+        return 1 if refused else 0
     if args.key in BY_NAME:
         print(_shown(value(args.key)))
-        return 0
+        return 1 if refused else 0
     width = max(map(len, names))
     values = {name: _shown(value(name)) for name in names}
     value_width = max(map(len, values.values()))
@@ -84,4 +93,4 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 f" (not read from {shown.ignored[name]}: only a personal file sets it)"
             )
         print(line)
-    return 0
+    return 1 if refused else 0

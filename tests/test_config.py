@@ -688,3 +688,17 @@ def test_config_gives_the_models_of_the_assistant_running_it(
     assert main([*assistant, "config", "--json"]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert {name: printed[name]["value"] for name in shown} == shown
+
+
+@pytest.mark.parametrize("json_", [[], ["--json"]])
+def test_a_model_claude_code_does_not_run_hides_no_other_key(
+    home: Path, capsys: pytest.CaptureFixture[str], json_: list[str]
+) -> None:
+    _personal(home, "audit: {model: sol}\nmerge: {method: squash}\n")
+
+    assert main(["config", *json_]) == 1
+
+    out, err = capsys.readouterr()
+    assert "squash" in out
+    assert "review.passes" in out
+    assert "audit.model: 'sol' is no model Claude Code runs" in err

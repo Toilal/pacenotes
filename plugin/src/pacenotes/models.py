@@ -50,6 +50,14 @@ def model(config: Config, key: str, assistant: str) -> Model:
     return newest(value) if FAMILY.fullmatch(value) else Model(value)
 
 
+def check(config: Config, assistant: str, *keys: str) -> None:
+    """Refuses, before a command writes anything, a model Claude Code does not run;
+    Codex's are only found when used."""
+    if assistant == CLAUDE:
+        for key in keys:
+            model(config, key, assistant)
+
+
 def newest(family: str) -> Model:
     """The model of that family with the highest version among those Codex lists."""
     try:

@@ -16,7 +16,7 @@ from pacenotes.config import for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
 from pacenotes.links import review_links
-from pacenotes.models import CLAUDE, model, native_review, unresolved
+from pacenotes.models import CLAUDE, check, model, native_review, unresolved
 from pacenotes.review import (
     CAP,
     CLEAN,
@@ -40,6 +40,11 @@ from pacenotes.schema import SIZE_PREFIX
 from pacenotes.templates import language_of, said
 
 NATIVE_OPTIONS = "--include-nits --include-pre-existing"
+MODEL_KEYS = (
+    "review.native.model",
+    "review.analysis.first.model",
+    "review.analysis.next.model",
+)
 OR_DISMISS = "or dismiss ID --reason PROOF"
 _LEFT = "the review on the issue is left there, the one on {} is another review"
 # What the reviewer keeps and looks for: the first pass finds the defects of the branch,
@@ -587,6 +592,7 @@ def _check(
 
 def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, action = args.number, args.repo, args.action
+    check(for_checkout(repo), args.assistant, *MODEL_KEYS)
     rule = inputs.read(args.rule, "--rule") if action == "check" else ""
     given = args.file if action in ("pass", "brief") else None
     text = inputs.read(given, f"{action} FILE") if given else ""
