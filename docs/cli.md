@@ -310,8 +310,9 @@ pacenotes show NUMBER [--comments {all,none}] [--json]
 An issue in one read: its kind, priority, size, status and other labels, its language,
 the open issues it waits on (`waits on #2`), its readiness boxes, the pull request that
 closes it and where its review stands, who holds it when it is being built (`held by:`,
-as `next` says it; `held_by` in `--json`, `null` otherwise), its
-sections without their hints (the empty ones only named), and its comments unless
+as `next` says it; `held_by` in `--json`, `null` otherwise), whether its acceptance
+criteria match their seal or which changed since (`seal:`; `seal` in `--json`, empty
+when the issue has none), its sections without their hints (the empty ones only named), and its comments unless
 `--comments none`. An issue on no template is printed as it is.
 
 It ends with `next:`, the skill to run now (its name, without `pacenotes:`) and why, from the first case that holds: the
@@ -320,7 +321,8 @@ nothing; neither `status:ready` nor `status:doing`,
 `refine`; no acceptance section, `refine`; `status:ready` or no review pass yet,
 `implement`; the review not
 clean (a finding open, a minor one included, a pass under way, fixes not reviewed again),
-`review`; the acceptance holding the merge back, `verify`; otherwise
+`review`; the acceptance holding the merge back, a criterion pending or changed since
+its seal, `verify`; otherwise
 `merge`. A review that cannot be read gives no skill. `--json` gives it as
 `"next": {"skill": ..., "why": ...}`, `skill` `null` when there is none to run.
 
@@ -421,7 +423,8 @@ On the issue, an emoji says the [kind of proof](templates.md#acceptance-criteria
 a test (`path/to/file.ext::name`) links to its line in the checkout's commit, which
 must be on the host. `--format` puts lines written by hand (`AC-1 When…`, a list item, a
 sentence) and proofs written `proof: …` in pacenotes' format. `--json` adds what keeps
-the issue from being merged (`blocking`). On a sealed issue, a `seal:` line says
+the issue from being merged (`blocking`), whether it is sealed (`sealed`) and the
+criteria changed since (`changed_since_seal`). On a sealed issue, a `seal:` line says
 whether the criteria still match their seal, else which were reworded, added and
 removed since; marking a criterion keeps the seal.
 
