@@ -398,7 +398,7 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_git.on("fetch")
     fake_git.on("log", returns="a\tfeat: x\n")
     fake_git.on("push")
-    fake_git.on("worktree", "list", returns="worktree /repo\nHEAD abc\n")
+    fake_git.on("worktree", "list", returns="worktree /repo\0HEAD abc\0\0")
     fake_git.on("pull")
     fake_gh.on("api", returns=REPO)
     fake_gh.on("repo", "view", returns=VIEW)
@@ -1009,7 +1009,7 @@ def test_merge_removes_the_prototype_of_the_issue_it_closes(
 ) -> None:
     monkeypatch.setattr("time.sleep", lambda _: None)
     _merge_world(fake_gh, fake_git)
-    fake_git.on("worktree", "list", returns=f"worktree {tmp_path}\nHEAD abc\n")
+    fake_git.on("worktree", "list", returns=f"worktree {tmp_path}\0HEAD abc\0\0")
     fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
     fake_gh.on("issue", "edit")
     kept = tmp_path / ".pacenotes" / "prototype" / "8"
@@ -1033,7 +1033,7 @@ def test_merge_goes_on_with_its_cleanup_when_a_prototype_cannot_be_removed(
     tmp_path: Path,
 ) -> None:
     _merge_world(fake_gh, fake_git)
-    fake_git.on("worktree", "list", returns=f"worktree {tmp_path}\nHEAD abc\n")
+    fake_git.on("worktree", "list", returns=f"worktree {tmp_path}\0HEAD abc\0\0")
     fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
     fake_gh.on("issue", "edit")
     (tmp_path / ".pacenotes" / "prototype" / "7").mkdir(parents=True)

@@ -64,7 +64,7 @@ def main_checkout(cwd: Path) -> Path:
     clone, which has none, the worktree on the bare repository's `HEAD` branch, else
     the first one listed: git lists them by path, so the first changes as worktrees
     are added, while the default branch's stays."""
-    first, *others = _worktrees(cwd)
+    first, *others = worktrees(cwd)
     if "bare" not in first:
         return _worktree_path(first)
     trees = [entry for entry in others if _worktree_path(entry).is_dir()]
@@ -78,7 +78,7 @@ def main_checkout(cwd: Path) -> Path:
 def default_branch(cwd: Path) -> str:
     """The branch the checkout plays as the default one: a bare clone's `HEAD` branch,
     else the main checkout's, wherever `cwd` is."""
-    first = _worktrees(cwd)[0]
+    first = worktrees(cwd)[0]
     if "bare" not in first:
         return branch(_worktree_path(first))
     name = _head_branch(_worktree_path(first)).removeprefix("refs/heads/")
@@ -87,9 +87,23 @@ def default_branch(cwd: Path) -> str:
     return name
 
 
-def _worktrees(cwd: Path) -> list[list[str]]:
-    listed = run(["worktree", "list", "--porcelain"], cwd).split("\n\n")
-    return [entry.splitlines() for entry in listed if entry.strip()]
+def worktrees(cwd: Path) -> list[list[str]]:
+    """The repository's worktrees, each the lines git lists it with, its path whole:
+    `-z` keeps a newline in a path, read without it from a git older than 2.36."""
+    try:
+        listed = run(["worktree", "list", "--porcelain", "-z"], cwd)
+    except GitError as error:
+        if "unknown switch" not in str(error):
+            raise
+        plain = run(["worktree", "list", "--porcelain"], cwd).split("\n\n")
+        return [entry.splitlines() for entry in plain if entry.strip()]
+    entries: list[list[str]] = [[]]
+    for field in listed.split("\0"):
+        if field:
+            entries[-1].append(field)
+        elif entries[-1]:
+            entries.append([])
+    return [entry for entry in entries if entry]
 
 
 def _worktree_path(entry: list[str]) -> Path:

@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes import git
+from pacenotes import files, git, sessions
+
+from .conftest import FakeGit
 
 RACES = [
     "error: cannot lock ref 'refs/remotes/origin/develop': is at 1a2b",
@@ -181,3 +183,50 @@ def test_a_bare_clones_locked_worktree_whose_folder_is_gone_is_never_its_main_ch
     shutil.rmtree(tmp_path / "aa")
 
     assert git.main_checkout(tmp_path / "zz") == tmp_path / "zz"
+
+
+@pytest.mark.spawns
+def test_paths_holding_a_newline_are_read_whole_by_every_reader_of_the_worktrees(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    main = tmp_path / "ma\nin"
+    other = tmp_path / "ot\nher"
+    _real_git(tmp_path, "clone", "-q", str(bare_clone), str(main))
+    _real_git(main, "worktree", "add", "-q", "-b", "x", str(other))
+
+    assert git.main_checkout(other) == main
+    assert git.default_branch(other) == "develop"
+    assert files._checkout_of(other, "x") == other
+    assert [(each.folder, each.branch) for each in sessions.worktrees(other)] == [
+        (main, "develop"),
+        (other, "x"),
+    ]
+
+
+@pytest.mark.spawns
+def test_a_worktree_whose_path_holds_a_blank_line_is_one_entry_with_its_branch(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    develop = tmp_path / "zz\n\ndevelop"
+    _real_git(bare_clone, "worktree", "add", "-q", str(develop), "develop")
+    _real_git(bare_clone, "worktree", "add", "-q", "-b", "f", str(tmp_path / "aa"))
+
+    assert git.main_checkout(tmp_path / "aa") == develop
+    assert files._checkout_of(tmp_path / "aa", "develop") == develop
+
+
+def test_a_git_that_refuses_z_has_its_worktrees_read_without_it(
+    fake_git: FakeGit,
+) -> None:
+    fake_git.on("worktree", "list", "--porcelain", "-z", fails="unknown switch `z'")
+    fake_git.on(
+        "worktree", "list", "--porcelain",
+        returns="worktree /r\nHEAD abc\nbranch refs/heads/main\n\n"
+        "worktree /w\nHEAD abc\nbranch refs/heads/x\n\n",
+    )  # fmt: skip
+
+    assert git.worktrees(Path("/r")) == [
+        ["worktree /r", "HEAD abc", "branch refs/heads/main"],
+        ["worktree /w", "HEAD abc", "branch refs/heads/x"],
+    ]
+    assert git.main_checkout(Path("/w")) == Path("/r")

@@ -141,8 +141,7 @@ class Worktree:
 
 def worktrees(cwd: Path) -> list[Worktree]:
     found: list[Worktree] = []
-    for entry in git.run(["worktree", "list", "--porcelain"], cwd).split("\n\n"):
-        lines = entry.splitlines()
+    for lines in git.worktrees(cwd):
         if not lines or not lines[0].startswith("worktree "):
             continue
         folder = Path(lines[0].removeprefix("worktree "))

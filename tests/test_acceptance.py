@@ -771,7 +771,7 @@ def test_merge_force_goes_past_the_criteria_and_says_so(
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     fake_git.on("fetch")
     fake_git.on("log", returns="")
-    fake_git.on("worktree", "list", returns="worktree /repo\n")
+    fake_git.on("worktree", "list", returns="worktree /repo\0\0")
 
     assert main(["merge", "7", "--repo", "o/r", "--force"]) == 0
 

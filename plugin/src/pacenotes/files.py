@@ -1005,12 +1005,9 @@ def _given(name: str) -> int:
 
 def _checkout_of(root: Path, branch: str) -> Path | None:
     """The worktree that has the branch checked out, if one has."""
-    path = None
-    for line in git.run(["worktree", "list", "--porcelain"], root).splitlines():
-        if line.startswith("worktree "):
-            path = Path(line.removeprefix("worktree "))
-        elif line == f"branch refs/heads/{branch}":
-            return path
+    for entry in git.worktrees(root):
+        if f"branch refs/heads/{branch}" in entry:
+            return Path(entry[0].removeprefix("worktree "))
     return None
 
 

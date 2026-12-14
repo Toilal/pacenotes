@@ -477,7 +477,7 @@ def _merging(fake_gh: FakeGh, fake_git: FakeGit) -> None:
     fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
     view = {"state": "CLOSED", "body": "", "labels": [], "comments": []}
     fake_gh.on("issue", "view", returns=view)
-    fake_git.on("worktree", "list", returns="worktree /repo\n")
+    fake_git.on("worktree", "list", returns="worktree /repo\0\0")
     fake_git.on("branch", "--show-current", returns="trips\n")
 
 

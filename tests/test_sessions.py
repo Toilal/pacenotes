@@ -60,18 +60,18 @@ def _worktrees(
         if path not in gone + locked:
             path.mkdir(parents=True, exist_ok=True)
     listed = "".join(
-        f"worktree {path}\nHEAD abc\n"
-        + (f"branch refs/heads/{branch}\n" if branch else "detached\n")
+        f"worktree {path}\0HEAD abc\0"
+        + (f"branch refs/heads/{branch}\0" if branch else "detached\0")
         + (
-            "prunable gitdir file points to non-existent location\n"
+            "prunable gitdir file points to non-existent location\0"
             if path in gone
             else ""
         )
-        + ("locked claude agent\n" if path in locked else "")
-        + "\n"
+        + ("locked claude agent\0" if path in locked else "")
+        + "\0"
         for path, branch in trees
     )
-    fake_git.on("worktree", "list", "--porcelain", returns=listed)
+    fake_git.on("worktree", "list", "--porcelain", "-z", returns=listed)
 
 
 def _owns(branch: str) -> bool:
@@ -325,7 +325,7 @@ def test_show_says_nothing_of_who_holds_an_issue_not_being_built(
     out = _shown(fake_gh, fake_git, "status:ready", capsys)
 
     assert "held by" not in out
-    assert ["worktree", "list", "--porcelain"] not in fake_git.calls
+    assert not [call for call in fake_git.calls if call[:2] == ["worktree", "list"]]
 
 
 def _closed_by_nine(fake_gh: FakeGh, head: str = "my-own-name") -> None:

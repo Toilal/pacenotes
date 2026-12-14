@@ -246,7 +246,7 @@ def _git(fake_git: FakeGit, branch: str) -> None:
     fake_git.on("remote", "-v", returns=f"origin\t{URL}.git (fetch)\n")
     fake_git.on("branch", "--show-current", returns=f"{branch}\n")
     fake_git.on("rev-parse", returns=f"{SHA}\n")
-    fake_git.on("worktree", "list", returns=f"worktree {Path.cwd()}\n")
+    fake_git.on("worktree", "list", returns=f"worktree {Path.cwd()}\0\0")
 
 
 def _write(tmp_path: Path, name: str, text: str) -> str:
