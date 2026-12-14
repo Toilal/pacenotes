@@ -5,7 +5,7 @@ import json
 import sys
 from typing import Any
 
-from pacenotes.config import BY_NAME, KEYS, for_checkout
+from pacenotes.config import BY_NAME, KEYS, Config, at, checkout, of_repository
 from pacenotes.host import Host
 
 
@@ -13,8 +13,17 @@ def _shown(value: Any) -> str:
     return json.dumps(value) if not isinstance(value, str) else value
 
 
+REPOSITORY_KEYS = ("host", "base_branch")
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
-    config = for_checkout(args.repo)
+    root = checkout(args.repo)
+    in_force = at(root)
+    repository = of_repository(root)
+
+    def of(name: str) -> Config:
+        return repository if name in REPOSITORY_KEYS else in_force
+
     names = [
         key.name
         for key in KEYS
@@ -28,11 +37,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
             json.dumps(
                 {
                     name: {
-                        "value": config.get(name),
-                        "source": config.source(name),
+                        "value": of(name).get(name),
+                        "source": of(name).source(name),
                         **(
-                            {"ignored": config.ignored[name]}
-                            if name in config.ignored
+                            {"ignored": of(name).ignored[name]}
+                            if name in of(name).ignored
                             else {}
                         ),
                     }
@@ -43,17 +52,18 @@ def run(args: argparse.Namespace, host: Host) -> int:
         )
         return 0
     if args.key in BY_NAME:
-        print(_shown(config.get(args.key)))
+        print(_shown(of(args.key).get(args.key)))
         return 0
     width = max(map(len, names))
-    values = {name: _shown(config.get(name)) for name in names}
+    values = {name: _shown(of(name).get(name)) for name in names}
     value_width = max(map(len, values.values()))
     for name in names:
         line = f"{name.ljust(width)}  {values[name].ljust(value_width)}  "
-        line += config.source(name)
-        if name in config.ignored:
+        shown = of(name)
+        line += shown.source(name)
+        if name in shown.ignored:
             line += (
-                f" (not read from {config.ignored[name]}: only a personal file sets it)"
+                f" (not read from {shown.ignored[name]}: only a personal file sets it)"
             )
         print(line)
     return 0

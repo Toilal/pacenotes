@@ -241,6 +241,19 @@ def test_the_main_checkouts_host_files_holds_in_a_worktree_whatever_its_branch(
     assert (repo / files.FOLDER / "1-from-the-tree.md").is_file()
 
 
+def test_config_shows_in_a_worktree_the_host_in_force(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree = _tree(repo, "host: github\nnext: {limit: 2}\n")
+    monkeypatch.chdir(tree)
+    capsys.readouterr()
+
+    assert main(["config", "host"]) == 0
+    assert main(["config", "next.limit"]) == 0
+
+    assert capsys.readouterr().out == "files\n2\n"
+
+
 def test_a_worktree_tells_the_host_when_the_main_checkout_does_not(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
