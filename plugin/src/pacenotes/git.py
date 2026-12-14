@@ -147,22 +147,40 @@ def ignore(ignore_file: Path, line: str) -> bool:
     return True
 
 
-def change(path: str, cwd: Path) -> tuple[str, list[str]]:
-    """How a file stands against HEAD: its two-letter `git status` code, empty when
-    unchanged, and the lines its working tree adds (`+`) or removes (`-`) against the
-    index, with `old mode …` and `new mode …` when its mode changed."""
-    status = run(["status", "--porcelain", "--untracked-files=all", "--", path], cwd)
-    diff = run(["diff", "--no-color", "--no-ext-diff", "-U0", "--", path], cwd)
-    lines: list[str] = []
-    in_hunk = False
-    for line in diff.splitlines():
-        if line.startswith("@@"):
-            in_hunk = True
-        elif (in_hunk and line.startswith(("+", "-"))) or (
-            not in_hunk and line.startswith(("old mode ", "new mode "))
-        ):
-            lines.append(line)
-    return status[:2], lines
+def status(path: str, cwd: Path) -> str:
+    """A file's two-letter `git status` code against HEAD, empty when unchanged."""
+    return run(["status", "--porcelain", "--untracked-files=all", "--", path], cwd)[:2]
+
+
+def indexed(path: str, cwd: Path) -> bytes:
+    """A file's bytes as the index holds them, none when it holds none: read as they
+    are, where a diff may be withheld (a binary attribute) or decoded."""
+    done = subprocess.run(
+        ["git", "cat-file", "blob", f":{path}"], cwd=cwd, capture_output=True
+    )
+    return done.stdout if done.returncode == 0 else b""
+
+
+def blob_id(data: bytes, cwd: Path, path: str | None = None) -> str:
+    """The id of the blob git makes of these bytes: as `git add` would for `path`,
+    through its filters and line-ending conversions, else as they are."""
+    how = [f"--path={path}"] if path else ["--no-filters"]
+    done = subprocess.run(
+        ["git", "hash-object", *how, "--stdin"],
+        cwd=cwd,
+        input=data,
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        raise GitError(done.stderr.decode("utf-8", errors="replace").strip())
+    return done.stdout.decode().strip()
+
+
+def mode_changed(path: str, cwd: Path) -> bool:
+    """Whether the working tree has changed a file's mode against the index."""
+    raw = run(["diff", "--raw", "--", path], cwd).split()
+    return len(raw) > 1 and raw[0].lstrip(":") != raw[1]
 
 
 def has_remote(cwd: Path) -> bool:

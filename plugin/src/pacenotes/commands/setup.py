@@ -239,27 +239,43 @@ def _ignore_to_commit(
     root: Path, ignore_file: Path, wanted: list[str], missing: list[str]
 ) -> tuple[bool, str]:
     """Whether `.gitignore` is to write and commit for these lines, and what to say
-    of it: only when its index is as HEAD has it and its working tree too, pacenotes'
-    own lines aside, so that no change of the user's goes in nor is lost."""
-    status, lines = git.change(".gitignore", root)
-    own = {f"+{line}" for line in OWN_IGNORED}
+    of it: only when what `git add` would make of it is the index with nothing but
+    pacenotes' own lines added, so that no change of the user's goes in nor is lost."""
+    status = git.status(".gitignore", root)
     adding = f"; {' '.join(missing)} yours to add" if missing else ""
     if status[:1] not in " ?":
         return False, f"{LEFT} .gitignore has staged changes, yours to commit{adding})"
     if status == " D":
         return False, f"{LEFT} .gitignore deleted, yours to commit{adding})"
-    if status == "":
-        return bool(missing), ""
-    if status == "??":
-        held = git.ignore_text(ignore_file).splitlines()
-        only_own = bool(held) and set(held) <= set(OWN_IGNORED)
-    else:
-        only_own = set(lines) <= own
-        if not missing and not {f"+{line}" for line in wanted} & set(lines):
-            return False, ""
-    if only_own:
-        return True, " (not committed)"
-    return False, f"{LEFT} .gitignore has other changes, yours to commit{adding})"
+    index = git.indexed(".gitignore", root)
+    if not missing and set(wanted) <= _lines(index):
+        return False, ""
+    tree = ignore_file.read_bytes() if ignore_file.exists() else b""
+    if git.mode_changed(".gitignore", root) or git.blob_id(
+        tree, root, ".gitignore"
+    ) != git.blob_id(_with_own(index, tree), root):
+        return False, f"{LEFT} .gitignore has other changes, yours to commit{adding})"
+    return True, " (not committed)" if status else ""
+
+
+def _lines(data: bytes) -> set[str]:
+    return set(data.decode("utf-8", errors="replace").splitlines())
+
+
+def _with_own(index: bytes, tree: bytes) -> bytes:
+    """`index` with the lines of pacenotes' own that `tree` adds, as `git.ignore`
+    writes them: after a final newline, one each."""
+    held = _lines(index)
+    added = [
+        text
+        for text in tree.decode("utf-8", errors="replace").splitlines()
+        if text in OWN_IGNORED and text not in held
+    ]
+    if not added:
+        return index
+    newline = b"\r\n" if b"\r\n" in index else b"\n"
+    base = index if not index or index.endswith(b"\n") else index + newline
+    return base + b"".join(line.encode() + newline for line in added)
 
 
 def _checked_out(root: Path) -> str | None:

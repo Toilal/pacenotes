@@ -1076,6 +1076,109 @@ def test_setup_leaves_a_gitignore_whose_mode_the_user_changed(
 
 
 @pytest.mark.spawns
+@pytest.mark.parametrize(
+    ("edit", "kept"),
+    [("mine/\n", True), ("/.pacenotes/prototype/\n", False)],
+)
+def test_setup_reads_a_gitignore_git_diffs_as_binary(
+    real_repo: Path, labelled: FakeGh, edit: str, kept: bool
+) -> None:
+    (real_repo / ".gitattributes").write_text(".gitignore -diff\n")
+    _real_git(real_repo, "add", ".gitattributes")
+    _committed_gitignore(real_repo, "build/\n")
+    (real_repo / ".gitignore").write_text("build/\n" + edit)
+
+    assert main(["setup", "--apply"]) == 0
+
+    committed = _real_git(real_repo, "show", "HEAD:.gitignore")
+    if kept:
+        assert committed == "build/\n"
+        assert (real_repo / ".gitignore").read_text() == "build/\nmine/\n"
+    else:
+        assert committed == "build/\n/.pacenotes/prototype/\n"
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("committed", ["build/", "/.pacenotes/issues/\n"])
+def test_setup_commits_the_line_its_run_with_no_commit_wrote(
+    real_repo: Path, labelled: FakeGh, committed: str
+) -> None:
+    _committed_gitignore(real_repo, committed)
+
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+    assert main(["setup", "--apply"]) == 0
+
+    assert _real_git(real_repo, "show", "HEAD:.gitignore") == (
+        committed.rstrip("\n") + "\n/.pacenotes/prototype/\n"
+    )
+    assert _real_git(real_repo, "status", "--porcelain", "--", ".gitignore") == ""
+
+
+@pytest.mark.spawns
+def test_setup_leaves_a_gitignore_git_would_normalize(
+    real_repo: Path, labelled: FakeGh
+) -> None:
+    (real_repo / ".gitignore").write_bytes(b"build/\r\n")
+    _real_git(real_repo, "add", ".gitignore")
+    _real_git(real_repo, "commit", "-q", "-m", "crlf")
+    (real_repo / ".gitattributes").write_text(".gitignore text eol=lf\n")
+    _real_git(real_repo, "add", ".gitattributes")
+    _real_git(real_repo, "commit", "-q", "-m", "lf")
+
+    assert main(["setup", "--apply"]) == 0
+
+    committed = subprocess.run(
+        ["git", "cat-file", "blob", "HEAD:.gitignore"],
+        cwd=real_repo,
+        capture_output=True,
+        check=True,
+    ).stdout
+    assert committed == b"build/\r\n"
+
+
+@pytest.mark.spawns
+def test_setup_commits_its_line_under_autocrlf(
+    real_repo: Path, labelled: FakeGh
+) -> None:
+    _committed_gitignore(real_repo, "build/\n")
+    _real_git(real_repo, "config", "core.autocrlf", "true")
+    (real_repo / ".gitignore").write_bytes(b"build/\r\n")
+
+    assert main(["setup", "--apply", "--no-commit"]) == 0
+    assert main(["setup", "--apply"]) == 0
+
+    assert _real_git(real_repo, "show", "HEAD:.gitignore") == (
+        "build/\n/.pacenotes/prototype/\n"
+    )
+
+
+@pytest.mark.spawns
+def test_setup_leaves_blank_lines_added_after_a_last_line_with_no_newline(
+    real_repo: Path, labelled: FakeGh
+) -> None:
+    _committed_gitignore(real_repo, "build/")
+    (real_repo / ".gitignore").write_text("build/\n\n\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert _real_git(real_repo, "show", "HEAD:.gitignore") == "build/"
+
+
+@pytest.mark.spawns
+def test_setup_reads_a_gitignore_git_assumes_unchanged(
+    real_repo: Path, labelled: FakeGh
+) -> None:
+    _committed_gitignore(real_repo, "build/\n")
+    _real_git(real_repo, "update-index", "--assume-unchanged", ".gitignore")
+    (real_repo / ".gitignore").write_text("build/\nmine/\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert _real_git(real_repo, "show", "HEAD:.gitignore") == "build/\n"
+    assert (real_repo / ".gitignore").read_text() == "build/\nmine/\n"
+
+
+@pytest.mark.spawns
 def test_setup_leaves_a_gitignore_whose_line_endings_the_user_changed(
     real_repo: Path, labelled: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
