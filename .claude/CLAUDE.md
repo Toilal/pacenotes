@@ -66,7 +66,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
   - `skills/` — the skills as Claude Code reads them, converted. Each tells how to run
     `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes …`, unquoted so their
     `allowed-tools` rules match. Only read-only commands, `set`, `check`,
-    `section --fill`, `ac`, `review` (one issue each), `decisions` (a file of the
+    `section --fill`, `ac`, `seal`, `review` (one issue each), `decisions` (a file of the
     checkout) and `prototype` (a folder of the checkout) are pre-approved,
     each named in `tests/test_skills.py`. Descriptions stay under 250
     characters, without `<` or `>`: Claude Code lists every plugin's skills within one
