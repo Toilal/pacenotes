@@ -46,8 +46,10 @@ all:
   worktree of their branch at `.pacenotes/issues/`, the line that leaves it out of
   `.gitignore`, and `host: files` in `.pacenotes/config.yaml` with `base_branch`, the
   branch checked out (the [configuration](configuration.md)), committed together unless
-  `--no-commit`. The templates then go to `.pacenotes/templates/`, the change
-  request's as `change_request.md`, and the labels to `.pacenotes/issues/labels.yaml`;
+  `--no-commit`; refused in a worktree whose main checkout's `.pacenotes/config.yaml`
+  says another host, which decides for every worktree. The templates then go to
+  `.pacenotes/templates/`, the change request's as `change_request.md`, and the labels
+  to `.pacenotes/issues/labels.yaml`;
 
 - pacenotes' [templates](templates.md) in `LANG` (by default, the language of the
   repository's own templates, else `en`), against the checkout's

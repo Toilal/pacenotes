@@ -219,6 +219,12 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     """Shows what keeping the issues in files takes and, with `apply`, does it: the
     issues' worktree, `.gitignore`, the configuration's `host` key and its
     `base_branch`, the main checkout's branch. Returns the files' adapter."""
+    main = config.deciding_checkout(root)
+    if main is not None and config.at(main).get("host") != files.Files.name.lower():
+        raise config.ConfigError(
+            f"{main / config.REPO_FILE}: host: {config.at(main).get('host')} decides "
+            f"for every worktree: run `pacenotes setup --files` in {main}"
+        )
     path = root / config.REPO_FILE
     yaml = YAML()
     data = yaml.load(path.read_text(encoding="utf-8")) if path.exists() else None

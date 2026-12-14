@@ -283,10 +283,17 @@ def of_repository(root: Path | None) -> Config:
     (`host`, `base_branch`): its main checkout's when that one's file says `host`,
     else its own. Each branch carries its own copy of the file, while the issues are
     one for the repository."""
+    main = deciding_checkout(root)
+    return at(main if main is not None else root)
+
+
+def deciding_checkout(root: Path | None) -> Path | None:
+    """The main checkout of the linked worktree at `root` when its file says `host`:
+    it then decides for every worktree."""
     main = _main_checkout(root)
     if main is not None and at(main).sources.get("host") == str(REPO_FILE):
-        return at(main)
-    return at(root)
+        return main
+    return None
 
 
 def has_repository_file(root: Path | None) -> bool:

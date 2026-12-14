@@ -277,6 +277,40 @@ def test_base_branch_comes_from_the_file_that_says_host(
     assert found.settings().default_branch == base
 
 
+@pytest.mark.parametrize(
+    ("main_says", "done"),
+    [("host: github\n", False), ("host: files\n", True), (None, True)],
+)
+def test_setup_files_in_a_worktree_holds_unless_the_main_checkout_says_another_host(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    main_says: str | None,
+    done: bool,
+) -> None:
+    root = tmp_path / "repo"
+    files_repo.identity(monkeypatch)
+    root.mkdir()
+    git.run(["init", "--quiet", "-b", "main"], root)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], root)
+    git.run(["remote", "add", "origin", "git@github.com:o/r.git"], root)
+    if main_says is not None:
+        (root / config.REPO_FILE).parent.mkdir()
+        (root / config.REPO_FILE).write_text(main_says, encoding="utf-8")
+    tree = _tree(root, None)
+    monkeypatch.chdir(tree)
+
+    assert main(["setup", "--files", "--apply", "--no-commit"]) == (0 if done else 1)
+
+    if done:
+        assert isinstance(hosts.find(None), Files)
+    else:
+        err = capsys.readouterr().err
+        assert f"{root / config.REPO_FILE}: host: github decides" in err
+        assert not (root / files.FOLDER).exists()
+        assert not (tree / config.REPO_FILE).exists()
+
+
 def test_checks_says_the_files_run_none(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
