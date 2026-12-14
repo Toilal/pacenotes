@@ -46,7 +46,9 @@ Run in the worktree of the issue's branch.
    Started without a skill of the project, offer to keep how it starts (the command,
    the base URL, what it needs first) as one, in the folder named above, and in the
    other of `.claude/skills/` and `.agents/skills/` too when the repository has it: the
-   next start is then the same; the person commits it. Never against real data or services: what needs
+   next start is then the same. It is the project's, not the issue's: written in the
+   main checkout (the first of `git worktree list`), never in the issue's worktree, for
+   the person to commit on the default branch. Never against real data or services: what needs
    them is said, and the person decides.
 3. **Land on the change**: from the issue's `screens` section and the routes and files
    the diff touches, the exact entry point. A web application's page opens in the
