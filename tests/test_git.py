@@ -169,3 +169,15 @@ def test_a_bare_clones_default_branch_is_its_head_branch_wherever_it_is_checked_
 
     assert git.default_branch(tmp_path / "zz") == "develop"
     assert git.default_branch(tmp_path / "aa") == "develop"
+
+
+@pytest.mark.spawns
+def test_a_bare_clones_locked_worktree_whose_folder_is_gone_is_never_its_main_checkout(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    _real_git(bare_clone, "worktree", "add", "-q", str(tmp_path / "aa"), "develop")
+    _real_git(bare_clone, "worktree", "add", "-q", "-b", "z", str(tmp_path / "zz"))
+    _real_git(bare_clone, "worktree", "lock", str(tmp_path / "aa"))
+    shutil.rmtree(tmp_path / "aa")
+
+    assert git.main_checkout(tmp_path / "zz") == tmp_path / "zz"

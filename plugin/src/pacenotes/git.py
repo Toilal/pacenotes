@@ -67,7 +67,7 @@ def main_checkout(cwd: Path) -> Path:
     first, *others = _worktrees(cwd)
     if "bare" not in first:
         return _worktree_path(first)
-    trees = [entry for entry in others if not _flagged(entry, "prunable")]
+    trees = [entry for entry in others if _worktree_path(entry).is_dir()]
     if not trees:
         raise GitError(f"{_worktree_path(first)} is bare, with no working tree")
     head = f"branch {_head_branch(_worktree_path(first))}"
@@ -94,10 +94,6 @@ def _worktrees(cwd: Path) -> list[list[str]]:
 
 def _worktree_path(entry: list[str]) -> Path:
     return Path(entry[0].removeprefix("worktree "))
-
-
-def _flagged(entry: list[str], flag: str) -> bool:
-    return any(line == flag or line.startswith(f"{flag} ") for line in entry)
 
 
 def _head_branch(bare: Path) -> str:
