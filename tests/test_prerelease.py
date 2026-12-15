@@ -328,3 +328,39 @@ def test_a_checkout_off_the_head_is_said(
     assert main(["prerelease"]) == 0
 
     assert "this checkout is not at develop's head" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("released", "asked", "merged"),
+    [
+        ("2026-02-01T00:30:00+01:00", "2026-01-31", "2026-01-31T23:45:00Z"),
+        ("2026-01-31T23:30:00-05:00", "2026-02-01", "2026-02-01T05:00:00Z"),
+        ("2026-02-01T12:00:00Z", "2026-02-01", "2026-02-01T12:30:00Z"),
+    ],
+)
+def test_the_host_is_asked_from_the_day_the_range_starts_in_utc(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    released: str,
+    asked: str,
+    merged: str,
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", released)
+    _commit(root, "one")
+    _tag(root, "v1.0.0")
+    monkeypatch.delenv("GIT_COMMITTER_DATE")
+    _commit(root, "two")
+    fake_gh.on("pr", "list", "--base", returns=[_pull(9, "", [], merged)])
+
+    found = _shipped(capsys)
+
+    listed = next(
+        call for call in fake_gh.calls if call[:3] == ["pr", "list", "--base"]
+    )
+    assert f"merged:>={asked}" in listed
+    requests = found["change_requests"]
+    assert isinstance(requests, list)
+    assert [r["number"] for r in requests] == [9]

@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -61,8 +61,8 @@ def _range(host: Host, root: Path, since: str | None) -> Range:
 def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
     """The change requests merged into the base in the range: by the commit of their
     merge when the host gives one this checkout has, else by when they were merged."""
-    started = git.date_of(shipped.first, root)
-    found = host.merged_into(shipped.base, started[:10])
+    started = _when(git.date_of(shipped.first, root))
+    found = host.merged_into(shipped.base, started.astimezone(UTC).date().isoformat())
     kept = []
     for request in found:
         commit = request.merge_commit
@@ -70,7 +70,7 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
             if not (shipped.start and git.holds(shipped.start, commit, root)):
                 kept.append(request)
         elif not (commit and git.known(commit, root)):
-            if _when(request.merged_at) > _when(started):
+            if _when(request.merged_at) > started:
                 kept.append(request)
     return sorted(kept, key=lambda r: r.number)
 
