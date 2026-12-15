@@ -20,15 +20,16 @@ steps to reproduce it.
 pacenotes runs on your machine, as you, and reaches GitHub only through `gh`, GitLab
 only through `glab`, with your login. Its skills pre-approve the `pacenotes` commands
 that only read (`labels`, `next`, `issues`, `show`, `search`, `template`, `branch`,
-`config`, `checks`, `prerelease`), those that change one issue as asked (`set`, `check`, `section`,
-`ac`, `seal`, `review`), `decisions`, which lists the decisions or writes one in a file of
-the checkout, and `prototype`, which makes or removes an issue's folder
+`config`, `checks`, `prerelease`), those that change one issue as asked (`set`, `check`,
+`section`, `ac`, `seal`, `review`), `decisions`, which lists the decisions or writes one
+in a file of the checkout, and `prototype`, which makes or removes an issue's folder
 `.pacenotes/prototype/<N>/` in the main checkout, whichever worktree it runs from, and
 adds that folder to the repository's `info/exclude` when `.gitignore` lacks it;
-everything else Claude runs meets your permission rules. Whether
-pre-approved or not, a command reads a file it is given only in the checkout or the
-temporary folder, writes no file at a path it is given, and writes to no other
-repository than the checkout's, but `new`, which always asks.
+everything else Claude runs meets your permission rules. `prerelease` fetches origin's
+tags and default branch first, as `git fetch` does. Whether pre-approved or not, a
+command reads a file it is given only in the checkout or the temporary folder, writes no
+file at a path it is given, and writes to no other repository than the checkout's, but
+`new`, which always asks.
 
 The reviewer of a review pass, an agent of your session, reads the checkout and runs one
 command that writes: `pacenotes review NUMBER pass FILE`, which records its answer in
