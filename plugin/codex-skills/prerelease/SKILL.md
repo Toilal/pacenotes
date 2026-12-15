@@ -20,7 +20,8 @@ releases by merging into a branch rather than by tags; by default, the last rele
 
 Each change request of the range was reviewed before its merge: this review reads what
 they do together, once released. It reviews and opens issues; it changes neither the
-code nor the changelog, and the release itself stays the repository's.
+code nor the changelog, and the release itself stays the repository's. Nothing is
+written to the host before the user has chosen, and no `autonomy` skips that choice.
 
 1. **Range**: on the default branch, up to date with origin, `pacenotes prerelease`
    with the arguments given: the commits the next release ships, the change requests
@@ -57,7 +58,7 @@ code nor the changelog, and the release itself stays the repository's.
    and say so. Show them, the most critical first, one short block each: what breaks and
    where, the commit that brought it, who meets it, the remedy. Ask which to open; the
    user keeps, drops or merges them.
-6. **Open** each one kept with the `pacenotes:new` skill: the finding, where it is, the
+6. **Open** each one kept with the `pacenotes:new` skill and `autonomy`: the finding, where it is, the
    commit, the remedy.
 
 Report the range, the findings opened and those set aside, each with its reason, the
