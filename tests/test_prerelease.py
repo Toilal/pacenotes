@@ -390,3 +390,26 @@ def test_with_no_release_the_review_starts_at_the_root_whatever_the_dates(
     assert str(found["native_review"]).startswith(
         f'the `code-review` skill, args "medium {first}...'
     )
+
+
+def test_a_local_tag_origin_moved_leaves_the_local_tags_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    first = _commit(root, "one")
+    _tag(root, "v1.0.0")
+    _commit(root, "two")
+    origin = tmp_path / "origin.git"
+    git.run(["clone", "--quiet", "--bare", str(root), str(origin)], tmp_path)
+    git.run(["remote", "add", "origin", str(origin)], root)
+    git.run(["fetch", "--quiet", "origin"], root)
+    git.run(["tag", "--force", "v1.0.0", "develop"], origin)
+
+    assert main(["prerelease", "--json"]) == 0
+
+    out, err = capsys.readouterr()
+    assert json.loads(out)["start"] == first
+    assert "origin's tags were not fetched" in err

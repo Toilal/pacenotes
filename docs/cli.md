@@ -779,7 +779,8 @@ pacenotes prerelease [--since REF] [--json]
 Reads what the next release ships, and changes nothing: the commits of the default
 branch, after a fetch of origin's, from the last release to its head. The last release
 is the highest tag `vX.Y.Z` or `X.Y.Z` the branch holds, ordered as versions (`v1.10.0`
-above `v1.9.0`), a pre-release such as `v2.0.0-rc.1` left out; `--since REF` starts there
+above `v1.9.0`), a pre-release such as `v2.0.0-rc.1` left out, the local tags when
+origin's cannot be fetched (one of them moved there), which it says; `--since REF` starts there
 instead, for a repository that releases by merging into a branch (`--since origin/main`).
 With neither, the range is the whole history, and it says so; with no commit in it, it
 says there is nothing to review.

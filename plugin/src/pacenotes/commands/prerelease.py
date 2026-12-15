@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -45,7 +46,14 @@ class Shipped:
 def _range(host: Host, root: Path, since: str | None) -> Range:
     base = host.settings().default_branch
     if git.has_remote(root):
-        git.fetch_tags(root)
+        try:
+            git.fetch_tags(root)
+        except git.GitError as error:
+            print(
+                f"pacenotes: origin's tags were not fetched ({error}): the local ones "
+                "are read.",
+                file=sys.stderr,
+            )
     end = git.resolve(git.upstream(base, root), root)
     if since:
         start, told = git.resolve(since, root), f"--since {since}"
