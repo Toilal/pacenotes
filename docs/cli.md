@@ -830,9 +830,12 @@ Next: <the next step>
 Waiting on you: <what is expected from you, or nothing>
 ```
 
-`stop` asks for it once, when the turn called tools and its last message does not end
-with it, in the labels of one language (case, emphasis, list markers and the spacing
-around the colon aside). Both answer nothing in a session that is not interactive (`CI`,
+Several things expected from you are listed under its last label, one item each, and
+a closing question may follow it, in a paragraph of its own, as Claude Code's auto mode
+asks of a question to approve an action; nothing else comes after it. A message that
+only waits on work running in the background ends with it too. `stop` asks for it once,
+when the turn called tools and its last message does not end with it, in the labels of
+one language (case, emphasis, list markers and the spacing around the colon aside). Both answer nothing in a session that is not interactive (`CI`,
 the SDK), outside such a repository, with `status_block: false` in the configuration, or
 on any error.
 

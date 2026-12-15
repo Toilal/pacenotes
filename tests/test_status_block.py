@@ -431,3 +431,106 @@ def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None
 
     assert status_block.stop(event, INTERACTIVE) == {}
     assert status_block.session_start(event, INTERACTIVE) == {}
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        f"{BLOCK}\n\nShall I push commit 51bb5d2c to `origin/main`?",
+        f"{BLOCK}\n\nThe three commits are ready.\nShall I push them?",
+        f"{BLOCK}\n\n`main` を push しますか\uff1f",
+        (
+            "In progress: nothing\nNext: push\nWaiting on you: three decisions\n"
+            "- push `main` once CI is green?\n- drop the suggestion?\n- keep it?"
+        ),
+        (
+            "En cours : rien\nSuite : committer\nAttendu de toi :\n"
+            "- valider le bouton ;\n- trancher la suggestion ;\n- pousser `main`."
+        ),
+        (
+            "In progress: nothing\nNext: push\nWaiting on you: two answers\n"
+            "1. push?\n2. refine #342?\n\nShall I go on?"
+        ),
+        "In progress: nothing\nNext: push\nWaiting on you: answers\n* one\n• two",
+    ],
+    ids=[
+        "question",
+        "question-paragraph",
+        "fullwidth-question",
+        "list",
+        "list-under-empty-label",
+        "numbered-list-then-question",
+        "other-bullets",
+    ],
+)
+def test_a_list_under_the_last_label_or_a_closing_question_keeps_the_block(
+    tmp_path: Path, ending: str
+) -> None:
+    message = f"Report.\n\n{ending}"
+
+    assert has_block(message)
+    assert status_block.stop(_stop_event(tmp_path, message), INTERACTIVE) == {}
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        f"{BLOCK}\n\nThanks for your patience.",
+        f"{BLOCK}\nShall I push?",
+        f"{BLOCK}\n\nShall I push?\n\nOr wait?",
+        f"{BLOCK}\n\nShall I push?\n\nThat is all.",
+        "In progress: nothing\n- a test\nNext: merge\nWaiting on you: nothing",
+        "In progress: nothing\nNext: merge\nWaiting on you:",
+        "In progress: nothing\nNext: merge\nWaiting on you:\n\nShall I push?",
+        "Shall I push?\n\nIn progress: nothing\nNext: merge",
+    ],
+    ids=[
+        "remark",
+        "question-without-blank-line",
+        "two-questions",
+        "question-then-remark",
+        "list-under-first-label",
+        "empty-last-label",
+        "empty-last-label-then-question",
+        "question-before-half-a-block",
+    ],
+)
+def test_anything_else_after_the_block_is_asked_for_again(
+    tmp_path: Path, ending: str
+) -> None:
+    message = f"Report.\n\n{ending}"
+
+    assert not has_block(message)
+    assert status_block.stop(_stop_event(tmp_path, message), INTERACTIVE)["decision"]
+
+
+def _said(text: str) -> str:
+    return " ".join(text.split())
+
+
+@pytest.mark.parametrize("told", [status_block.instruction, status_block.reason])
+def test_the_hooks_say_where_a_list_and_a_closing_question_go(told: Any) -> None:
+    text = _said(told())
+
+    assert (
+        "Several things expected from the user go under its last label, one list "
+        "item each." in text
+    )
+    assert (
+        "A closing question, such as one asking to approve an action, may follow the "
+        "block, in a paragraph of its own; nothing else does." in text
+    )
+
+
+def test_the_instruction_says_a_message_that_waits_hands_control_back() -> None:
+    assert (
+        "A message that only waits on work running in the background hands control "
+        "back too: it ends with the block." in _said(status_block.instruction())
+    )
+
+
+def test_the_docs_say_where_a_list_and_a_closing_question_go() -> None:
+    cli = _said((ROOT / "docs" / "cli.md").read_text())
+
+    assert "Several things expected from you are listed under its last label" in cli
+    assert "a closing question may follow it, in a paragraph of its own" in cli

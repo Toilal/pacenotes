@@ -32,6 +32,7 @@ PARTS = ("in_progress", "next", "waiting")
 TAIL_BYTES = 8 * 1024 * 1024
 _EMPHASIS = str.maketrans("", "", "*_`")
 _COLON = re.compile("[:\uff1a]")
+_LIST_ITEM = re.compile(r"\s*(?:[-*\u2022]|\d+[.)])\s")
 
 
 def labels() -> dict[str, tuple[str, ...]]:
@@ -62,6 +63,9 @@ def _languages() -> str:
 def _format() -> str:
     return (
         f"{_block(labels()[DEFAULT_LANG])}\n"
+        "Several things expected from the user go under its last label, one list "
+        "item each. A closing question, such as one asking to approve an action, may "
+        "follow the block, in a paragraph of its own; nothing else does.\n"
         "Write it in the language you talk to the user in: its three labels and its "
         "word for nothing are, by language code,\n"
         f"{_languages()}\n"
@@ -72,36 +76,65 @@ def _format() -> str:
 def instruction() -> str:
     return (
         "In this session, when a turn calls tools, end its last message (the one that "
-        "hands control back to the user) with the status block, on its last three "
-        f"lines:\n{_format()}\n"
-        "A turn without any tool call needs no block."
+        "hands control back to the user) with the status block, its three lines "
+        f"last:\n{_format()}\n"
+        "A message that only waits on work running in the background hands control "
+        "back too: it ends with the block. A turn without any tool call needs no "
+        "block."
     )
 
 
 def reason() -> str:
     return (
-        "End your message with the status block, on its last three lines:\n"
+        "End your message with the status block, its three lines last:\n"
         f"{_format()}\n"
         "Add only this block, without repeating the rest of your message."
     )
 
 
-def _matches(line: str, label: str) -> bool:
+def _matches(line: str, label: str, empty: bool = False) -> bool:
     cleaned = line.translate(_EMPHASIS).strip().lstrip("-•>").strip()
     parts = _COLON.split(cleaned, maxsplit=1)
     if len(parts) != 2:
         return False
     name, value = parts
-    return " ".join(name.split()).casefold() == label.casefold() and bool(value.strip())
+    named = " ".join(name.split()).casefold() == label.casefold()
+    return named and (empty or bool(value.strip()))
+
+
+def _labelled(block: list[str], listed: bool) -> bool:
+    return len(block) == len(PARTS) and any(
+        all(map(_matches, block[:-1], words[: len(PARTS) - 1]))
+        and _matches(block[-1], words[len(PARTS) - 1], empty=listed)
+        for words in labels().values()
+    )
+
+
+def _ends_with_labels(lines: list[str]) -> bool:
+    """Whether the lines end with the three labels, then only list items, which let
+    the last label's value be empty; a block written as a list is a block too."""
+    end = len(lines)
+    while True:
+        if _labelled(lines[max(0, end - len(PARTS)) : end], end < len(lines)):
+            return True
+        if not (end and _LIST_ITEM.match(lines[end - 1])):
+            return False
+        end -= 1
 
 
 def has_block(message: str) -> bool:
-    """Whether the message's last three non-empty lines are the block, in the labels of
-    one locale."""
-    lines = [line for line in message.splitlines() if line.strip()][-3:]
-    return len(lines) == len(PARTS) and any(
-        all(map(_matches, lines, words[: len(PARTS)])) for words in labels().values()
-    )
+    """Whether the message ends with the block, in the labels of one locale: its three
+    lines, then the things expected from the user listed under the last one, then at
+    most one closing paragraph that asks a question."""
+    paragraphs = re.split(r"\n\s*\n", message.strip())
+    lines = [line for line in message.splitlines() if line.strip()]
+    if _ends_with_labels(lines):
+        return True
+    closing = paragraphs[-1].strip()
+    if not closing.endswith(("?", "\uff1f")):
+        return False
+    before = "\n".join(paragraphs[:-1])
+    return _ends_with_labels([line for line in before.splitlines() if line.strip()])
 
 
 def interactive(env: Mapping[str, str]) -> bool:
