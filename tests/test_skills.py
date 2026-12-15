@@ -1045,3 +1045,73 @@ def test_a_native_review_on_a_model_is_run_by_an_agent_on_it_that_waits() -> Non
         "skill with those args, waits for its result, which comes in the background, "
         "and answers with all its findings."
     ) in body
+
+
+def _prerelease(assistant: str = "skills") -> str:
+    return " ".join(_body(PLUGIN / assistant / "prerelease" / "SKILL.md").split())
+
+
+def test_the_prerelease_skill_stops_when_nothing_is_to_review() -> None:
+    assert "Nothing to review: say so, and stop." in _prerelease()
+
+
+def test_the_prerelease_skill_keeps_only_the_production_risks() -> None:
+    body = _prerelease()
+
+    assert (
+        "keep, of its findings, only those a user would "
+        "meet once this release is deployed, and drop code quality"
+    ) in body
+    for risk in (
+        "a regression",
+        "a breaking change of a public contract",
+        "an unintended change",
+    ):
+        assert risk in body
+
+
+def test_the_prerelease_skill_lists_the_criteria_left_to_check_as_no_finding() -> None:
+    body = _prerelease()
+
+    assert (
+        "list the deferred ones, with where and when to check each once "
+        "deployed, and the pending ones, to look at. Neither is a finding."
+    ) in body
+
+
+def test_the_prerelease_skill_opens_the_findings_kept_through_new() -> None:
+    assert (
+        "**Open** each one kept with the `pacenotes:new` skill and `autonomy`"
+        in _prerelease()
+    )
+
+
+def test_the_prerelease_skill_checks_the_changelog_derived_from_commits() -> None:
+    body = _prerelease()
+
+    assert "or one derived from the commit messages" in body
+    assert (
+        "a breaking change not marked as one, which changes "
+        "the version a changelog derived from the commits computes"
+    ) in body
+    assert "give each mismatch with its correction" in body
+
+
+def test_the_prerelease_skill_ends_with_a_verdict() -> None:
+    body = _prerelease()
+
+    for verdict in ("**ready to release**", "**changes required**", "**blocked**"):
+        assert verdict in body
+
+
+def test_the_prerelease_skill_ships_for_both_assistants_and_is_documented() -> None:
+    assert "`code-review` skill" in _prerelease()
+    assert "`codex review` command" in _prerelease("codex-skills")
+    cli = (ROOT / "docs" / "cli.md").read_text()
+    configuration = (ROOT / "docs" / "configuration.md").read_text()
+    readme = (ROOT / "README.md").read_text()
+    assert "pacenotes prerelease [--since REF] [--json]" in cli
+    assert "| `prerelease` | `prerelease`, `search` | `new` |" in cli
+    for key in ("`prerelease.native.level`", "`prerelease.native.model`"):
+        assert key in configuration
+    assert "| `/pacenotes:prerelease` |" in readme

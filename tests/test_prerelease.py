@@ -270,6 +270,7 @@ def test_the_report_lists_the_criteria_left_to_check(
             'the `code-review` skill, args "high ',
         ),
     ],
+    ids=["unset", "set"],
 )
 def test_the_native_review_takes_the_level_and_model_configured(
     tmp_path: Path,
@@ -433,3 +434,32 @@ def test_tags_with_and_without_v_are_ordered_as_versions(
     found = _shipped(capsys)
 
     assert (found["start"], found["since"]) == (two, "the release 2.0.0")
+
+
+def test_reading_the_range_changes_nothing_on_the_host_nor_in_the_checkout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "one")
+    _tag(root, "v1.0.0")
+    inside = _commit(root, "two")
+    fake_gh.on(
+        "pr", "list", "--base", returns=[_pull(9, inside, [7], "2999-01-01T00:00:00Z")]
+    )
+    _issue(fake_gh, 7, Criterion("AC-1", "When a, then b.", PENDING))
+    refs = git.run(["show-ref"], root)
+
+    assert main(["prerelease"]) == 0
+
+    asked = {tuple(call[:2]) for call in fake_gh.calls}
+    assert asked <= {
+        ("repo", "view"),
+        ("api", "repos/o/r"),
+        ("pr", "list"),
+        ("issue", "view"),
+    }
+    assert git.run(["status", "--porcelain"], root) == ""
+    assert git.run(["show-ref"], root) == refs
