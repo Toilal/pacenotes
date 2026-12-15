@@ -111,11 +111,14 @@ def _labelled(block: list[str], listed: bool) -> bool:
 
 
 def _ends_with_labels(lines: list[str]) -> bool:
-    """Whether the lines end with the three labels, then only list items, which let
-    the last label's value be empty; a block written as a list is a block too."""
+    """Whether the lines end with the three labels, then only list items in the same
+    paragraph, which let the last label's value be empty; a block written as a list
+    is a block too."""
     end = len(lines)
     while True:
-        if _labelled(lines[max(0, end - len(PARTS)) : end], end < len(lines)):
+        written = [line for line in lines[:end] if line.strip()]
+        last = end and lines[end - 1].strip()
+        if last and _labelled(written[-len(PARTS) :], end < len(lines)):
             return True
         if not (end and _LIST_ITEM.match(lines[end - 1])):
             return False
@@ -127,14 +130,12 @@ def has_block(message: str) -> bool:
     lines, then the things expected from the user listed under the last one, then at
     most one closing paragraph that asks a question."""
     paragraphs = re.split(r"\n\s*\n", message.strip())
-    lines = [line for line in message.splitlines() if line.strip()]
-    if _ends_with_labels(lines):
+    if _ends_with_labels(message.strip().splitlines()):
         return True
     closing = paragraphs[-1].strip()
     if not closing.endswith(("?", "\uff1f")):
         return False
-    before = "\n".join(paragraphs[:-1])
-    return _ends_with_labels([line for line in before.splitlines() if line.strip()])
+    return _ends_with_labels("\n\n".join(paragraphs[:-1]).splitlines())
 
 
 def interactive(env: Mapping[str, str]) -> bool:

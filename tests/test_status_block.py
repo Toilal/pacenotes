@@ -483,6 +483,7 @@ def test_a_list_under_the_last_label_or_a_closing_question_keeps_the_block(
         "In progress: nothing\nNext: merge\nWaiting on you:",
         "In progress: nothing\nNext: merge\nWaiting on you:\n\nShall I push?",
         "Shall I push?\n\nIn progress: nothing\nNext: merge",
+        f"{BLOCK}\n\n- Note: I also deleted the old branch.",
     ],
     ids=[
         "remark",
@@ -493,6 +494,7 @@ def test_a_list_under_the_last_label_or_a_closing_question_keeps_the_block(
         "empty-last-label",
         "empty-last-label-then-question",
         "question-before-half-a-block",
+        "list-after-a-blank-line",
     ],
 )
 def test_anything_else_after_the_block_is_asked_for_again(
