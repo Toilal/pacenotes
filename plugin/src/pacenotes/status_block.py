@@ -32,6 +32,7 @@ PARTS = ("in_progress", "next", "waiting")
 TAIL_BYTES = 8 * 1024 * 1024
 _EMPHASIS = str.maketrans("", "", "*_`")
 _COLON = re.compile("[:\uff1a]")
+_MARKER = re.compile(r"^(?:[-\u2022>]|\d+[.)])\s*")
 _LIST_ITEM = re.compile(r"\s*(?:[-*\u2022]|\d+[.)])\s")
 
 
@@ -93,7 +94,7 @@ def reason() -> str:
 
 
 def _matches(line: str, label: str, empty: bool = False) -> bool:
-    cleaned = line.translate(_EMPHASIS).strip().lstrip("-•>").strip()
+    cleaned = _MARKER.sub("", line.translate(_EMPHASIS).strip())
     parts = _COLON.split(cleaned, maxsplit=1)
     if len(parts) != 2:
         return False

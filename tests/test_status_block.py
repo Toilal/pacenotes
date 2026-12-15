@@ -457,6 +457,7 @@ def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None
             "In progress: nothing\nNext: push\nWaiting on you: two things\n"
             "- push `main`\n  once CI is green\n- refine #342"
         ),
+        "1. In progress: nothing\n2. Next: merge\n3. Waiting on you: nothing",
     ],
     ids=[
         "question",
@@ -468,6 +469,7 @@ def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None
         "other-bullets",
         "emphasised-question",
         "wrapped-list-item",
+        "numbered-block",
     ],
 )
 def test_a_list_under_the_last_label_or_a_closing_question_keeps_the_block(
