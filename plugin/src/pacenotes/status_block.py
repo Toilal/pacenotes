@@ -132,7 +132,7 @@ def has_block(message: str) -> bool:
     paragraphs = re.split(r"\n\s*\n", message.strip())
     if _ends_with_labels(message.strip().splitlines()):
         return True
-    closing = paragraphs[-1].strip()
+    closing = paragraphs[-1].translate(_EMPHASIS).strip()
     if not closing.endswith(("?", "\uff1f")):
         return False
     return _ends_with_labels("\n\n".join(paragraphs[:-1]).splitlines())

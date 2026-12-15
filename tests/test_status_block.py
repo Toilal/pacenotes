@@ -452,6 +452,7 @@ def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None
             "1. push?\n2. refine #342?\n\nShall I go on?"
         ),
         "In progress: nothing\nNext: push\nWaiting on you: answers\n* one\n• two",
+        f"{BLOCK}\n\n**Shall I push?**",
     ],
     ids=[
         "question",
@@ -461,6 +462,7 @@ def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None
         "list-under-empty-label",
         "numbered-list-then-question",
         "other-bullets",
+        "emphasised-question",
     ],
 )
 def test_a_list_under_the_last_label_or_a_closing_question_keeps_the_block(
