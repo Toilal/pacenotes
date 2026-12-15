@@ -782,6 +782,13 @@ class Files:
     def change_request(self, number: int) -> ChangeRequest:
         return self._request(self._one_change(number))
 
+    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+        return [
+            self._request(c)
+            for c in self._changes().values()
+            if c.base == base and c.state == MERGED and c.merged_at[:10] >= since
+        ]
+
     def state(self, number: int) -> str:
         return self._one_change(number).state
 

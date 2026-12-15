@@ -110,7 +110,19 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
         head=str(item.get("source_branch") or ""),
         from_fork=item.get("source_project_id") != item.get("target_project_id"),
         body=_text(item.get("description")),
+        merge_commit=_merge_commit(item),
     )
+
+
+def _merge_commit(item: Mapping[str, Any]) -> str:
+    """The commit of the merge request's merge on its target: its merge commit, else
+    its squash, else, merged by a fast-forward, its own last commit."""
+    if STATES.get(str(item.get("state"))) != MERGED:
+        return ""
+    found = (
+        item.get("merge_commit_sha") or item.get("squash_commit_sha") or item.get("sha")
+    )
+    return str(found or "")
 
 
 class GitLabAddresses:
@@ -648,6 +660,23 @@ class GitLab:
         closing = self._pages(f"merge_requests/{number}/closes_issues")
         notes = self._comments(f"merge_requests/{number}", found.url)
         return replace(found, closes=_numbers(closing, within), comments=notes)
+
+    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+        found = self._pages(
+            "merge_requests",
+            target_branch=base,
+            state="merged",
+            updated_after=f"{since}T00:00:00Z",
+        )
+        merged = []
+        for item in found:
+            request = change_request_of(item)
+            if request.merged_at[:10] < since:
+                continue
+            within = f"{home_of(request.url)}/-/issues/"
+            closing = self._pages(f"merge_requests/{request.number}/closes_issues")
+            merged.append(replace(request, closes=_numbers(closing, within)))
+        return merged
 
     def state(self, number: int) -> str:
         return STATES.get(str(self._get(f"merge_requests/{number}")["state"]), OPEN)

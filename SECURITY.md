@@ -20,7 +20,7 @@ steps to reproduce it.
 pacenotes runs on your machine, as you, and reaches GitHub only through `gh`, GitLab
 only through `glab`, with your login. Its skills pre-approve the `pacenotes` commands
 that only read (`labels`, `next`, `issues`, `show`, `search`, `template`, `branch`,
-`config`, `checks`), those that change one issue as asked (`set`, `check`, `section`,
+`config`, `checks`, `prerelease`), those that change one issue as asked (`set`, `check`, `section`,
 `ac`, `seal`, `review`), `decisions`, which lists the decisions or writes one in a file of
 the checkout, and `prototype`, which makes or removes an issue's folder
 `.pacenotes/prototype/<N>/` in the main checkout, whichever worktree it runs from, and

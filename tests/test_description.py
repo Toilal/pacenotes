@@ -1184,3 +1184,12 @@ def test_the_commit_holds_nothing_of_a_template_left_as_it_is(
 
     body = f"{FOREIGN}\nCloses #7\n"
     assert _merged(fake_gh, fake_git, githubs=body, body=body) == ["Closes #7\n"]
+
+
+def test_the_numbers_a_description_may_close_are_those_a_keyword_names() -> None:
+    body = (
+        "Closes #7\nfixes https://gitlab.example.com/g/r/-/issues/12 and resolves #3.\n"
+        "See #9, and `Closes #5` in code."
+    )
+
+    assert description.closing_numbers(body) == [3, 7, 12]

@@ -1,0 +1,330 @@
+"""`prerelease`: what the next release ships, read from the checkout and the host."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from pacenotes import git
+from pacenotes.acceptance import DEFERRED, PENDING, VERIFIED, Criterion, render
+from pacenotes.cli import main
+from tests.conftest import FakeGh
+
+REPO = "https://github.com/o/r"
+AUTHOR = ["-c", "user.name=t", "-c", "user.email=t@t"]
+
+pytestmark = pytest.mark.spawns
+
+
+def _commit(root: Path, told: str) -> str:
+    (root / "f.txt").write_text(told, encoding="utf-8")
+    git.run(["add", "f.txt"], root)
+    git.run([*AUTHOR, "commit", "--quiet", "--no-verify", "-m", told], root)
+    return git.head(root)
+
+
+def _repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_gh: FakeGh
+) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    git.run(["init", "--quiet", "--initial-branch", "develop"], root)
+    monkeypatch.chdir(root)
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r", "url": REPO})
+    fake_gh.on("api", returns={"default_branch": "develop"})
+    fake_gh.on("pr", "list", returns=[])
+    return root
+
+
+def _tag(root: Path, name: str) -> None:
+    git.run(["tag", name], root)
+
+
+def _shipped(capsys: pytest.CaptureFixture[str], *args: str) -> dict[str, object]:
+    assert main(["prerelease", "--json", *args]) == 0
+    found: dict[str, object] = json.loads(capsys.readouterr().out)
+    return found
+
+
+def _subjects(found: dict[str, object]) -> list[str]:
+    commits = found["commits"]
+    assert isinstance(commits, list)
+    return [c["subject"] for c in commits]
+
+
+def test_the_range_starts_at_the_highest_release_by_version(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "one")
+    _tag(root, "v1.9.0")
+    ten = _commit(root, "two")
+    _tag(root, "v1.10.0")
+    _commit(root, "three")
+    _tag(root, "v2.0.0-rc.1")
+    end = _commit(root, "four")
+
+    found = _shipped(capsys)
+
+    assert (found["start"], found["end"]) == (ten, end)
+    assert found["since"] == "the release v1.10.0"
+    assert _subjects(found) == ["four", "three"]
+    assert found["native_review"] == (
+        f'the `code-review` skill, args "medium {ten}...{end}"'
+    )
+    assert found["at_head"] is True
+
+
+def test_the_range_starts_where_since_says(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    first = _commit(root, "one")
+    _tag(root, "v1.0.0")
+    _commit(root, "two")
+    git.run(["branch", "main", first], root)
+    _commit(root, "three")
+
+    found = _shipped(capsys, "--since", "main")
+
+    assert found["start"] == first
+    assert _subjects(found) == ["three", "two"]
+
+
+def test_with_no_release_the_whole_history_is_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    first = _commit(root, "one")
+    _tag(root, "v1.0.0-beta.1")
+    end = _commit(root, "two")
+
+    assert main(["prerelease"]) == 0
+
+    out = capsys.readouterr().out
+    assert "since the first commit: no release tag, the whole history" in out
+    assert f"`{first}...{end}`" in out
+    assert "  " + first[:12] + " one" in out
+
+
+def test_nothing_merged_since_the_release_is_nothing_to_review(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "one")
+    _tag(root, "v1.0.0")
+
+    assert main(["prerelease"]) == 0
+
+    out = capsys.readouterr().out
+    assert out == "Nothing to review: develop has no commit since the release v1.0.0.\n"
+    assert not any(call[:2] == ["pr", "list"] for call in fake_gh.calls)
+
+
+def _pull(number: int, commit: str, closes: list[int], merged_at: str) -> object:
+    return {
+        "number": number,
+        "url": f"{REPO}/pull/{number}",
+        "state": "MERGED",
+        "mergedAt": merged_at,
+        "baseRefName": "develop",
+        "headRefName": f"branch-{number}",
+        "body": "",
+        "closingIssuesReferences": [
+            {"number": n, "url": f"{REPO}/issues/{n}"} for n in closes
+        ],
+        "mergeCommit": {"oid": commit} if commit else None,
+    }
+
+
+def _issue(fake_gh: FakeGh, number: int, *criteria: Criterion) -> None:
+    written = render(list(criteria))
+    body = f"<!-- pacenotes:section acceptance -->\n### Acceptance\n\n{written}\n"
+    fake_gh.on(
+        "issue",
+        "view",
+        str(number),
+        returns={
+            "number": number,
+            "title": f"Issue {number}",
+            "url": f"{REPO}/issues/{number}",
+            "state": "CLOSED",
+            "body": body,
+            "labels": [],
+            "comments": [],
+        },
+    )
+
+
+def test_the_change_requests_merged_in_the_range_and_their_issues(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    before = _commit(root, "one")
+    _tag(root, "v1.0.0")
+    inside = _commit(root, "two")
+    git.run(["branch", "aside", before], root)
+    git.run(["switch", "--quiet", "aside"], root)
+    elsewhere = _commit(root, "elsewhere")
+    git.run(["switch", "--quiet", "develop"], root)
+    fake_gh.on(
+        "pr",
+        "list",
+        "--base",
+        "develop",
+        returns=[
+            _pull(9, inside, [7], "2999-01-01T00:00:00Z"),
+            _pull(8, before, [6], "2999-01-01T00:00:00Z"),
+            _pull(10, elsewhere, [5], "2999-01-01T00:00:00Z"),
+            _pull(11, "", [4], "2000-01-01T00:00:00Z"),
+            _pull(12, "f" * 40, [3], "2999-01-01T00:00:00Z"),
+        ],
+    )
+    _issue(
+        fake_gh,
+        7,
+        Criterion("AC-1", "When a, then b.", VERIFIED, "tests/t.py::test_a"),
+        Criterion("AC-2", "When c, then d.", DEFERRED, "in production, a day after"),
+        Criterion("AC-3", "When e, then f.", PENDING),
+    )
+    _issue(fake_gh, 3)
+
+    found = _shipped(capsys)
+
+    requests = found["change_requests"]
+    assert isinstance(requests, list)
+    assert [r["number"] for r in requests] == [9, 12]
+    issues = found["issues"]
+    assert isinstance(issues, list)
+    assert [i["number"] for i in issues] == [3, 7]
+    statuses = [(c["id"], c["status"], c["note"]) for c in issues[1]["criteria"]]
+    assert statuses == [
+        ("AC-1", VERIFIED, "tests/t.py::test_a"),
+        ("AC-2", DEFERRED, "in production, a day after"),
+        ("AC-3", PENDING, ""),
+    ]
+    assert fake_gh.calls[-3][:6] == [
+        "pr",
+        "list",
+        "--base",
+        "develop",
+        "--state",
+        "merged",
+    ]
+
+
+def test_the_report_lists_the_criteria_left_to_check(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "one")
+    _tag(root, "v1.0.0")
+    inside = _commit(root, "two")
+    fake_gh.on(
+        "pr", "list", "--base", returns=[_pull(9, inside, [7], "2999-01-01T00:00:00Z")]
+    )
+    _issue(
+        fake_gh,
+        7,
+        Criterion("AC-1", "When a, then b.", VERIFIED, "tests/t.py::test_a"),
+        Criterion("AC-2", "When c, then d.", DEFERRED, "in production, a day after"),
+        Criterion("AC-3", "When e, then f.", PENDING),
+    )
+
+    assert main(["prerelease"]) == 0
+
+    out = capsys.readouterr().out
+    assert "  PR #9 branch-9, closes #7\n" in out
+    assert "#7 Issue 7 (closed): 1 verified, 1 deferred, 1 pending\n" in out
+    assert "  AC-2 deferred: When c, then d. (in production, a day after)\n" in out
+    assert "  AC-3 pending: When e, then f.\n" in out
+    assert "AC-1" not in out
+
+
+@pytest.mark.parametrize(
+    ("configured", "named"),
+    [
+        ("", 'the `code-review` skill, args "medium '),
+        (
+            "prerelease: {native: {level: high, model: haiku}}\n",
+            'the `code-review` skill, args "high ',
+        ),
+    ],
+)
+def test_the_native_review_takes_the_level_and_model_configured(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    configured: str,
+    named: str,
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    if configured:
+        path = tmp_path / "home" / ".pacenotes" / "config.yaml"
+        path.parent.mkdir(parents=True)
+        path.write_text(configured, encoding="utf-8")
+    _commit(root, "one")
+    _tag(root, "v1.0.0")
+    _commit(root, "two")
+
+    native = str(_shipped(capsys)["native_review"])
+
+    assert native.startswith(named)
+    assert ("with model haiku" in native) == bool(configured)
+
+
+def test_under_codex_the_native_review_reads_the_range_from_its_start(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    start = _commit(root, "one")
+    _tag(root, "v1.0.0")
+    _commit(root, "two")
+
+    assert main(["--assistant", "codex", "prerelease", "--json"]) == 0
+
+    native = json.loads(capsys.readouterr().out)["native_review"]
+    assert native == (
+        f'`codex review --base {start} -c model_reasoning_effort="medium"`'
+    )
+
+
+def test_a_checkout_off_the_head_is_said(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "one")
+    _tag(root, "v1.0.0")
+    _commit(root, "two")
+    git.run(["switch", "--quiet", "--detach", "v1.0.0"], root)
+
+    assert main(["prerelease"]) == 0
+
+    assert "this checkout is not at develop's head" in capsys.readouterr().out

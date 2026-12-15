@@ -1,0 +1,219 @@
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from pacenotes import acceptance, git
+from pacenotes.acceptance import DEFERRED, PENDING, VERIFIED, Criterion
+from pacenotes.config import for_checkout
+from pacenotes.description import closes, closing_numbers
+from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError
+from pacenotes.models import native_review
+
+LEVEL, MODEL = "prerelease.native.level", "prerelease.native.model"
+
+
+@dataclass(frozen=True)
+class Range:
+    """What the next release ships: the commits `end` holds and `start` does not, all
+    of them when `start` is None."""
+
+    base: str
+    start: str | None
+    end: str
+    since: str
+    commits: list[tuple[str, str]]
+
+    @property
+    def first(self) -> str:
+        """The commit the review's diff starts at: the history's first one when no
+        release came before."""
+        return self.start or self.commits[-1][0]
+
+
+@dataclass
+class Shipped:
+    number: int
+    title: str = ""
+    url: str = ""
+    state: str = ""
+    criteria: list[Criterion] = field(default_factory=list)
+    unread: str = ""
+
+
+def _range(host: Host, root: Path, since: str | None) -> Range:
+    base = host.settings().default_branch
+    if git.has_remote(root):
+        git.fetch_tags(root)
+    end = git.resolve(git.upstream(base, root), root)
+    if since:
+        return Range(base, git.resolve(since, root), end, f"--since {since}", [])
+    tag = git.last_release(end, root)
+    if tag:
+        return Range(base, git.resolve(tag, root), end, f"the release {tag}", [])
+    return Range(base, None, end, "the first commit: no release tag", [])
+
+
+def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
+    """The change requests merged into the base in the range: by the commit of their
+    merge when the host gives one this checkout has, else by when they were merged."""
+    started = git.date_of(shipped.first, root)
+    found = host.merged_into(shipped.base, started[:10])
+    kept = []
+    for request in found:
+        commit = request.merge_commit
+        if commit and git.holds(shipped.end, commit, root):
+            if not (shipped.start and git.holds(shipped.start, commit, root)):
+                kept.append(request)
+        elif not (commit and git.known(commit, root)):
+            if _when(request.merged_at) > _when(started):
+                kept.append(request)
+    return sorted(kept, key=lambda r: r.number)
+
+
+def _when(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def _shipped(host: Host, requests: list[ChangeRequest]) -> list[Shipped]:
+    """The issues the change requests close, each read once."""
+    found: dict[int, Shipped] = {}
+    for request in requests:
+        named = set(request.closes) | set(closing_numbers(request.body))
+        for number in sorted(named):
+            if number in found:
+                continue
+            try:
+                item = host.issue(number)
+            except HostError as error:
+                if number in request.closes:
+                    found[number] = Shipped(number, unread=str(error))
+                continue
+            if number in request.closes or closes(request.body, number, item.url):
+                _, criteria, _ = acceptance.of_issue(item.body)
+                found[number] = Shipped(
+                    number, item.title, item.url, item.state, criteria
+                )
+    return [found[n] for n in sorted(found)]
+
+
+def _counts(criteria: list[Criterion]) -> str:
+    counted = {
+        status: sum(c.status == status for c in criteria)
+        for status in (VERIFIED, DEFERRED, PENDING)
+    }
+    return ", ".join(f"{n} {status}" for status, n in counted.items())
+
+
+def _criterion(found: Criterion) -> str:
+    note = f" ({found.note})" if found.note else ""
+    return f"  {found.id} {found.status}: {found.text}{note}"
+
+
+def run(args: argparse.Namespace, host: Host) -> int:
+    root = Path.cwd()
+    config = for_checkout()
+    level = str(config.get(LEVEL))
+    shipped = _range(host, root, args.since)
+    shipped.commits.extend(git.commits(shipped.start, shipped.end, root))
+    if not shipped.commits:
+        print(f"Nothing to review: {shipped.base} has no commit since {shipped.since}.")
+        return 0
+    lacks = CHANGE_REQUESTS in host.lacks
+    requests = [] if lacks else _merged(host, shipped, root)
+    issues = _shipped(host, requests)
+    native = native_review(
+        config, args.assistant, level, f"{shipped.first}...{shipped.end}", MODEL
+    )
+    at_head = git.head(root) == shipped.end
+    if args.json:
+        print(json.dumps(_json(shipped, requests, issues, native, at_head), indent=2))
+        return 0
+    _print(host, shipped, requests, issues, native, at_head, lacks)
+    return 0
+
+
+def _json(
+    shipped: Range,
+    requests: list[ChangeRequest],
+    issues: list[Shipped],
+    native: str,
+    at_head: bool,
+) -> dict[str, Any]:
+    return {
+        "base": shipped.base,
+        "start": shipped.start,
+        "end": shipped.end,
+        "since": shipped.since,
+        "commits": [{"sha": sha, "subject": told} for sha, told in shipped.commits],
+        "change_requests": [
+            {
+                "number": r.number,
+                "url": r.url,
+                "head": r.head,
+                "merged_at": r.merged_at,
+                "merge_commit": r.merge_commit,
+                "closes": list(r.closes),
+            }
+            for r in requests
+        ],
+        "issues": [
+            {
+                "number": i.number,
+                "title": i.title,
+                "url": i.url,
+                "state": i.state,
+                "unread": i.unread,
+                "criteria": [c.as_json() for c in i.criteria],
+            }
+            for i in issues
+        ],
+        "native_review": native,
+        "at_head": at_head,
+    }
+
+
+def _print(
+    host: Host,
+    shipped: Range,
+    requests: list[ChangeRequest],
+    issues: list[Shipped],
+    native: str,
+    at_head: bool,
+    lacks: bool,
+) -> None:
+    whole = "" if shipped.start else ", the whole history"
+    print(
+        f"The next release ships {len(shipped.commits)} commit(s) of {shipped.base}, "
+        f"since {shipped.since}{whole}: `{shipped.first}...{shipped.end}`"
+    )
+    for sha, told in shipped.commits:
+        print(f"  {sha[:12]} {told}")
+    words = host.words
+    if lacks:
+        print(f"{host.name} has no {CHANGE_REQUESTS}: no issue is read")
+    else:
+        print(f"{words.change_request.capitalize()}s merged: {len(requests)}")
+        for request in requests:
+            closed = ", ".join(f"#{n}" for n in request.closes)
+            closing = f", closes {closed}" if closed else ""
+            print(f"  {words.of(request.number)} {request.head}{closing}")
+        print(f"Issues shipped: {len(issues)}")
+    for item in issues:
+        if item.unread:
+            print(f"#{item.number}: cannot be read: {item.unread}")
+            continue
+        print(f"#{item.number} {item.title} ({item.state}): {_counts(item.criteria)}")
+        for found in item.criteria:
+            if found.status != VERIFIED:
+                print(_criterion(found))
+    print(f"native review: {native}")
+    if not at_head:
+        print(
+            f"this checkout is not at {shipped.base}'s head, `{shipped.end[:12]}`: a "
+            f"review that reads the checkout needs it there"
+        )

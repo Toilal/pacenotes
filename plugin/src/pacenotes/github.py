@@ -45,6 +45,11 @@ PULL_FIELDS = (
     "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
     "comments,closingIssuesReferences"
 )
+MERGED_FIELDS = (
+    "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
+    "closingIssuesReferences,mergeCommit"
+)
+MERGED_LIMIT = "1000"
 BRANCH_FIELDS = (
     "number,url,state,isDraft,baseRefName,headRefName,isCrossRepository,body"
 )
@@ -161,6 +166,7 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
             if str(reference["url"]).startswith(issues)
         ),
         comments=tuple(comment_of(comment) for comment in item.get("comments") or []),
+        merge_commit=str((item.get("mergeCommit") or {}).get("oid") or ""),
     )
 
 
@@ -583,6 +589,12 @@ class GitHub:
     def change_request(self, number: int) -> ChangeRequest:
         view = ["pr", "view", str(number), "--json", PULL_FIELDS]
         return change_request_of(gh.run_json(view, self.repo), number)
+
+    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+        listed = ["pr", "list", "--base", base, "--state", "merged"]
+        searched = ["--search", f"merged:>={since}", "--limit", MERGED_LIMIT]
+        found = gh.run_json([*listed, *searched, "--json", MERGED_FIELDS], self.repo)
+        return [change_request_of(item) for item in found]
 
     def state(self, number: int) -> str:
         view = ["pr", "view", str(number), "--json", "state"]

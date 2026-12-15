@@ -51,6 +51,7 @@ PRE_APPROVED = {
         "decisions:*",
     ],
     "prototype": ["prototype:*", "show:*", "config:*"],
+    "prerelease": ["prerelease:*", "search:*"],
     "preview": ["show:*", "ac:*"],
     "autopilot": ["next:*", "show:*"],
     "implement": ["show:*", "set:*", "branch:*", "config:*", "decisions:*"],

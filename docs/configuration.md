@@ -54,6 +54,8 @@ review:
 | `audit.model` | a model, or one for each assistant (below) | `fable` |
 | `audit.effort` | `low` to `max` | the session's |
 | `audit.findings` | a number | 10 |
+| `prerelease.native.level` | `low` to `max` | `medium` |
+| `prerelease.native.model` | a model, or one for each assistant (below) | the session's |
 | `autonomy` | `true`, `false` | `false` |
 | `status_block` | `true`, `false` | `true` |
 | `advisor` | `true`, `false` | `true` |
@@ -76,6 +78,10 @@ review:
   is given it as `codex review -c review_model=`, with nothing in between.
 - `review.analysis` is the model and effort of the agent who sorts the native findings,
   named in what `pacenotes review` says to do next.
+- `prerelease.native` is the level and the model of the native review the `prerelease`
+  skill runs on everything the next release ships, as `review.native`'s are for a pass:
+  a model set has a fresh agent on it run Claude Code's `/code-review`, and is given to
+  Codex as `review_model`.
 - A model is named for the assistant running pacenotes, which Codex's version of the
   skills tells the CLI (`--assistant codex`). A key takes a plain value, given to
   whichever assistant runs, or one for each, `{claude: sonnet, codex: sol}`:

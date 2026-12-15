@@ -22,6 +22,7 @@ REMOTE = re.compile(r"[:/]([^/:\s]+/[^/\s]+?)(?:\.git)?/?\s")
 REF_RACE = re.compile(
     r"cannot lock ref|incorrect old value provided|Unable to create .*\.lock"
 )
+RELEASE = re.compile(r"v?\d+\.\d+\.\d+")
 FETCH_WAIT = (0.5, 1, 2)
 
 
@@ -352,3 +353,63 @@ def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
     log = ["log", "--no-show-signature", "--no-merges", "--reverse", "--format=%s"]
     since = [f"^{start}"] if start else []
     return run([*log, "HEAD", f"^{base}", *since], cwd).splitlines()
+
+
+def fetch_tags(cwd: Path) -> None:
+    """Fetches origin's tags, again when another fetch was moving the same refs."""
+    for wait in (*FETCH_WAIT, None):
+        try:
+            run(["fetch", "--quiet", "--tags", "origin"], cwd)
+            return
+        except GitError as error:
+            if wait is None or not REF_RACE.search(str(error)):
+                raise
+            time.sleep(wait)
+
+
+def last_release(ref: str, cwd: Path) -> str | None:
+    """The highest release tag `ref` holds, `vX.Y.Z` or `X.Y.Z` ordered as versions; a
+    pre-release such as `v2.0.0-rc.1` is no release."""
+    tags = run(["tag", "--merged", ref, "--sort=-v:refname"], cwd).split()
+    return next((tag for tag in tags if RELEASE.fullmatch(tag)), None)
+
+
+def first_commit(ref: str, cwd: Path) -> str:
+    return run(["rev-list", "--max-parents=0", ref], cwd).split()[-1]
+
+
+def commits(start: str | None, end: str, cwd: Path) -> list[tuple[str, str]]:
+    """The commits `end` holds and `start` does not, every one for None, the newest
+    first: each sha with its subject."""
+    reach = f"{start}..{end}" if start else end
+    listed = run(["log", "--no-show-signature", "--format=%H%x09%s", reach], cwd)
+    return [
+        (sha, told)
+        for line in listed.splitlines()
+        for sha, _, told in [line.partition("\t")]
+    ]
+
+
+def date_of(commit: str, cwd: Path) -> str:
+    """When the commit was made, as ISO 8601."""
+    return run(
+        ["show", "-s", "--no-show-signature", "--format=%cI", commit], cwd
+    ).strip()
+
+
+def holds(descendant: str, commit: str, cwd: Path) -> bool:
+    """Whether `descendant`'s history has `commit`; False for one git does not have."""
+    try:
+        run(["merge-base", "--is-ancestor", commit, descendant], cwd)
+    except GitError:
+        return False
+    return True
+
+
+def known(commit: str, cwd: Path) -> bool:
+    """Whether this checkout has the commit."""
+    try:
+        run(["cat-file", "-e", f"{commit}^{{commit}}"], cwd)
+    except GitError:
+        return False
+    return True

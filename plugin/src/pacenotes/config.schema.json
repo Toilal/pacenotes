@@ -289,6 +289,36 @@
       },
       "additionalProperties": false
     },
+    "prerelease": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The prerelease skill: the review of what the next release ships.",
+      "properties": {
+        "native": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The assistant's native review of the whole range the release ships.",
+          "properties": {
+            "level": {
+              "$ref": "#/definitions/level",
+              "default": "medium",
+              "description": "The level of that review."
+            },
+            "model": {
+              "$ref": "#/definitions/model",
+              "default": null,
+              "description": "The model of that review, as review.native.model; unset, the session's."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "autonomy": {
       "type": [
         "boolean",

@@ -43,6 +43,7 @@ class ChangeRequest:
     body: str = ""
     closes: tuple[int, ...] = ()
     comments: tuple[Comment, ...] = ()
+    merge_commit: str = ""
 
 
 @dataclass(frozen=True)
@@ -290,6 +291,13 @@ class Host(Protocol):
         ...
 
     def change_request(self, number: int) -> ChangeRequest: ...
+
+    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+        """The change requests merged into `base` on that day (`YYYY-MM-DD`) or
+        after, each with the issues it closes and `merge_commit`, the commit the host
+        gives of its merge: a merge commit, a squash or the last of a rebase, "" when it
+        gives none."""
+        ...
 
     def state(self, number: int) -> str:
         """Where the change request stands: OPEN, CLOSED or MERGED."""

@@ -9,7 +9,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 import pytest
 
@@ -47,6 +47,9 @@ HOST_WORDS = re.compile(
 CLOSING_LINK = "https?://[^\\s,]+/issues/\\d+"
 SHA = "a" * 40
 HEAD_SHA = "c" * 40
+
+
+SINCE = "2026-02-01"
 
 
 class World(Protocol):
@@ -104,9 +107,13 @@ class World(Protocol):
         body: str = "",
         closes: Sequence[int] = (),
         comments: Sequence[tuple[str, str, bool]] = (),
+        base: str = "develop",
+        merge_commit: str = "",
     ) -> None:
         """The change request, closing these issues of the repository and one of
-        another, with these comments: author, body, whether the user's."""
+        another, with these comments: author, body, whether the user's. Merged, the
+        host lists it among those merged into its base since `SINCE` when it was merged
+        then, with that commit of its merge."""
         ...
 
     def merge_text(self, text: str) -> str:
@@ -284,6 +291,8 @@ class GitHubWorld:
         body: str = "",
         closes: Sequence[int] = (),
         comments: Sequence[tuple[str, str, bool]] = (),
+        base: str = "develop",
+        merge_commit: str = "",
     ) -> None:
         url = f"{self.URL}/pull/{number}"
         notes = []
@@ -305,9 +314,10 @@ class GitHubWorld:
             "state": state.upper(),
             "isDraft": draft,
             "mergedAt": merged_at or None,
-            "baseRefName": "develop",
+            "baseRefName": base,
             "headRefName": head,
             "headRefOid": f"{number:c>40}",
+            "mergeCommit": {"oid": merge_commit} if merge_commit else None,
             "isCrossRepository": from_fork,
             "body": body,
             "comments": notes,
@@ -326,6 +336,24 @@ class GitHubWorld:
                 and (listed == "all" or p["state"] == "OPEN")
             ]
             self.fake.on("pr", "list", "--head", head, "--state", listed, returns=found)
+        merged = [
+            p
+            for p in self.pulls.values()
+            if p["baseRefName"] == base
+            and p["state"] == "MERGED"
+            and (p["mergedAt"] or "") >= SINCE
+        ]
+        self.fake.on(
+            "pr",
+            "list",
+            "--base",
+            base,
+            "--state",
+            "merged",
+            "--search",
+            f"merged:>={SINCE}",
+            returns=merged,
+        )
         self.fake.on("pr", "create", returns=f"{url}\n")
         self.fake.on("pr", "comment", returns=f"{url}#issuecomment-1\n")
 
@@ -598,6 +626,8 @@ class GitLabWorld:
         body: str = "",
         closes: Sequence[int] = (),
         comments: Sequence[tuple[str, str, bool]] = (),
+        base: str = "develop",
+        merge_commit: str = "",
     ) -> None:
         url = f"{self.URL}/-/merge_requests/{number}"
         item = {
@@ -607,8 +637,9 @@ class GitLabWorld:
             "state": "opened" if state == "open" else state,
             "draft": draft,
             "merged_at": merged_at or None,
-            "target_branch": "develop",
+            "target_branch": base,
             "source_branch": head,
+            "merge_commit_sha": merge_commit or None,
             "source_project_id": 2 if from_fork else 1,
             "target_project_id": 1,
             "description": body,
@@ -628,6 +659,17 @@ class GitLabWorld:
         opened = [r for r in mine if r["state"] == "opened"]
         self.fake.on("GET", listed, returns=mine)
         self.fake.on("GET", f"{listed}&state=opened", returns=opened)
+        since = quote(f"{SINCE}T00:00:00Z")
+        merged = f"{path}?per_page=100&target_branch={base}&state=merged"
+        self.fake.on(
+            "GET",
+            f"{merged}&updated_after={since}",
+            returns=[
+                r
+                for r in self.requests.values()
+                if r["target_branch"] == base and r["state"] == "merged"
+            ],
+        )
         self.fake.on("POST", path, returns={"iid": number, "web_url": url})
         self.fake.on("POST", f"{path}/{number}/notes", returns={"id": 7})
 
@@ -824,6 +866,7 @@ class FilesWorld:
         from_fork: bool = False,
         comments: Sequence[tuple[str, str, bool]] = (),
         closes: Sequence[int] = (),
+        merge_commit: str = "",
         **given: Any,
     ) -> None:
         if from_fork:
@@ -1174,6 +1217,32 @@ def test_the_change_requests_of_a_branch_fork_told_apart(world: World) -> None:
         (14, "open", True),
     ]
     assert sorted(p.number for p in opened) == [12, 14]
+
+
+def test_the_change_requests_merged_into_a_branch_since_a_day(world: World) -> None:
+    world.change_request(
+        9,
+        head="trips",
+        state="merged",
+        merged_at=f"{SINCE}T10:00:00Z",
+        closes=[7],
+        merge_commit="a" * 40,
+    )
+    world.change_request(
+        10, head="maps", state="merged", merged_at="2026-01-15T00:00:00Z"
+    )
+    world.change_request(
+        11, head="bins", state="merged", merged_at=f"{SINCE}T11:00:00Z", base="main"
+    )
+    world.change_request(12, head="open")
+    host = world.host()
+
+    [found] = host.merged_into("develop", SINCE)
+
+    assert (found.number, found.state, found.base) == (9, "merged", "develop")
+    assert found.closes == (7,)
+    given = "" if isinstance(world, FilesWorld) else "a" * 40
+    assert found.merge_commit == given
 
 
 def test_a_change_request_is_opened_edited_made_ready_and_merged(

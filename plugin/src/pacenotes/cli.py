@@ -530,6 +530,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     hook.add_argument("event", choices=("session-start", "stop"), help="the hook")
 
+    prerelease = _add_command(
+        sub,
+        "prerelease",
+        "What the next release ships, read-only: the commits of the default branch "
+        "since the last release tag, the pull requests merged, the issues they close "
+        "and their acceptance criteria, and the native review to run on them.",
+    )
+    prerelease.add_argument(
+        "--since",
+        metavar="REF",
+        help="where the range starts (default: the highest release tag the default "
+        "branch holds, else its first commit)",
+    )
+    prerelease.add_argument(
+        "--json", action="store_true", help="print it as JSON, for the skill"
+    )
     checks = _add_command(
         sub,
         "checks",

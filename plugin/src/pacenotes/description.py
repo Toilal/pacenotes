@@ -92,6 +92,14 @@ def closes(body: str, number: int, address: str = "") -> bool:
     return re.search(rf"\b{KEYWORD}:?\s+{named}", plain, re.I) is not None
 
 
+def closing_numbers(body: str) -> list[int]:
+    """The numbers a closing keyword names in the description, as `#N` or by a link
+    to an issue: those it may close, which `closes` tells for each."""
+    plain = _plain(body.replace("\r\n", "\n"))
+    named = re.findall(rf"\b{KEYWORD}:?\s+(#\d+|{LINK})\b", plain, re.I)
+    return sorted({int(re.findall(r"\d+", found)[-1]) for found in named})
+
+
 def with_closes(body: str, number: int, address: str = "") -> str:
     """The description closing that issue: its `Closes #` completed, else one added."""
     blanks = list(UNNUMBERED.finditer(_plain(body)))

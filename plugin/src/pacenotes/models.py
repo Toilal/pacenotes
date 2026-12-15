@@ -122,12 +122,18 @@ def _read_catalog() -> tuple[str, ...]:
         ) from None
 
 
-def native_review(config: Config, assistant: str, level: str, args: str) -> str:
-    """The assistant's native review, at that level, on the commits `args` ends with:
-    Claude Code's `code-review` skill, run by a fresh agent on the model configured
-    when there is one, since its fork runs on its caller's; Codex's `codex review`,
-    given the model and the effort."""
-    chosen = model(config, "review.native.model", assistant)
+def native_review(
+    config: Config,
+    assistant: str,
+    level: str,
+    args: str,
+    key: str = "review.native.model",
+) -> str:
+    """The assistant's native review, at that level, on the commits `args` ends with,
+    on the model `key` gives: Claude Code's `code-review` skill, run by a fresh agent
+    on that model when there is one, since its fork runs on its caller's; Codex's
+    `codex review`, given the model and the effort."""
+    chosen = model(config, key, assistant)
     if assistant == CODEX:
         base = args.rsplit(" ", 1)[-1].split("...")[0]
         configured = [f'-c model_reasoning_effort="{level}"']
