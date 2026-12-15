@@ -27,12 +27,9 @@ class Range:
     end: str
     since: str
     commits: list[tuple[str, str]]
-
-    @property
-    def first(self) -> str:
-        """The commit the review's diff starts at: the history's first one when no
-        release came before."""
-        return self.start or self.commits[-1][0]
+    first: str
+    """The commit the review's diff starts at: the root of the history when no release
+    came before."""
 
 
 @dataclass
@@ -51,11 +48,12 @@ def _range(host: Host, root: Path, since: str | None) -> Range:
         git.fetch_tags(root)
     end = git.resolve(git.upstream(base, root), root)
     if since:
-        return Range(base, git.resolve(since, root), end, f"--since {since}", [])
-    tag = git.last_release(end, root)
-    if tag:
-        return Range(base, git.resolve(tag, root), end, f"the release {tag}", [])
-    return Range(base, None, end, "the first commit: no release tag", [])
+        start, told = git.resolve(since, root), f"--since {since}"
+    elif tag := git.last_release(end, root):
+        start, told = git.resolve(tag, root), f"the release {tag}"
+    else:
+        start, told = None, "the first commit: no release tag"
+    return Range(base, start, end, told, [], start or git.first_commit(end, root))
 
 
 def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:

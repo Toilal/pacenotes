@@ -364,3 +364,29 @@ def test_the_host_is_asked_from_the_day_the_range_starts_in_utc(
     requests = found["change_requests"]
     assert isinstance(requests, list)
     assert [r["number"] for r in requests] == [9]
+
+
+def test_with_no_release_the_review_starts_at_the_root_whatever_the_dates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-02-01T12:00:00Z")
+    first = _commit(root, "one")
+    git.run(["switch", "--quiet", "-c", "aside"], root)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2020-01-01T12:00:00Z")
+    (root / "g.txt").write_text("older", encoding="utf-8")
+    git.run(["add", "g.txt"], root)
+    git.run([*AUTHOR, "commit", "--quiet", "--no-verify", "-m", "older"], root)
+    git.run(["switch", "--quiet", "develop"], root)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-02-02T12:00:00Z")
+    _commit(root, "two")
+    git.run([*AUTHOR, "merge", "--quiet", "--no-edit", "--no-verify", "aside"], root)
+
+    found = _shipped(capsys)
+
+    assert str(found["native_review"]).startswith(
+        f'the `code-review` skill, args "medium {first}...'
+    )
