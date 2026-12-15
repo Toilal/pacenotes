@@ -16,6 +16,9 @@ ships as a Claude Code plugin named `pacenotes` (seventeen skills, also slash co
 - `audit`: read the project for what is fragile or wrong, technically and
   functionally, one agent per axis on the model `audit.model` names, sort the findings
   with the user, open the ones kept through `new`;
+- `prerelease`: before a release, review what it ships since the last one: the
+  production risks the native review finds, the criteria to check once deployed, the
+  changelog; open the findings kept through `new`;
 - `new`: open an issue from its template, labelled;
 - `card`: show an issue on one screen, alone, after `new` or in `refine`;
 - `refine`: settle what an issue leaves open, write it into its description (never a
