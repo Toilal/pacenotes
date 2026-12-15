@@ -413,3 +413,23 @@ def test_a_local_tag_origin_moved_leaves_the_local_tags_read(
     out, err = capsys.readouterr()
     assert json.loads(out)["start"] == first
     assert "origin's tags were not fetched" in err
+
+
+def test_tags_with_and_without_v_are_ordered_as_versions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "one")
+    _tag(root, "v1.9.0")
+    two = _commit(root, "two")
+    _tag(root, "2.0.0")
+    _commit(root, "three")
+    _tag(root, "v1.10.0-rc.1")
+    _commit(root, "four")
+
+    found = _shipped(capsys)
+
+    assert (found["start"], found["since"]) == (two, "the release 2.0.0")

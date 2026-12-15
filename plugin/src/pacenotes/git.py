@@ -370,8 +370,16 @@ def fetch_tags(cwd: Path) -> None:
 def last_release(ref: str, cwd: Path) -> str | None:
     """The highest release tag `ref` holds, `vX.Y.Z` or `X.Y.Z` ordered as versions; a
     pre-release such as `v2.0.0-rc.1` is no release."""
-    tags = run(["tag", "--merged", ref, "--sort=-v:refname"], cwd).split()
-    return next((tag for tag in tags if RELEASE.fullmatch(tag)), None)
+    releases = [
+        tag
+        for tag in run(["tag", "--merged", ref], cwd).split()
+        if RELEASE.fullmatch(tag)
+    ]
+    return max(releases, key=_version, default=None)
+
+
+def _version(tag: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in tag.removeprefix("v").split("."))
 
 
 def first_commit(ref: str, cwd: Path) -> str:
