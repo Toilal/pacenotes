@@ -453,6 +453,10 @@ def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None
         ),
         "In progress: nothing\nNext: push\nWaiting on you: answers\n* one\n• two",
         f"{BLOCK}\n\n**Shall I push?**",
+        (
+            "In progress: nothing\nNext: push\nWaiting on you: two things\n"
+            "- push `main`\n  once CI is green\n- refine #342"
+        ),
     ],
     ids=[
         "question",
@@ -463,6 +467,7 @@ def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None
         "numbered-list-then-question",
         "other-bullets",
         "emphasised-question",
+        "wrapped-list-item",
     ],
 )
 def test_a_list_under_the_last_label_or_a_closing_question_keeps_the_block(
@@ -486,6 +491,7 @@ def test_a_list_under_the_last_label_or_a_closing_question_keeps_the_block(
         "In progress: nothing\nNext: merge\nWaiting on you:\n\nShall I push?",
         "Shall I push?\n\nIn progress: nothing\nNext: merge",
         f"{BLOCK}\n\n- Note: I also deleted the old branch.",
+        f"{BLOCK}\n  an indented remark",
     ],
     ids=[
         "remark",
@@ -497,6 +503,7 @@ def test_a_list_under_the_last_label_or_a_closing_question_keeps_the_block(
         "empty-last-label-then-question",
         "question-before-half-a-block",
         "list-after-a-blank-line",
+        "indented-remark",
     ],
 )
 def test_anything_else_after_the_block_is_asked_for_again(

@@ -112,15 +112,24 @@ def _labelled(block: list[str], listed: bool) -> bool:
 
 def _ends_with_labels(lines: list[str]) -> bool:
     """Whether the lines end with the three labels, then only list items in the same
-    paragraph, which let the last label's value be empty; a block written as a list
-    is a block too."""
-    end = len(lines)
+    paragraph, an item going on over indented lines, which let the last label's value
+    be empty; a block written as a list is a block too."""
+    end, continued = len(lines), False
     while True:
         written = [line for line in lines[:end] if line.strip()]
         last = end and lines[end - 1].strip()
-        if last and _labelled(written[-len(PARTS) :], end < len(lines)):
+        if (
+            not continued
+            and last
+            and _labelled(written[-len(PARTS) :], end < len(lines))
+        ):
             return True
-        if not (end and _LIST_ITEM.match(lines[end - 1])):
+        line = lines[end - 1] if end else ""
+        if _LIST_ITEM.match(line):
+            continued = False
+        elif line[:1].isspace() and line.strip():
+            continued = True
+        else:
             return False
         end -= 1
 
