@@ -321,7 +321,7 @@ class Files:
         return self._issue(stored, self._states(stored.waits_on))
 
     def issues(
-        self, *, closed: bool = False, words: str = "", limit: int = 500
+        self, *, closed: bool = False, words: str = "", limit: int | None = 500
     ) -> list[Issue]:
         stored = self._all()
         states = {n: s.state for n, s in stored.items()}
@@ -333,7 +333,7 @@ class Files:
             if (closed or s.state == OPEN)
             and all(w in f"{s.title}\n{s.body}".lower() for w in wanted)
         ]
-        return found[:limit]
+        return found if limit is None else found[:limit]
 
     # writing
 

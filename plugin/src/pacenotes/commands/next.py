@@ -4,11 +4,12 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from pacenotes import git
 from pacenotes.commands.branch import named_for
 from pacenotes.config import for_checkout
-from pacenotes.host import OPEN, Host, HostError
+from pacenotes.host import OPEN, Host, HostError, IncompleteRead
 from pacenotes.issues import Issue, held, ranked, with_status
 from pacenotes.sessions import CANNOT_TELL, Hold, Holders
 
@@ -170,7 +171,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
             print("pacenotes: give issue numbers or --limit, not both", file=sys.stderr)
             return 2
         return _series(args, host)
-    issues = host.issues()
+    incomplete = ""
+    try:
+        issues = host.issues(limit=None)
+    except IncompleteRead as error:
+        issues = list(error.issues)
+        incomplete = str(error)
     limit = (
         args.limit
         if args.limit is not None
@@ -181,25 +187,30 @@ def run(args: argparse.Namespace, host: Host) -> int:
     blocked = held(issues)
     holding = Holding(args.repo, host) if doing else None
     holds = {issue.number: holding.of(issue) for issue in doing} if holding else {}
+    if incomplete:
+        print(f"pacenotes: the issue list is incomplete: {incomplete}", file=sys.stderr)
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "next": [issue.as_json() for issue in best],
-                    "doing": [
-                        {**issue.as_json(), "held_by": holds[issue.number].as_json()}
-                        for issue in doing
-                    ],
-                    "blocked": [issue.as_json() for issue in blocked],
-                },
-                indent=2,
-            )
-        )
+        found: dict[str, Any] = {
+            "next": [issue.as_json() for issue in best],
+            "doing": [
+                {**issue.as_json(), "held_by": holds[issue.number].as_json()}
+                for issue in doing
+            ],
+            "blocked": [issue.as_json() for issue in blocked],
+        }
+        if incomplete:
+            found["incomplete"] = incomplete
+        print(json.dumps(found, indent=2))
         return 0
     if best:
         print("Next (ready first, then by priority, bugs first, smaller, older):")
         for issue in best:
             print(_line(issue))
+    elif incomplete:
+        print(
+            f"No open issue to take among the {len(issues)} issues read; "
+            "the issue list is incomplete."
+        )
     else:
         print("No open issue to take.")
     if doing:

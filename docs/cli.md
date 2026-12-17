@@ -291,7 +291,10 @@ pacenotes next N [N ...] [--json]
 ```
 
 The open issues to take, best first (`next.limit`, 5 by default), then those being built and those
-blocked. An issue blocked by an open one on GitHub (*blocked by*; GitLab has none here)
+blocked. The command reads every page of the open issues before it ranks them: `--limit` and
+`next.limit` only size the list shown. When a later page cannot be read, it lists the issues it read
+and tells on stderr that the list is incomplete, with none to take it does not say the backlog is
+empty. An issue blocked by an open one on GitHub (*blocked by*; GitLab has none here)
 is never among those to take: it is listed with the blocked ones, followed by what it waits on (`waits on #2`),
 until its blockers are closed. This includes work already under way. It keeps its
 `doing` status and returns to the list of work being built when its last blocker
@@ -311,7 +314,8 @@ requests. One of four answers:
   is Claude Code's, not a public one), Windows, or `--repo` naming another repository
   than this folder's.
 
-`--json` prints `{"next": [...], "doing": [...], "blocked": [...]}`, each issue with its
+`--json` prints `{"next": [...], "doing": [...], "blocked": [...]}`, with `incomplete`, the error,
+when a later page could not be read; each issue with its
 `number`, `title`, `status`, `priority`, `kind`, `size`, `url` and `waits_on`, its open
 blockers (`#2`, `owner/repo#9` for another repository's); those in `doing` also with
 `held_by`: its `answer` (`held`, `left`, `not here`, `cannot tell`), the line it is

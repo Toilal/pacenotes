@@ -101,6 +101,9 @@ class FakeGh:
                 answer = self.answers[prefix]
                 if isinstance(answer, gh.GhError):
                     raise answer
+                if isinstance(answer, list) and "--limit" in args:
+                    limit = int(args[list(args).index("--limit") + 1])
+                    answer = answer[:limit]
                 return answer if isinstance(answer, str) else json.dumps(answer)
         raise AssertionError(f"unexpected gh call: {call}")
 
@@ -206,6 +209,8 @@ class FakeGlab:
         answer = self.answers[max(known, key=lambda key: len(key[1]))]
         if isinstance(answer, glab.GlabError):
             raise answer
+        if callable(answer):
+            answer = answer(path)
         return answer if isinstance(answer, str) else json.dumps(answer)
 
 
