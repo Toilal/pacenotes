@@ -20,6 +20,7 @@ from pacenotes.host import (
     ChangeRequest,
     Check,
     HostError,
+    IncompleteRead,
     Inheritance,
     InheritedTemplate,
     Organization,
@@ -50,6 +51,7 @@ MERGED_FIELDS = (
     "closingIssuesReferences,mergeCommit"
 )
 MERGED_LIMIT = "1000"
+ISSUE_PAGE = 500
 BRANCH_FIELDS = (
     "number,url,state,isDraft,baseRefName,headRefName,isCrossRepository,body"
 )
@@ -314,8 +316,21 @@ class GitHub:
         return issue_of(gh.run_json(view, self.repo), number)
 
     def issues(
-        self, *, closed: bool = False, words: str = "", limit: int = 500
+        self, *, closed: bool = False, words: str = "", limit: int | None = 500
     ) -> list[Issue]:
+        if limit is not None:
+            return self._listed_issues(closed=closed, words=words, limit=limit)
+        page = ISSUE_PAGE
+        read = self._listed_issues(closed=closed, words=words, limit=page)
+        while len(read) == page:
+            page *= 2
+            try:
+                read = self._listed_issues(closed=closed, words=words, limit=page)
+            except gh.GhError as error:
+                raise IncompleteRead(str(error), read) from None
+        return read
+
+    def _listed_issues(self, *, closed: bool, words: str, limit: int) -> list[Issue]:
         listed = [
             "issue",
             "list",

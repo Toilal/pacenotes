@@ -27,6 +27,15 @@ class HostError(Exception):
     pass
 
 
+class IncompleteRead(HostError):
+    """Reading the issues stopped at a page that could not be read: `issues` are
+    those read before it."""
+
+    def __init__(self, message: str, issues: Sequence[Issue]) -> None:
+        super().__init__(message)
+        self.issues = tuple(issues)
+
+
 @dataclass(frozen=True)
 class ChangeRequest:
     """A change request, a pull request on GitHub, as pacenotes reads it: its state
@@ -186,10 +195,11 @@ class Host(Protocol):
     def issue(self, number: int, *, comments: bool = False) -> Issue: ...
 
     def issues(
-        self, *, closed: bool = False, words: str = "", limit: int = 500
+        self, *, closed: bool = False, words: str = "", limit: int | None = 500
     ) -> list[Issue]:
         """The open issues, with `closed` the closed ones too, those matching `words`
-        when given."""
+        when given; `limit` caps how many are read, None every page of them, raising
+        IncompleteRead with those read when a later page cannot be read."""
         ...
 
     def open_issue(self, title: str, body: str, labels: Sequence[str]) -> Issue:

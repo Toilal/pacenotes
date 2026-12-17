@@ -4,12 +4,13 @@ each adapter, and what keeps the rest of pacenotes out of any host's own words."
 from __future__ import annotations
 
 import inspect
+import json
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import quote, unquote
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import pytest
 
@@ -204,7 +205,11 @@ class GitHubWorld:
         }
         self.items[number] = item
         self.fake.on("issue", "view", str(number), returns=item)
-        self.fake.on("issue", "list", returns=list(self.items.values()))
+        self.fake.on(
+            "issue",
+            "list",
+            returns=sorted(self.items.values(), key=lambda item: -int(item["number"])),
+        )
         self.fake.on("issue", "create", returns=f"{self.URL}/issues/{number}\n")
 
     def number_opened(self) -> int:
@@ -512,8 +517,17 @@ class GitLabWorld:
         self.fake.on("GET", f"{path}/{number}/closed_by", returns=[*closing, other])
         shown = [(c.author, c.created_at, c.body, c.own) for c in comments]
         self.fake.on("GET", f"{path}/{number}/notes", returns=self._notes(url, shown))
-        self.fake.on("GET", path, returns=list(self.items.values()))
+        self.fake.on("GET", path, returns=self._listed)
         self.fake.on("POST", path, returns={"iid": number, "web_url": url})
+
+    def _listed(self, path: str) -> list[dict[str, Any]]:
+        query = parse_qs(urlsplit(path).query)
+        found = sorted(self.items.values(), key=lambda item: -int(item["iid"]))
+        if (query.get("state") or [""])[0] == "opened":
+            found = [item for item in found if item["state"] == "opened"]
+        page = int((query.get("page") or ["1"])[0])
+        size = int((query.get("per_page") or ["20"])[0])
+        return found[(page - 1) * size : page * size]
 
     def number_opened(self) -> int:
         return max(self.items)
@@ -813,8 +827,9 @@ class FilesWorld:
     ) -> None:
         for other, other_state in waits_on:
             files_repo.write(self.folder, other, title="other", state=other_state)
-        if labels:
-            self.labels(*self.files._definitions().values(), *labels)
+        known = self.files._definitions()
+        if labels and any(label.name not in known for label in labels):
+            self.labels(*known.values(), *labels)
         files_repo.write(
             self.folder,
             number,
@@ -1035,6 +1050,24 @@ def test_issues_are_listed_in_pacenotes_words(world: World) -> None:
         (1, "One", "open", "ready"),
         (2, "Two", "closed", None),
     ]
+
+
+def test_next_returns_the_only_issue_to_take_after_five_hundred_unavailable(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    blocked, ready = Label("status:blocked", "", ""), Label("status:ready", "", "")
+    world.labels(blocked, ready)
+    for number in range(2, 502):
+        world.issue(number, labels=[blocked])
+    world.issue(1, title="Late", labels=[ready])
+    monkeypatch.setattr(hosts, "find", lambda repo: world.host())
+
+    assert main(["next", "--json"]) == 0
+
+    found = json.loads(capsys.readouterr().out)
+    assert [row["number"] for row in found["next"]] == [1]
 
 
 def test_an_issue_opened_gives_its_number_and_address(world: World) -> None:

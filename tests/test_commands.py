@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -370,6 +371,56 @@ def test_next_json_and_limit(
     assert [i["number"] for i in found["next"]] == [1, 2]
     assert found["next"][0]["priority"] == "high"
     assert found["doing"] == found["blocked"] == []
+
+
+def test_next_limit_lists_a_better_issue_beyond_the_first_five_hundred(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    older = issue(1, "status:ready", "priority:high", "type:bug", title="Urgent")
+    newer = [issue(number, "status:ready", "priority:low") for number in range(2, 502)]
+    fake_gh.on(*LIST, returns=[*newer, older])
+
+    assert main(["next", "--limit", "1"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1].split()[0] == "#1"
+    assert "Urgent" in lines[1]
+    assert main(["next", "--limit", "1", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert [row["number"] for row in found["next"]] == [1]
+
+
+def test_next_reports_an_incomplete_issue_read(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from pacenotes import gh
+
+    blocked = [issue(number, "status:blocked") for number in range(1, 501)]
+    asked: list[int] = []
+
+    def run(args: Sequence[str], repo: str | None = None) -> str:
+        limit = int(args[args.index("--limit") + 1])
+        asked.append(limit)
+        if limit > 500:
+            raise gh.GhError("HTTP 502: Bad Gateway")
+        return json.dumps(blocked[:limit])
+
+    monkeypatch.setattr(gh, "run", run)
+
+    assert main(["next"]) == 0
+
+    out, err = capsys.readouterr()
+    assert asked == [500, 1000]
+    assert "the issue list is incomplete: HTTP 502: Bad Gateway" in err
+    assert "No open issue to take." not in out
+    assert (
+        "No open issue to take among the 500 issues read; "
+        "the issue list is incomplete." in out
+    )
+    assert main(["next", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert found["incomplete"] == "HTTP 502: Bad Gateway"
+    assert found["next"] == []
 
 
 def test_no_command_prints_the_help_and_exits_2(

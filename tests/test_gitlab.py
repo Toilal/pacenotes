@@ -243,6 +243,60 @@ def test_issues_listed_are_the_newest_read_up_to_the_limit(
     assert all(q["sort"] == ["desc"] for q in asked)
 
 
+def test_every_issue_is_read_when_no_limit_is_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    from pacenotes import glab
+
+    asked: list[dict[str, list[str]]] = []
+    newest = list(range(501, 0, -1))
+
+    def run(args: list[str], hostname: str) -> str:
+        query = parse_qs(urlsplit(args[0]).query)
+        asked.append(query)
+        size, page = int(query["per_page"][0]), int(query["page"][0])
+        items = newest[(page - 1) * size : page * size]
+        return json.dumps(
+            [{"iid": n, "title": "", "labels": [], "web_url": ""} for n in items]
+        )
+
+    monkeypatch.setattr(glab, "run", run)
+
+    found = GitLab("o/r", "gitlab.com").issues(limit=None)
+
+    assert [issue.number for issue in found] == newest
+    assert [q["page"] for q in asked] == [["1"], ["2"], ["3"], ["4"], ["5"], ["6"]]
+
+
+def test_a_later_page_that_cannot_be_read_gives_those_read_before_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    from pacenotes import glab
+    from pacenotes.host import IncompleteRead
+
+    def run(args: list[str], hostname: str) -> str:
+        query = parse_qs(urlsplit(args[0]).query)
+        if query["page"][0] != "1":
+            raise GlabError("HTTP 502: Bad Gateway")
+        pages = [
+            {"iid": n, "title": "", "labels": [], "web_url": ""}
+            for n in range(100, 0, -1)
+        ]
+        return json.dumps(pages)
+
+    monkeypatch.setattr(glab, "run", run)
+
+    with pytest.raises(IncompleteRead) as told:
+        GitLab("o/r", "gitlab.com").issues(limit=None)
+
+    assert [issue.number for issue in told.value.issues] == list(range(100, 0, -1))
+    assert "HTTP 502: Bad Gateway" in str(told.value)
+
+
 MERGED = "d" * 40
 
 
