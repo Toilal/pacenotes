@@ -177,7 +177,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         else for_checkout(args.repo).get("next.limit")
     )
     best = ranked(issues)[: max(limit, 0)]
-    doing = with_status(issues, "doing")
+    doing = [i for i in with_status(issues, "doing") if not i.waits_on]
     blocked = held(issues)
     holding = Holding(args.repo, host) if doing else None
     holds = {issue.number: holding.of(issue) for issue in doing} if holding else {}

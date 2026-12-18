@@ -293,7 +293,9 @@ pacenotes next N [N ...] [--json]
 The open issues to take, best first (`next.limit`, 5 by default), then those being built and those
 blocked. An issue blocked by an open one on GitHub (*blocked by*; GitLab has none here)
 is never among those to take: it is listed with the blocked ones, followed by what it waits on (`waits on #2`),
-until its blockers are closed. Each issue being built is followed by who holds it
+until its blockers are closed. This includes work already under way. It keeps its
+`doing` status and returns to the list of work being built when its last blocker
+closes. Each issue in that list is followed by who holds it
 (`held by:`), from Claude Code's sessions running on this machine (one file a session,
 `sessions/<pid>.json` in `$CLAUDE_CONFIG_DIR`, else `~/.claude`, the current session
 left out) and the folders its branch is checked out or being rebased in (`git worktree
@@ -311,7 +313,7 @@ requests. One of four answers:
 
 `--json` prints `{"next": [...], "doing": [...], "blocked": [...]}`, each issue with its
 `number`, `title`, `status`, `priority`, `kind`, `size`, `url` and `waits_on`, its open
-blockers (`#2`, `owner/repo#9` for another repository's); those being built also with
+blockers (`#2`, `owner/repo#9` for another repository's); those in `doing` also with
 `held_by`: its `answer` (`held`, `left`, `not here`, `cannot tell`), the line it is
 `said` as, its `sessions` (`name`, `pid`, `cwd`), its `folders` and `why`.
 

@@ -116,11 +116,7 @@ def ranked(issues: Iterable[Issue]) -> list[Issue]:
 def held(issues: Iterable[Issue]) -> list[Issue]:
     """The issues that cannot be taken: blocked, or waiting on another issue."""
     return sorted(
-        (
-            issue
-            for issue in issues
-            if issue.status == "blocked" or (issue.waits_on and issue.status in TO_TAKE)
-        ),
+        (issue for issue in issues if issue.status == "blocked" or issue.waits_on),
         key=lambda issue: issue.number,
     )
 
