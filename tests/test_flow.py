@@ -432,11 +432,16 @@ _PR = {
     "isDraft": True,
     "baseRefName": "develop",
     "headRefName": "trips",
+    "headRefOid": "a" * 40,
     "body": "Closes #7",
 }
 
 
 VIEW = {"nameWithOwner": "o/r", "url": "https://github.com/o/r"}
+
+
+def _merge_call(method: str) -> list[str]:
+    return ["pr", "merge", "9", method, "--match-head-commit", "a" * 40]
 
 
 def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") -> None:
@@ -490,7 +495,7 @@ def test_merge_merges_closes_and_cleans_up(
 
     assert any(".behind_by" in call for call in fake_gh.calls)
     assert ["pr", "ready", "9"] in fake_gh.calls
-    assert ["pr", "merge", "9", "--rebase"] in fake_gh.calls
+    assert _merge_call("--rebase") in fake_gh.calls
     assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
     out = capsys.readouterr().out
     assert "PR #9 merged (rebase)" in out
@@ -534,7 +539,7 @@ def test_merge_force_merges_a_branch_behind_its_base_and_says_so(
 
     assert main(["merge", "7", "--force"]) == 0
 
-    assert ["pr", "merge", "9", "--rebase"] in fake_gh.calls
+    assert _merge_call("--rebase") in fake_gh.calls
     out = capsys.readouterr().out
     assert "PR #9 lacks 2 commits of develop (forced)" in out
     assert "PR #9 merged (rebase)" in out
@@ -558,7 +563,7 @@ def test_a_behind_count_the_host_fails_stops_the_merge_unless_forced(
 
     assert main(["merge", "7", *(["--force"] * force)]) == 1 - force
 
-    merged = ["pr", "merge", "9", "--rebase"] in fake_gh.calls
+    merged = _merge_call("--rebase") in fake_gh.calls
     assert merged == force
     said = capsys.readouterr()
     assert slow in (said.out if force else said.err)
@@ -950,7 +955,7 @@ def test_merge_held_by_a_queue_says_so(
 
     assert main(["merge", "7", "--method", "squash"]) == 1
 
-    assert ["pr", "merge", "9", "--squash"] in fake_gh.calls
+    assert _merge_call("--squash") in fake_gh.calls
     assert "not merged yet (OPEN)" in capsys.readouterr().err
 
 

@@ -722,6 +722,7 @@ def _merge(fake_gh: FakeGh, fake_git: FakeGit, issue_body: str) -> None:
             "isDraft": False,
             "baseRefName": "develop",
             "headRefName": "trips",
+            "headRefOid": "a" * 40,
             "body": "Closes #7",
         },
     )

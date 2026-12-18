@@ -476,6 +476,7 @@ def _merging(fake_gh: FakeGh, fake_git: FakeGit) -> None:
         "isCrossRepository": True,
         "baseRefName": "develop",
         "headRefName": "trips",
+        "headRefOid": "a" * 40,
         "body": "Trips.\r\n\r\nCloses #7",
         "comments": [],
         "closingIssuesReferences": [],
