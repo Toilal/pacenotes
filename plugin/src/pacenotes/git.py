@@ -4,6 +4,7 @@ pull request's branch pushed from it."""
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import re
 import shutil
@@ -559,6 +560,11 @@ def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]
     return paths
 
 
+def _digest(path: Path) -> bytes:
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").digest()
+
+
 def _matches(here: Path, other: Path) -> bool:
     if here.is_symlink() or other.is_symlink():
         return (
@@ -570,7 +576,8 @@ def _matches(here: Path, other: Path) -> bool:
         here.is_file()
         and other.is_file()
         and here.stat().st_mode == other.stat().st_mode
-        and here.read_bytes() == other.read_bytes()
+        and here.stat().st_size == other.stat().st_size
+        and _digest(here) == _digest(other)
     )
 
 
@@ -591,13 +598,19 @@ def _matches_checkout(cwd: Path, candidate: Path, path: Path) -> bool:
     ):
         return False
     blob = run(["rev-parse", "--verify", f"HEAD:{path.as_posix()}"], candidate).strip()
-    filtered = subprocess.run(
-        ["git", "cat-file", "--filters", f"--path={path.as_posix()}", blob],
-        cwd=cwd,
-        capture_output=True,
-        check=False,
-    )
-    return filtered.returncode == 0 and here.read_bytes() == filtered.stdout
+    with tempfile.TemporaryFile() as output:
+        filtered = subprocess.run(
+            ["git", "cat-file", "--filters", f"--path={path.as_posix()}", blob],
+            cwd=cwd,
+            stdout=output,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        output.seek(0)
+        return (
+            filtered.returncode == 0
+            and _digest(here) == hashlib.file_digest(output, "sha256").digest()
+        )
 
 
 def _restore_paths(cwd: Path, candidate: Path, backup: Path, paths: list[Path]) -> None:
