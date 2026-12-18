@@ -485,11 +485,12 @@ class Files:
         any commit of the issues' branch."""
         try:
             named = git.run(
-                ["log", "--format=", "--name-only", BRANCH, "--"], self.folder
+                ["log", "--format=", "--name-only", "-z", f"refs/heads/{BRANCH}", "--"],
+                self.folder,
             )
-        except git.GitError:
-            named = ""
-        given = [n for name in named.split() if (n := _given(name))]
+        except git.GitError as error:
+            raise HostError(f"cannot read the history of {BRANCH}: {error}") from None
+        given = [n for name in named.split("\0") if (n := _given(name))]
         numbers = [*self._paths(), *self._change_paths(), *given]
         return max(numbers, default=0)
 

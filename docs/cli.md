@@ -223,7 +223,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   issue numbers, `created`, `updated`, and once closed `closed`), then its body, as on
   any host: the same templates, anchors and criteria. The file is found by its number:
   the words are for the reader, and may be renamed. A new issue takes the number after
-  the highest one ever given on the branch: none is given twice. It has no comments.
+  the highest one ever given on the branch, including deleted issues and change
+  requests. If Git cannot read that history, creation of either stops before
+  writing a file. An issue has no comments.
 - **Each change is one commit** of the branch `pacenotes-issues`, touching only what
   changed; the code's branch and its index are left alone, and the repository's git
   hooks, which are its code's, do not run there. Its subject names the number without
