@@ -311,6 +311,17 @@ def test_a_file_that_cannot_be_read_is_named_and_nothing_changes(
         assert _log(folder) == before
 
 
+def test_setup_refuses_a_redirected_parent_before_creation(repo: Path) -> None:
+    folder = repo / files.FOLDER
+    git.run(["worktree", "remove", str(folder)], repo)
+    elsewhere = repo.parent / "elsewhere"
+    folder.parent.rename(elsewhere)
+    folder.parent.symlink_to(elsewhere, target_is_directory=True)
+    with pytest.raises(HostError, match="link"):
+        files.make(repo)
+    assert not folder.exists()
+
+
 def test_a_copy_cannot_use_another_worktrees_index(repo: Path) -> None:
     host = Files.at(repo)
     moved = repo.parent / "moved"

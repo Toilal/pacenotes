@@ -1051,6 +1051,10 @@ def make(root: Path) -> list[str]:
     done, nothing when it was there."""
     folder = folder_of(root)
     main = folder.parent.parent
+    try:
+        git.check_local_folder(main, folder.parent)
+    except OSError as error:
+        raise HostError(f"{folder} cannot be made: {error}") from None
     if folder.exists() or folder.is_symlink():
         with Files(folder, root)._locked():
             return []
