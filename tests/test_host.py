@@ -1264,8 +1264,8 @@ def test_a_change_request_is_opened_edited_made_ready_and_merged(
     host.edit_change_request(9)
     host.mark_ready(9)
     message = host.merge_message(9, "squash")
-    host.merge(9, "rebase")
-    host.merge(9, "squash", "Message")
+    host.merge(9, "rebase", expected_head=HEAD_SHA)
+    host.merge(9, "squash", "Message", expected_head=HEAD_SHA)
 
     assert (opened.number, opened.draft) == (9, True)
     assert opened.url.endswith("9")
@@ -1475,3 +1475,50 @@ def test_a_ci_seen_on_the_change_request_but_not_on_its_last_commit_is_no_answer
     world.ran_before(9)
 
     assert world.host().checks(9) is None
+
+
+@pytest.mark.parametrize("world", ["github", "gitlab"], indirect=True)
+@pytest.mark.parametrize("missing", [False, True])
+def test_merge_refuses_a_changed_or_missing_head(
+    world: World,
+    missing: bool,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    world.issue(5, body="pending")
+    world.settings(Settings("develop", frozenset({"merge"})))
+    world.change_request(9, head="trips", body="Closes #5")
+    adapter = world.host()
+    monkeypatch.setattr(hosts, "find", lambda repo: adapter)
+    fake_git.on()
+    if isinstance(world, GitHubWorld):
+        item, key = world.pulls[9], "headRefOid"
+        world.fake.on("pr", "merge", fails="head changed")
+    else:
+        assert isinstance(world, GitLabWorld)
+        item, key = world.requests[9], "sha"
+        world.fake.on(
+            "PUT", f"{world.BASE}/merge_requests/9/merge", fails="head changed"
+        )
+    original = item[key]
+    if missing:
+        item[key] = None
+
+    def push(number: int) -> int:
+        item[key] = SHA
+        return 0
+
+    monkeypatch.setattr(adapter, "behind", push)
+    assert main(["merge", "5", "--pr", "9", "--method", "merge", "--force"]) == 1
+    assert ("missing" if missing else "head changed") in capsys.readouterr().err
+    if isinstance(world, GitHubWorld):
+        calls = world.fake.calls
+        view = next(args for args in calls if args[:2] == ["pr", "view"])
+        assert "headRefOid" in view[view.index("--json") + 1].split(",")
+        sent = [args for args in calls if args[:2] == ["pr", "merge"]]
+        expected = ["pr", "merge", "9", "--merge", "--match-head-commit", original]
+        assert sent == ([] if missing else [[*expected, "--repo", "o/r"]])
+    else:
+        sent = [fields for verb, _, fields in world.fake.calls if verb == "PUT"]
+        assert sent == ([] if missing else [{"squash": False, "sha": original}])

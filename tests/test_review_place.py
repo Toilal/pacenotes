@@ -131,6 +131,7 @@ class Host:
             "isDraft": False,
             "isCrossRepository": number in self.forks,
             "headRefName": self._head(number),
+            "headRefOid": "a" * 40,
             "body": self.bodies.get(number, "Closes #7 and fixes #8"),
             "comments": self.comments.get(f"pull/{number}", []),
             "closingIssuesReferences": [

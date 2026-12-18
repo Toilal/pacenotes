@@ -42,7 +42,7 @@ LIST_FIELDS = (
 )
 LABEL_FIELDS = "name,color,description"
 PULL_FIELDS = (
-    "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
+    "number,url,state,isDraft,mergedAt,baseRefName,headRefName,headRefOid,isCrossRepository,body,"
     "comments,closingIssuesReferences"
 )
 MERGED_FIELDS = (
@@ -158,6 +158,7 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
         merged_at=str(item.get("mergedAt") or ""),
         base=str(item.get("baseRefName") or ""),
         head=str(item.get("headRefName") or ""),
+        head_commit=str(item.get("headRefOid") or ""),
         from_fork=bool(item.get("isCrossRepository")),
         body=str(item.get("body") or "").replace("\r\n", "\n"),
         closes=tuple(
@@ -645,8 +646,18 @@ class GitHub:
         message: str | None = None,
         *,
         expected_closes: tuple[int, ...] | None = None,
+        expected_head: str = "",
     ) -> None:
-        merge = ["pr", "merge", str(number), f"--{method}"]
+        if not expected_head.strip():
+            raise HostError("missing head commit, check the branch and run merge again")
+        merge = [
+            "pr",
+            "merge",
+            str(number),
+            f"--{method}",
+            "--match-head-commit",
+            expected_head,
+        ]
         if message is None:
             gh.run(merge, self.repo)
             return

@@ -108,6 +108,7 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
         merged_at=str(item.get("merged_at") or ""),
         base=str(item.get("target_branch") or ""),
         head=str(item.get("source_branch") or ""),
+        head_commit=str(item.get("sha") or ""),
         from_fork=item.get("source_project_id") != item.get("target_project_id"),
         body=_text(item.get("description")),
         merge_commit=_merge_commit(item),
@@ -731,9 +732,12 @@ class GitLab:
         message: str | None = None,
         *,
         expected_closes: tuple[int, ...] | None = None,
+        expected_head: str = "",
     ) -> None:
+        if not expected_head.strip():
+            raise HostError("missing head commit, check the branch and run merge again")
         item = self._get(f"merge_requests/{number}")
-        fields: dict[str, Any] = {"squash": method == "squash"}
+        fields: dict[str, Any] = {"squash": method == "squash", "sha": expected_head}
         if message is not None:
             if method == "squash":
                 subject = DRAFT.sub("", str(item.get("title") or ""))

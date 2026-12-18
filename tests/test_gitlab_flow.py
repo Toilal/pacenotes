@@ -176,6 +176,7 @@ class GitLabServer:
                     "source_project_id": 1,
                     "target_project_id": 1,
                     "merged_at": None,
+                    "sha": "a" * 40,
                     "head_pipeline": {"id": 7, "status": "success"},
                 }
                 return self.requests[number]

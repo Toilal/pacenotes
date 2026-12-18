@@ -175,7 +175,9 @@ def _merge(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> No
     host adds."""
     number, body = pr.number, pr.body
     if chosen not in settings.describing:
-        host.merge(number, chosen, expected_closes=pr.closes)
+        host.merge(
+            number, chosen, expected_closes=pr.closes, expected_head=pr.head_commit
+        )
         return
     blank = blank_description(Path.cwd(), host.layout, Inherits(host.inherited))
     message = commit_message(
@@ -184,7 +186,9 @@ def _merge(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> No
     credits = _credits(host, number, chosen)
     if credits and not message.rstrip().endswith(credits):
         message = f"{message.rstrip()}\n\n{credits}\n"
-    host.merge(number, chosen, message, expected_closes=pr.closes)
+    host.merge(
+        number, chosen, message, expected_closes=pr.closes, expected_head=pr.head_commit
+    )
 
 
 def run(args: argparse.Namespace, host: Host) -> int:

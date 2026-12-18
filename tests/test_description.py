@@ -1099,6 +1099,7 @@ def _merged(
         "isCrossRepository": True,
         "baseRefName": "develop",
         "headRefName": "trips",
+        "headRefOid": "a" * 40,
         "body": f"<!-- pacenotes:written {HEAD} -->\r\n{body}",
         "comments": [],
         "closingIssuesReferences": [],
@@ -1120,6 +1121,7 @@ def _merged(
 
     [merged] = [call for call in fake_gh.calls if call[:2] == ["pr", "merge"]]
     assert merged[3] == f"--{method}"
+    assert merged[4:6] == ["--match-head-commit", "a" * 40]
     assert ("--body-file" in merged) == bool(fake_gh.body_files)
     return fake_gh.body_files
 

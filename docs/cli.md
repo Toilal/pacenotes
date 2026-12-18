@@ -762,7 +762,10 @@ one of the pull request it merges, else the one still on the issue; a pull reque
 reviewed is merged, and `merge` says so. It refuses, before changing anything, a pull
 request whose branch lacks a commit of its base, as the host counts them for what it
 would merge (a fork's branch included): it says how many and that the `update` skill
-brings it up to date (`--force` to merge anyway; it says so). Where the host is set to
+brings it up to date (`--force` to merge anyway; it says so). On GitHub and GitLab,
+the host must merge the head commit read before those checks, even with
+`--force`. If it is missing or another commit replaces it, check the branch and
+run `merge` again. Where the host is set to
 write the description in the commit (GitLab: a commit template holding
 `%{description}`), `merge` gives it without its comments nor the sections left empty,
 and with the co-authors GitHub names.

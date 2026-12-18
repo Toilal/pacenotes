@@ -961,6 +961,7 @@ class Files:
         message: str | None = None,
         *,
         expected_closes: tuple[int, ...] | None = None,
+        expected_head: str = "",
     ) -> None:
         """Reads all the record needs, has git merge, then the base pushed, and only
         then records the merge: a merge stopped half way is finished by running it

@@ -82,17 +82,18 @@ def test_a_running_pipeline_has_the_merge_wait_for_it(fake_glab: FakeGlab) -> No
     world.requests[10]["head_pipeline"] = {"id": 2, "status": "success"}
     host = world.host()
 
-    host.merge(9, "squash", "Message")
-    host.merge(10, "merge")
+    host.merge(9, "squash", "Message", expected_head=HEAD_SHA)
+    host.merge(10, "merge", expected_head=HEAD_SHA)
 
     sent = [fields for method, _, fields in fake_glab.calls if method == "PUT"]
     assert sent == [
         {
+            "sha": HEAD_SHA,
             "squash": True,
             "squash_commit_message": "Trips\n\nMessage",
             "merge_when_pipeline_succeeds": True,
         },
-        {"squash": False},
+        {"sha": HEAD_SHA, "squash": False},
     ]
 
 
@@ -109,11 +110,15 @@ def test_the_message_given_is_the_body_under_the_hosts_subject(
     world = GitLabWorld(fake_glab)
     world.change_request(9, head="trips", draft=True)
 
-    world.host().merge(9, method, "Why\n\nIt does.")
+    world.host().merge(9, method, "Why\n\nIt does.", expected_head=HEAD_SHA)
 
     sent = [fields for verb, _, fields in fake_glab.calls if verb == "PUT"]
     assert sent == [
-        {"squash": method == "squash", key: f"{subject}\n\nWhy\n\nIt does."}
+        {
+            "sha": HEAD_SHA,
+            "squash": method == "squash",
+            key: f"{subject}\n\nWhy\n\nIt does.",
+        }
     ]
 
 

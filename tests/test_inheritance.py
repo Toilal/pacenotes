@@ -497,6 +497,7 @@ class Merging:
         message: str | None = None,
         *,
         expected_closes: tuple[int, ...] | None = None,
+        expected_head: str = "",
     ) -> None:
         self.message = message
 

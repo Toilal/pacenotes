@@ -44,6 +44,7 @@ class ChangeRequest:
     closes: tuple[int, ...] = ()
     comments: tuple[Comment, ...] = ()
     merge_commit: str = ""
+    head_commit: str = ""
 
 
 @dataclass(frozen=True)
@@ -331,11 +332,13 @@ class Host(Protocol):
         message: str | None = None,
         *,
         expected_closes: tuple[int, ...] | None = None,
+        expected_head: str = "",
     ) -> None:
         """Merges it with the method; the message given is the body of its commit,
         under the subject the host writes, else the host's whole. Hosts recording
         closure themselves must check expected_closes before merging and
-        before recording."""
+        before recording. Remote hosts require expected_head and condition
+        the merge on that commit."""
         ...
 
     def comment(self, number: int, body: str) -> str:
