@@ -163,3 +163,30 @@ def test_in_a_worktree_of_a_bare_clone_the_folder_is_made_in_a_working_tree(
 
     assert (develop / ".pacenotes" / "prototype" / "3").is_dir()
     assert not (bare / ".pacenotes").exists()
+
+
+@pytest.mark.parametrize("linked", [".pacenotes", ".pacenotes/prototype"])
+def test_prototype_refuses_linked_parents(
+    checkout: Path, tmp_path: Path, linked: str
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = checkout / linked
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
+    prototypes = checkout / ".pacenotes" / "prototype"
+    saved = prototypes / "12" / "saved"
+    saved.parent.mkdir(parents=True)
+    saved.write_text("keep")
+    assert main(["prototype", "13"]) == 1
+    assert not (prototypes / "13").exists()
+    assert main(["prototype", "12", "--remove"]) == 1
+    assert saved.read_text() == "keep"
+
+
+def test_prototype_refuses_a_link_on_creation(checkout: Path, tmp_path: Path) -> None:
+    link = checkout / ".pacenotes" / "prototype" / "12"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(tmp_path, target_is_directory=True)
+    assert main(["prototype", "12"]) == 1
+    assert link.is_symlink()

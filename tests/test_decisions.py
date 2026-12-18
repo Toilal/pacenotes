@@ -389,3 +389,25 @@ def test_the_decisions_module_imports_no_command() -> None:
     )
 
     assert out.stdout.strip() == "[]"
+
+
+@pytest.mark.parametrize("linked", [".pacenotes", ".pacenotes/decisions"])
+def test_decision_refuses_linked_parents(
+    repo: Path, tmp_path: Path, linked: str
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = repo / linked
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
+    assert _add(tmp_path) == 1
+    assert not list(outside.iterdir())
+
+
+def test_decision_refuses_dangling_link(repo: Path, tmp_path: Path) -> None:
+    path = repo / ".pacenotes" / "decisions" / f"{NAME}.md"
+    path.parent.mkdir(parents=True)
+    target = tmp_path / "outside"
+    path.symlink_to(target)
+    assert _add(tmp_path) == 1
+    assert not target.exists()
