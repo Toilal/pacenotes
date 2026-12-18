@@ -2413,3 +2413,36 @@ def test_failed_checkout_publication_can_be_retried(
     host.merge(2, "merge")
     assert git.head(root) == pushed
     assert host.state(2) == "merged"
+
+
+@pytest.mark.parametrize("extra", ["none", "ignored", "untracked"])
+def test_publication_replaces_only_tracked_directories(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    (root / "config").mkdir()
+    (root / "config/default").write_text("tracked")
+    git.run(["add", "config/default"], root)
+    git.run(["commit", "-m", "defaults"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["rm", "-r", "config"], tree)
+    (tree / "config").write_text("new")
+    git.run(["add", "config"], tree)
+    git.run(["commit", "-m", "flatten"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Flatten", "")
+    if extra == "none":
+        host.merge(1, "merge")
+        assert (root / "config").read_text() == "new"
+        assert not git.dirty(root)
+        return
+    if extra == "ignored":
+        with (root / ".git/info/exclude").open("a") as out:
+            out.write("\nconfig/mine\n")
+    (root / "config/mine").write_text("keep")
+    with pytest.raises(HostError, match="pushed"):
+        host.merge(1, "merge")
+    assert (root / "config/mine").read_text() == "keep"
+    assert not git.dirty(root)
