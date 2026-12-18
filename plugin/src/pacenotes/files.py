@@ -343,7 +343,7 @@ class Files:
         try:
             common = git.run(
                 ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-                self.folder.parent.parent,
+                self.checkout,
             ).strip()
         except git.GitError as error:
             raise HostError(f"the issues cannot be locked: {error}") from None
@@ -357,7 +357,32 @@ class Files:
                 import fcntl
 
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            self._check_worktree(Path(common))
             yield
+
+    def _check_worktree(self, common: Path) -> None:
+        try:
+            expected = git.main_checkout(self.checkout).resolve() / FOLDER
+            folder = self.folder
+            top = git.run(["rev-parse", "--show-toplevel"], folder).strip()
+            shared = git.run(
+                ["rev-parse", "--path-format=absolute", "--git-common-dir"], folder
+            ).strip()
+            if (
+                folder.resolve() == expected
+                and Path(top).resolve() == folder.resolve()
+                and Path(shared).resolve() == common.resolve()
+                and git.run(["symbolic-ref", "-q", "HEAD"], folder).strip()
+                == f"refs/heads/{BRANCH}"
+            ):
+                return
+        except (git.GitError, OSError, RuntimeError):
+            pass
+        raise HostError(
+            f"{self.folder} is not the worktree of {BRANCH} in this repository. "
+            "Preserve any changes, restore the expected worktree or move the "
+            "conflicting folder aside and run `pacenotes setup --files --apply`"
+        )
 
     def _write(self, path: Path, data: bytes) -> None:
         handle, aside = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
@@ -1021,28 +1046,20 @@ def make(root: Path) -> list[str]:
     done, nothing when it was there."""
     folder = folder_of(root)
     main = folder.parent.parent
-    done = []
-    if folder.exists():
-        try:
-            top = Path(git.run(["rev-parse", "--show-toplevel"], folder).strip())
-            on = git.run(["branch", "--show-current"], folder).strip()
-        except git.GitError:
-            top, on = Path(), ""
-        if top.resolve() != folder.resolve() or on != BRANCH:
-            raise HostError(f"{folder} exists and is not the worktree of {BRANCH}")
-    else:
-        try:
-            if not (
-                _has(main, f"refs/heads/{BRANCH}")
-                or _has(main, f"refs/remotes/origin/{BRANCH}")
-            ):
-                git.run(["branch", BRANCH, _first_commit(main)], main, hooks=False)
-            git.run(["worktree", "prune"], main)
-            git.run(["worktree", "add", str(folder), BRANCH], main, hooks=False)
-        except git.GitError as error:
-            raise HostError(f"{folder} cannot be made: {error}") from None
-        done.append(f"{FOLDER.as_posix()}/: a worktree of {BRANCH}")
-    return done
+    if folder.exists() or folder.is_symlink():
+        with Files(folder, root)._locked():
+            return []
+    try:
+        if not (
+            _has(main, f"refs/heads/{BRANCH}")
+            or _has(main, f"refs/remotes/origin/{BRANCH}")
+        ):
+            git.run(["branch", BRANCH, _first_commit(main)], main, hooks=False)
+        git.run(["worktree", "prune"], main)
+        git.run(["worktree", "add", str(folder), BRANCH], main, hooks=False)
+    except git.GitError as error:
+        raise HostError(f"{folder} cannot be made: {error}") from None
+    return [f"{FOLDER.as_posix()}/: a worktree of {BRANCH}"]
 
 
 def keep_out(root: Path) -> list[str]:

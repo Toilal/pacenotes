@@ -232,7 +232,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   pushes it: push it to share the issues, or keep them to yourself.
 - **Writers take turns**: two commands writing at once, as two runs of the autopilot,
   take a lock in git's folder, so no number is given twice; each file is written whole,
-  aside then renamed.
+  aside then renamed. Under that lock, writers and setup verify that the existing
+  issues folder is the root of a worktree of this repository on `pacenotes-issues`.
+  On a mismatch, save any changes and restore the correct worktree before retrying.
 - **A change is written and committed as one step**: when its writing or its commit
   fails (an `index.lock` left by another git, a full disk), each file it touched gets
   back what it held, one it created removed and one it deleted written again, what it
