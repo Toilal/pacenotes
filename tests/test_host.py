@@ -1479,16 +1479,18 @@ def test_a_ci_seen_on_the_change_request_but_not_on_its_last_commit_is_no_answer
 
 @pytest.mark.parametrize("world", ["github", "gitlab"], indirect=True)
 @pytest.mark.parametrize("missing", [False, True])
+@pytest.mark.parametrize("draft", [False, True])
 def test_merge_refuses_a_changed_or_missing_head(
     world: World,
     missing: bool,
+    draft: bool,
     fake_git: FakeGit,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     world.issue(5, body="pending")
     world.settings(Settings("develop", frozenset({"merge"})))
-    world.change_request(9, head="trips", body="Closes #5")
+    world.change_request(9, head="trips", body="Closes #5", draft=draft)
     adapter = world.host()
     monkeypatch.setattr(hosts, "find", lambda repo: adapter)
     fake_git.on()
@@ -1514,11 +1516,14 @@ def test_merge_refuses_a_changed_or_missing_head(
     assert ("missing" if missing else "head changed") in capsys.readouterr().err
     if isinstance(world, GitHubWorld):
         calls = world.fake.calls
+        assert not any(args[:2] == ["pr", "ready"] for args in calls)
         view = next(args for args in calls if args[:2] == ["pr", "view"])
         assert "headRefOid" in view[view.index("--json") + 1].split(",")
         sent = [args for args in calls if args[:2] == ["pr", "merge"]]
         expected = ["pr", "merge", "9", "--merge", "--match-head-commit", original]
-        assert sent == ([] if missing else [[*expected, "--repo", "o/r"]])
+        assert sent == ([] if missing or draft else [[*expected, "--repo", "o/r"]])
     else:
         sent = [fields for verb, _, fields in world.fake.calls if verb == "PUT"]
-        assert sent == ([] if missing else [{"squash": False, "sha": original}])
+        assert sent == (
+            [] if missing or draft else [{"squash": False, "sha": original}]
+        )

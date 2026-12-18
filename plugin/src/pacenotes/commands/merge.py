@@ -176,7 +176,10 @@ def _merge(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> No
     number, body = pr.number, pr.body
     if chosen not in settings.describing:
         host.merge(
-            number, chosen, expected_closes=pr.closes, expected_head=pr.head_commit
+            number,
+            chosen,
+            expected_closes=pr.closes,
+            expected_head=pr.head_commit or "",
         )
         return
     blank = blank_description(Path.cwd(), host.layout, Inherits(host.inherited))
@@ -187,7 +190,11 @@ def _merge(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> No
     if credits and not message.rstrip().endswith(credits):
         message = f"{message.rstrip()}\n\n{credits}\n"
     host.merge(
-        number, chosen, message, expected_closes=pr.closes, expected_head=pr.head_commit
+        number,
+        chosen,
+        message,
+        expected_closes=pr.closes,
+        expected_head=pr.head_commit or "",
     )
 
 
@@ -242,6 +249,17 @@ def run(args: argparse.Namespace, host: Host) -> int:
             method(settings, base, root) if configured == "auto" else configured
         )
         if pr.draft:
+            # A ready transition has no atomic head check. Refuse changes
+            # already visible here and still pin the subsequent merge.
+            if pr.head_commit is not None:
+                if not pr.head_commit.strip():
+                    raise HostError(
+                        "missing head commit, check the branch and run merge again"
+                    )
+                if host.change_request(number).head_commit != pr.head_commit:
+                    raise HostError(
+                        "head changed, check the branch and run merge again"
+                    )
             host.mark_ready(number)
         try:
             _merge(host, pr, chosen, settings)
