@@ -411,3 +411,16 @@ def test_decision_refuses_dangling_link(repo: Path, tmp_path: Path) -> None:
     path.symlink_to(target)
     assert _add(tmp_path) == 1
     assert not target.exists()
+
+
+def test_decision_reports_a_conflicting_parent(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    parent = repo / ".pacenotes" / "decisions"
+    parent.parent.mkdir()
+    parent.write_text("keep")
+    assert _add(tmp_path) == 1
+    error = capsys.readouterr().err
+    assert str(parent) in error
+    assert "reword" not in error
+    assert parent.read_text() == "keep"
