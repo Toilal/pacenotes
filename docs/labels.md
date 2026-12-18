@@ -46,7 +46,8 @@ new ──► status:refine ──refine──► status:ready ──deliver─�
 
 Each arrow is the skill that moves the issue on.
 
-- An open issue without a status counts as `refine`.
+- Status names match regardless of case, including labels inherited from a group.
+  An open issue without a status counts as `refine`.
   Pacenotes ignores other status labels such as `status:todo` when ranking issues
   and keeps them when changing or clearing its own status.
 - `status:ready`: refined in its description, and validated.

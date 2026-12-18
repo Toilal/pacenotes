@@ -79,3 +79,8 @@ def kind_of(labels: list[str]) -> str | None:
 
 def status_label(status: str) -> str:
     return f"{STATUS_PREFIX}{status}"
+
+
+def status_spelling(name: str) -> str:
+    """Match declared statuses as setup matches inherited labels."""
+    return name.lower() if name.lower() in STATUS_LABELS else name
