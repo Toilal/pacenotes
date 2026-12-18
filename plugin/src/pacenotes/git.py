@@ -26,12 +26,15 @@ RELEASE = re.compile(r"v?\d+\.\d+\.\d+")
 FETCH_WAIT = (0.5, 1, 2)
 
 
-def run(args: Sequence[str], cwd: Path, *, hooks: bool = True) -> str:
+def run(
+    args: Sequence[str], cwd: Path, *, hooks: bool = True, index: Path | None = None
+) -> str:
     """Runs git; without `hooks`, none of the repository's hooks runs."""
     unhooked = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
     done = subprocess.run(
         ["git", *unhooked, *args],
         cwd=cwd,
+        env={**os.environ, "GIT_INDEX_FILE": str(index)} if index else None,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -419,6 +422,51 @@ def known(commit: str, cwd: Path) -> bool:
     except GitError:
         return False
     return True
+
+
+def publish(cwd: Path, base: str, before: str, commit: str) -> None:
+    """Fast-forward the named branch to the published commit. Keep Git switches
+    out while checking the checkout, updating the ref and installing its index.
+    Check file conflicts before moving the ref, but don't write files until Git
+    has accepted the ref update (including its locks and reflog)."""
+    index = Path(
+        run(["rev-parse", "--path-format=absolute", "--git-path", "index"], cwd).strip()
+    )
+    pending = index.with_name(index.name + ".lock")
+    try:
+        target = pending.open("xb")
+        try:
+            with target, index.open("rb") as source:
+                shutil.copyfileobj(source, target)
+            if branch(cwd) != base or dirty(cwd):
+                raise GitError("the checkout changed before publication")
+            # read-tree may overwrite ignored files. Refuse even a file
+            # ignored by the repository when it would become tracked here.
+            added = run(
+                [
+                    "diff",
+                    "--no-renames",
+                    "--name-only",
+                    "--diff-filter=A",
+                    "-z",
+                    before,
+                    commit,
+                ],
+                cwd,
+            )
+            for name in added.split("\0"):
+                if name and os.path.lexists(cwd / name):
+                    raise GitError(f"{name} would be overwritten")
+            checkout = ["read-tree", "-u", "-m", before, commit]
+            run([*checkout, "--dry-run"], cwd, index=pending)
+            run(["update-ref", f"refs/heads/{base}", commit, before], cwd)
+            run(checkout, cwd, index=pending)
+            os.replace(pending, index)
+        except BaseException:
+            pending.unlink(missing_ok=True)
+            raise
+    except OSError as error:
+        raise GitError(f"cannot update the index: {error}") from None
 
 
 def check_local_folder(root: Path, folder: Path) -> None:

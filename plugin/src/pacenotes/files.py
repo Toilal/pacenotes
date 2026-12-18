@@ -14,6 +14,7 @@ checkout that has its base checked out."""
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import re
 import shutil
@@ -59,6 +60,7 @@ FRONT = re.compile(r"\A---\n(.*?)\n---\n?(.*)\Z", re.S)
 METHODS = frozenset({"squash", "rebase", "merge"})
 FIELDS = ("number", "title", "state", "labels", "waits_on", "created", "updated")
 LOCK = "pacenotes-issues.lock"
+MERGE_LOCK = "pacenotes-merge.lock"
 CHANGES = "changes"
 CHANGE = "change.md"
 CHANGE_STATES = (OPEN, CLOSED, MERGED)
@@ -338,8 +340,8 @@ class Files:
     # writing
 
     @contextlib.contextmanager
-    def _locked(self) -> Iterator[None]:
-        """Holds the lock every writer of these issues takes, in git's common folder."""
+    def _locked(self, name: str = LOCK) -> Iterator[None]:
+        """Locks in the Git directory shared by all worktrees."""
         try:
             common = git.run(
                 ["rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -347,12 +349,21 @@ class Files:
             ).strip()
         except git.GitError as error:
             raise HostError(f"the issues cannot be locked: {error}") from None
-        with open(Path(common) / LOCK, "a+b") as handle:
+        with open(Path(common) / name, "a+b") as handle:
             if sys.platform == "win32":
                 import msvcrt
 
                 handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                # LK_LOCK waits for only ten seconds. A push can take longer.
+                while True:
+                    try:
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                        break
+                    except OSError as error:
+                        if error.errno not in (errno.EACCES, errno.EDEADLK):
+                            raise HostError(
+                                f"{name} cannot be locked: {error}"
+                            ) from None
             else:
                 import fcntl
 
@@ -975,36 +986,41 @@ class Files:
         """Reads all the record needs, has git merge, then the base pushed, and only
         then records the merge: a merge stopped half way is finished by running it
         again, as the base holding the merge already is told by `_holds`."""
-        if method not in METHODS:
-            raise HostError(f"no merge method {method!r}")
-        with self._locked():
-            change = self._open_change(number)
-            self._ending(change, expected_closes)
-            expected_closes = tuple(change.closes)
-        head, subject = self._head(change), self._subject(change, method)
-        pushed = _merged_by_git(
-            self._root(), change.base, head, method, subject, message or "", number
-        )
-        if pushed:
-            raise HostError(
-                f"origin refused the push of {change.base} ({pushed}): {change.base} "
-                f"is left as it was and nothing is recorded; the same `merge` run "
-                f"again once origin accepts it merges, pushes, then records it"
-            )
-        try:
+        if "GIT_INDEX_FILE" in os.environ:
+            raise HostError("unset GIT_INDEX_FILE before merging across worktrees")
+        # Keep issue writes available during Git operations, including hooks.
+        with self._locked(MERGE_LOCK):
+            if method not in METHODS:
+                raise HostError(f"no merge method {method!r}")
             with self._locked():
                 change = self._open_change(number)
-                closed = self._ending(change, expected_closes)
-                change.state, change.merged_at = MERGED, _now()
-                for stored in closed:
-                    stored.state, stored.closed = CLOSED, change.merged_at
-                self._save_change(change, f"merged ({method})", closed)
-        except HostError as error:
-            raise HostError(
-                f"{change.base} holds the merge, pushed when there is an origin, but "
-                f"{self.words.of(number)} is not recorded merged: {error}. The same "
-                f"`merge` run again records it, without merging again"
-            ) from None
+                self._ending(change, expected_closes)
+                expected_closes = tuple(change.closes)
+            head, subject = self._head(change), self._subject(change, method)
+            pushed = _merged_by_git(
+                self._root(), change.base, head, method, subject, message or "", number
+            )
+            if pushed:
+                raise HostError(
+                    f"origin refused the push of {change.base} ({pushed}): "
+                    f"{change.base} is left as it was and nothing is recorded; "
+                    "the same `merge` run again once origin accepts it merges, "
+                    "pushes, then records it"
+                )
+            try:
+                with self._locked():
+                    change = self._open_change(number)
+                    closed = self._ending(change, expected_closes)
+                    change.state, change.merged_at = MERGED, _now()
+                    for stored in closed:
+                        stored.state, stored.closed = CLOSED, change.merged_at
+                    self._save_change(change, f"merged ({method})", closed)
+            except HostError as error:
+                raise HostError(
+                    f"{change.base} holds the merge, pushed when there is an origin, "
+                    f"but {self.words.of(number)} is not recorded merged: {error}. "
+                    "The same `merge` run again records it, without merging again"
+                ) from None
 
     def comment(self, number: int, body: str) -> str:
         if number not in self._change_paths():
@@ -1235,14 +1251,12 @@ def _merge_by(method: str, head: str, message: Sequence[str], there: Path) -> No
 def _merged_by_git(
     root: Path, base: str, head: str, method: str, subject: str, body: str, number: int
 ) -> str:
-    """Merges `head` into `base` by the method, unless the base holds change request
-    `number`'s merge already, in the checkout that has the base checked out, else in
-    one made for it: then, with an origin, pushes the base. A refused push puts the
-    base back as it was. Why it was not pushed, '' when it was or there is no
-    origin."""
+    """With a remote, merge in isolation so a failed push needs no rollback.
+    Publish first, then fast-forward the user's checkout to the exact commit."""
     target = git.upstream(base, root)
     there = _checkout_of(root, base)
     made = None
+    candidate = None
     try:
         if there is None:
             made = Path(tempfile.mkdtemp(prefix="pacenotes-merge-"))
@@ -1253,38 +1267,62 @@ def _merged_by_git(
                 f"{there}, where {base} is checked out, has changes not committed"
             )
         message = ["-m", subject, *(["-m", body] if body.strip() else [])]
-        before = git.resolve("HEAD", there)
+        before = git.resolve(f"refs/heads/{base}", there)
+        if git.branch(there) != base:
+            raise HostError(f"{base} is no longer checked out at {there}")
+        if target != base:
+            candidate = Path(tempfile.mkdtemp(prefix="pacenotes-candidate-"))
+            git.run(
+                ["worktree", "add", "--quiet", "--detach", str(candidate), before], root
+            )
+        working = candidate or there
         try:
-            if target != base:
-                git.run(["merge", "--ff-only", "--quiet", target], there)
-            if not _holds(there, "HEAD", head, number):
-                _merge_by(method, head, message, there)
+            if candidate:
+                git.run(["merge", "--ff-only", "--quiet", target], working)
+            if not _holds(working, "HEAD", head, number):
+                _merge_by(method, head, message, working)
         except git.GitError as error:
-            with contextlib.suppress(git.GitError):
-                git.run(["reset", "--merge"], there)
+            if not candidate:
+                with contextlib.suppress(git.GitError):
+                    git.run(["reset", "--merge"], there)
             raise HostError(f"{head} cannot be merged into {base}: {error}") from None
-        if target == base:
+        if not candidate:
             return ""
+        attempted = git.head(candidate)
+        refused = ""
         try:
-            git.run(["push", "--quiet", "origin", base], there)
-        except git.GitError as refused:
-            try:
-                git.run(["reset", "--quiet", "--keep", before], there)
-            except git.GitError as error:
-                raise HostError(
-                    f"origin refused the push of {base} ({refused}), and {base} "
-                    f"cannot be put back to {before} here: {error}"
-                ) from None
-            return str(refused)
+            git.run(
+                ["push", "--quiet", "origin", f"{attempted}:refs/heads/{base}"],
+                candidate,
+            )
+        except git.GitError as error:
+            refused = str(error)
+        try:
+            if git.branch(there) != base or git.head(there) != before:
+                raise git.GitError("branch or commit changed")
+            if refused:
+                return refused
+            git.publish(there, base, before, attempted)
+        except git.GitError as error:
+            outcome = (
+                f"origin refused the push of {base} ({refused})"
+                if refused
+                else f"{base} was pushed"
+            )
+            raise HostError(
+                f"{outcome}, but the checkout changed during the push or cannot "
+                f"be updated: {error}. Inspect it before retrying. Nothing was recorded"
+            ) from None
         return ""
     except git.GitError as error:
         raise HostError(f"{base} cannot be checked out to merge: {error}") from None
     finally:
-        if made is not None:
-            with contextlib.suppress(git.GitError):
-                git.run(["worktree", "remove", "--force", str(made)], root)
-            with contextlib.suppress(OSError):
-                made.rmdir()
+        for temporary in (candidate, made):
+            if temporary is not None:
+                with contextlib.suppress(git.GitError):
+                    git.run(["worktree", "remove", "--force", str(temporary)], root)
+                with contextlib.suppress(OSError):
+                    temporary.rmdir()
 
 
 def _has(root: Path, ref: str) -> bool:

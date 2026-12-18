@@ -264,13 +264,17 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   number as `#N`, which the remote's host would read as one of its own: the subject's
   suffix, and the description without its lines closing issues, which the merge closes
   itself; the description's sections and the branch's commit subjects stay as
-  written. It runs in the checkout that has the base checked out, refused while its
-  tracked files have changes not committed, or in a worktree made for it and removed
-  after. Every issue, the change request and the default branch are read first: one
-  that cannot be read refuses the merge, the base unchanged. The change request is
-  `merged` and the issues it closes closed only once the base holds the merge and, with
-  an `origin`, origin has it: a refused push puts the base back as it was, says so,
-  and records nothing; a record that cannot be committed says the base holds the merge
+  written. The base checkout must have no uncommitted changes to tracked files.
+  If absent, a temporary checkout is made for it. Local merges run one at a time
+  across worktrees of the repository, from reading the request through recording.
+  Every issue, the change request and the default branch are read first. Without a
+  remote the merge runs in the base checkout. With an origin, Git builds and pushes
+  the merge in a separate detached worktree, then fast-forwards the base checkout.
+  A refused push leaves that checkout untouched. If its branch or commit changes
+  during the push, inspect the reported conflict before retrying. Temporary
+  worktrees are removed afterwards. The change request is marked `merged` and
+  issues closed only once the base and any origin both hold the merge.
+  A record that cannot be committed says the base holds the merge
   and the change request is not recorded. Run again, `merge` goes on from where it stopped: a base
   that holds the merge already (the branch is in it, or a commit of its own ends with
   `(change request N)` and the branch has its files, or those of the base it took in
