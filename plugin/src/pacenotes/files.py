@@ -1289,6 +1289,7 @@ def _merged_by_git(
         if not candidate:
             return ""
         attempted = git.head(candidate)
+        git.check_publication(there, base, before, attempted)
         refused = ""
         try:
             git.run(
