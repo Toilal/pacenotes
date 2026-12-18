@@ -424,6 +424,51 @@ def known(commit: str, cwd: Path) -> bool:
     return True
 
 
+def check_publication(
+    cwd: Path, base: str, before: str, commit: str, index: Path | None = None
+) -> list[str]:
+    """Check before pushing, then again with the checkout index locked."""
+    if branch(cwd) != base or dirty(cwd):
+        raise GitError("the checkout changed before publication")
+    # read-tree may overwrite ignored files. Refuse even a file
+    # ignored by the repository when it would become tracked here.
+    added = run(
+        [
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "--diff-filter=A",
+            "-z",
+            before,
+            commit,
+        ],
+        cwd,
+    )
+    for name in added.split("\0"):
+        path = cwd / name
+        if not name or not os.path.lexists(path):
+            continue
+        if path.is_dir() and not path.is_symlink():
+            # Without exclusions ls-files includes ignored files too.
+            others = run(
+                [
+                    "--literal-pathspecs",
+                    "ls-files",
+                    "--others",
+                    "-z",
+                    "--",
+                    name,
+                ],
+                cwd,
+            )
+            if not others:
+                continue
+        raise GitError(f"{name} would be overwritten")
+    checkout = ["read-tree", "-u", "-m", before, commit]
+    run([*checkout, "--dry-run"], cwd, index=index)
+    return checkout
+
+
 def publish(cwd: Path, base: str, before: str, commit: str) -> None:
     """Fast-forward the named branch to the published commit. Keep Git switches
     out while checking the checkout, updating the ref and installing its index.
@@ -438,44 +483,7 @@ def publish(cwd: Path, base: str, before: str, commit: str) -> None:
         try:
             with target, index.open("rb") as source:
                 shutil.copyfileobj(source, target)
-            if branch(cwd) != base or dirty(cwd):
-                raise GitError("the checkout changed before publication")
-            # read-tree may overwrite ignored files. Refuse even a file
-            # ignored by the repository when it would become tracked here.
-            added = run(
-                [
-                    "diff",
-                    "--no-renames",
-                    "--name-only",
-                    "--diff-filter=A",
-                    "-z",
-                    before,
-                    commit,
-                ],
-                cwd,
-            )
-            for name in added.split("\0"):
-                path = cwd / name
-                if not name or not os.path.lexists(path):
-                    continue
-                if path.is_dir() and not path.is_symlink():
-                    # Without exclusions ls-files includes ignored files too.
-                    others = run(
-                        [
-                            "--literal-pathspecs",
-                            "ls-files",
-                            "--others",
-                            "-z",
-                            "--",
-                            name,
-                        ],
-                        cwd,
-                    )
-                    if not others:
-                        continue
-                raise GitError(f"{name} would be overwritten")
-            checkout = ["read-tree", "-u", "-m", before, commit]
-            run([*checkout, "--dry-run"], cwd, index=pending)
+            checkout = check_publication(cwd, base, before, commit, pending)
             ref = f"refs/heads/{base}"
             run(["update-ref", ref, commit, before], cwd)
             installed = False

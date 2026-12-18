@@ -2442,7 +2442,20 @@ def test_publication_replaces_only_tracked_directories(
         with (root / ".git/info/exclude").open("a") as out:
             out.write("\nconfig/mine\n")
     (root / "config/mine").write_text("keep")
-    with pytest.raises(HostError, match="pushed"):
+    with pytest.raises(HostError, match="overwritten"):
         host.merge(1, "merge")
     assert (root / "config/mine").read_text() == "keep"
     assert not git.dirty(root)
+
+
+def test_untracked_obstacle_stops_the_push(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    before = git.head(root)
+    (root / "trips.txt").write_text("mine")
+    with pytest.raises(HostError, match="overwritten"):
+        Files.at(tree).merge(2, "merge")
+    assert before == git.head(root) == git.resolve("main", tmp_path / "origin.git")
+    assert (root / "trips.txt").read_text() == "mine"
