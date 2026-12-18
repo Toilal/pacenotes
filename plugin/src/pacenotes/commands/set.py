@@ -18,6 +18,7 @@ from pacenotes.schema import (
     PRIORITY_PREFIX,
     SIZE_PREFIX,
     SIZES,
+    STATUS_LABELS,
     STATUS_PREFIX,
     current_name,
 )
@@ -33,7 +34,7 @@ def _group(label: str) -> str | None:
         return "priority"
     if label.startswith(SIZE_PREFIX) and label[len(SIZE_PREFIX) :] in SIZES:
         return "size"
-    if label.startswith(STATUS_PREFIX):
+    if label in STATUS_LABELS:
         return "status"
     return None
 

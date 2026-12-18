@@ -12,6 +12,7 @@ from pacenotes.schema import (
     SIZE_PREFIX,
     SIZES,
     STATUS_PREFIX,
+    STATUSES,
     Label,
     current_names,
     kind_of,
@@ -61,8 +62,7 @@ class Issue:
 
     @property
     def status(self) -> str | None:
-        prefixed = [label for label in self.labels if label.startswith(STATUS_PREFIX)]
-        return prefixed[0][len(STATUS_PREFIX) :] if prefixed else None
+        return self._first(STATUS_PREFIX, STATUSES)
 
     @property
     def priority(self) -> str | None:

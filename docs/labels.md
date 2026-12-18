@@ -47,6 +47,8 @@ new ──► status:refine ──refine──► status:ready ──deliver─�
 Each arrow is the skill that moves the issue on.
 
 - An open issue without a status counts as `refine`.
+  Pacenotes ignores other status labels such as `status:todo` when ranking issues
+  and keeps them when changing or clearing its own status.
 - `status:ready`: refined in its description, and validated.
 - `status:doing`: a worktree and a draft pull request are on it.
 - A merged pull request closes the issue (`Closes #N`), and its status is removed.
