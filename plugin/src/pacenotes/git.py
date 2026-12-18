@@ -459,9 +459,22 @@ def publish(cwd: Path, base: str, before: str, commit: str) -> None:
                     raise GitError(f"{name} would be overwritten")
             checkout = ["read-tree", "-u", "-m", before, commit]
             run([*checkout, "--dry-run"], cwd, index=pending)
-            run(["update-ref", f"refs/heads/{base}", commit, before], cwd)
-            run(checkout, cwd, index=pending)
-            os.replace(pending, index)
+            ref = f"refs/heads/{base}"
+            run(["update-ref", ref, commit, before], cwd)
+            installed = False
+            try:
+                run(checkout, cwd, index=pending)
+                installed = True
+                os.replace(pending, index)
+            except (GitError, OSError):
+                # The original index is still installed. Undo only our own ref
+                # update and any completed checkout, under the same index lock.
+                if branch(cwd) != base:
+                    raise GitError("checkout changed during publication") from None
+                run(["update-ref", ref, before, commit], cwd)
+                if installed:
+                    run(["read-tree", "-u", "-m", commit, before], cwd, index=pending)
+                raise
         except BaseException:
             pending.unlink(missing_ok=True)
             raise
