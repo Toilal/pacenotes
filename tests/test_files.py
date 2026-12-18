@@ -311,6 +311,61 @@ def test_a_file_that_cannot_be_read_is_named_and_nothing_changes(
         assert _log(folder) == before
 
 
+def test_redirected_issues_worktree_is_refused(repo: Path) -> None:
+    host = Files.at(repo)
+    moved = repo.parent / "moved"
+    git.run(["worktree", "move", str(host.folder), str(moved)], repo)
+    host.folder.symlink_to(moved, target_is_directory=True)
+    with pytest.raises(HostError, match="setup --files"):
+        host.open_issue("Redirected", "", [])
+    assert not list(moved.glob("*.md"))
+
+
+@pytest.mark.parametrize("switch", [["-c", "other"], ["--detach"]])
+def test_writes_refuse_a_switched_issues_worktree(
+    repo: Path, switch: list[str]
+) -> None:
+    host = Files.at(repo)
+    host.open_issue("One", "original", [])
+    folder = host.folder
+    git.run(["switch", *switch], folder)
+    head = git.head(folder)
+    path = folder / "1-one.md"
+    original = path.read_bytes()
+    with pytest.raises(HostError, match="pacenotes-issues"):
+        host.edit_body(1, "changed")
+    assert path.read_bytes() == original
+    assert git.head(folder) == head
+    assert not git.run(["status", "--porcelain"], folder)
+
+
+def test_foreign_issues_branch_is_refused_even_at_setup(repo: Path) -> None:
+    host = Files.at(repo)
+    folder = host.folder
+    git.run(["worktree", "remove", str(folder)], repo)
+    git.run(["init", "-b", files.BRANCH, str(folder)], repo)
+    git.run(["commit", "--allow-empty", "-m", "foreign"], folder)
+    head = git.head(folder)
+    with pytest.raises(HostError, match="setup --files"):
+        host.open_issue("Foreign", "", [])
+    with pytest.raises(HostError, match="setup --files"):
+        files.make(repo)
+    assert git.head(folder) == head
+    assert not git.run(["status", "--porcelain"], folder)
+
+
+def test_linked_code_checkout_commits_only_on_issues_branch(repo: Path) -> None:
+    tree = repo.parent / "linked"
+    git.run(["worktree", "add", "-b", "feature", str(tree)], repo)
+    before = git.head(tree)
+    host = Files.at(tree)
+    issues = git.head(host.folder)
+    host.open_issue("Shared", "", [])
+    assert git.head(tree) == before
+    assert git.head(host.folder) != issues
+    assert git.head(host.folder) == git.run(["rev-parse", files.BRANCH], tree).strip()
+
+
 def test_a_worktree_of_a_branch_reads_and_writes_the_main_checkouts_issues(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
