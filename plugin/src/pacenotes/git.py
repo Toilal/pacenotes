@@ -4,6 +4,7 @@ pull request's branch pushed from it."""
 from __future__ import annotations
 
 import contextlib
+import filecmp
 import os
 import re
 import shutil
@@ -469,7 +470,7 @@ def check_publication(
     return checkout
 
 
-def publish(cwd: Path, base: str, before: str, commit: str) -> None:
+def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> None:
     """Fast-forward the named branch to the published commit. Keep Git switches
     out while checking the checkout, updating the ref and installing its index.
     Check file conflicts before moving the ref, but don't write files until Git
@@ -484,22 +485,22 @@ def publish(cwd: Path, base: str, before: str, commit: str) -> None:
             with target, index.open("rb") as source:
                 shutil.copyfileobj(source, target)
             checkout = check_publication(cwd, base, before, commit, pending)
-            ref = f"refs/heads/{base}"
-            run(["update-ref", ref, commit, before], cwd)
-            installed = False
-            try:
-                run(checkout, cwd, index=pending)
-                installed = True
-                os.replace(pending, index)
-            except (GitError, OSError):
-                # The original index is still installed. Undo only our own ref
-                # update and any completed checkout, under the same index lock.
-                if branch(cwd) != base:
-                    raise GitError("checkout changed during publication") from None
-                run(["update-ref", ref, before, commit], cwd)
-                if installed:
-                    run(["read-tree", "-u", "-m", commit, before], cwd, index=pending)
-                raise
+            with tempfile.TemporaryDirectory() as folder:
+                backup = Path(folder)
+                paths = _save_paths(cwd, backup, before, commit)
+                ref = f"refs/heads/{base}"
+                run(["update-ref", ref, commit, before], cwd)
+                try:
+                    run(checkout, cwd, index=pending)
+                    os.replace(pending, index)
+                except (GitError, OSError):
+                    # The original index is still installed, but read-tree may
+                    # have written only some of the files before failing.
+                    if branch(cwd) != base:
+                        raise GitError("checkout changed during publication") from None
+                    run(["update-ref", ref, before, commit], cwd)
+                    _restore_paths(cwd, candidate, backup, paths)
+                    raise
         except BaseException:
             pending.unlink(missing_ok=True)
             raise
@@ -518,3 +519,69 @@ def check_local_folder(root: Path, folder: Path) -> None:
             return
         if stat.S_ISLNK(mode) or current.is_junction():
             raise OSError(f"refusing to follow a link at {current}")
+
+
+def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]:
+    """Save actual checkout bytes: a failed filter cannot be used to recover them."""
+    names = backup / "names"
+    run(
+        [
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            f"--output={names}",
+            before,
+            commit,
+        ],
+        cwd,
+    )
+    paths = [Path(os.fsdecode(n)) for n in names.read_bytes().split(b"\0") if n]
+    for i, path in enumerate(paths):
+        source = cwd / path
+        try:
+            check_local_folder(cwd, source.parent)
+        except NotADirectoryError:
+            continue
+        if source.is_symlink() or source.is_file():
+            shutil.copy2(source, backup / str(i), follow_symlinks=False)
+    return paths
+
+
+def _restore_paths(cwd: Path, candidate: Path, backup: Path, paths: list[Path]) -> None:
+    """Remove only files matching the candidate, then put back missing originals.
+    Handle child paths first when a file became a directory or vice versa."""
+    for path in sorted(paths, key=lambda p: len(p.parts), reverse=True):
+        here, there = cwd / path, candidate / path
+        try:
+            check_local_folder(cwd, here.parent)
+            check_local_folder(candidate, there.parent)
+        except NotADirectoryError:
+            continue
+        if here.is_symlink() or there.is_symlink():
+            if (
+                here.is_symlink()
+                and there.is_symlink()
+                and here.readlink() == there.readlink()
+            ):
+                here.unlink()
+        elif (
+            here.is_file()
+            and there.is_file()
+            and filecmp.cmp(here, there, shallow=False)
+        ):
+            here.unlink()
+    for i, path in enumerate(paths):
+        saved, here = backup / str(i), cwd / path
+        if not os.path.lexists(saved):
+            continue
+        check_local_folder(cwd, here.parent)
+        if here.is_dir() and not here.is_symlink():
+            for child in reversed(list(here.rglob("*"))):
+                if child.is_dir() and not child.is_symlink():
+                    with contextlib.suppress(OSError):
+                        child.rmdir()
+            here.rmdir()
+        if not os.path.lexists(here):
+            here.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copy2(saved, here, follow_symlinks=False)
