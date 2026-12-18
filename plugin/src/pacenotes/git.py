@@ -429,7 +429,7 @@ def check_publication(
     cwd: Path, base: str, before: str, commit: str, index: Path | None = None
 ) -> list[str]:
     """Check before pushing, then again with the checkout index locked."""
-    if branch(cwd) != base or dirty(cwd):
+    if branch(cwd) != base or head(cwd) != before or dirty(cwd):
         raise GitError("the checkout changed before publication")
     # read-tree may overwrite ignored files. Refuse even a file
     # ignored by the repository when it would become tracked here.
