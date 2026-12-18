@@ -7,6 +7,7 @@ import contextlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -421,3 +422,16 @@ def known(commit: str, cwd: Path) -> bool:
     except GitError:
         return False
     return True
+
+
+def check_local_folder(root: Path, folder: Path) -> None:
+    """Reject links anywhere below the checkout, including dangling links."""
+    current = root
+    for part in folder.relative_to(root).parts:
+        current /= part
+        try:
+            mode = current.lstat().st_mode
+        except FileNotFoundError:
+            return
+        if stat.S_ISLNK(mode) or current.is_junction():
+            raise OSError(f"refusing to follow a link at {current}")

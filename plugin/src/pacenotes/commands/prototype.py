@@ -25,6 +25,7 @@ def folder(main: Path, number: int) -> Path:
 def remove(main: Path, number: int) -> bool:
     """Deletes whatever is at the issue's prototype; False when there was nothing."""
     found = folder(main, number)
+    git.check_local_folder(main, found.parent)
     if found.is_symlink() or found.is_file():
         found.unlink()
     elif found.is_dir():
@@ -43,6 +44,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 f"{made}: {'removed' if remove(main, args.number) else 'already gone'}"
             )
             return 0
+        git.check_local_folder(main, made)
         made.mkdir(parents=True, exist_ok=True)
         if not git.ignores(main / ".gitignore", IGNORED):
             exclude = git.exclude_file(main)

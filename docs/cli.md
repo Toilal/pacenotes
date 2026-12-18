@@ -512,7 +512,8 @@ cannot be read is named on stderr, and the rest listed; without the folder, it s
 there is none.
 
 `decisions add` writes one and commits nothing: `<issue>-` then the title's words, cut
-to 64 characters, refused when taken.
+to 64 characters, refused when taken. It refuses links in the folder path and
+creates a new file only, even when a dangling link takes its name.
 
 ```markdown
 ---
@@ -551,7 +552,9 @@ to the repository's `info/exclude`, which every worktree reads, and says so on s
 it never changes a file git tracks, which would keep the main checkout from being
 pulled. `--remove` deletes what is at that path and
 nothing else, a path already gone included; `merge` removes those of the issues it
-closes. It reaches no host.
+closes. Neither creation nor cleanup follows links in the prototype path. Cleanup
+removes a final link itself. If cleanup fails, the merge reports a warning and
+continues. It reaches no host.
 
 ## Shipping
 

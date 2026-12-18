@@ -11,6 +11,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from pacenotes import git
 from pacenotes.templates import glance, locale, locale_for, repo_root
 
 FOLDER = Path(".pacenotes") / "decisions"
@@ -222,9 +223,16 @@ def add(
         )
     name = file_name(issue, title)
     path = root / FOLDER / f"{name}.md"
-    if path.exists():
-        raise DecisionError(f"{FOLDER / path.name} exists already: reword the title")
-    path.parent.mkdir(parents=True, exist_ok=True)
     text = render(issue, day, title, why, ruled_out, kept, replaces, lang)
-    path.write_text(text, encoding="utf-8")
+    try:
+        git.check_local_folder(root, path.parent)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("x", encoding="utf-8") as decision:
+            decision.write(text)
+    except FileExistsError:
+        raise DecisionError(
+            f"{FOLDER / path.name} exists already: reword the title"
+        ) from None
+    except OSError as error:
+        raise DecisionError(f"{path}: {error}") from None
     return path
