@@ -2389,7 +2389,12 @@ def test_failed_checkout_publication_can_be_retried(
     replace = os.replace
 
     def stop_checkout(args, cwd, **kwargs):
-        if args[0] == "read-tree" and "--dry-run" not in args and cwd == root:
+        if (
+            args[0] == "read-tree"
+            and "-u" in args
+            and "--dry-run" not in args
+            and cwd == root
+        ):
             raise git.GitError("filter failed")
         return run(args, cwd, **kwargs)
 
@@ -2459,3 +2464,104 @@ def test_untracked_obstacle_stops_the_push(
         Files.at(tree).merge(2, "merge")
     assert before == git.head(root) == git.resolve("main", tmp_path / "origin.git")
     assert (root / "trips.txt").read_text() == "mine"
+
+
+def test_partial_checkout_failure_restores_written_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    (root / "old").write_text("before")
+    git.run(["add", "old"], root)
+    git.run(["commit", "-m", "old"], root)
+    git.run(["push", "origin", "main"], root)
+    before = git.head(root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["rm", "old"], tree)
+    (tree / "added").write_text("new")
+    (tree / "z").write_text("last")
+    git.run(["add", "added", "z"], tree)
+    git.run(["commit", "-m", "new"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    run = git.run
+
+    def partial(args, cwd, **kwargs):
+        if (
+            args[0] == "read-tree"
+            and "-u" in args
+            and "--dry-run" not in args
+            and cwd == root
+        ):
+            (root / "old").unlink()
+            (root / "added").write_text("new")
+            raise git.GitError("filter failed on z")
+        return run(args, cwd, **kwargs)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(git, "run", partial)
+        with pytest.raises(HostError, match="pushed"):
+            host.merge(1, "merge")
+    assert git.head(root) == before
+    assert (root / "old").read_text() == "before"
+    assert not (root / "added").exists()
+    assert not git.dirty(root)
+    host.merge(1, "merge")
+    assert host.state(1) == "merged"
+
+
+@pytest.mark.parametrize(
+    "kind", ["file-to-directory", "filter", "independent", "carriage-return"]
+)
+def test_failed_checkout_preserves_real_contents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    name = "a\rb" if kind == "carriage-return" else "a"
+    if kind == "carriage-return" and os.name == "nt":
+        pytest.skip("unsupported filename on Windows")
+    (root / name).write_text("before")
+    git.run(["add", name], root)
+    git.run(["commit", "-m", "old"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    if kind == "file-to-directory":
+        (tree / name).unlink()
+        (tree / name).mkdir()
+        (tree / name / "b").write_text("new")
+    elif kind == "independent":
+        (tree / "mine").write_text("candidate")
+    else:
+        (tree / name).write_text("after")
+    git.run(["add", "-A"], tree)
+    git.run(["commit", "-m", "new"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    run = git.run
+
+    def fail(args, cwd, **kwargs):
+        if (
+            cwd == root
+            and args[0] == "read-tree"
+            and "-u" in args
+            and "--dry-run" not in args
+        ):
+            if kind == "filter":
+                (root / name).unlink()
+            elif kind == "independent":
+                (root / "mine").write_text("independent")
+            else:
+                run(args, cwd, **kwargs)
+            raise git.GitError("interrupted")
+        if kind == "filter" and "restore" in args:
+            raise git.GitError("filter still failing")
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", fail)
+    with pytest.raises(HostError, match="pushed"):
+        host.merge(1, "merge")
+    assert (root / name).read_text() == "before"
+    if kind == "independent":
+        assert (root / "mine").read_text() == "independent"
+    assert not git.dirty(root)

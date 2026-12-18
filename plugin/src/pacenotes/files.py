@@ -1303,7 +1303,7 @@ def _merged_by_git(
                 raise git.GitError("branch or commit changed")
             if refused:
                 return refused
-            git.publish(there, base, before, attempted)
+            git.publish(there, base, before, attempted, candidate)
         except git.GitError as error:
             outcome = (
                 f"origin refused the push of {base} ({refused})"
