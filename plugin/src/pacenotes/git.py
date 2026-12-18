@@ -559,41 +559,90 @@ def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]
     return paths
 
 
+def _matches(here: Path, other: Path) -> bool:
+    if here.is_symlink() or other.is_symlink():
+        return (
+            here.is_symlink()
+            and other.is_symlink()
+            and os.readlink(here) == os.readlink(other)
+        )
+    return (
+        here.is_file()
+        and other.is_file()
+        and here.stat().st_mode == other.stat().st_mode
+        and here.read_bytes() == other.read_bytes()
+    )
+
+
+def _matches_checkout(cwd: Path, candidate: Path, path: Path) -> bool:
+    """Compare the exact bytes, link target and mode; a clean filter can
+    discard independent edits. Use this checkout's smudge filter if needed."""
+    here, there = cwd / path, candidate / path
+    if not _parents_exist(candidate, path):
+        return False
+    if _matches(here, there):
+        return True
+    if (
+        here.is_symlink()
+        or there.is_symlink()
+        or not here.is_file()
+        or not there.is_file()
+        or here.stat().st_mode != there.stat().st_mode
+    ):
+        return False
+    blob = run(["rev-parse", "--verify", f"HEAD:{path.as_posix()}"], candidate).strip()
+    filtered = subprocess.run(
+        ["git", "cat-file", "--filters", f"--path={path.as_posix()}", blob],
+        cwd=cwd,
+        capture_output=True,
+        check=False,
+    )
+    return filtered.returncode == 0 and here.read_bytes() == filtered.stdout
+
+
 def _restore_paths(cwd: Path, candidate: Path, backup: Path, paths: list[Path]) -> None:
-    """Remove only files matching the candidate, then put back missing originals.
-    Handle child paths first when a file became a directory or vice versa."""
-    for path in sorted(paths, key=lambda p: len(p.parts), reverse=True):
-        here, there = cwd / path, candidate / path
-        if not _parents_exist(cwd, path) or not _parents_exist(candidate, path):
-            continue
-        if here.is_symlink() or there.is_symlink():
-            if (
-                here.is_symlink()
-                and there.is_symlink()
-                and here.readlink() == there.readlink()
+    """Classify all files before removing any (including .gitattributes).
+    A conflict on one path must not prevent restoration of other paths."""
+    problems: dict[Path, str] = {}
+    remove = []
+    for i, path in enumerate(paths):
+        try:
+            here = cwd / path
+            if not _parents_exist(cwd, path) or not (
+                here.is_symlink() or here.is_file()
             ):
-                here.unlink()
-        elif (
-            here.is_file()
-            and there.is_file()
-            # A worktree's own filter may have changed the bytes on disk.
-            and run(["hash-object", "--", str(path)], cwd).strip()
-            == run(
-                ["rev-parse", "--verify", f"HEAD:{path.as_posix()}"], candidate
-            ).strip()
-        ):
-            here.unlink()
+                continue
+            if _matches(here, backup / str(i)):
+                continue
+            if _matches_checkout(cwd, candidate, path):
+                remove.append(path)
+            else:
+                problems[path] = "independent change"
+        except (OSError, GitError) as error:
+            problems[path] = str(error)
+    for path in remove:
+        try:
+            check_local_folder(cwd, (cwd / path).parent)
+            (cwd / path).unlink()
+        except OSError as error:
+            problems[path] = str(error)
     for i, path in enumerate(paths):
         saved, here = backup / str(i), cwd / path
         if not os.path.lexists(saved):
             continue
-        check_local_folder(cwd, here.parent)
-        if here.is_dir() and not here.is_symlink():
-            for child in reversed(list(here.rglob("*"))):
-                if child.is_dir() and not child.is_symlink():
-                    with contextlib.suppress(OSError):
-                        child.rmdir()
-            here.rmdir()
-        if not os.path.lexists(here):
-            here.parent.mkdir(exist_ok=True, parents=True)
-            shutil.copy2(saved, here, follow_symlinks=False)
+        try:
+            check_local_folder(cwd, here.parent)
+            if here.is_dir() and not here.is_symlink():
+                for child in reversed(list(here.rglob("*"))):
+                    if child.is_dir() and not child.is_symlink():
+                        with contextlib.suppress(OSError):
+                            child.rmdir()
+                here.rmdir()
+            if not os.path.lexists(here):
+                here.parent.mkdir(exist_ok=True, parents=True)
+                shutil.copy2(saved, here, follow_symlinks=False)
+        except OSError as error:
+            problems[path] = str(error)
+    if problems:
+        details = ", ".join(f"{path}: {reason}" for path, reason in problems.items())
+        raise GitError(f"could not fully restore the checkout: {details}")

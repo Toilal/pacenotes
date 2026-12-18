@@ -2677,3 +2677,97 @@ def test_restore_respects_worktree_specific_filters(
         host.merge(1, "merge")
     assert (root / "report.txt").read_text() == "old\n"
     assert not git.dirty(root)
+
+
+def test_restore_continues_after_an_independent_file_blocks_a_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    for name in ("a", "z"):
+        (root / name).write_text("before")
+    git.run(["add", "a", "z"], root)
+    git.run(["commit", "-m", "old"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["rm", "a", "z"], tree)
+    (tree / "a").mkdir()
+    (tree / "a/added").write_text("new")
+    git.run(["add", "a"], tree)
+    git.run(["commit", "-m", "new"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    replace = os.replace
+
+    def stop(src, dst):
+        if dst == root / ".git/index":
+            (root / "a/mine").write_text("independent")
+            raise PermissionError("locked")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", stop)
+    with pytest.raises(HostError, match="could not fully restore the checkout: a:"):
+        host.merge(1, "merge")
+    assert (root / "a/mine").read_text() == "independent"
+    assert (root / "z").read_text() == "before"
+    assert not (root / "a/added").exists()
+
+
+@pytest.mark.parametrize("kind", ["attributes", "edit", "mode", "link", "filtered"])
+def test_restore_reports_independent_edits_and_preserves_originals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    file = root / "report"
+    if kind == "link":
+        file.symlink_to("old")
+    else:
+        file.write_bytes(b"old\n")
+    if kind == "filtered":
+        git.run(["config", "filter.skip.clean", "sed '/^independent/d'"], root)
+        (root / ".gitattributes").write_text("report filter=skip\n")
+        git.run(["add", ".gitattributes"], root)
+    git.run(["add", "report"], root)
+    git.run(["commit", "-m", "old"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    if kind == "link":
+        (tree / "report").unlink()
+        (tree / "report").symlink_to("new")
+    else:
+        (tree / "report").write_bytes(b"new\n")
+    if kind == "attributes":
+        (tree / ".gitattributes").write_text("report text eol=crlf\n")
+    git.run(["add", "-A"], tree)
+    git.run(["commit", "-m", "new"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    replace = os.replace
+
+    def stop(src, dst):
+        if dst == root / ".git/index":
+            if kind == "link":
+                file.unlink()
+                os.symlink("new/", file)
+            elif kind == "mode":
+                file.chmod(0o755)
+            elif kind in ("filtered", "edit"):
+                file.write_bytes(b"new\nindependent\n")
+            raise PermissionError("locked")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", stop)
+    with pytest.raises(
+        HostError,
+        match="locked" if kind == "attributes" else "could not fully restore.*report",
+    ):
+        host.merge(1, "merge")
+    if kind == "link":
+        assert os.readlink(file) == "new/"
+    elif kind == "mode":
+        assert file.stat().st_mode & 0o100
+    elif kind == "attributes":
+        assert file.read_bytes() == b"old\n"
+    else:
+        assert file.read_bytes() == b"new\nindependent\n"
