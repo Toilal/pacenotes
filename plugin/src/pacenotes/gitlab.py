@@ -724,7 +724,14 @@ class GitLab:
     def merge_message(self, number: int, method: str) -> str:
         return ""
 
-    def merge(self, number: int, method: str, message: str | None = None) -> None:
+    def merge(
+        self,
+        number: int,
+        method: str,
+        message: str | None = None,
+        *,
+        expected_closes: tuple[int, ...] | None = None,
+    ) -> None:
         item = self._get(f"merge_requests/{number}")
         fields: dict[str, Any] = {"squash": method == "squash"}
         if message is not None:

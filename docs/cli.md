@@ -246,7 +246,10 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   its number from the issues' sequence, as GitHub numbers pull requests: a front matter
   (`number`, `title`, `branch`, `base`, `state` `open`, `closed` or `merged`, `draft`,
   `closes` issue numbers, `created`, `updated`, once merged `merged_at`), then its
-  description. Each comment kept on it, as the [review](#shipping), is a file beside it,
+  description. Open requests take their closing issues from the current description,
+  even after a manual edit. If the set changes after validation, run `merge` again to
+  check the new set before recording the merge. Merged requests retain the recorded
+  list. Each comment kept on it, as the [review](#shipping), is a file beside it,
   `1.md`, `2.md`…, its `author` and `created` in a front matter. Commands read and write
   them as they would a pull request.
 - **Merged by git**: `merge` keeps its gates, then merges the branch into its base by the

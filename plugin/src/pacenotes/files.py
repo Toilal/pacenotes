@@ -679,7 +679,7 @@ class Files:
             data["base"],
             data.get("state", OPEN),
             bool(data.get("draft")),
-            list(found),
+            self._closing(body) if data.get("state", OPEN) == OPEN else list(found),
             str(data.get("created") or ""),
             str(data.get("updated") or ""),
             str(data.get("merged_at") or ""),
@@ -909,16 +909,26 @@ class Files:
             raise HostError(f"{self.words.of(number)} is {change.state}")
         return change
 
-    def _ending(self, change: _Change) -> list[_Stored]:
+    def _ending(
+        self, change: _Change, expected_closes: tuple[int, ...] | None
+    ) -> list[_Stored]:
         """The open issues the change request's merge closes, its `closes` set from its
         description. Every issue is read: one that cannot be read refuses the merge."""
         issues = self._all()
-        change.closes = self._closing(change.body)
+        if expected_closes is not None and tuple(change.closes) != expected_closes:
+            raise HostError("closing issues changed, run merge again to check them")
         if change.base != self.settings().default_branch:
             return []
         return [issues[n] for n in change.closes if issues[n].state == OPEN]
 
-    def merge(self, number: int, method: str, message: str | None = None) -> None:
+    def merge(
+        self,
+        number: int,
+        method: str,
+        message: str | None = None,
+        *,
+        expected_closes: tuple[int, ...] | None = None,
+    ) -> None:
         """Reads all the record needs, has git merge, then the base pushed, and only
         then records the merge: a merge stopped half way is finished by running it
         again, as the base holding the merge already is told by `_holds`."""
@@ -926,7 +936,8 @@ class Files:
             raise HostError(f"no merge method {method!r}")
         with self._locked():
             change = self._open_change(number)
-            self._ending(change)
+            self._ending(change, expected_closes)
+            expected_closes = tuple(change.closes)
         head, subject = self._head(change), self._subject(change, method)
         pushed = _merged_by_git(
             self._root(), change.base, head, method, subject, message or "", number
@@ -940,7 +951,7 @@ class Files:
         try:
             with self._locked():
                 change = self._open_change(number)
-                closed = self._ending(change)
+                closed = self._ending(change, expected_closes)
                 change.state, change.merged_at = MERGED, _now()
                 for stored in closed:
                     stored.state, stored.closed = CLOSED, change.merged_at
