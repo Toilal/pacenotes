@@ -485,7 +485,15 @@ class Files:
         any commit of the issues' branch."""
         try:
             named = git.run(
-                ["log", "--format=", "--name-only", "-z", f"refs/heads/{BRANCH}", "--"],
+                [
+                    "log",
+                    "--no-show-signature",
+                    "--format=",
+                    "--name-only",
+                    "-z",
+                    f"refs/heads/{BRANCH}",
+                    "--",
+                ],
                 self.folder,
             )
         except git.GitError as error:
