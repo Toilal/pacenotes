@@ -70,15 +70,21 @@ def _remote(root: Path | None) -> str:
 
 def _remotes(cwd: Path) -> list[tuple[tuple[str, ...], str] | None]:
     """Each remote of the checkout: the names of its host and its repository's path,
-    None for an address that names no host."""
+    None for an unreadable address or one that names no host."""
     try:
         names = git.run(["remote"], cwd).split()
-        return [
-            _reached(git.run(["remote", "get-url", name], cwd).strip())
-            for name in names
-        ]
     except git.GitError:
         return []
+    found: list[tuple[tuple[str, ...], str] | None] = []
+    for name in names:
+        try:
+            address = git.run(["remote", "get-url", name], cwd).strip()
+        except git.GitError:
+            # Still count this remote when a write requires exactly one.
+            found.append(None)
+        else:
+            found.append(_reached(address))
+    return found
 
 
 def _names(repo: str, remote: tuple[tuple[str, ...], str] | None) -> bool:

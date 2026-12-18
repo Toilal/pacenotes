@@ -500,3 +500,27 @@ def test_a_checkout_without_a_remote_has_no_repository_to_take(
 
     with pytest.raises(git.GitError):
         hosts.refuse_other("o/r", checkout)
+
+
+@pytest.mark.parametrize(
+    ("names", "matches"),
+    [
+        ("broken\norigin", True),
+        ("origin\nbroken", True),
+        ("broken", False),
+        (None, False),
+    ],
+)
+def test_an_unreadable_remote_does_not_hide_another(
+    fake_git: FakeGit, checkout: Path, names: str | None, matches: bool
+) -> None:
+    if names is None:
+        fake_git.on("remote", fails="cannot list remotes")
+    else:
+        fake_git.on("remote", returns=names)
+    fake_git.on("remote", "get-url", "broken", fails="No such remote")
+
+    assert git.is_checkout_of("o/r", checkout) is matches
+    assert not git.is_checkout_of("other/o/r", checkout)
+    with pytest.raises(git.GitError):
+        hosts.refuse_other("o/r", checkout)
