@@ -503,3 +503,23 @@ def test_a_command_that_only_reads_keeps_another_repository(
 def test_template_writes_no_file() -> None:
     with pytest.raises(SystemExit):
         build_parser().parse_args(["template", "bug", "--output", "out.md"])
+
+
+def test_next_ignores_custom_status(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(*LIST, returns=[issue(1), issue(2, "status:todo")])
+
+    assert main(["next", "--json"]) == 0
+    ranked = json.loads(capsys.readouterr().out)["next"]
+    assert [(i["number"], i["status"]) for i in ranked] == [(1, None), (2, None)]
+
+
+def test_next_finds_ready_after_custom_status(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_gh.on(*LIST, returns=[issue(1), issue(2, "status:todo", "status:ready")])
+
+    assert main(["next", "--json"]) == 0
+    ranked = json.loads(capsys.readouterr().out)["next"]
+    assert [(i["number"], i["status"]) for i in ranked] == [(2, "ready"), (1, None)]

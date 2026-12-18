@@ -26,6 +26,7 @@ PRIORITIES = ("high", "medium", "low")
 PRIORITY_LABELS = tuple(f"{PRIORITY_PREFIX}{priority}" for priority in PRIORITIES)
 SIZES = ("XS", "S", "M", "L", "XL")
 STATUSES = ("refine", "ready", "doing", "blocked")
+STATUS_LABELS = frozenset(f"{STATUS_PREFIX}{status}" for status in STATUSES)
 
 LABELS = (
     Label("type:feature", "a2eeef", "A new behaviour, specified for development"),

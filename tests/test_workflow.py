@@ -365,7 +365,7 @@ def test_adopt_shows_the_plan_then_rewrites_keeping_the_text(
         "list",
         returns=[
             {**issue(1, "bug", "status:ready"), "body": "It crashes.\n\nOn login."},
-            {**issue(2, "type:tech"), "body": ""},
+            {**issue(2, "type:tech", "status:todo"), "body": ""},
             {**issue(5, "documentation"), "body": "From GitHub's defaults."},
             {**issue(3), "body": "No kind."},
             {**issue(4, "type:feature"), "body": FEATURE},
@@ -549,3 +549,14 @@ def test_adopt_a_missing_label_points_to_setup(
 
     assert not fake_gh.body_files
     assert "pacenotes setup --apply" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("status", ["blocked", "none"])
+def test_set_preserves_custom_status(fake_gh: FakeGh, status: str) -> None:
+    _view(fake_gh, "status:todo", "status:doing")
+    fake_gh.on("issue", "edit")
+
+    assert main(["set", "7", "--status", status]) == 0
+    edits = [c[3:] for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
+    expected = [["--add-label", "status:blocked"]] if status == "blocked" else []
+    assert edits == [*expected, ["--remove-label", "status:doing"]]
