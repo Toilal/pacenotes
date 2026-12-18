@@ -4,7 +4,6 @@ pull request's branch pushed from it."""
 from __future__ import annotations
 
 import contextlib
-import filecmp
 import os
 import re
 import shutil
@@ -577,7 +576,11 @@ def _restore_paths(cwd: Path, candidate: Path, backup: Path, paths: list[Path]) 
         elif (
             here.is_file()
             and there.is_file()
-            and filecmp.cmp(here, there, shallow=False)
+            # A worktree's own filter may have changed the bytes on disk.
+            and run(["hash-object", "--", str(path)], cwd).strip()
+            == run(
+                ["rev-parse", "--verify", f"HEAD:{path.as_posix()}"], candidate
+            ).strip()
         ):
             here.unlink()
     for i, path in enumerate(paths):
