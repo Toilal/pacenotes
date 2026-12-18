@@ -371,3 +371,24 @@ def test_a_pipeline_without_a_job_is_one_check(
     fake_glab.on("GET", f"{world.BASE}/pipelines/90/jobs", returns=[])
 
     assert world.host().checks(9) == [Check("pipeline", state, "https://h/p/90")]
+
+
+@pytest.mark.parametrize(
+    "reply", ["", "not JSON", "null", "{}", "[null]", "[{}]", "[]"]
+)
+def test_only_an_empty_array_ends_issue_pagination(
+    monkeypatch: pytest.MonkeyPatch, reply: str
+) -> None:
+    from pacenotes import glab
+    from pacenotes.host import IncompleteRead
+
+    first = json.dumps([{"iid": n} for n in range(1, 101)])
+    pages = iter([first, reply])
+    monkeypatch.setattr(glab, "run", lambda args, hostname: next(pages))
+    host = GitLab("o/r", "gitlab.com")
+    if reply == "[]":
+        assert len(host.issues(limit=None)) == 100
+    else:
+        with pytest.raises(IncompleteRead) as caught:
+            host.issues(limit=None)
+        assert len(caught.value.issues) == 100

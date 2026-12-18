@@ -247,12 +247,23 @@ class GitLab:
                     per_page=size,
                     page=page,
                 )
-            except glab.GlabError as error:
+                if not isinstance(listed, list) or not all(
+                    isinstance(item, dict) and item.get("iid") for item in listed
+                ):
+                    raise glab.GlabError(f"invalid GitLab issue page {page}")
+                batch = [self._issue_of(item) for item in listed]
+            except (
+                glab.GlabError,
+                ValueError,
+                TypeError,
+                KeyError,
+                AttributeError,
+            ) as error:
                 if page == 1:
-                    raise
+                    raise glab.GlabError(str(error)) from None
                 raise IncompleteRead(str(error), found) from None
-            found += [self._issue_of(item) for item in listed or []]
-            if len(listed or []) < size:
+            found.extend(batch)
+            if len(listed) < size:
                 break
             page += 1
         return found if limit is None else found[:limit]
