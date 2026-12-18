@@ -13,7 +13,13 @@ from pacenotes import description, github, gitlab, hosts, status_block
 from pacenotes.cli import main
 from pacenotes.commands import labels, merge
 from pacenotes.description import with_closes
-from pacenotes.host import HostError, Inheritance, InheritedTemplate, Settings
+from pacenotes.host import (
+    ChangeRequest,
+    HostError,
+    Inheritance,
+    InheritedTemplate,
+    Settings,
+)
 from pacenotes.schema import LABELS, Label
 from pacenotes.templates import (
     GITHUB_LAYOUT,
@@ -519,7 +525,8 @@ def test_the_merge_commit_leaves_out_what_the_template_in_use_shows(
     host = Merging(inheritance)
     settings = Settings("develop", frozenset({"squash"}), frozenset({"squash"}))
 
-    merge._merge(host, 9, "squash", settings, body)  # type: ignore[arg-type]
+    request = ChangeRequest(9, "", body=body)
+    merge._merge(host, request, "squash", settings)  # type: ignore[arg-type]
 
     assert host.message == "### 🗣️ In short\n\nTrips.\n\nCloses #7\n"
 
