@@ -44,7 +44,7 @@ class ChangeRequest:
     closes: tuple[int, ...] = ()
     comments: tuple[Comment, ...] = ()
     merge_commit: str = ""
-    head_commit: str = ""
+    head_commit: str | None = None  # None for local Git, empty if the host omitted it.
 
 
 @dataclass(frozen=True)
