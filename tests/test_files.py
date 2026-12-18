@@ -2372,3 +2372,44 @@ def test_switched_checkout_never_publishes_another_branch(
     with pytest.raises(HostError, match="no longer checked out"):
         Files.at(tree).merge(2, "merge")
     assert git.resolve("main", tmp_path / "origin.git") == before
+
+
+@pytest.mark.parametrize("fail", ["read-tree", "replace"])
+def test_failed_checkout_publication_can_be_retried(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fail: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    host = Files.at(tree)
+    before = git.head(root)
+    run = git.run
+    replace = os.replace
+
+    def stop_checkout(args, cwd, **kwargs):
+        if args[0] == "read-tree" and "--dry-run" not in args and cwd == root:
+            raise git.GitError("filter failed")
+        return run(args, cwd, **kwargs)
+
+    def stop_publication(src, dst):
+        if dst == root / ".git/index":
+            raise PermissionError("locked")
+        replace(src, dst)
+
+    with monkeypatch.context() as blocked:
+        if fail == "read-tree":
+            blocked.setattr(git, "run", stop_checkout)
+        else:
+            blocked.setattr(os, "replace", stop_publication)
+        with pytest.raises(HostError, match="pushed"):
+            host.merge(2, "merge")
+    pushed = git.resolve("main", tmp_path / "origin.git")
+    assert pushed != before == git.head(root)
+    assert not git.dirty(root)
+    assert not (root / "trips.txt").exists()
+    assert host.state(2) == "open"
+    host.merge(2, "merge")
+    assert git.head(root) == pushed
+    assert host.state(2) == "merged"
