@@ -219,10 +219,37 @@ def test_host_files_is_the_repositorys_to_choose(
         config.for_checkout()
 
 
+def _sign_commits(root: Path, tmp_path: Path) -> None:
+    key = tmp_path / "key"
+    subprocess.run(
+        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True
+    )
+    signers = tmp_path / "signers"
+    public = key.with_suffix(".pub").read_text(encoding="utf-8")
+    signers.write_text(f"a@b.c {public}", encoding="utf-8")
+    for name, value in {
+        "gpg.format": "ssh",
+        "user.signingkey": str(key),
+        "commit.gpgsign": "true",
+        "log.showSignature": "true",
+        "gpg.ssh.allowedSignersFile": str(signers),
+    }.items():
+        git.run(["config", name, value], root)
+
+
+@pytest.fixture(params=["unsigned", "signed", "shown"])
+def history(repo: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Path:
+    if request.param != "unsigned":
+        _sign_commits(repo, tmp_path)
+        if request.param == "signed":
+            git.run(["config", "log.showSignature", "false"], repo)
+    return repo
+
+
 def test_a_new_issue_is_one_more_file_numbered_after_the_highest(
-    repo: Path, capsys: pytest.CaptureFixture[str]
+    history: Path,
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = history / files.FOLDER
     files_repo.write(folder, 7, title="Old").rename(folder / "7-old issue.md")
     git.commit(folder, [folder / "7-old issue.md"], "seven")
     (folder / "7-old issue.md").unlink()
@@ -258,8 +285,8 @@ def test_allocation_stops_on_history_error(
 
 
 @pytest.mark.parametrize("change", [False, True])
-def test_deleted_change_number_stays_reserved(repo: Path, change: bool) -> None:
-    host = Files.at(repo)
+def test_deleted_change_number_stays_reserved(history: Path, change: bool) -> None:
+    host = Files.at(history)
     old = host.open_change_request("main", "feat", "Old", "")
     path = host.folder / files.CHANGES / str(old.number) / files.CHANGE
     path.unlink()
@@ -1902,21 +1929,7 @@ def test_a_squash_of_signed_commits_shown_with_their_signature_keeps_their_subje
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
-    key = tmp_path / "key"
-    subprocess.run(
-        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True
-    )
-    signers = tmp_path / "signers"
-    public = key.with_suffix(".pub").read_text(encoding="utf-8")
-    signers.write_text(f"a@b.c {public}", encoding="utf-8")
-    for name, value in {
-        "gpg.format": "ssh",
-        "user.signingkey": str(key),
-        "commit.gpgsign": "true",
-        "log.showSignature": "true",
-        "gpg.ssh.allowedSignersFile": str(signers),
-    }.items():
-        git.run(["config", name, value], root)
+    _sign_commits(root, tmp_path)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
 
