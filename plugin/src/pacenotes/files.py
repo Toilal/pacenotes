@@ -368,8 +368,13 @@ class Files:
             shared = git.run(
                 ["rev-parse", "--path-format=absolute", "--git-common-dir"], folder
             ).strip()
+            # A copy still points to the original worktree's index. Git stores
+            # the reverse link relative to the admin directory or as an absolute path.
+            admin = Path(git.run(["rev-parse", "--absolute-git-dir"], folder).strip())
+            registered = (admin / "gitdir").read_text(encoding="utf-8").rstrip("\n")
             if (
-                folder.resolve() == expected
+                (admin / registered).resolve() == expected / ".git"
+                and folder.resolve() == expected
                 and Path(top).resolve() == folder.resolve()
                 and Path(shared).resolve() == common.resolve()
                 and git.run(["symbolic-ref", "-q", "HEAD"], folder).strip()
