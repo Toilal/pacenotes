@@ -763,9 +763,13 @@ reviewed is merged, and `merge` says so. It refuses, before changing anything, a
 request whose branch lacks a commit of its base, as the host counts them for what it
 would merge (a fork's branch included): it says how many and that the `update` skill
 brings it up to date (`--force` to merge anyway; it says so). On GitHub and GitLab,
-the host must merge the head commit read before those checks, even with
-`--force`. If it is missing or another commit replaces it, check the branch and
-run `merge` again. Where the host is set to
+`merge` requires the original head commit when requesting the merge, even with
+`--force`. It rechecks a draft before marking it ready. That step is separate from
+the merge, so a later refusal can leave the request ready. If the commit is
+missing or has changed, check the branch and run `merge` again.
+For a queued or automatic merge the match applies when the host accepts the
+request. The host decides whether later pushes keep the merge scheduled.
+Where the host is set to
 write the description in the commit (GitLab: a commit template holding
 `%{description}`), `merge` gives it without its comments nor the sections left empty,
 and with the co-authors GitHub names.
