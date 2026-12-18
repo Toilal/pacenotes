@@ -2630,3 +2630,50 @@ def test_publish_tracked_link_transition(
     assert (root / "a").is_symlink() == (link if rollback else not link)
     assert (outside / "file").read_text() == "independent"
     assert not git.dirty(root)
+
+
+def test_restore_respects_worktree_specific_filters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    (root / ".gitattributes").write_text("report.txt filter=local\n")
+    (root / "report.txt").write_text("old\n")
+    git.run(["add", ".gitattributes", "report.txt"], root)
+    git.run(["commit", "-m", "old"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "report.txt").write_text("new\n")
+    git.run(["commit", "-am", "new"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    replace = os.replace
+
+    run = git.run
+
+    def configure(args, cwd, **kwargs):
+        if args[0] == "push":
+            assert (cwd / "report.txt").read_text() == "new\n"
+            git.run(
+                ["config", "--worktree", "filter.local.smudge", "sed 's/^/base:/'"],
+                root,
+            )
+            git.run(
+                ["config", "--worktree", "filter.local.clean", "sed 's/^base://'"], root
+            )
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", configure)
+
+    def stop(src, dst):
+        if dst == root / ".git/index":
+            assert (root / "report.txt").read_text() == "base:new\n"
+            raise PermissionError("locked")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", stop)
+    with pytest.raises(HostError, match="locked"):
+        host.merge(1, "merge")
+    assert (root / "report.txt").read_text() == "old\n"
+    assert not git.dirty(root)
