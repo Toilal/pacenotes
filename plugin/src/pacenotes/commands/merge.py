@@ -269,7 +269,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         if done != MERGED:
             raise HostError(
                 f"{host.words.of(number)} is not merged yet ({done.upper()}): a merge "
-                f"queue, a pipeline or a rule holds it: {url}"
+                f"queue, a pipeline or a rule holds it. After the request, "
+                f"the host controls how later pushes affect the merge: {url}"
             )
         print(f"{host.words.of(number)} merged ({chosen}): {url}")
     else:

@@ -956,7 +956,9 @@ def test_merge_held_by_a_queue_says_so(
     assert main(["merge", "7", "--method", "squash"]) == 1
 
     assert _merge_call("--squash") in fake_gh.calls
-    assert "not merged yet (OPEN)" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "not merged yet (OPEN)" in err
+    assert "the host controls how later pushes affect the merge" in err
 
 
 def test_merge_leaves_the_branch_to_github_and_reports_a_failed_pull(
