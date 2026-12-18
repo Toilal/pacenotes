@@ -223,10 +223,10 @@ def test_a_new_issue_is_one_more_file_numbered_after_the_highest(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     folder = repo / files.FOLDER
-    files_repo.write(folder, 7, title="Old")
-    git.commit(folder, [folder / "7-issue.md"], "seven")
-    (folder / "7-issue.md").unlink()
-    git.commit(folder, [folder / "7-issue.md"], "seven deleted")
+    files_repo.write(folder, 7, title="Old").rename(folder / "7-old issue.md")
+    git.commit(folder, [folder / "7-old issue.md"], "seven")
+    (folder / "7-old issue.md").unlink()
+    git.commit(folder, [folder / "7-old issue.md"], "seven deleted")
 
     assert main(["new", "bug", "--title", "Trips", "--priority", "high"]) == 0
 
@@ -234,6 +234,45 @@ def test_a_new_issue_is_one_more_file_numbered_after_the_highest(
     assert (stored.number, stored.title, stored.state) == (8, "Trips", "open")
     assert {"priority:high", "type:bug"} <= set(stored.labels)
     assert "<!-- pacenotes:template bug -->" in stored.body
+
+
+@pytest.mark.parametrize("change", [False, True])
+def test_allocation_stops_on_history_error(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, change: bool
+) -> None:
+    host = Files.at(repo)
+    before = _held(host.folder)
+    head = git.head(host.folder)
+    run = git.run
+
+    def refused(args: list[str], cwd: Path, **kwargs: bool) -> str:
+        if args[0] == "log":
+            raise git.GitError("unreadable history")
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", refused)
+    with pytest.raises(HostError, match="unreadable history"):
+        _open_number(host, change)
+    assert _held(host.folder) == before
+    assert git.head(host.folder) == head
+
+
+@pytest.mark.parametrize("change", [False, True])
+def test_deleted_change_number_stays_reserved(repo: Path, change: bool) -> None:
+    host = Files.at(repo)
+    old = host.open_change_request("main", "feat", "Old", "")
+    path = host.folder / files.CHANGES / str(old.number) / files.CHANGE
+    path.unlink()
+    path.parent.rmdir()
+    git.commit(host.folder, [path], "delete change")
+
+    assert _open_number(host, change) == old.number + 1
+
+
+def _open_number(host: Files, change: bool) -> int:
+    if change:
+        return host.open_change_request("main", "feat", "New", "").number
+    return host.open_issue("New", "", []).number
 
 
 def test_a_file_edited_by_hand_is_read_as_it_is_now(
