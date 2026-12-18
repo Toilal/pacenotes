@@ -1542,6 +1542,26 @@ def test_a_squash_merges_a_base_the_checkout_has_only_from_origin(
     )
 
 
+def test_only_named_issues_are_checked_for_closure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    host = Files(tmp_path)
+    for n in range(1, 21):
+        files_repo.write(tmp_path, n, title="Example")
+    files_repo.change(tmp_path, 21, head="topic", body="Closes #1 and closes #99")
+    checked = []
+    original = files.closes
+
+    def counted(body: str, number: int) -> bool:
+        checked.append(number)
+        return original(body, number)
+
+    monkeypatch.setattr(files, "closes", counted)
+    assert host.issue(1).closed_by == (21,)
+    assert checked == [1]
+
+
 def test_the_merge_closes_the_issues_the_description_closes_as_edited_by_hand(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
