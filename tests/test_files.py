@@ -2771,3 +2771,36 @@ def test_restore_reports_independent_edits_and_preserves_originals(
         assert file.read_bytes() == b"old\n"
     else:
         assert file.read_bytes() == b"new\nindependent\n"
+
+
+def test_compare_checkout_streams_large_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    other = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(other)], root)
+    path = Path("large")
+    content = b"x" * 1048576 + b"\n"
+    (root / path).write_bytes(content)
+    (other / path).write_bytes(content)
+    git.run(["add", "large"], other)
+    git.run(["commit", "-m", "large"], other)
+    read = Path.read_bytes
+    run = subprocess.run
+
+    def bounded(file):
+        if file.name == "large":
+            pytest.fail("read the entire file into memory")
+        return read(file)
+
+    def stream(args, **kwargs):
+        if args[:2] == ["git", "cat-file"]:
+            assert not kwargs.get("capture_output")
+            assert kwargs["stdout"] != subprocess.PIPE
+        return run(args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_bytes", bounded)
+    monkeypatch.setattr(subprocess, "run", stream)
+    assert git._matches_checkout(root, other, path)
+    (root / path).write_bytes(content + b"other")
+    assert not git._matches_checkout(root, other, path)
