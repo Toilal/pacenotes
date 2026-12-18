@@ -4,13 +4,17 @@ is committed."""
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -2042,3 +2046,329 @@ def test_a_fill_of_the_criteria_keeps_their_seal_whatever_the_file_holds(
     out = capsys.readouterr().out
     assert "seal: changed since, AC-2 added" in out
     assert "out of format" not in out
+
+
+def test_overlapping_merges_preserve_the_successful_push(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fcntl = pytest.importorskip("fcntl")
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    host = Files.at(root)
+    for branch in ("one", "two"):
+        tree = tmp_path / branch
+        git.run(["worktree", "add", "-b", branch, str(tree)], root)
+        (tree / branch).write_text(branch)
+        git.run(["add", branch], tree)
+        git.run(["commit", "-m", branch], tree)
+        host.open_change_request("main", branch, branch, "")
+    other = Files.at(tmp_path / "two")
+    pushing = threading.Event()
+    waiting = threading.Event()
+    flock = fcntl.flock
+    run = git.run
+
+    def observe(fd: int, flags: int) -> None:
+        # Let the first push fail once the second merge is actually blocked.
+        try:
+            flock(fd, flags | fcntl.LOCK_NB)
+        except BlockingIOError:
+            waiting.set()
+            flock(fd, flags)
+
+    def refuse(args, cwd, **kwargs):
+        if args[0] == "push" and not pushing.is_set():
+            pushing.set()
+            assert waiting.wait(10)
+            raise git.GitError("refused")
+        return run(args, cwd, **kwargs)
+
+    def second() -> None:
+        try:
+            assert pushing.wait(10)
+            other.merge(2, "merge")
+        finally:
+            waiting.set()
+
+    monkeypatch.setattr(fcntl, "flock", observe)
+    monkeypatch.setattr(git, "run", refuse)
+    worker = threading.Thread(target=second)
+    worker.start()
+    try:
+        with pytest.raises(HostError, match="origin refused"):
+            host.merge(1, "merge")
+    finally:
+        worker.join(15)
+    assert not worker.is_alive()
+    assert git.head(root) == git.resolve("main", tmp_path / "origin.git")
+    assert (root / "two").exists()
+    assert not (root / "one").exists()
+    assert host.state(1) == "open"
+    assert host.state(2) == "merged"
+    assert sum("merged (" in line for line in _log(host.folder)) == 1
+
+
+@pytest.mark.parametrize("move", ["commit", "switch", "detach"])
+def test_failed_push_preserves_an_independent_change(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    move: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    host = Files.at(tree)
+    run = git.run
+    changed = []
+
+    def refuse(args, cwd, **kwargs):
+        if args[0] == "push":
+            command = {
+                "commit": ["commit", "--allow-empty", "-m", "independent"],
+                "switch": ["switch", "-c", "other"],
+                "detach": ["switch", "--detach"],
+            }[move]
+            run(command, root)
+            changed.append(git.head(root))
+            raise git.GitError("refused")
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", refuse)
+    with pytest.raises(HostError, match="changed during the push"):
+        host.merge(2, "merge")
+    assert changed == [git.head(root)]
+    assert host.state(2) == "open"
+
+
+def test_refused_restoration_preserves_base_and_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    path = root / "settings.txt"
+    path.write_text("before")
+    git.run(["add", path.name], root)
+    git.run(["commit", "-m", "settings"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["rm", path.name], tree)
+    git.run(["commit", "-m", "remove settings"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Delete", "")
+    before = git.head(root)
+    attempted = []
+    run = git.run
+
+    def refuse(args, cwd, **kwargs):
+        if args[0] == "push":
+            attempted.append(git.head(root))
+            path.write_text("independent")
+            raise git.GitError("refused")
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", refuse)
+    with pytest.raises(HostError, match="origin refused"):
+        host.merge(1, "merge")
+    assert attempted == [before] == [git.head(root)]
+    assert git.run(["diff", "--cached", "--name-only"], root) == ""
+    assert path.read_text() == "independent"
+    assert host.state(1) == "open"
+
+
+@pytest.mark.parametrize("errors", [[], [errno.EACCES, errno.EDEADLK], [errno.EIO]])
+def test_windows_merge_lock_handles_contention(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, errors: list[int]
+) -> None:
+    remaining = iter(errors)
+    acquired = []
+
+    def locking(fd: int, mode: int, size: int) -> None:
+        error = next(remaining, None)
+        if error is not None:
+            raise OSError(error, "lock failed")
+        acquired.append(True)
+
+    host = Files.at(repo)
+    monkeypatch.setitem(
+        sys.modules, "msvcrt", SimpleNamespace(LK_LOCK=1, locking=locking)
+    )
+    monkeypatch.setattr(sys, "platform", "win32")
+    if errno.EIO in errors:
+        with (
+            pytest.raises(HostError, match="cannot be locked"),
+            host._locked(files.MERGE_LOCK),
+        ):
+            pytest.fail("unavailable lock")
+    else:
+        with host._locked(files.MERGE_LOCK):
+            assert acquired == [True]
+
+
+@pytest.mark.parametrize("obstacle", ["switch", "index", "reflog", "stage"])
+def test_failed_push_never_writes_to_the_base_checkout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    obstacle: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    side = tmp_path / "side"
+    git.run(["worktree", "add", "-b", "other", str(side)], root)
+    (side / "side.txt").write_text("side")
+    git.run(["add", "side.txt"], side)
+    git.run(["commit", "-m", "side"], side)
+    git.run(["worktree", "remove", str(side)], root)
+    run = git.run
+    before = git.head(root)
+    log = root / ".git/logs/refs/heads/main"
+    lock = _index_lock(root)
+    seen = []
+
+    def refuse(args, cwd, **kwargs):
+        if args[0] == "push":
+            seen.append(git.head(root))
+            if obstacle == "switch":
+                run(["switch", "other"], root)
+            elif obstacle == "index":
+                lock.write_text("held")
+            elif obstacle == "reflog":
+                log.chmod(0o444)
+            else:
+                (root / "mine").write_text("new")
+                run(["add", "mine"], root)
+            raise git.GitError("refused")
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", refuse)
+    try:
+        with pytest.raises(HostError, match="origin refused"):
+            Files.at(tree).merge(2, "merge")
+    finally:
+        log.chmod(0o644)
+    assert seen == [before] == [git.resolve("main", root)]
+    assert not (root / "trips.txt").exists()
+    if obstacle == "switch":
+        assert git.branch(root) == "other"
+        assert (root / "side.txt").exists()
+    if obstacle == "index":
+        assert lock.read_text() == "held"
+    assert git.run(["diff", "--cached", "--name-only"], root).strip() == (
+        "mine" if obstacle == "stage" else ""
+    )
+
+
+def test_pushed_merge_retries_after_local_fast_forward_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    host = Files.at(tree)
+    run = git.run
+    before = git.head(root)
+    lock = _index_lock(root)
+
+    def hold(args, cwd, **kwargs):
+        result = run(args, cwd, **kwargs)
+        if args[0] == "push":
+            lock.write_text("held")
+        return result
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr(git, "run", hold)
+        with pytest.raises(HostError, match="pushed"):
+            host.merge(2, "squash")
+    pushed = git.resolve("main", tmp_path / "origin.git")
+    assert pushed != before == git.head(root)
+    assert host.state(2) == "open"
+    lock.unlink()
+    host.merge(2, "squash")
+    assert git.head(root) == pushed
+    assert host.state(2) == "merged"
+
+
+def test_merge_refuses_an_inherited_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _refusing(tmp_path / "origin.git")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(root / ".git/index"))
+    with pytest.raises(HostError, match="GIT_INDEX_FILE"):
+        Files.at(tree).merge(2, "merge")
+    assert not git.dirty(root)
+
+
+@pytest.mark.parametrize("obstacle", ["ref", "reflog", "ignored", "switch"])
+def test_failed_publication_leaves_the_checkout_alone(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    obstacle: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    run = git.run
+    before = git.head(root)
+    log = root / ".git/logs/refs/heads/main"
+    lock = root / ".git/refs/heads/main.lock"
+    pushed = False
+    git.run(["branch", "elsewhere"], root)
+
+    def obstruct(args, cwd, **kwargs):
+        nonlocal pushed
+        result = run(args, cwd, **kwargs)
+        if args[0] == "push":
+            pushed = True
+            if obstacle == "ref":
+                lock.write_text("held")
+            elif obstacle == "reflog":
+                log.chmod(0o444)
+                if os.access(log, os.W_OK):
+                    pytest.skip("reflog writable despite permissions")
+            elif obstacle == "ignored":
+                with (root / ".git/info/exclude").open("a") as out:
+                    out.write("\ntrips.txt\n")
+                (root / "trips.txt").write_text("mine")
+        elif (
+            pushed
+            and obstacle == "switch"
+            and args[0] == "rev-parse"
+            and args[-1] == "HEAD"
+            and cwd == root
+        ):
+            pushed = False
+            run(["switch", "elsewhere"], root)
+        return result
+
+    monkeypatch.setattr(git, "run", obstruct)
+    host = Files.at(tree)
+    try:
+        with pytest.raises(HostError, match="pushed"):
+            host.merge(2, "merge")
+    finally:
+        log.chmod(0o644)
+    assert git.resolve("main", root) == before == git.resolve("elsewhere", root)
+    assert not git.dirty(root)
+    if obstacle == "ignored":
+        assert (root / "trips.txt").read_text() == "mine"
+    assert host.state(2) == "open"
+
+
+def test_switched_checkout_never_publishes_another_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    before = git.head(root)
+    lookup = files._checkout_of
+
+    def change(root_dir: Path, branch: str) -> Path | None:
+        checkout = lookup(root_dir, branch)
+        git.run(["switch", "-c", "other"], root)
+        git.run(["commit", "--allow-empty", "-m", "independent"], root)
+        return checkout
+
+    monkeypatch.setattr(files, "_checkout_of", change)
+    with pytest.raises(HostError, match="no longer checked out"):
+        Files.at(tree).merge(2, "merge")
+    assert git.resolve("main", tmp_path / "origin.git") == before
