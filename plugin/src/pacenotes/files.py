@@ -916,7 +916,9 @@ class Files:
         """The open issues the change request's merge closes, its `closes` set from its
         description. Every issue is read: one that cannot be read refuses the merge."""
         issues = self._all()
-        if expected_closes is not None and tuple(change.closes) != expected_closes:
+        if any(n not in issues for n in change.closes) or (
+            expected_closes is not None and tuple(change.closes) != expected_closes
+        ):
             raise HostError("closing issues changed, run merge again to check them")
         if change.base != self.settings().default_branch:
             return []

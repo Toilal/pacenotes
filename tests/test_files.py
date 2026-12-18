@@ -1562,6 +1562,31 @@ def test_only_named_issues_are_checked_for_closure(
     assert checked == [1]
 
 
+def test_issue_disappears_before_recording(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    folder = root / files.FOLDER
+    before = git.head(root)
+    original = Files._all
+
+    def remove_issue(host: Files):
+        if git.head(root) != before:
+            (folder / "1-trips.md").unlink()
+        return original(host)
+
+    monkeypatch.setattr(Files, "_all", remove_issue)
+    assert main(["merge", "1", "--method", "merge"]) != 0
+    err = capsys.readouterr().err
+    assert "holds the merge" in err
+    assert "closing issues changed" in err
+    assert Files(folder)._one_change(2).state == "open"
+
+
 def test_the_merge_closes_the_issues_the_description_closes_as_edited_by_hand(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
