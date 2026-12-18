@@ -2565,3 +2565,22 @@ def test_failed_checkout_preserves_real_contents(
     if kind == "independent":
         assert (root / "mine").read_text() == "independent"
     assert not git.dirty(root)
+
+
+def test_changed_tip_blocks_the_candidate_before_push(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    before = git.head(root)
+    merge = files._merge_by
+
+    def advance(*args):
+        merge(*args)
+        git.run(["commit", "--allow-empty", "-m", "independent"], root)
+
+    monkeypatch.setattr(files, "_merge_by", advance)
+    with pytest.raises(HostError, match="changed before publication"):
+        Files.at(tree).merge(2, "merge")
+    assert git.resolve("main", tmp_path / "origin.git") == before
+    assert _log(root)[0] == "independent"
