@@ -825,7 +825,13 @@ class FilesWorld:
             waits_on=[other for other, _ in waits_on],
         )
         for change in closed_by:
-            files_repo.change(self.folder, change, head=f"b{change}", closes=[number])
+            files_repo.change(
+                self.folder,
+                change,
+                head=f"b{change}",
+                body=f"Closes #{number}",
+                closes=[number],
+            )
 
     def number_opened(self) -> int:
         return self.files._highest() + 1
