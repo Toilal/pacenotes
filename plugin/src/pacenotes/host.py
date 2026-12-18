@@ -324,9 +324,18 @@ class Host(Protocol):
         """The message the host would write in the commit of that merge."""
         ...
 
-    def merge(self, number: int, method: str, message: str | None = None) -> None:
+    def merge(
+        self,
+        number: int,
+        method: str,
+        message: str | None = None,
+        *,
+        expected_closes: tuple[int, ...] | None = None,
+    ) -> None:
         """Merges it with the method; the message given is the body of its commit,
-        under the subject the host writes, else the host's whole."""
+        under the subject the host writes, else the host's whole. Hosts recording
+        closure themselves must check expected_closes before merging and
+        before recording."""
         ...
 
     def comment(self, number: int, body: str) -> str:

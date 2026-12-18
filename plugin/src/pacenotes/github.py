@@ -638,7 +638,14 @@ class GitHub:
         text = str(answer["data"]["node"]["viewerMergeBodyText"])
         return text.replace("\r\n", "\n")
 
-    def merge(self, number: int, method: str, message: str | None = None) -> None:
+    def merge(
+        self,
+        number: int,
+        method: str,
+        message: str | None = None,
+        *,
+        expected_closes: tuple[int, ...] | None = None,
+    ) -> None:
         merge = ["pr", "merge", str(number), f"--{method}"]
         if message is None:
             gh.run(merge, self.repo)

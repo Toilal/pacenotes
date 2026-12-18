@@ -1552,12 +1552,62 @@ def test_the_merge_closes_the_issues_the_description_closes_as_edited_by_hand(
     _reviewed_and_accepted(tree, tmp_path, capsys)
     folder = root / files.FOLDER
     assert main(["new", "feature", "--title", "Other"]) == 0
+    assert (
+        main(["section", "3", "--fill", f"acceptance={tmp_path / 'acceptance.md'}"])
+        == 0
+    )
     path = folder / files.CHANGES / "2" / files.CHANGE
-    path.write_text(path.read_text(encoding="utf-8") + "Closes #3\n", encoding="utf-8")
+    path.write_text(path.read_text() + "Closes #3\n")
+    before = git.head(root)
+    assert main(["merge", "1", "--method", "merge"]) != 0
+    assert "#3 is not accepted" in capsys.readouterr().err
+    assert git.head(root) == before
+    assert Files(folder).issue(3).state == "open"
 
+    assert main(["ac", "3", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
     assert main(["merge", "1", "--method", "merge"]) == 0
-
     assert [Files(folder).issue(n).state for n in (1, 3)] == ["closed", "closed"]
+    path.write_text(path.read_text().replace("Closes #3", ""))
+    assert Files(folder)._one_change(2).closes == [1, 3]
+
+
+@pytest.mark.parametrize("when", ["removed", "before_git", "after_git"])
+def test_changed_closing_set(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    when: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    folder = root / files.FOLDER
+    assert main(["new", "feature", "--title", "Other"]) == 0
+    path = folder / files.CHANGES / "2" / files.CHANGE
+    if when == "removed":
+        Files(folder).edit_change_request(2, body="Closes #1\nCloses #3\n")
+        path.write_text(path.read_text().replace("Closes #3", ""))
+        assert main(["merge", "1", "--method", "merge"]) == 0
+        assert Files(folder).issue(3).state == "open"
+        return
+
+    before = git.head(root)
+    target, name = (
+        (files, "_merged_by_git") if when == "after_git" else (Files, "behind")
+    )
+    original = getattr(target, name)
+
+    def edit(*args, **kwargs):
+        result = original(*args, **kwargs)
+        path.write_text(path.read_text() + "Closes #3\n")
+        return result
+
+    monkeypatch.setattr(target, name, edit)
+    assert main(["merge", "1", "--method", "merge"]) != 0
+    assert "closing issues changed" in capsys.readouterr().err
+    assert (git.head(root) != before) == (when == "after_git")
+    assert Files(folder)._one_change(2).state == "open"
+    assert [Files(folder).issue(n).state for n in (1, 3)] == ["open", "open"]
 
 
 def test_the_merge_leaves_an_issue_already_closed_as_it_was(

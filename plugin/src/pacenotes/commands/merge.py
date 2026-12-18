@@ -169,12 +169,13 @@ def _credits(host: Host, number: int, chosen: str) -> str:
     return last if named else ""
 
 
-def _merge(host: Host, number: int, chosen: str, settings: Settings, body: str) -> None:
+def _merge(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> None:
     """Merges it. When the repository has the host write the description in the
     commit, gives it without what only pacenotes reads, and with the co-authors the
     host adds."""
+    number, body = pr.number, pr.body
     if chosen not in settings.describing:
-        host.merge(number, chosen)
+        host.merge(number, chosen, expected_closes=pr.closes)
         return
     blank = blank_description(Path.cwd(), host.layout, Inherits(host.inherited))
     message = commit_message(
@@ -183,7 +184,7 @@ def _merge(host: Host, number: int, chosen: str, settings: Settings, body: str) 
     credits = _credits(host, number, chosen)
     if credits and not message.rstrip().endswith(credits):
         message = f"{message.rstrip()}\n\n{credits}\n"
-    host.merge(number, chosen, message)
+    host.merge(number, chosen, message, expected_closes=pr.closes)
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
@@ -239,7 +240,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         if pr.draft:
             host.mark_ready(number)
         try:
-            _merge(host, number, chosen, settings, pr.body)
+            _merge(host, pr, chosen, settings)
         except HostError as error:
             raise HostError(f"{host.words.of(number)} not merged: {error}") from None
         done = host.state(number)
