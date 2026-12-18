@@ -2584,3 +2584,49 @@ def test_changed_tip_blocks_the_candidate_before_push(
         Files.at(tree).merge(2, "merge")
     assert git.resolve("main", tmp_path / "origin.git") == before
     assert _log(root)[0] == "independent"
+
+
+@pytest.mark.parametrize("direction", ["link-to-dir", "dir-to-link"])
+@pytest.mark.parametrize("rollback", [True, False])
+def test_publish_tracked_link_transition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, direction: str, rollback: bool
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "file").write_text("independent")
+
+    def create(folder: Path, link: bool) -> None:
+        if link:
+            (folder / "a").symlink_to(outside, target_is_directory=True)
+        else:
+            (folder / "a").mkdir()
+            (folder / "a/file").write_text("tracked")
+        git.run(["add", "a"], folder)
+        git.run(["commit", "-m", "change"], folder)
+
+    link = direction == "link-to-dir"
+    create(root, link)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["rm", "-r", "a"], tree)
+    create(tree, not link)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    replace = os.replace
+
+    def stop(src, dst):
+        if dst == root / ".git/index":
+            raise PermissionError("locked")
+        replace(src, dst)
+
+    if rollback:
+        monkeypatch.setattr(os, "replace", stop)
+        with pytest.raises(HostError, match="locked"):
+            host.merge(1, "merge")
+    else:
+        host.merge(1, "merge")
+    assert (root / "a").is_symlink() == (link if rollback else not link)
+    assert (outside / "file").read_text() == "independent"
+    assert not git.dirty(root)

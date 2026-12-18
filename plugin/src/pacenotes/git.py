@@ -425,6 +425,20 @@ def known(commit: str, cwd: Path) -> bool:
     return True
 
 
+def _parents_exist(root: Path, path: Path) -> bool:
+    """A tracked link or file can be replaced by a directory during checkout.
+    Before that happens its descendants do not exist in this worktree."""
+    current = root
+    for part in path.parent.parts:
+        current /= part
+        try:
+            if not stat.S_ISDIR(current.lstat().st_mode) or current.is_junction():
+                return False
+        except FileNotFoundError:
+            return False
+    return True
+
+
 def check_publication(
     cwd: Path, base: str, before: str, commit: str, index: Path | None = None
 ) -> list[str]:
@@ -447,7 +461,7 @@ def check_publication(
     )
     for name in added.split("\0"):
         path = cwd / name
-        if not name or not os.path.lexists(path):
+        if not name or not _parents_exist(cwd, Path(name)) or not os.path.lexists(path):
             continue
         if path.is_dir() and not path.is_symlink():
             # Without exclusions ls-files includes ignored files too.
@@ -539,9 +553,7 @@ def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]
     paths = [Path(os.fsdecode(n)) for n in names.read_bytes().split(b"\0") if n]
     for i, path in enumerate(paths):
         source = cwd / path
-        try:
-            check_local_folder(cwd, source.parent)
-        except NotADirectoryError:
+        if not _parents_exist(cwd, path):
             continue
         if source.is_symlink() or source.is_file():
             shutil.copy2(source, backup / str(i), follow_symlinks=False)
@@ -553,10 +565,7 @@ def _restore_paths(cwd: Path, candidate: Path, backup: Path, paths: list[Path]) 
     Handle child paths first when a file became a directory or vice versa."""
     for path in sorted(paths, key=lambda p: len(p.parts), reverse=True):
         here, there = cwd / path, candidate / path
-        try:
-            check_local_folder(cwd, here.parent)
-            check_local_folder(candidate, there.parent)
-        except NotADirectoryError:
+        if not _parents_exist(cwd, path) or not _parents_exist(candidate, path):
             continue
         if here.is_symlink() or there.is_symlink():
             if (
