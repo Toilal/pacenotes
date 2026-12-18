@@ -77,11 +77,11 @@ def test_next_holds_an_issue_while_its_blocker_is_open(
         assert (to_take, held) == ([5, 2], {})
 
 
-def test_an_issue_being_built_stays_with_those_being_built() -> None:
+def test_an_issue_being_built_waits_for_its_blockers() -> None:
     doing = issue_of(_waiting(5, _blocker(2), labels=("status:doing",)))
 
     assert ranked([doing]) == []
-    assert held([doing]) == []
+    assert held([doing]) == [doing]
 
 
 def test_next_asks_github_for_the_links(fake_gh: FakeGh) -> None:

@@ -488,3 +488,38 @@ def test_a_session_in_a_worktree_whose_folder_is_gone_holds_no_outer_folder(
     hold = Holders(MAIN).of(_owns, _no_heads)
 
     assert (hold.answer, hold.folders) == (LEFT, (MAIN,))
+
+
+def test_next_only_offers_abandoned_work_after_its_blocker_closes(
+    claude: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _worktrees(fake_git, (MAIN, "develop"), (TREE, "feat-3-underway"))
+    doing = issue(3, "status:doing")
+    blocker = issue(2)
+    blocker["state"] = "OPEN"
+    doing["blockedBy"] = {"nodes": [blocker], "totalCount": 1}
+    fake_gh.on("issue", "list", returns=[doing])
+
+    assert main(["next"]) == 0
+    out = capsys.readouterr().out
+    assert "Blocked:" in out
+    assert "Issue 3 (waits on #2)" in out
+    assert "held by:" not in out
+    assert main(["next", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert found["next"] == found["doing"] == []
+    (waiting,) = found["blocked"]
+    assert waiting["number"] == 3
+    assert waiting["status"] == "doing"
+    assert waiting["waits_on"] == ["#2"]
+
+    blocker["state"] = "CLOSED"
+    assert main(["next"]) == 0
+    assert f"held by: no session, left in {TREE}" in capsys.readouterr().out
+    assert main(["next", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert found["blocked"] == []
+    assert found["doing"][0]["held_by"]["answer"] == LEFT
