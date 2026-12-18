@@ -19,7 +19,6 @@ class GitError(Exception):
     pass
 
 
-REMOTE = re.compile(r"[:/]([^/:\s]+/[^/\s]+?)(?:\.git)?/?\s")
 REF_RACE = re.compile(
     r"cannot lock ref|incorrect old value provided|Unable to create .*\.lock"
 )
@@ -238,13 +237,11 @@ def upstream(base: str, cwd: Path) -> str:
     return f"origin/{base}"
 
 
-def remotes(cwd: Path) -> set[str]:
-    """The `owner/name` of the checkout's remotes, lowercase."""
-    return {name.lower() for name in REMOTE.findall(run(["remote", "-v"], cwd))}
-
-
 def is_checkout_of(repo: str, root: Path) -> bool:
-    return "/".join(repo.lower().split("/")[-2:]) in remotes(root)
+    # hosts imports git through configuration and templates.
+    from pacenotes.hosts import is_remote
+
+    return is_remote(repo, root)
 
 
 def commit(

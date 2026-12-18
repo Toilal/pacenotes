@@ -405,7 +405,8 @@ Opens an issue from that template, the sections named filled with the files'
 content, with the template's labels and those given, then linked as blocked by the issues
 given: links that fail leave it opened, its number printed. Prints its number and link. With
 `--repo`, the checkout's own templates are used only when one of its remotes is that
-repository, as for `adopt`.
+repository, as for `adopt`. Templates and project settings require the full namespace
+and, for a URL, a matching host. Personal settings still apply across repositories.
 
 ```
 pacenotes set NUMBER [--kind KIND] [--priority PRIORITY] [--size S] [--status STATUS] [--force]

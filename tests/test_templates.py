@@ -1253,3 +1253,39 @@ def test_setup_counts_the_gitignore_pending_only_when_it_would_write_it(
     assert main(["setup"]) == 0
 
     assert ("Run again with --apply" in capsys.readouterr().out) is pending
+
+
+@pytest.mark.parametrize(
+    ("target", "language", "passes"),
+    [
+        ("other/team/app", "en", 2),
+        ("https://other.example/org/team/app", "en", 2),
+        ("org/team/app", "fr", 3),
+        ("https://gitlab.example/org/team/app", "fr", 3),
+    ],
+)
+def test_project_settings_and_templates_follow_the_full_remote(
+    repo: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    target: str,
+    language: str,
+    passes: int,
+) -> None:
+    personal = Path.home() / ".pacenotes"
+    personal.mkdir(parents=True)
+    (personal / "config.yaml").write_text("review: {passes: 2}\n")
+    (repo / ".pacenotes").mkdir(exist_ok=True)
+    (repo / ".pacenotes/config.yaml").write_text("review: {passes: 3}\n")
+    _own(repo, "bug.md", render("bug", "fr"))
+    remote = "https://gitlab.example/org/team/app.git"
+    fake_git.on("remote", "-v", returns=f"origin\t{remote} (fetch)\n")
+    fake_git.on("remote", "get-url", "origin", returns=remote)
+    fake_gh.on("issue", "create", returns="https://github.com/team/app/issues/9\n")
+
+    assert main(["new", "bug", "--title", "T", "--repo", target]) == 0
+    used = language_of(fake_gh.body_files[-1])
+    capsys.readouterr()
+    assert main(["config", "review.passes", "--repo", target]) == 0
+    assert (used, capsys.readouterr().out) == (language, f"{passes}\n")
