@@ -311,6 +311,20 @@ def test_a_file_that_cannot_be_read_is_named_and_nothing_changes(
         assert _log(folder) == before
 
 
+def test_a_copy_cannot_use_another_worktrees_index(repo: Path) -> None:
+    host = Files.at(repo)
+    moved = repo.parent / "moved"
+    git.run(["worktree", "move", str(host.folder), str(moved)], repo)
+    shutil.copytree(moved, host.folder)
+    before = git.head(moved)
+    with pytest.raises(HostError, match="setup --files"):
+        host.open_issue("Copied", "", [])
+    with pytest.raises(HostError, match="setup --files"):
+        files.make(repo)
+    assert git.head(moved) == before
+    assert not git.run(["status", "--porcelain"], moved)
+
+
 def test_redirected_issues_worktree_is_refused(repo: Path) -> None:
     host = Files.at(repo)
     moved = repo.parent / "moved"
