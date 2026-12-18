@@ -613,6 +613,18 @@ def _matches_checkout(cwd: Path, candidate: Path, path: Path) -> bool:
         )
 
 
+def _identity(path: Path) -> tuple[int, int, int, int, bytes]:
+    """Catch in-place writes, replaced files, mode changes and retargeted links."""
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode):
+        content = os.fsencode(os.readlink(path))
+    elif stat.S_ISREG(info.st_mode):
+        content = _digest(path)
+    else:
+        raise GitError("independent change")
+    return info.st_dev, info.st_ino, info.st_mode, info.st_ctime_ns, content
+
+
 def _restore_paths(cwd: Path, candidate: Path, backup: Path, paths: list[Path]) -> None:
     """Classify all files before removing any (including .gitattributes).
     A conflict on one path must not prevent restoration of other paths."""
@@ -627,17 +639,20 @@ def _restore_paths(cwd: Path, candidate: Path, backup: Path, paths: list[Path]) 
                 continue
             if _matches(here, backup / str(i)):
                 continue
+            identity = _identity(here)
             if _matches_checkout(cwd, candidate, path):
-                remove.append(path)
+                remove.append((path, identity))
             else:
                 problems[path] = "independent change"
         except (OSError, GitError) as error:
             problems[path] = str(error)
-    for path in remove:
+    for path, identity in remove:
         try:
             check_local_folder(cwd, (cwd / path).parent)
+            if _identity(cwd / path) != identity:
+                raise GitError("independent change")
             (cwd / path).unlink()
-        except OSError as error:
+        except (OSError, GitError) as error:
             problems[path] = str(error)
     for i, path in enumerate(paths):
         saved, here = backup / str(i), cwd / path

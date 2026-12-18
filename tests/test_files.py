@@ -2804,3 +2804,45 @@ def test_compare_checkout_streams_large_files(
     assert git._matches_checkout(root, other, path)
     (root / path).write_bytes(content + b"other")
     assert not git._matches_checkout(root, other, path)
+
+
+@pytest.mark.parametrize("edit", ["rewrite", "replace", "link", "unchanged"])
+def test_restore_revalidates_earlier_paths_before_removal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: str
+) -> None:
+    root, candidate, backup = (tmp_path / name for name in ("here", "other", "backup"))
+    for folder in (root, candidate, backup):
+        folder.mkdir()
+        (folder / "a").write_text("new")
+        (folder / "z").write_text("new")
+    (backup / "0").write_text("before")
+    (backup / "1").write_text("before")
+    first = root / "a"
+    match = git._matches_checkout
+
+    def change(cwd: Path, other: Path, path: Path) -> bool:
+        if path.name == "z":
+            if edit == "rewrite":
+                first.write_text("editor")
+            elif edit == "replace":
+                new = root / "save"
+                new.write_text("new")
+                new.replace(first)
+            elif edit == "link":
+                first.unlink()
+                first.symlink_to("elsewhere")
+        return match(cwd, other, path)
+
+    monkeypatch.setattr(git, "_matches_checkout", change)
+    paths = [Path("a"), Path("z")]
+    if edit == "unchanged":
+        git._restore_paths(root, candidate, backup, paths)
+        assert first.read_text() == "before"
+    else:
+        with pytest.raises(git.GitError, match="a: independent change"):
+            git._restore_paths(root, candidate, backup, paths)
+        if edit == "link":
+            assert os.readlink(first) == "elsewhere"
+        else:
+            assert first.read_text() == ("editor" if edit == "rewrite" else "new")
+    assert (root / "z").read_text() == "before"
