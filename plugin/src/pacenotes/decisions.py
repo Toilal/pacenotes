@@ -227,6 +227,9 @@ def add(
     try:
         git.check_local_folder(root, path.parent)
         path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise DecisionError(f"{path.parent}: {error}") from None
+    try:
         with path.open("x", encoding="utf-8") as decision:
             decision.write(text)
     except FileExistsError:
