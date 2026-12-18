@@ -96,6 +96,38 @@ class FakeGh:
         for arg in args:
             if arg.startswith("body=@"):
                 self.body_files.append(Path(arg[6:]).read_text(encoding="utf-8"))
+        listed = self.answers.get(("issue", "list"))
+        if isinstance(listed, list):
+            if (
+                args[:2] == ["repo", "view"]
+                and args[-2:] == ["--json", "url"]
+                and not any(tuple(args[: len(key)]) == key for key in self.answers)
+            ):
+                return json.dumps({"url": "https://github.com/o/r"})
+            if args[:2] == ["api", "graphql"] and f"query={github.ISSUE_PAGE}" in args:
+                start = next(
+                    (
+                        int(arg.split("=")[1])
+                        for arg in args
+                        if arg.startswith("after=")
+                    ),
+                    0,
+                )
+                nodes = [
+                    {**item, "labels": {"nodes": item.get("labels", [])}}
+                    for item in listed[start : start + 100]
+                ]
+                info = {
+                    "hasNextPage": start + 100 < len(listed),
+                    "endCursor": str(start + 100),
+                }
+                return json.dumps(
+                    {
+                        "data": {
+                            "repository": {"issues": {"nodes": nodes, "pageInfo": info}}
+                        }
+                    }
+                )
         for prefix in sorted(self.answers, key=len, reverse=True):
             if tuple(args[: len(prefix)]) == prefix:
                 answer = self.answers[prefix]

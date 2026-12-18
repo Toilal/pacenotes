@@ -89,7 +89,7 @@ def test_next_asks_github_for_the_links(fake_gh: FakeGh) -> None:
 
     assert main(["next"]) == 0
 
-    assert "blockedBy" in fake_gh.calls[0][fake_gh.calls[0].index("--json") + 1]
+    assert any("blockedBy" in arg for arg in fake_gh.calls[-1])
 
 
 def test_show_names_the_open_blockers_and_runs_nothing_until_they_close(

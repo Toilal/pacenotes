@@ -390,37 +390,53 @@ def test_next_limit_lists_a_better_issue_beyond_the_first_five_hundred(
     assert [row["number"] for row in found["next"]] == [1]
 
 
+@pytest.mark.parametrize("fail_at", [2, 6])
 def test_next_reports_an_incomplete_issue_read(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], fail_at: int
 ) -> None:
     from pacenotes import gh
 
-    blocked = [issue(number, "status:blocked") for number in range(1, 501)]
-    asked: list[int] = []
+    asked: list[str] = []
 
     def run(args: Sequence[str], repo: str | None = None) -> str:
-        limit = int(args[args.index("--limit") + 1])
-        asked.append(limit)
-        if limit > 500:
+        if args[:2] == ["repo", "view"]:
+            return json.dumps({"url": "https://example.org/o/r"})
+        assert args[:2] == ["api", "graphql"]
+        assert "--hostname" in args
+        assert "example.org" in args
+        assert "owner=o" in args
+        assert "name=r" in args
+        cursor = next((arg for arg in args if arg.startswith("after=")), "")
+        asked.append(cursor)
+        if len(asked) == fail_at:
             raise gh.GhError("HTTP 502: Bad Gateway")
-        return json.dumps(blocked[:limit])
+        start = (len(asked) - 1) * 100
+        nodes = [
+            {
+                **issue(n, "status:blocked"),
+                "labels": {"nodes": [{"name": "status:blocked"}]},
+            }
+            for n in range(start + 1, start + 101)
+        ]
+        page = {
+            "nodes": nodes,
+            "pageInfo": {"hasNextPage": True, "endCursor": str(len(asked))},
+        }
+        return json.dumps({"data": {"repository": {"issues": page}}})
 
     monkeypatch.setattr(gh, "run", run)
-
     assert main(["next"]) == 0
-
     out, err = capsys.readouterr()
-    assert asked == [500, 1000]
+    assert asked == [""] + [f"after={n}" for n in range(1, fail_at)]
     assert "the issue list is incomplete: HTTP 502: Bad Gateway" in err
     assert "No open issue to take." not in out
-    assert (
-        "No open issue to take among the 500 issues read; "
-        "the issue list is incomplete." in out
-    )
+    assert f"among the {(fail_at - 1) * 100} issues read" in out
+    asked.clear()
     assert main(["next", "--json"]) == 0
     found = json.loads(capsys.readouterr().out)
     assert found["incomplete"] == "HTTP 502: Bad Gateway"
     assert found["next"] == []
+    assert len(found["blocked"]) == (fail_at - 1) * 100
 
 
 def test_no_command_prints_the_help_and_exits_2(
@@ -450,8 +466,8 @@ def test_a_failing_gh_call_shows_its_error(
     import subprocess
 
     def failing(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        assert argv[:3] == ["gh", "issue", "list"]
-        assert argv[-2:] == ["--repo", "o/r"]
+        assert argv[:3] == ["gh", "repo", "view"]
+        assert argv[3] == "o/r"
         return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found\n")
 
     monkeypatch.setattr(subprocess, "run", failing)

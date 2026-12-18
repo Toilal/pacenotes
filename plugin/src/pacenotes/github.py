@@ -9,7 +9,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import PurePosixPath
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from pacenotes import gh
 from pacenotes.host import (
@@ -51,7 +51,21 @@ MERGED_FIELDS = (
     "closingIssuesReferences,mergeCommit"
 )
 MERGED_LIMIT = "1000"
-ISSUE_PAGE = 500
+ISSUE_PAGE = """
+query($owner:String!, $name:String!, $after:String, $states:[IssueState!]) {
+  repository(owner:$owner, name:$name) {
+    issues(first:100, after:$after, states:$states,
+           orderBy:{field:CREATED_AT,direction:DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number title state stateReason closedAt body createdAt url
+        labels(first:100) { nodes { name color description } }
+        blockedBy(first:100) { nodes { number state url } }
+      }
+    }
+  }
+}
+"""
 BRANCH_FIELDS = (
     "number,url,state,isDraft,baseRefName,headRefName,isCrossRepository,body"
 )
@@ -318,19 +332,10 @@ class GitHub:
     def issues(
         self, *, closed: bool = False, words: str = "", limit: int | None = 500
     ) -> list[Issue]:
-        if limit is not None:
-            return self._listed_issues(closed=closed, words=words, limit=limit)
-        page = ISSUE_PAGE
-        read = self._listed_issues(closed=closed, words=words, limit=page)
-        while len(read) == page:
-            page *= 2
-            try:
-                read = self._listed_issues(closed=closed, words=words, limit=page)
-            except gh.GhError as error:
-                raise IncompleteRead(str(error), read) from None
-        return read
-
-    def _listed_issues(self, *, closed: bool, words: str, limit: int) -> list[Issue]:
+        if limit is None and not words:
+            return self._pages_of_issues(closed)
+        if limit is None:
+            raise gh.GhError("GitHub issue search needs a result limit")
         listed = [
             "issue",
             "list",
@@ -343,6 +348,48 @@ class GitHub:
             LIST_FIELDS,
         ]
         return [issue_of(item) for item in gh.run_json(listed, self.repo)]
+
+    def _pages_of_issues(self, closed: bool) -> list[Issue]:
+        # gh issue list drops every page it read if any later page fails.
+        target = urlsplit(gh.repo_url(self.repo))
+        owner, name = target.path.strip("/").split("/")
+        args = [
+            "api",
+            "graphql",
+            "--hostname",
+            target.netloc,
+            "-f",
+            f"query={ISSUE_PAGE}",
+            "-f",
+            f"owner={owner}",
+            "-f",
+            f"name={name}",
+        ]
+        if not closed:
+            args += ["-f", "states[]=OPEN"]
+        read: list[Issue] = []
+        cursor = ""
+        while True:
+            try:
+                after = ["-f", f"after={cursor}"] if cursor else []
+                response = gh.run_json([*args, *after])
+                page = response["data"]["repository"]["issues"]
+                info = page["pageInfo"]
+                batch = [
+                    issue_of({**node, "labels": node["labels"]["nodes"]})
+                    for node in page["nodes"]
+                ]
+                if not info["hasNextPage"]:
+                    return read + batch
+                following = info["endCursor"]
+                if not following or following == cursor:
+                    raise gh.GhError("missing or repeated issue cursor")
+            except (gh.GhError, KeyError, TypeError, ValueError) as error:
+                if not cursor:
+                    raise gh.GhError(str(error)) from None
+                raise IncompleteRead(str(error), read) from None
+            read.extend(batch)
+            cursor = following
 
     def open_issue(self, title: str, body: str, labels: Sequence[str]) -> Issue:
         with gh.body_file(body) as path:
