@@ -29,7 +29,7 @@ from typing import Any
 from ruamel.yaml import YAML
 
 from pacenotes import config, git
-from pacenotes.description import closes
+from pacenotes.description import closes, closing_numbers
 from pacenotes.host import (
     CHECKS,
     CLOSED,
@@ -756,7 +756,8 @@ class Files:
         )
 
     def _closing(self, body: str) -> list[int]:
-        return [n for n in sorted(self._paths()) if closes(body, n)]
+        issues = self._paths()
+        return [n for n in closing_numbers(body) if n in issues and closes(body, n)]
 
     def _save_change(
         self, change: _Change, message: str, others: Sequence[_Stored] = ()
