@@ -455,8 +455,25 @@ def publish(cwd: Path, base: str, before: str, commit: str) -> None:
                 cwd,
             )
             for name in added.split("\0"):
-                if name and os.path.lexists(cwd / name):
-                    raise GitError(f"{name} would be overwritten")
+                path = cwd / name
+                if not name or not os.path.lexists(path):
+                    continue
+                if path.is_dir() and not path.is_symlink():
+                    # Without exclusions ls-files includes ignored files too.
+                    others = run(
+                        [
+                            "--literal-pathspecs",
+                            "ls-files",
+                            "--others",
+                            "-z",
+                            "--",
+                            name,
+                        ],
+                        cwd,
+                    )
+                    if not others:
+                        continue
+                raise GitError(f"{name} would be overwritten")
             checkout = ["read-tree", "-u", "-m", before, commit]
             run([*checkout, "--dry-run"], cwd, index=pending)
             ref = f"refs/heads/{base}"
