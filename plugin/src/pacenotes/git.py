@@ -512,8 +512,14 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                     # have written only some of the files before failing.
                     if branch(cwd) != base:
                         raise GitError("checkout changed during publication") from None
-                    run(["update-ref", ref, before, commit], cwd)
-                    _restore_paths(cwd, candidate, backup, paths)
+                    _restore_paths(
+                        cwd,
+                        candidate,
+                        backup,
+                        paths,
+                        rollback=(ref, before, commit),
+                        index=pending,
+                    )
                     raise
         except BaseException:
             pending.unlink(missing_ok=True)
@@ -581,18 +587,18 @@ def _matches(here: Path, other: Path) -> bool:
     )
 
 
-def _matches_checkout(cwd: Path, candidate: Path, path: Path) -> bool:
+def _matches_checkout(
+    cwd: Path, candidate: Path, path: Path, index: Path | None = None
+) -> bool:
     """Compare the exact bytes, link target and mode; a clean filter can
     discard independent edits. Use this checkout's smudge filter if needed."""
     here, there = cwd / path, candidate / path
     if not _parents_exist(candidate, path):
         return False
-    if _matches(here, there):
-        return True
+    if here.is_symlink() or there.is_symlink():
+        return _matches(here, there)
     if (
-        here.is_symlink()
-        or there.is_symlink()
-        or not here.is_file()
+        not here.is_file()
         or not there.is_file()
         or here.stat().st_mode != there.stat().st_mode
     ):
@@ -603,6 +609,7 @@ def _matches_checkout(cwd: Path, candidate: Path, path: Path) -> bool:
             ["git", "cat-file", "--filters", f"--path={path.as_posix()}", blob],
             cwd=cwd,
             stdout=output,
+            env={**os.environ, "GIT_INDEX_FILE": str(index)} if index else None,
             stderr=subprocess.DEVNULL,
             check=False,
         )
@@ -625,7 +632,15 @@ def _identity(path: Path) -> tuple[int, int, int, int, bytes]:
     return info.st_dev, info.st_ino, info.st_mode, info.st_ctime_ns, content
 
 
-def _restore_paths(cwd: Path, candidate: Path, backup: Path, paths: list[Path]) -> None:
+def _restore_paths(
+    cwd: Path,
+    candidate: Path,
+    backup: Path,
+    paths: list[Path],
+    *,
+    rollback: tuple[str, str, str] | None = None,
+    index: Path | None = None,
+) -> None:
     """Classify all files before removing any (including .gitattributes).
     A conflict on one path must not prevent restoration of other paths."""
     problems: dict[Path, str] = {}
@@ -640,12 +655,19 @@ def _restore_paths(cwd: Path, candidate: Path, backup: Path, paths: list[Path]) 
             if _matches(here, backup / str(i)):
                 continue
             identity = _identity(here)
-            if _matches_checkout(cwd, candidate, path):
+            if _matches_checkout(cwd, candidate, path, index):
                 remove.append((path, identity))
             else:
                 problems[path] = "independent change"
         except (OSError, GitError) as error:
             problems[path] = str(error)
+    # Checkout filters can read HEAD. Finish every comparison against the
+    # published commit before restoring the ref or touching any files.
+    if rollback:
+        ref, before, commit = rollback
+        if ref != f"refs/heads/{branch(cwd)}":
+            raise GitError("checkout changed during publication")
+        run(["update-ref", ref, before, commit], cwd)
     for path, identity in remove:
         try:
             check_local_folder(cwd, (cwd / path).parent)
