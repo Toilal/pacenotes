@@ -11,8 +11,8 @@ from pacenotes.schema import (
     PRIORITY_PREFIX,
     SIZE_PREFIX,
     SIZES,
+    STATUS_LABELS,
     STATUS_PREFIX,
-    STATUSES,
     Label,
     current_names,
     kind_of,
@@ -62,7 +62,10 @@ class Issue:
 
     @property
     def status(self) -> str | None:
-        return self._first(STATUS_PREFIX, STATUSES)
+        for label in self.labels:
+            if label.lower() in STATUS_LABELS:
+                return label.lower()[len(STATUS_PREFIX) :]
+        return None
 
     @property
     def priority(self) -> str | None:

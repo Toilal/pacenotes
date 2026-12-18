@@ -69,7 +69,7 @@ def step(
         new_body = (
             fill(template, {"context": quoted(body)}) if body.strip() else template
         )
-        has_status = not STATUS_LABELS.isdisjoint(labels)
+        has_status = any(label.lower() in STATUS_LABELS for label in labels)
         has_kind = any(label in KIND_LABELS.values() for label in labels)
         has_priority = any(
             current_name(label) in PRIORITY_LABELS for label in item.host_labels
@@ -78,7 +78,7 @@ def step(
             label
             for label in of_template(template_labels, host, prioritized=has_priority)
             if label not in labels
-            and not (label in STATUS_LABELS and has_status)
+            and not (label.lower() in STATUS_LABELS and has_status)
             and not (label in KIND_LABELS.values() and has_kind)
         ]
         # Labels first: an issue on a template is never adopted again.

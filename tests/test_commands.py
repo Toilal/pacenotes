@@ -515,10 +515,11 @@ def test_next_ignores_custom_status(
     assert [(i["number"], i["status"]) for i in ranked] == [(1, None), (2, None)]
 
 
+@pytest.mark.parametrize("ready", ["status:ready", "Status:Ready"])
 def test_next_finds_ready_after_custom_status(
-    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+    ready: str, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_gh.on(*LIST, returns=[issue(1), issue(2, "status:todo", "status:ready")])
+    fake_gh.on(*LIST, returns=[issue(1), issue(2, "status:todo", ready)])
 
     assert main(["next", "--json"]) == 0
     ranked = json.loads(capsys.readouterr().out)["next"]

@@ -21,6 +21,7 @@ from pacenotes.schema import (
     STATUS_LABELS,
     STATUS_PREFIX,
     current_name,
+    status_spelling,
 )
 from pacenotes.sections import checks, find, parse, replace
 
@@ -34,7 +35,7 @@ def _group(label: str) -> str | None:
         return "priority"
     if label.startswith(SIZE_PREFIX) and label[len(SIZE_PREFIX) :] in SIZES:
         return "size"
-    if label in STATUS_LABELS:
+    if label.lower() in STATUS_LABELS:
         return "status"
     return None
 
@@ -88,8 +89,13 @@ def relabel(
             raise HostError(
                 f"#{number} is not ready: {why} (pacenotes ac {number}, or --force)"
             )
-    add = [str(wanted[g]) for g in given if wanted[g] and wanted[g] not in groups]
-    remove = [x for x, g in groups.items() if g in given and x != wanted[g or ""]]
+    existing = {status_spelling(name) for name in groups}
+    add = [str(wanted[g]) for g in given if wanted[g] and wanted[g] not in existing]
+    remove = [
+        x
+        for x, g in groups.items()
+        if g in given and status_spelling(x) != wanted[g or ""]
+    ]
     if add or remove:
         host.label(number, add=add, remove=remove)
     sealed = _seal(host, number, issue.body) if status == "ready" else []
