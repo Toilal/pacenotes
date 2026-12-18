@@ -591,3 +591,19 @@ def test_next_finds_ready_after_custom_status(
     assert main(["next", "--json"]) == 0
     ranked = json.loads(capsys.readouterr().out)["next"]
     assert [(i["number"], i["status"]) for i in ranked] == [(2, "ready"), (1, None)]
+
+
+def test_next_reports_a_null_blocker_on_a_later_page(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = [issue(n, "status:blocked") for n in range(1, 101)]
+    unreadable = {**issue(101), "blockedBy": {"nodes": [None]}}
+    fake_gh.on(*LIST, returns=[*earlier, unreadable])
+
+    assert main(["next", "--json"]) == 0
+    captured = capsys.readouterr()
+    found = json.loads(captured.out)
+    assert "the issue list is incomplete" in captured.err
+    assert found["incomplete"]
+    assert found["next"] == []
+    assert len(found["blocked"]) == 100

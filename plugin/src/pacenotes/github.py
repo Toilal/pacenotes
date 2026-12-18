@@ -384,7 +384,13 @@ class GitHub:
                 following = info["endCursor"]
                 if not following or following == cursor:
                     raise gh.GhError("missing or repeated issue cursor")
-            except (gh.GhError, KeyError, TypeError, ValueError) as error:
+            except (
+                gh.GhError,
+                KeyError,
+                TypeError,
+                ValueError,
+                AttributeError,
+            ) as error:
                 if not cursor:
                     raise gh.GhError(str(error)) from None
                 raise IncompleteRead(str(error), read) from None
