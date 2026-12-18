@@ -2632,8 +2632,9 @@ def test_publish_tracked_link_transition(
     assert not git.dirty(root)
 
 
+@pytest.mark.parametrize("source", ["constant", "commit", "index", "edit"])
 def test_restore_respects_worktree_specific_filters(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=True)
     git.run(["config", "extensions.worktreeConfig", "true"], root)
@@ -2656,11 +2657,20 @@ def test_restore_respects_worktree_specific_filters(
         if args[0] == "push":
             assert (cwd / "report.txt").read_text() == "new\n"
             git.run(
-                ["config", "--worktree", "filter.local.smudge", "sed 's/^/base:/'"],
+                [
+                    "config",
+                    "--worktree",
+                    "filter.local.smudge",
+                    {
+                        "commit": 'sed "s/^/$(git rev-parse HEAD):/"',
+                        "index": 'sed "s/^/${GIT_INDEX_FILE##*/}:/"',
+                    }.get(source, "sed 's/^/base:/'"),
+                ],
                 root,
             )
             git.run(
-                ["config", "--worktree", "filter.local.clean", "sed 's/^base://'"], root
+                ["config", "--worktree", "filter.local.clean", "sed 's/^[^:]*://'"],
+                root,
             )
         return run(args, cwd, **kwargs)
 
@@ -2668,13 +2678,23 @@ def test_restore_respects_worktree_specific_filters(
 
     def stop(src, dst):
         if dst == root / ".git/index":
-            assert (root / "report.txt").read_text() == "base:new\n"
+            prefix = {"commit": git.head(root), "index": "index.lock"}.get(
+                source, "base"
+            )
+            assert (root / "report.txt").read_text() == f"{prefix}:new\n"
+            if source == "edit":
+                (root / "report.txt").write_text("new\n")
             raise PermissionError("locked")
         replace(src, dst)
 
     monkeypatch.setattr(os, "replace", stop)
-    with pytest.raises(HostError, match="locked"):
+    with pytest.raises(
+        HostError, match="independent change" if source == "edit" else "locked"
+    ):
         host.merge(1, "merge")
+    if source == "edit":
+        assert (root / "report.txt").read_text() == "new\n"
+        return
     assert (root / "report.txt").read_text() == "old\n"
     assert not git.dirty(root)
 
@@ -2818,9 +2838,8 @@ def test_restore_revalidates_earlier_paths_before_removal(
     (backup / "0").write_text("before")
     (backup / "1").write_text("before")
     first = root / "a"
-    match = git._matches_checkout
 
-    def change(cwd: Path, other: Path, path: Path) -> bool:
+    def change(cwd: Path, other: Path, path: Path, index: Path | None) -> bool:
         if path.name == "z":
             if edit == "rewrite":
                 first.write_text("editor")
@@ -2831,7 +2850,7 @@ def test_restore_revalidates_earlier_paths_before_removal(
             elif edit == "link":
                 first.unlink()
                 first.symlink_to("elsewhere")
-        return match(cwd, other, path)
+        return git._matches(cwd / path, other / path)
 
     monkeypatch.setattr(git, "_matches_checkout", change)
     paths = [Path("a"), Path("z")]
