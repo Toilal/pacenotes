@@ -3099,3 +3099,26 @@ def test_restore_never_exposes_a_partial_copy(
         with pytest.raises(OSError, match="copy failed"):
             git._restore_missing(saved, here)
         assert not here.exists()
+
+
+@pytest.mark.parametrize(
+    "setting", ["yes", "on", "1", "TRUE", "true", "false", "input", "0", "off", "no"]
+)
+def test_partial_checkout_uses_git_boolean_values_for_autocrlf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    other = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(other)], root)
+    path = Path("report")
+    (other / path).write_bytes(b"line\n")
+    git.run(["add", "report"], other)
+    git.run(["commit", "-m", "report"], other)
+    git.run(["config", "core.autocrlf", setting], root)
+    expected = (
+        b"line\r\n" if setting in ("yes", "on", "1", "TRUE", "true") else b"line\n"
+    )
+    (root / path).write_bytes(expected)
+    assert git._matches_checkout(root, other, path)
+    (root / path).write_bytes(b"independent")
+    assert not git._matches_checkout(root, other, path)

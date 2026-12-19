@@ -680,7 +680,9 @@ def _conversion(cwd: Path, path: Path, here: Path) -> bool:
     if text == "auto":
         return True
     with contextlib.suppress(GitError):
-        return run(["config", "--get", "core.autocrlf"], cwd).strip() == "true"
+        return (
+            run(["config", "--bool", "--get", "core.autocrlf"], cwd).strip() == "true"
+        )
     return False
 
 
