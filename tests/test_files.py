@@ -3335,7 +3335,9 @@ def test_restore_no_links_never_copies_into_the_final_file(
     assert not list(tmp_path.glob(".pacenotes-recovery-*"))
 
 
-@pytest.mark.parametrize("case", ["ordinary", "full", "file-to-dir", "dir-to-file"])
+@pytest.mark.parametrize(
+    "case", ["ordinary", "full", "file-to-dir", "dir-to-file", "no-rename", "no-links"]
+)
 def test_publication_materializes_each_smudge_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -3388,6 +3390,13 @@ def test_publication_materializes_each_smudge_once(
                 raise OSError(errno.ENOSPC, "temporary volume full")
         return run(args, **kwargs)
 
+    def unsupported(*args, **kwargs):
+        raise OSError(errno.ENOTSUP, "not supported")
+
+    if case == "no-rename":
+        monkeypatch.setattr(git, "_rename_exclusive", unsupported)
+    if case == "no-links":
+        monkeypatch.setattr(os, "link", unsupported)
     monkeypatch.setattr(subprocess, "run", restrict)
     host.merge(1, "merge")
     assert (root / name).read_text() == "base:new\n"
@@ -3477,7 +3486,7 @@ while True:
         assert (root / "z").read_text().endswith(":success")
         assert not git.dirty(root)
         return
-    install = git._rename_exclusive
+    install = git._install_exclusive
 
     def interrupt(source, destination):
         if destination == root / "z":
@@ -3487,7 +3496,7 @@ while True:
             raise OSError("interrupted")
         install(source, destination)
 
-    monkeypatch.setattr(git, "_rename_exclusive", interrupt)
+    monkeypatch.setattr(git, "_install_exclusive", interrupt)
     with pytest.raises(
         HostError, match="independent change" if event == "edit" else "pushed"
     ):

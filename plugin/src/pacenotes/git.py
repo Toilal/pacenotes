@@ -709,7 +709,7 @@ def _install_checkout(
         here = cwd / path
         check_local_folder(cwd, here.parent)
         here.parent.mkdir(exist_ok=True, parents=True)
-        _rename_exclusive(output, here)
+        _install_exclusive(output, here)
     run(["read-tree", "-m", tree, commit], cwd, index=pending)
 
 
@@ -897,18 +897,8 @@ def _restore_missing(saved: Path, here: Path) -> None:
         with saved.open("rb") as source, copy.open("xb") as target:
             shutil.copyfileobj(source, target)
         shutil.copystat(saved, copy)
-        if os.name != "nt":
-            try:
-                os.link(copy, here)
-                return
-            except FileExistsError:
-                raise
-            except OSError:
-                # The filesystem may support rename even when it cannot
-                # allocate a hard link. Never copy into the final name.
-                pass
         try:
-            _rename_exclusive(copy, here)
+            _install_exclusive(copy, here)
         except FileExistsError:
             raise
         except OSError as error:
@@ -919,6 +909,21 @@ def _restore_missing(saved: Path, here: Path) -> None:
     finally:
         if not retained:
             shutil.rmtree(folder)
+
+
+def _install_exclusive(source: Path, destination: Path) -> None:
+    """Install a staged file, leaving any remaining link for caller cleanup."""
+    if os.name != "nt":
+        try:
+            os.link(source, destination)
+            return
+        except FileExistsError:
+            raise
+        except OSError:
+            # The filesystem may support rename even when it cannot
+            # allocate a hard link. Never copy into the final name.
+            pass
+    _rename_exclusive(source, destination)
 
 
 def _rename_exclusive(source: Path, destination: Path) -> None:
