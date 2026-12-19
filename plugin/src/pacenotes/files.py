@@ -1272,7 +1272,9 @@ def _merge_by(method: str, head: str, message: Sequence[str], there: Path) -> No
         except git.GitError:
             git.run(["commit", "--quiet", *message], there)
     else:
-        git.run(["merge", "--no-ff", "--quiet", *message, head], there)
+        git.run(["merge", "--no-ff", "--commit", "--quiet", *message, head], there)
+    if method != "squash" and not git.holds(git.head(there), head, there):
+        raise git.GitError(f"the resulting commit does not contain {head}")
 
 
 def _merged_by_git(
