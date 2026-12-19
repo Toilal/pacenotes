@@ -4,6 +4,7 @@ pull request's branch pushed from it."""
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import os
 import re
@@ -752,7 +753,33 @@ def _restore_paths(
                     )
                 else:
                     recovery = backup / "displaced"
-            _move_aside(cwd / path, recovery / path, identity)
+            try:
+                _move_aside(cwd / path, recovery / path, identity)
+            except OSError as error:
+                if error.errno != errno.EXDEV:
+                    raise
+                # A linked checkout can be on a different volume from Git.
+                # Preserve open file descriptors by renaming on that volume.
+                if any(
+                    item.is_symlink() or item.is_file() for item in recovery.rglob("*")
+                ):
+                    raise
+                shutil.rmtree(recovery)
+                recovery = None
+                if cwd.parent.stat().st_dev == cwd.stat().st_dev and os.access(
+                    cwd.parent, os.W_OK
+                ):
+                    recovery = Path(
+                        tempfile.mkdtemp(prefix="pacenotes-recovery-", dir=cwd.parent)
+                    )
+                else:
+                    # At a mount root there may be no writable sibling.
+                    private = Path(
+                        tempfile.mkdtemp(prefix=".pacenotes-recovery-", dir=cwd)
+                    )
+                    (private / ".gitignore").write_text("*\n", encoding="ascii")
+                    recovery = private / "files"
+                _move_aside(cwd / path, recovery / path, identity)
         except (OSError, GitError) as error:
             problems[path] = str(error)
     for i, path in enumerate(paths):
