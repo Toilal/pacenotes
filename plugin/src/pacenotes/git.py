@@ -491,25 +491,14 @@ def check_publication(
         raise GitError("the checkout changed before publication")
     # read-tree may overwrite ignored files. Refuse even a file
     # ignored by the repository when it would become tracked here.
-    added = run(
-        [
-            "diff",
-            "--no-renames",
-            "--name-only",
-            "--diff-filter=A",
-            "-z",
-            before,
-            commit,
-        ],
-        cwd,
-    )
-    for name in added.split("\0"):
+    with tempfile.TemporaryDirectory() as folder:
+        added = _diff_paths(
+            cwd, before, commit, Path(folder) / "names", "--diff-filter=A"
+        )
+    for relative in added:
+        name = relative.as_posix()
         path = cwd / name
-        if (
-            not name
-            or not _parents_exist(cwd, Path(name), protect=True)
-            or not os.path.lexists(path)
-        ):
+        if not _parents_exist(cwd, relative, protect=True) or not os.path.lexists(path):
             continue
         if path.is_dir() and not path.is_symlink():
             # Without exclusions ls-files includes ignored files too.
@@ -619,22 +608,29 @@ def check_local_folder(root: Path, folder: Path) -> None:
             raise OSError(f"refusing to follow a link at {current}")
 
 
-def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]:
-    """Save actual checkout bytes: a failed filter cannot be used to recover them."""
-    names = backup / "names"
+def _diff_paths(
+    cwd: Path, before: str, commit: str, names: Path, *options: str
+) -> list[Path]:
+    """Keep arbitrary file names out of text decoding and newline conversion."""
     run(
         [
             "diff",
             "--no-renames",
             "--name-only",
             "-z",
+            *options,
             f"--output={names}",
             before,
             commit,
         ],
         cwd,
     )
-    paths = [Path(os.fsdecode(n)) for n in names.read_bytes().split(b"\0") if n]
+    return [Path(os.fsdecode(n)) for n in names.read_bytes().split(b"\0") if n]
+
+
+def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]:
+    """Save actual checkout bytes: a failed filter cannot be used to recover them."""
+    paths = _diff_paths(cwd, before, commit, backup / "names")
     for i, path in enumerate(paths):
         source = cwd / path
         if not _parents_exist(cwd, path):

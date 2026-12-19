@@ -1231,6 +1231,28 @@ def test_offline_merge_checks_the_result_of_diverging_branches(
     assert host.state(1) == "merged"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX filenames")
+@pytest.mark.parametrize("filename", [b"local\rname", b"local\xffname"])
+def test_offline_merge_checks_literal_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, filename: bytes
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    name = os.fsdecode(filename)
+    (tree / name).write_text("incoming")
+    git.run(["add", name], tree)
+    git.run(["commit", "-m", "settings"], tree)
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\nlocal*\n")
+    (root / name).write_text("mine")
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Settings", "")
+    with pytest.raises(HostError, match="overwritten"):
+        host.merge(1, "merge")
+    assert (root / name).read_text() == "mine"
+
+
 @pytest.mark.parametrize("trouble", ["dirty", "conflict"])
 def test_a_merge_git_cannot_make_changes_nothing(
     tmp_path: Path,
