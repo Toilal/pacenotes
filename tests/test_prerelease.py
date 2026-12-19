@@ -719,3 +719,19 @@ def test_a_shallow_clone_cannot_masquerade_as_a_first_release(
     bounded = _shipped(capsys, "--since", boundary)
     assert bounded["start"] == boundary
     assert _subjects(bounded) == ["tip"]
+
+
+def test_a_shallow_root_with_no_hidden_parents_allows_the_first_release(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "first")
+    _commit(root, "tip")
+    clone = tmp_path / "clone"
+    git.run(["clone", "--depth=2", root.as_uri(), str(clone)], root)
+    monkeypatch.chdir(clone)
+
+    assert _subjects(_shipped(capsys)) == ["tip", "first"]
