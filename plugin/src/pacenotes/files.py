@@ -1253,11 +1253,17 @@ def _merged_by_git(
 ) -> str:
     """With a remote, merge in isolation so a failed push needs no rollback.
     Publish first, then fast-forward the user's checkout to the exact commit."""
-    target = git.upstream(base, root)
     there = _checkout_of(root, base)
     made = None
     candidate = None
+    target = None
     try:
+        if git.has_remote(root):
+            # An implicit fetch may leave the tracking ref stale in a
+            # single-branch clone. Pin the exact tip used for both operations.
+            remote = f"refs/remotes/origin/{base}"
+            git.fetch(f"+refs/heads/{base}:{remote}", root)
+            target = git.resolve(remote, root)
         if there is None:
             made = Path(tempfile.mkdtemp(prefix="pacenotes-merge-"))
             git.run(["worktree", "add", "--quiet", str(made), base], root)
@@ -1270,15 +1276,19 @@ def _merged_by_git(
         before = git.resolve(f"refs/heads/{base}", there)
         if git.branch(there) != base:
             raise HostError(f"{base} is no longer checked out at {there}")
-        if target != base:
+        if target is not None:
+            if not git.holds(target, before, root):
+                raise HostError(
+                    f"cannot confirm that origin/{base} contains the local base. "
+                    f"Save any unpublished commits and reconcile {base} with "
+                    f"origin/{base} before retrying"
+                )
             candidate = Path(tempfile.mkdtemp(prefix="pacenotes-candidate-"))
             git.run(
-                ["worktree", "add", "--quiet", "--detach", str(candidate), before], root
+                ["worktree", "add", "--quiet", "--detach", str(candidate), target], root
             )
         working = candidate or there
         try:
-            if candidate:
-                git.run(["merge", "--ff-only", "--quiet", target], working)
             if not _holds(working, "HEAD", head, number):
                 _merge_by(method, head, message, working)
         except git.GitError as error:
