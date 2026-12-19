@@ -14,7 +14,7 @@ from pacenotes.sections import SEPARATOR, Section, SectionError, read
 CAUSE = "cause"
 CLOSES = "<!-- pacenotes:closes -->"
 WRITTEN = re.compile(
-    r"<!-- pacenotes:written ([0-9a-f]{40}|[0-9a-f]{64}) -->[ \t]*(?:\r?\n)?"
+    r"<!-- pacenotes:written ([0-9a-f]{40}|[0-9a-f]{64}) -->[ \t]*(?:\r?\n|\Z)"
 )
 KEYWORD = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
 LINK = r"https?://[^\s,]+/issues/\d+"
