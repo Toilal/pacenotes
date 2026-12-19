@@ -309,7 +309,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   the change is built.
 - **With or without a remote**: with an `origin`, `pr` pushes the branch, `merge` brings
   the base up to date from it first, then pushes it and deletes the branch there.
-  Without one, nothing is fetched, pushed nor pulled: only git runs.
+  Without one, no fetch, push or pull is needed. Pacenotes checks for ignored
+  local files in the way before updating the base checkout. If the branches
+  diverged, a temporary worktree gives the exact result to check.
 - **No comments on issues**: a comment goes on a change request only.
 
 ## Working on issues

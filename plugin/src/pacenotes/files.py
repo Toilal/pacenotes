@@ -1306,6 +1306,7 @@ def _merged_by_git(
         before = git.resolve(f"refs/heads/{base}", there)
         if git.branch(there) != base:
             raise HostError(f"{base} is no longer checked out at {there}")
+        isolate = target is not None
         if target is not None:
             if not git.holds(target, before, root):
                 raise HostError(
@@ -1313,9 +1314,27 @@ def _merged_by_git(
                     f"Save any unpublished commits and reconcile {base} with "
                     f"origin/{base} before retrying"
                 )
+        elif _holds(there, before, head, number):
+            return "", False
+        elif git.holds(head, before, there):
+            # With an up-to-date branch the result tree is known. Keep local
+            # hooks and branch options, but check for ignored files first.
+            git.check_publication(there, base, before, head)
+        else:
+            isolate = True
+        if isolate:
+            # A divergent merge can introduce paths absent from both tips.
             candidate = Path(tempfile.mkdtemp(prefix="pacenotes-candidate-"))
             git.run(
-                ["worktree", "add", "--quiet", "--detach", str(candidate), target], root
+                [
+                    "worktree",
+                    "add",
+                    "--quiet",
+                    "--detach",
+                    str(candidate),
+                    target or before,
+                ],
+                root,
             )
         working = candidate or there
         try:
@@ -1333,6 +1352,10 @@ def _merged_by_git(
         if not candidate:
             return "", merged
         attempted = git.head(candidate)
+        if target is None:
+            if merged:
+                git.publish(there, base, before, attempted, candidate)
+            return "", merged
         git.check_publication(there, base, before, attempted)
         refused = ""
         try:

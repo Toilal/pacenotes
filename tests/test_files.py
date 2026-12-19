@@ -1164,6 +1164,73 @@ def test_a_merge_with_the_base_checked_out_nowhere_uses_a_worktree_of_its_own(
     assert _worktrees(root) == listed
 
 
+@pytest.mark.parametrize("method", ["merge", "squash", "rebase"])
+@pytest.mark.parametrize(
+    "local", ["trips.txt", "trips.txt/local", "parent", "unrelated"]
+)
+def test_offline_merge_preserves_ignored_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+    local: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    host = Files.at(tree)
+    if local == "parent":
+        (tree / local).mkdir()
+        git.run(["mv", "trips.txt", "parent/file"], tree)
+        git.run(["commit", "-m", "move"], tree)
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\ntrips.txt\nunrelated\nparent\n")
+    path = root / local
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"private\x00content")
+    before = git.head(root)
+    index = git.run(["write-tree"], root)
+    if local == "unrelated":
+        host.merge(2, method)
+        assert host.state(2) == "merged"
+        assert (root / "trips.txt").read_text() == "trips\n"
+    else:
+        with pytest.raises(HostError, match="overwritten"):
+            host.merge(2, method)
+        assert git.head(root) == before
+        assert git.run(["write-tree"], root) == index
+        assert host.state(2) == "open"
+        assert host.issue(1).state == "open"
+    assert path.read_bytes() == b"private\x00content"
+
+
+@pytest.mark.parametrize("method", ["merge", "squash"])
+def test_offline_merge_checks_the_result_of_diverging_branches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "settings").write_text("incoming")
+    git.run(["add", "settings"], tree)
+    git.run(["commit", "-m", "settings"], tree)
+    git.run(["commit", "--allow-empty", "-m", "diverge"], root)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Settings", "")
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\nsettings\n")
+    (root / "settings").write_text("local")
+    before = git.head(root)
+    with pytest.raises(HostError, match="overwritten"):
+        host.merge(1, method)
+    assert git.head(root) == before
+    assert (root / "settings").read_text() == "local"
+    assert host.state(1) == "open"
+    (root / "settings").unlink()
+    host.merge(1, method)
+    assert (root / "settings").read_text() == "incoming"
+    assert host.state(1) == "merged"
+
+
 @pytest.mark.parametrize("trouble", ["dirty", "conflict"])
 def test_a_merge_git_cannot_make_changes_nothing(
     tmp_path: Path,

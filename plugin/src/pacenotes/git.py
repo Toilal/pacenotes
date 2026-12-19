@@ -463,7 +463,7 @@ def known(commit: str, cwd: Path) -> bool:
     return True
 
 
-def _parents_exist(root: Path, path: Path) -> bool:
+def _parents_exist(root: Path, path: Path, *, protect: bool = False) -> bool:
     """A tracked link or file can be replaced by a directory during checkout.
     Before that happens its descendants do not exist in this worktree."""
     current = root
@@ -471,6 +471,12 @@ def _parents_exist(root: Path, path: Path) -> bool:
         current /= part
         try:
             if not stat.S_ISDIR(current.lstat().st_mode) or current.is_junction():
+                if protect:
+                    name = current.relative_to(root).as_posix()
+                    if not run(
+                        ["--literal-pathspecs", "ls-files", "-z", "--", name], root
+                    ):
+                        raise GitError(f"{name} would be overwritten")
                 return False
         except FileNotFoundError:
             return False
@@ -499,7 +505,11 @@ def check_publication(
     )
     for name in added.split("\0"):
         path = cwd / name
-        if not name or not _parents_exist(cwd, Path(name)) or not os.path.lexists(path):
+        if (
+            not name
+            or not _parents_exist(cwd, Path(name), protect=True)
+            or not os.path.lexists(path)
+        ):
             continue
         if path.is_dir() and not path.is_symlink():
             # Without exclusions ls-files includes ignored files too.
