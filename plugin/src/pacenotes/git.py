@@ -662,10 +662,10 @@ def _restore_missing(saved: Path, here: Path) -> None:
     if saved.is_symlink():
         os.symlink(os.readlink(saved), here)
         return
-    with tempfile.TemporaryDirectory(dir=here.parent) as folder:
-        copy = Path(folder) / "original"
-        shutil.copy2(saved, copy)
-        os.link(copy, here)
+    # Exclusive creation works even on volumes without hard links.
+    with saved.open("rb") as source, here.open("xb") as target:
+        shutil.copyfileobj(source, target)
+    shutil.copystat(saved, here, follow_symlinks=False)
 
 
 def _restore_paths(
