@@ -735,3 +735,26 @@ def test_a_shallow_root_with_no_hidden_parents_allows_the_first_release(
     monkeypatch.chdir(clone)
 
     assert _subjects(_shipped(capsys)) == ["tip", "first"]
+
+
+def test_shallow_history_can_hide_a_higher_release_tag(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "first")
+    _tag(root, "v2.0.0")
+    _commit(root, "boundary")
+    _tag(root, "v1.0.0")
+    _commit(root, "tip")
+    clone = tmp_path / "clone"
+    git.run(["clone", "--depth=2", root.as_uri(), str(clone)], root)
+    monkeypatch.chdir(clone)
+
+    assert main(["prerelease", "--json"]) == 1
+    out = capsys.readouterr()
+    assert not out.out
+    assert "shallow" in out.err
+    assert _subjects(_shipped(capsys, "--since", "v1.0.0")) == ["tip"]

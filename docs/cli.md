@@ -856,8 +856,8 @@ releases by merging into a branch (`--since origin/main`). With neither, the ran
 the whole history, and it says so; with no commit in it, it says there is nothing to
 review.
 
-If the range includes a commit whose parents a shallow clone hides, the command
-stops before reporting an incomplete history. Fetch the full history or use
+A shallow clone can hide the highest release tag. Automatic selection requires
+the complete history of the default branch. Fetch the full history or use
 `--since REF` for a complete range starting at a reachable commit.
 
 On GitHub, a search that returns 1,000 merged pull requests may omit more matches.

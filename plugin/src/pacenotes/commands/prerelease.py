@@ -54,8 +54,15 @@ def _range(host: Host, root: Path, since: str | None) -> Range:
                 file=sys.stderr,
             )
     end = git.resolve(git.upstream(base, root), root)
-    if since:
-        start, told = git.resolve(since, root), f"--since {since}"
+    start = git.resolve(since, root) if since else None
+    # Automatic selection needs all ancestors to find the highest release tag.
+    if git.truncated(start, end, root):
+        raise HostError(
+            "Cannot establish the release range from shallow history. "
+            "Fetch the full history or use --since with a reachable baseline."
+        )
+    if start:
+        told = f"--since {since}"
     elif tag := git.last_release(end, root):
         start, told = git.resolve(tag, root), f"the release {tag}"
     else:
@@ -153,11 +160,6 @@ def run(args: argparse.Namespace, host: Host) -> int:
     level = str(config.get(LEVEL))
     shipped = _range(host, root, args.since)
     shipped.commits.extend(git.commits(shipped.start, shipped.end, root))
-    if git.truncated(shipped.start, shipped.end, root):
-        raise HostError(
-            "The release range crosses a shallow history boundary. "
-            "Fetch the full history or use --since with a reachable baseline."
-        )
     if not shipped.commits:
         print(f"Nothing to review: {shipped.base} has no commit since {shipped.since}.")
         return 0
