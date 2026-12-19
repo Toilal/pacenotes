@@ -3910,3 +3910,39 @@ def test_a_files_merge_refreshes_only_a_remote_source(
         assert git.holds(git.resolve("main", bare), expected, bare)
         assert host.state(2) == "merged"
         assert host.issue(1).state == "closed"
+
+
+@pytest.mark.parametrize("source", ["local", "remote", "deleted"])
+def test_a_files_merge_rechecks_the_source_checked_by_behind(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    monkeypatch.chdir(root)
+    branch = "feat-1-trips"
+    bare = tmp_path / "origin.git"
+    if source != "local":
+        git.run(["worktree", "remove", str(tree)], root)
+        git.run(["branch", "-D", branch], root)
+        tree = tmp_path / "other"
+        git.run(["clone", "-b", branch, str(bare), str(tree)], root)
+    host = Files.at(root)
+    before = git.head(root)
+    assert host.behind(2) == 0
+    message = host.merge_message(2, "squash")
+    git.run(["commit", "--allow-empty", "-m", "New work"], tree)
+    if source == "remote":
+        git.run(["push", "origin", branch], tree)
+    elif source == "deleted":
+        git.run(["push", "origin", "--delete", branch], tree)
+    with pytest.raises(HostError):
+        host.merge(2, "squash", message)
+    assert git.resolve("main", bare) == before
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+    if source != "deleted":
+        assert host.behind(2) == 0
+        assert host.merge(2, "merge") == (branch, git.head(tree))

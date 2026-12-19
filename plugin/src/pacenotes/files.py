@@ -165,6 +165,7 @@ class Files:
 
     def __init__(self, folder: Path, checkout: Path | None = None) -> None:
         self.folder = folder
+        self._checked_heads: dict[int, str] = {}
         self.checkout = checkout or folder.parent.parent
 
     @classmethod
@@ -915,11 +916,21 @@ class Files:
                 f"cannot fetch source branch {change.branch}: {error}"
             ) from None
 
+    def _checked_head(self, change: _Change) -> str:
+        head = self._head(change)
+        if self._checked_heads.get(change.number, head) != head:
+            raise HostError(
+                "source branch changed since the behind check, run merge again"
+            )
+        return head
+
     def behind(self, number: int) -> int:
+        self._checked_heads.pop(number, None)
         change = self._one_change(number)
         root = self._root()
         try:
             base, head = git.upstream(change.base, root), self._head(change)
+            self._checked_heads[number] = head
             if _holds(root, base, head, number):
                 return 0
             counted = git.run(["rev-list", "--count", f"{head}..{base}"], root)
@@ -961,7 +972,7 @@ class Files:
         change = self._one_change(number)
         if method == "rebase":
             return ""
-        head = self._head(change)
+        head = self._checked_head(change)
         if method == "merge":
             return f"{self._subject(change, method, head)}\n\n{change.title}\n"
         listed = "".join(f"* {subject}\n" for subject in self._subjects(change, head))
@@ -1009,7 +1020,7 @@ class Files:
                 change = self._open_change(number)
                 self._ending(change, expected_closes)
                 expected_closes = tuple(change.closes)
-            head = self._head(change)
+            head = self._checked_head(change)
             subject = self._subject(change, method, head)
             branch = change.branch
             pushed, merged = _merged_by_git(

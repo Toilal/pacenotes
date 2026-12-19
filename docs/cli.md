@@ -267,7 +267,8 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   written. Git looks up the source branch locally first.
   Without a local branch, it fetches that branch from origin and merges the
   fetched commit. A failed fetch stops the merge even if a cached copy exists.
-  A tag with the same name never substitutes for the branch.
+  A tag with the same name never substitutes for the branch. If the source
+  changes after the behind check, run the merge command again to check the new tip.
   The base checkout must have no uncommitted changes to tracked files.
   If absent, a temporary checkout is made for it. Local merges run one at a time
   across worktrees of the repository, from reading the request through recording.
@@ -297,7 +298,7 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   issues closed only once the base and any origin both hold the merge.
   A record that cannot be committed says the base holds the merge
   and the change request is not recorded. Run again, `merge` goes on from where it stopped: a base
-  that holds the merge already (the branch is in it, or a commit of its own ends with
+  that holds the merge already (the current branch tip is in it, or a commit of its own ends with
   `(change request N)` and the branch has its files, or those of the base it took in
   since) is not merged again, whatever the method, nor counted behind, and a squash
   that would add nothing commits nothing; it is pushed, then recorded.
