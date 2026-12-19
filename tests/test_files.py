@@ -1391,6 +1391,32 @@ def test_offline_merge_previews_branch_rename_settings(
     assert host.state(1) == "open"
 
 
+@pytest.mark.parametrize("method", ["merge", "squash", "rebase"])
+def test_remote_candidate_can_replace_its_own_generated_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    (root / ".gitignore").write_text("generated.txt\n")
+    git.run(["add", ".gitignore"], root)
+    git.run(["commit", "-m", "ignore generated"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "generated.txt").write_text("incoming")
+    git.run(["add", "-f", "generated.txt"], tree)
+    git.run(["commit", "-m", "incoming"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Other", "")
+    hook = root / ".git/hooks/post-checkout"
+    hook.write_text(
+        "#!/bin/sh\ngit symbolic-ref -q HEAD || echo generated >generated.txt\n"
+    )
+    hook.chmod(0o755)
+    host.merge(1, method)
+    assert (root / "generated.txt").read_text() == "incoming"
+    assert host.state(1) == "merged"
+
+
 @pytest.mark.parametrize("trouble", ["dirty", "conflict"])
 def test_a_merge_git_cannot_make_changes_nothing(
     tmp_path: Path,

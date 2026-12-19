@@ -1328,30 +1328,24 @@ def _check_offline_merge(
     git.check_publication(there, base, before, result)
 
 
-def _merge_by(method: str, head: str, message: Sequence[str], there: Path) -> None:
+def _merge_by(
+    method: str, head: str, message: Sequence[str], there: Path, disposable: bool
+) -> None:
     """Merges `head` into the base checked out at `there`; a squash that stages
     nothing, the base holding all the branch brings, commits nothing."""
+    # A checkout hook can generate ignored files in the temporary candidate.
+    # Only the actual checkout needs protection from overwrites.
+    merge = ["merge"] if disposable else ["merge", "--no-overwrite-ignore"]
     if method == "rebase":
-        git.run(["merge", "--ff-only", "--no-overwrite-ignore", "--quiet", head], there)
+        git.run([*merge, "--ff-only", "--quiet", head], there)
     elif method == "squash":
-        git.run(["merge", "--squash", "--no-overwrite-ignore", "--quiet", head], there)
+        git.run([*merge, "--squash", "--quiet", head], there)
         try:
             git.run(["diff", "--cached", "--quiet"], there)
         except git.GitError:
             git.run(["commit", "--quiet", *message], there)
     else:
-        git.run(
-            [
-                "merge",
-                "--no-ff",
-                "--commit",
-                "--no-overwrite-ignore",
-                "--quiet",
-                *message,
-                head,
-            ],
-            there,
-        )
+        git.run([*merge, "--no-ff", "--commit", "--quiet", *message, head], there)
     if method != "squash" and not git.holds(git.head(there), head, there):
         raise git.GitError(f"the resulting commit does not contain {head}")
 
@@ -1411,7 +1405,7 @@ def _merged_by_git(
             # nor catching up with origin authorizes deleting a source branch.
             start = git.head(working)
             if not _holds(working, start, head, number):
-                _merge_by(method, head, message, working)
+                _merge_by(method, head, message, working, candidate is not None)
             merged = git.head(working) != start
         except git.GitError as error:
             if not candidate:
