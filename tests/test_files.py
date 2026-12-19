@@ -3068,3 +3068,34 @@ def test_restore_needs_no_hard_link(
     with pytest.raises(FileExistsError):
         git._restore_missing(saved, here)
     assert here.read_text() == "independent"
+
+
+@pytest.mark.parametrize("event", ["copy-error", "editor", "normal"])
+def test_restore_never_exposes_a_partial_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
+) -> None:
+    saved = tmp_path / "saved"
+    saved.write_bytes(b"before")
+    here = tmp_path / "file"
+
+    def interrupt(source, target, *args, **kwargs):
+        target.write(source.read(2))
+        target.flush()
+        if event == "copy-error":
+            raise OSError("copy failed")
+        if event == "editor":
+            here.write_bytes(b"independent")
+        target.write(source.read())
+
+    monkeypatch.setattr(shutil, "copyfileobj", interrupt)
+    if event == "normal":
+        git._restore_missing(saved, here)
+        assert here.read_bytes() == b"before"
+    elif event == "editor":
+        with pytest.raises(FileExistsError):
+            git._restore_missing(saved, here)
+        assert here.read_bytes() == b"independent"
+    else:
+        with pytest.raises(OSError, match="copy failed"):
+            git._restore_missing(saved, here)
+        assert not here.exists()

@@ -734,10 +734,34 @@ def _restore_missing(saved: Path, here: Path) -> None:
     if saved.is_symlink():
         os.symlink(os.readlink(saved), here)
         return
-    # Exclusive creation works even on volumes without hard links.
-    with saved.open("rb") as source, here.open("xb") as target:
-        shutil.copyfileobj(source, target)
-    shutil.copystat(saved, here, follow_symlinks=False)
+    with tempfile.TemporaryDirectory(dir=here.parent) as folder:
+        copy = Path(folder) / "original"
+        with saved.open("rb") as source, copy.open("xb") as target:
+            shutil.copyfileobj(source, target)
+        shutil.copystat(saved, copy)
+        if os.name == "nt":
+            # Windows rename is atomic and refuses an existing destination.
+            copy.rename(here)
+            return
+        try:
+            os.link(copy, here)
+            return
+        except OSError as error:
+            if error.errno not in (errno.ENOTSUP, errno.EPERM, errno.ENOSYS):
+                raise
+        # A volume without links cannot publish via link. Reserve the name
+        # exclusively and grant access only after the data is complete.
+        fd = os.open(here, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0)
+        with os.fdopen(fd, "wb") as target:
+            try:
+                with copy.open("rb") as source:
+                    shutil.copyfileobj(source, target)
+                target.flush()
+                os.fchmod(fd, stat.S_IMODE(saved.stat().st_mode))
+            except OSError:
+                if os.path.samestat(here.lstat(), os.fstat(fd)):
+                    here.unlink()
+                raise
 
 
 def _restore_paths(
