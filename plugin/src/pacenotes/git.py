@@ -403,6 +403,15 @@ def empty_tree(cwd: Path) -> str:
     return _hash_object(b"", cwd, "-t", "tree")
 
 
+def shallow_boundaries(cwd: Path) -> set[str]:
+    """Git records the commits whose parents are hidden, shared across worktrees."""
+    path = cwd / run(["rev-parse", "--git-path", "shallow"], cwd).strip()
+    try:
+        return set(path.read_text(encoding="ascii").split())
+    except FileNotFoundError:
+        return set()
+
+
 def first_commit(ref: str, cwd: Path) -> str:
     return run(["rev-list", "--max-parents=0", ref], cwd).split()[-1]
 
