@@ -818,6 +818,24 @@ def test_the_templates_line_is_completed_when_a_section_closes_the_issue(
 
 
 # where it stands
+@pytest.mark.parametrize("ending", ["\n", "\r\n", "", " \t\n"])
+def test_signing_accepts_complete_marker_lines(ending: str) -> None:
+    body = f"<!-- pacenotes:written {OLD} -->{ending}"
+    assert description.written_at(body) == OLD
+    assert description.signed(body, HEAD) == description.signed("", HEAD)
+
+
+@pytest.mark.parametrize("commit", [OLD, "b" * 64])
+def test_signing_preserves_inline_markers(commit: str) -> None:
+    body = f"<!-- pacenotes:written {commit} --> Migration notes."
+    assert description.written_at(body) == ""
+    signed = description.signed(body, OLD)
+    assert signed.endswith(body)
+    assert (
+        description.signed(signed, HEAD) == f"<!-- pacenotes:written {HEAD} -->\n{body}"
+    )
+
+
 @pytest.mark.parametrize("old", [OLD, "b" * 64])
 @pytest.mark.parametrize("new", [HEAD, "a" * 64])
 def test_signing_replaces_the_full_commit_marker(old: str, new: str) -> None:
