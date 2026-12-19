@@ -244,9 +244,9 @@ def test_worktrees_git_cannot_list_at_all_raise_its_error(fake_git: FakeGit) -> 
 
 
 @pytest.mark.spawns
-@pytest.mark.parametrize("stale", [False, True])
+@pytest.mark.parametrize("case", ["missing", "stale", "tag", "concurrent"])
 def test_upstream_in_a_clone_tracking_only_the_feature(
-    tmp_path: Path, bare_clone: Path, stale: bool
+    tmp_path: Path, bare_clone: Path, case: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     first = git.head(bare_clone)
     source = tmp_path / "source"
@@ -272,8 +272,20 @@ def test_upstream_in_a_clone_tracking_only_the_feature(
         str(bare_clone),
         str(clone),
     )
-    if stale:
+    if case == "stale":
         _real_git(clone, "update-ref", "refs/remotes/origin/develop", first)
+
+    elif case == "tag":
+        _real_git(bare_clone, "tag", "develop", first)
+    elif case == "concurrent":
+        _real_git(bare_clone, "branch", "other", first)
+        fetch = git.fetch
+
+        def raced(base: str, cwd: Path) -> None:
+            fetch(base, cwd)
+            fetch("other", cwd)
+
+        monkeypatch.setattr(git, "fetch", raced)
 
     assert git.merge_base("develop", clone) == git.head(source)
 

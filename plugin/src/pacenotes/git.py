@@ -245,8 +245,9 @@ def upstream(base: str, cwd: Path) -> str:
     name can leave origin/<base> missing or stale. Use the local base offline."""
     if not has_remote(cwd):
         return base
-    fetch(base, cwd)
-    return resolve("FETCH_HEAD", cwd)
+    remote = f"refs/remotes/origin/{base}"
+    fetch(f"+refs/heads/{base}:{remote}", cwd)
+    return resolve(remote, cwd)
 
 
 def is_checkout_of(repo: str, root: Path) -> bool:

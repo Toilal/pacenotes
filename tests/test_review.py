@@ -1095,7 +1095,8 @@ def test_review_starts_with_the_native_review_of_the_branch(
     brief = f"`pacenotes review 7 brief FILE --commit {HEAD[:12]}`"
     assert out.index("code-review") < out.index(brief)
     assert out.index("brief FILE") < out.index("that reviewer records its answer")
-    assert ["fetch", "--quiet", "origin", "develop"] in fake_git.calls
+    refspec = "+refs/heads/develop:refs/remotes/origin/develop"
+    assert ["fetch", "--quiet", "origin", refspec] in fake_git.calls
 
 
 def _fixed_once() -> Review:
