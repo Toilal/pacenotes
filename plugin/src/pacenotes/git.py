@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 
@@ -37,13 +37,16 @@ def run(
     *,
     hooks: bool = True,
     index: Path | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> str:
     """Runs git; without `hooks`, none of the repository's hooks runs."""
+    if index:
+        env = {**(os.environ if env is None else env), "GIT_INDEX_FILE": str(index)}
     options = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
     done = subprocess.run(
         ["git", *options, *args],
         cwd=cwd,
-        env={**os.environ, "GIT_INDEX_FILE": str(index)} if index else None,
+        env=env,
         capture_output=True,
         encoding="utf-8",
         errors="replace",

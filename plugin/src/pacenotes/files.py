@@ -1270,8 +1270,14 @@ def _check_offline_merge(
         if (there / path).exists():
             raise HostError(f"{marker} exists in {there}, finish that operation first")
 
-    def setting(key: str) -> str:
-        return git.run(["config", "--default", "", "--get", key], there).removesuffix(
+    # GIT_CONFIG redirects only git config. Read the settings that git merge
+    # sees and let Git normalize boolean values, including an explicit empty.
+    env = os.environ.copy()
+    env.pop("GIT_CONFIG", None)
+
+    def setting(key: str, *, boolean: bool = False) -> str:
+        flags = ["--type=bool", "--default", "false"] if boolean else ["--default", ""]
+        return git.run(["config", *flags, "--get", key], there, env=env).removesuffix(
             "\n"
         )
 
@@ -1282,7 +1288,8 @@ def _check_offline_merge(
         # A detached worktree does not read includeIf.onbranch for the
         # base. Keep its path-selection settings and identity: even with
         # --no-commit Git may require a configured committer.
-        settings = []
+        policy = setting("user.useConfigOnly", boolean=True)
+        settings = ["-c", f"user.useConfigOnly={policy}"]
         for key in (
             "pull.twohead",
             "merge.directoryRenames",
@@ -1290,7 +1297,6 @@ def _check_offline_merge(
             "merge.renameLimit",
             "diff.renames",
             "diff.renameLimit",
-            "user.useConfigOnly",
             "user.name",
             "user.email",
             "committer.name",
