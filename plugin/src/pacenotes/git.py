@@ -597,7 +597,28 @@ def _prepare_smudges(
     settings = dict(item.split("\n", 1) for item in config.split("\0") if "\n" in item)
     active = {key[7:].rsplit(".", 1)[0] for key, command in settings.items() if command}
     prepared: dict[Path, Path] = {}
+    sparse = False
+    with contextlib.suppress(GitError):
+        sparse = (
+            run(["config", "--bool", "--get", "core.sparseCheckout"], cwd).strip()
+            == "true"
+        )
+    selected = None
     with (backup / "names").open("rb") as names:
+        if sparse:
+            rules = subprocess.run(
+                ["git", "sparse-checkout", "check-rules", "-z"],
+                stdin=names,
+                cwd=cwd,
+                capture_output=True,
+                check=False,
+            )
+            if rules.returncode:
+                # Older Git has no check-rules. Let read-tree perform the
+                # sparse checkout itself rather than guessing its selection.
+                return {}
+            selected = set(rules.stdout.split(b"\0"))
+            names.seek(0)
         attrs = subprocess.run(
             ["git", "-c", "attr.tree=HEAD", "check-attr", "-z", "--stdin", "filter"],
             stdin=names,
@@ -610,7 +631,7 @@ def _prepare_smudges(
         raise GitError(os.fsdecode(attrs.stderr))
     for raw, _, value in itertools.batched(attrs.stdout.split(b"\0")[:-1], 3):
         driver = os.fsdecode(value)
-        if driver not in active:
+        if driver not in active or (selected is not None and raw not in selected):
             continue
         path = Path(os.fsdecode(raw))
         name = path.as_posix()
