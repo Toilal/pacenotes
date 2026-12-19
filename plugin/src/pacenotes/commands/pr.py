@@ -19,12 +19,18 @@ from pacenotes.templates import (
 )
 
 
+def _own_requests(
+    host: Host, branch: str, *, closed: bool = False
+) -> list[ChangeRequest]:
+    return [p for p in host.change_requests(branch, closed=closed) if not p.from_fork]
+
+
 def of_branch(host: Host) -> ChangeRequest | None:
     """The change request of the repository's branch that has the current one's name:
     the open one, else the newest. A fork's is another branch, and the default branch
     outlives those merged from it."""
     branch = git.branch(Path.cwd())
-    own = [p for p in host.change_requests(branch, closed=True) if not p.from_fork]
+    own = _own_requests(host, branch, closed=True)
     if not own:
         return None
     found = max(own, key=lambda p: (p.state == OPEN, p.number))
@@ -142,7 +148,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"on {default}, the default branch: a {host.words.change_request} "
             f"needs its own branch"
         )
-    found = host.change_requests(branch)
+    found = _own_requests(host, branch)
     number = args.number
     base = found[0].base if found else default
     pull = found[0] if found else None
