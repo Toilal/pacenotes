@@ -1253,7 +1253,7 @@ def test_offline_merge_checks_literal_paths(
     assert (root / name).read_text() == "mine"
 
 
-@pytest.mark.parametrize("case", ["divergent", "ignored", "hook"])
+@pytest.mark.parametrize("case", ["divergent", "ignored", "hook", "strategy"])
 def test_offline_merge_preserves_base_configuration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -1263,7 +1263,7 @@ def test_offline_merge_preserves_base_configuration(
     (tree / "settings").write_text("incoming")
     git.run(["add", "settings"], tree)
     git.run(["commit", "-m", "settings"], tree)
-    if case != "ignored":
+    if case not in ("ignored", "strategy"):
         git.run(["commit", "--allow-empty", "-m", "diverge"], root)
     with (root / ".git/info/exclude").open("a") as out:
         out.write("\nsettings\n.local-hooks\n")
@@ -1273,7 +1273,12 @@ def test_offline_merge_preserves_base_configuration(
         git.run(["config", "core.hooksPath", ".local-hooks"], root)
         hook = root / ".local-hooks/pre-merge-commit"
         hook.parent.mkdir()
-        hook.write_text("#!/bin/sh\necho blocked >&2\nexit 1\n")
+        (root / ".merge-freeze").touch()
+        with (root / ".git/info/exclude").open("a") as out:
+            out.write(".merge-freeze\n")
+        hook.write_text(
+            "#!/bin/sh\ntest ! -f .merge-freeze || { echo blocked >&2; exit 1; }\n"
+        )
         hook.chmod(0o755)
         before = git.head(root)
         with pytest.raises(HostError, match="blocked"):
@@ -1281,15 +1286,98 @@ def test_offline_merge_preserves_base_configuration(
         assert git.head(root) == before
         assert host.state(1) == "open"
         return
-    git.run(["config", "branch.main.mergeOptions", "-s ours"], root)
-    if case == "ignored":
+    if case == "strategy":
+        git.run(["config", "pull.twohead", "ours"], root)
+    else:
+        git.run(["config", "branch.main.mergeOptions", "-s ours"], root)
+    if case in ("ignored", "strategy"):
         (root / "settings").write_text("mine")
     host.merge(1, "merge")
     assert git.holds(git.head(root), git.head(tree), root)
-    if case == "ignored":
+    if case in ("ignored", "strategy"):
         assert (root / "settings").read_text() == "mine"
     else:
         assert not (root / "settings").exists()
+
+
+@pytest.mark.parametrize("operation", ["merge", "cherry-pick", "revert", "none"])
+def test_offline_merge_preserves_base_recovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["commit", "--allow-empty", "-m", "incoming"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Other", "")
+    before = git.head(root)
+    if operation == "none":
+        git.run(["update-ref", "ORIG_HEAD", git.head(tree)], root)
+        host.merge(1, "merge")
+        assert git.resolve("ORIG_HEAD", root) == before
+        return
+    if operation == "merge":
+        git.run(["merge", "--no-commit", "--no-ff", "-s", "ours", "other"], root)
+        marker = "MERGE_HEAD"
+    else:
+        marker = "CHERRY_PICK_HEAD" if operation == "cherry-pick" else "REVERT_HEAD"
+        git.run(["update-ref", marker, git.head(tree)], root)
+    assert not git.dirty(root)
+    with pytest.raises(HostError, match=marker):
+        host.merge(1, "merge")
+    assert git.head(root) == before
+    assert git.resolve(marker, root) == git.head(tree)
+    assert host.state(1) == "open"
+
+
+def test_offline_merge_uses_base_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["commit", "--allow-empty", "-m", "incoming"], tree)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    git.run(["config", "user.email", "shared@example.org"], root)
+    git.run(["switch", "--detach"], root)
+    local = tmp_path / "local"
+    git.run(["worktree", "add", str(local), "main"], root)
+    git.run(["config", "--worktree", "user.email", "local@example.org"], local)
+    monkeypatch.delenv("GIT_COMMITTER_EMAIL")
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Other", "")
+    host.merge(1, "merge")
+    assert git.run(["log", "-1", "--format=%ce"], local).strip() == "local@example.org"
+
+
+def test_offline_merge_previews_branch_rename_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    (root / "old").mkdir()
+    (root / "old/anchor").write_text("anchor")
+    git.run(["add", "old"], root)
+    git.run(["commit", "-m", "original directory"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "old/incoming").write_text("incoming")
+    git.run(["add", "old/incoming"], tree)
+    git.run(["commit", "-m", "incoming"], tree)
+    git.run(["mv", "old", "new"], root)
+    git.run(["commit", "-m", "rename directory"], root)
+    git.run(["config", "merge.directoryRenames", "false"], root)
+    settings = tmp_path / "main.conf"
+    settings.write_text("[merge]\n    directoryRenames = true\n")
+    git.run(["config", "includeIf.onbranch:main.path", str(settings)], root)
+    (root / "new/incoming").write_text("local")
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\n/new/incoming\n")
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Other", "")
+    with pytest.raises(HostError, match="overwritten"):
+        host.merge(1, "merge")
+    assert (root / "new/incoming").read_text() == "local"
+    assert host.state(1) == "open"
 
 
 @pytest.mark.parametrize("trouble", ["dirty", "conflict"])
