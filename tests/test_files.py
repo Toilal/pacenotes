@@ -1253,6 +1253,33 @@ def test_offline_merge_checks_literal_paths(
     assert (root / name).read_text() == "mine"
 
 
+@pytest.mark.parametrize("case", ["divergent", "ignored"])
+def test_offline_merge_preserves_base_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "settings").write_text("incoming")
+    git.run(["add", "settings"], tree)
+    git.run(["commit", "-m", "settings"], tree)
+    if case != "ignored":
+        git.run(["commit", "--allow-empty", "-m", "diverge"], root)
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\nsettings\n.local-hooks\n")
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Settings", "")
+    git.run(["config", "branch.main.mergeOptions", "-s ours"], root)
+    if case == "ignored":
+        (root / "settings").write_text("mine")
+    host.merge(1, "merge")
+    assert git.holds(git.head(root), git.head(tree), root)
+    if case == "ignored":
+        assert (root / "settings").read_text() == "mine"
+    else:
+        assert not (root / "settings").exists()
+
+
 @pytest.mark.parametrize("trouble", ["dirty", "conflict"])
 def test_a_merge_git_cannot_make_changes_nothing(
     tmp_path: Path,
