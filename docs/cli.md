@@ -787,7 +787,9 @@ verified or deferred and matches its seal when the issue has one (any of them is
 given, once for the pull request; one that holds it is named, a criterion changed since
 its seal with `seal` to take it in) and its review has no
 critical or major finding of the change open, nor the fix of one (or of a finding a
-pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
+pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so).
+An open minor or pre-existing finding alone does not block a merge. It cannot
+waive a required review of another fix, even at the pass limit. The review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
 reviewed is merged, and `merge` says so. It refuses, before changing anything, a pull
 request whose branch lacks a commit of its base, as the host counts them for what it

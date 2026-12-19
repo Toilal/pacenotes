@@ -1742,6 +1742,54 @@ def test_the_brief_says_that_a_misuse_is_minor_and_the_scope_is_the_issues(
 # what it holds
 
 
+@pytest.mark.parametrize("other", [NIT, OLD], ids=["minor", "pre-existing"])
+@pytest.mark.parametrize("fixed", [True, False], ids=["awaiting-pass", "no-fix"])
+def test_merge_with_an_open_nonblocking_finding(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    other: dict[str, Any],
+    fixed: bool,
+) -> None:
+    from .test_flow import ACCEPTED, _merge_world
+
+    _merge_world(fake_gh, fake_git)
+    review = _reviewed([BUG, other] if fixed else [other])
+    if fixed:
+        review.fix("F1", FIX, test="t::a")
+    assert review.next_step() == SETTLE
+    fake_gh.on(
+        "issue", "view", returns={"body": ACCEPTED, "comments": [_comment(review)]}
+    )
+    fake_gh.on("pr", "merge", fails="reached the host")
+
+    assert main(["merge", "7"]) == 1
+    err = capsys.readouterr().err
+    if fixed:
+        assert "F1 fixed, not reviewed again" in err
+        assert not any(
+            c[:2] in (["pr", "ready"], ["pr", "merge"]) for c in fake_gh.calls
+        )
+    else:
+        assert "reached the host" in err
+
+
+@pytest.mark.parametrize("limit", [2, 5])
+def test_open_minor_cannot_hide_a_reopened_fix(limit: int) -> None:
+    review = _reviewed([NIT])
+    review.fix("F1", FIX)
+    review.record(HEAD, BASE, "now", {"findings": [NIT], "reopened": {"F1": "Empty."}})
+    review.fix("F1", NEXT)
+    review.max_passes = limit
+
+    assert review.next_step() == SETTLE
+    assert review.blocking() == (
+        "2 passes and fixes not reviewed again"
+        if limit == 2
+        else "F1 fixed, not reviewed again"
+    )
+
+
 def test_merge_waits_for_a_clean_review(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:
