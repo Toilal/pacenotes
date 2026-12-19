@@ -774,7 +774,7 @@ def _restore_paths(
     *,
     rollback: tuple[str, str, str] | None = None,
     index: Path | None = None,
-) -> Path | None:
+) -> str | None:
     """Classify all files before removing any (including .gitattributes).
     A conflict on one path must not prevent restoration of other paths."""
     problems: dict[Path, str] = {}
@@ -835,49 +835,32 @@ def _restore_paths(
         if ref != f"refs/heads/{branch(cwd)}":
             raise GitError("checkout changed during publication")
         run(["update-ref", ref, before, commit], cwd)
-    recovery = None
+    # A checkout can span mounts. Keep the primary destination and fall
+    # back per directory so a later EXDEV never discards earlier files.
+    primary = None
+    local: dict[Path, Path] = {}
     for path, identity in remove:
         if path in problems:
             continue
         try:
-            check_local_folder(cwd, (cwd / path).parent)
-            if recovery is None:
+            here = cwd / path
+            check_local_folder(cwd, here.parent)
+            if primary is None:
                 if rollback:
                     common = run(
                         ["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd
                     ).strip()
-                    recovery = Path(
+                    primary = Path(
                         tempfile.mkdtemp(prefix="pacenotes-recovery-", dir=common)
                     )
                 else:
-                    recovery = backup / "displaced"
+                    primary = backup / "displaced"
             try:
-                _move_aside(cwd / path, recovery / path, identity)
+                _move_aside(here, primary / path, identity)
             except OSError as error:
                 if error.errno != errno.EXDEV:
                     raise
-                # A linked checkout can be on a different volume from Git.
-                # Preserve open file descriptors by renaming on that volume.
-                if any(
-                    item.is_symlink() or item.is_file() for item in recovery.rglob("*")
-                ):
-                    raise
-                shutil.rmtree(recovery)
-                recovery = None
-                if cwd.parent.stat().st_dev == cwd.stat().st_dev and os.access(
-                    cwd.parent, os.W_OK
-                ):
-                    recovery = Path(
-                        tempfile.mkdtemp(prefix="pacenotes-recovery-", dir=cwd.parent)
-                    )
-                else:
-                    # At a mount root there may be no writable sibling.
-                    private = Path(
-                        tempfile.mkdtemp(prefix=".pacenotes-recovery-", dir=cwd)
-                    )
-                    (private / ".gitignore").write_text("*\n", encoding="ascii")
-                    recovery = private / "files"
-                _move_aside(cwd / path, recovery / path, identity)
+                _displace_locally(cwd, path, identity, local)
         except (OSError, GitError) as error:
             problems[path] = str(error)
     for i, path in enumerate(paths):
@@ -898,12 +881,62 @@ def _restore_paths(
                 problems.setdefault(path, "independent change")
         except OSError as error:
             problems.setdefault(path, str(error))
-    if recovery and not any(recovery.iterdir()):
-        recovery.rmdir()
-        recovery = None
+    folders = [primary, *local.values()]
+    recovery = ", ".join(
+        str(folder) for folder in folders if folder and _retained(folder)
+    )
     if problems:
         details = ", ".join(f"{path}: {reason}" for path, reason in problems.items())
         if recovery:
             details += f". Displaced files retained in {recovery}"
         raise GitError(f"could not fully restore the checkout: {details}")
-    return recovery
+    return recovery or None
+
+
+def _displace_locally(
+    cwd: Path,
+    path: Path,
+    identity: tuple[int, int, int, int, bytes],
+    folders: dict[Path, Path],
+) -> None:
+    # Only rename itself can detect bind mounts. Try outside the checkout
+    # first, then the shallowest location on the right mount so recovery
+    # never blocks restoring a file that became a directory.
+    parents = [cwd.parent, *(cwd / p for p in reversed(path.parents))]
+    for parent in parents:
+        if parent not in folders:
+            try:
+                if parent == cwd.parent:
+                    folders[parent] = Path(
+                        tempfile.mkdtemp(prefix="pacenotes-recovery-", dir=parent)
+                    )
+                else:
+                    private = Path(
+                        tempfile.mkdtemp(prefix=".pacenotes-recovery-", dir=parent)
+                    )
+                    (private / ".gitignore").write_text("*\n", encoding="ascii")
+                    folders[parent] = private / "files"
+            except PermissionError:
+                if parent == parents[-1]:
+                    raise
+                continue
+        try:
+            _move_aside(cwd / path, folders[parent] / path, identity)
+            return
+        except OSError as error:
+            if error.errno != errno.EXDEV or parent == parents[-1]:
+                raise
+
+
+def _retained(folder: Path) -> bool:
+    """Prune empty directories left by rejected renames."""
+    for root, _, _ in os.walk(folder, topdown=False):
+        with contextlib.suppress(OSError):
+            Path(root).rmdir()
+    if folder.exists():
+        return True
+    if folder.name == "files":
+        with contextlib.suppress(OSError):
+            (folder.parent / ".gitignore").unlink()
+            folder.parent.rmdir()
+    return False

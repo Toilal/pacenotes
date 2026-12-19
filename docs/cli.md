@@ -273,12 +273,13 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   A refused push leaves that checkout untouched. If its branch or commit changes
   during the push, inspect the reported conflict before retrying. Temporary
   worktrees are removed afterwards. If installing a published merge fails and
-  recovery moves files aside, the error names a private `pacenotes-recovery-*`
-  folder in the common Git directory, or beside the checkout on another volume.
-  At a mount root without a writable sibling, this is a private ignored folder
-  inside the checkout. It preserves files at their relative paths, including later
-  writes by editors that still had them open. Close those
-  editors, recover any edits you need, then remove that recovery folder.
+  recovery moves files aside, the error lists each private recovery folder. Look for
+  `pacenotes-recovery-*` in the common Git directory or beside the checkout.
+  On other mounts Git ignores the private `.pacenotes-recovery-*/files` location
+  inside the affected directory. Each location preserves relative paths and
+  later writes by editors with files still open. Close those editors and recover
+  any edits you need before removing the listed recovery folders (including
+  the enclosing `.pacenotes-recovery-*` directory for ignored locations).
   The change request is marked `merged` and
   issues closed only once the base and any origin both hold the merge.
   A record that cannot be committed says the base holds the merge
