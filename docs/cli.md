@@ -281,8 +281,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   any edits you need before removing the listed recovery folders (including
   the enclosing `.pacenotes-recovery-*` directory for ignored locations).
   If the filesystem supports neither hard links nor exclusive rename,
-  recovery leaves the original at the reported `.pacenotes-recovery-*/original`
-  path. Check for independent changes before restoring it manually.
+  Git installs filtered files directly. After an interruption, recovery leaves
+  ambiguous files in place. Compare them with the saved originals at the
+  reported `.pacenotes-recovery-*/original` paths before restoring manually.
   The change request is marked `merged` and
   issues closed only once the base and any origin both hold the merge.
   A record that cannot be committed says the base holds the merge

@@ -3336,7 +3336,17 @@ def test_restore_no_links_never_copies_into_the_final_file(
 
 
 @pytest.mark.parametrize(
-    "case", ["ordinary", "full", "file-to-dir", "dir-to-file", "no-rename", "no-links"]
+    "case",
+    [
+        "ordinary",
+        "full",
+        "file-to-dir",
+        "dir-to-file",
+        "no-rename",
+        "no-links",
+        "no-primitives",
+        "no-primitives-update",
+    ],
 )
 def test_publication_materializes_each_smudge_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
@@ -3344,6 +3354,10 @@ def test_publication_materializes_each_smudge_once(
     root = _code(tmp_path / "repo", monkeypatch, origin=True)
     git.run(["config", "extensions.worktreeConfig", "true"], root)
     (root / ".gitattributes").write_text("*.txt filter=local\n")
+    if case == "no-primitives-update":
+        (root / "nested").mkdir()
+        (root / "nested/a '$(echo hi)'.txt").write_text("before\n")
+        git.run(["add", "nested"], root)
     if case == "file-to-dir":
         (root / "nested").write_text("before")
         git.run(["add", "nested"], root)
@@ -3362,7 +3376,7 @@ def test_publication_materializes_each_smudge_once(
     if case == "dir-to-file":
         name = "entry.txt"
         git.run(["rm", "-r", name], tree)
-    else:
+    elif case != "no-primitives-update":
         (tree / "nested").mkdir()
     (tree / name).write_text("new\n")
     git.run(["add", name], tree)
@@ -3393,9 +3407,9 @@ def test_publication_materializes_each_smudge_once(
     def unsupported(*args, **kwargs):
         raise OSError(errno.ENOTSUP, "not supported")
 
-    if case == "no-rename":
+    if case == "no-rename" or case.startswith("no-primitives"):
         monkeypatch.setattr(git, "_rename_exclusive", unsupported)
-    if case == "no-links":
+    if case == "no-links" or case.startswith("no-primitives"):
         monkeypatch.setattr(os, "link", unsupported)
     monkeypatch.setattr(subprocess, "run", restrict)
     host.merge(1, "merge")
@@ -3405,7 +3419,16 @@ def test_publication_materializes_each_smudge_once(
 
 
 @pytest.mark.parametrize(
-    "event", ["reject", "partial", "edit", "success", "old-sparse"]
+    "event",
+    [
+        "reject",
+        "partial",
+        "edit",
+        "success",
+        "old-sparse",
+        "unsupported",
+        "unsupported-edit",
+    ],
 )
 def test_partial_checkout_restores_variable_process_filter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
@@ -3420,7 +3443,9 @@ def test_partial_checkout_restores_variable_process_filter(
     tree = tmp_path / "other"
     git.run(["worktree", "add", "-b", "other", str(tree)], root)
     (tree / "report").write_text("new\n")
-    (tree / "z").write_text("reject" if event == "old-sparse" else event)
+    (tree / "z").write_text(
+        "reject" if event == "old-sparse" or event.startswith("unsupported") else event
+    )
     git.run(["add", "report", "z"], tree)
     git.run(["commit", "-m", "new"], tree)
     # A Git protocol v2 filter: a fresh process writes different bytes.
@@ -3455,10 +3480,19 @@ while True:
     if b"command=clean\n" in header:
         data = data.split(b":", 1)[-1]
     elif data == b"reject":
+        if os.path.exists(".git/edit"):
+            with open("report", "w") as stream:
+                stream.write("edited:new\n")
+            open(".git/rejected","w").close()
         send(b"status=error\n")
         continue
     else:
-        data = str(os.getpid()).encode() + b":" + data
+        with open(".git/calls","a") as stream:
+            stream.write("report\n")
+        prefix = str(os.getpid()).encode()
+        if os.path.exists(".git/rejected"):
+            prefix = b"edited"
+        data = prefix + b":" + data
     send(b"status=success\n")
     send(data)
     send()
@@ -3497,6 +3531,27 @@ while True:
         assert (root / "report").read_text().endswith(":new\n")
         assert (root / "z").read_text().endswith(":success")
         assert not git.dirty(root)
+        return
+    if event.startswith("unsupported"):
+        if event == "unsupported-edit":
+            (root / ".git/edit").touch()
+
+        def unavailable(*args, **kwargs):
+            raise OSError(errno.ENOTSUP, "not supported")
+
+        monkeypatch.setattr(os, "link", unavailable)
+        monkeypatch.setattr(git, "_rename_exclusive", unavailable)
+        with pytest.raises(
+            HostError, match=r"left in place.*original retained"
+        ) as error:
+            host.merge(1, "merge")
+        [folder] = root.glob(".pacenotes-recovery-*")
+        assert str(folder) in str(error.value)
+        assert (folder / "original").read_text() == "old\n"
+        assert (root / "report").read_text().endswith(":new\n")
+        if event == "unsupported-edit":
+            assert (root / "report").read_text() == "edited:new\n"
+        assert (root / ".git/calls").read_text() == "report\n"
         return
     install = git._install_exclusive
 

@@ -513,9 +513,10 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                 ref = f"refs/heads/{base}"
                 run(["update-ref", ref, commit, before], cwd)
                 completed = False
+                direct: set[Path] = set()
                 try:
                     with contextlib.ExitStack() as stack:
-                        prepared = _prepare_smudges(cwd, pending, backup, stack)
+                        prepared = _prepare_smudges(cwd, pending, backup, stack, direct)
                         _install_checkout(cwd, checkout, pending, backup, prepared)
                     completed = True
                     os.replace(pending, index)
@@ -531,6 +532,7 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                         paths,
                         rollback=(ref, before, commit),
                         index=pending if completed else None,
+                        direct=direct,
                     )
                     if recovery:
                         raise GitError(
@@ -605,7 +607,11 @@ def _sparse_paths(cwd: Path, backup: Path) -> set[bytes]:
 
 
 def _prepare_smudges(
-    cwd: Path, pending: Path, backup: Path, stack: contextlib.ExitStack
+    cwd: Path,
+    pending: Path,
+    backup: Path,
+    stack: contextlib.ExitStack,
+    direct: set[Path],
 ) -> dict[Path, Path]:
     """Materialize each filtered file once on its destination volume. Keep
     only a digest for rollback, as clean can discard independent edits and
@@ -672,6 +678,16 @@ def _prepare_smudges(
             parent = child
         folder = _private_recovery(parent)
         stack.callback(shutil.rmtree, folder)
+        # Check the destination filesystem before running any filter or
+        # removing the old path. Where neither primitive works, leave this
+        # path in the tree for Git's normal checkout.
+        probe = folder / "probe"
+        probe.touch()
+        try:
+            _install_exclusive(probe, folder / "installed")
+        except OSError:
+            direct.add(path)
+            continue
         output = folder / "converted"
         # Git uses the committed executable bit and the destination umask.
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -976,6 +992,7 @@ def _restore_paths(
     *,
     rollback: tuple[str, str, str] | None = None,
     index: Path | None = None,
+    direct: set[Path] | None = None,
 ) -> str | None:
     """Classify all files before removing any (including .gitattributes).
     A conflict on one path must not prevent restoration of other paths."""
@@ -989,6 +1006,17 @@ def _restore_paths(
             ):
                 continue
             if _matches(here, backup / str(i)):
+                continue
+            if direct and path in direct:
+                # A second conversion could differ from what Git wrote, or
+                # even match an independent edit. Keep both versions.
+                reason = "ambiguous filtered file left in place"
+                saved = backup / str(i)
+                if os.path.lexists(saved):
+                    original = _private_recovery(here.parent) / "original"
+                    shutil.copy2(saved, original, follow_symlinks=False)
+                    reason += f", original retained at {original}"
+                problems[path] = reason
                 continue
             identity = _identity(here)
             if _matches_checkout(
