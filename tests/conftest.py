@@ -136,6 +136,8 @@ class FakeGh:
                 if isinstance(answer, list) and "--limit" in args:
                     limit = int(args[list(args).index("--limit") + 1])
                     answer = answer[:limit]
+                elif isinstance(answer, list) and args[:3] == ["pr", "list", "--head"]:
+                    answer = answer[:30]
                 return answer if isinstance(answer, str) else json.dumps(answer)
         raise AssertionError(f"unexpected gh call: {call}")
 
