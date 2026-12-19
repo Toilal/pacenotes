@@ -569,6 +569,7 @@ def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
     found = _shipped(capsys, "--since", "main")
 
     assert found["start"] == released
+    assert f"{released}...{inside}" in str(found["native_review"])
     assert _subjects(found) == ["on develop"]
     requests, issues = found["change_requests"], found["issues"]
     assert isinstance(requests, list)
@@ -758,3 +759,27 @@ def test_shallow_history_can_hide_a_higher_release_tag(
     assert not out.out
     assert "shallow" in out.err
     assert _subjects(_shipped(capsys, "--since", "v1.0.0")) == ["tip"]
+
+
+@pytest.mark.parametrize("assistant", ["codex", "claude"])
+@pytest.mark.parametrize("output", [[], ["--json"]])
+def test_unrelated_baselines_stop_before_a_review(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    assistant: str,
+    output: list[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "develop only")
+    git.run(["switch", "--orphan", "release"], root)
+    _commit(root, "unrelated release")
+    args = ["--assistant", assistant, "prerelease", "--since", "release", *output]
+
+    assert main(args) == 1
+    out = capsys.readouterr()
+    assert not out.out
+    assert "common ancestor" in out.err
+    assert "--since" in out.err
+    assert "full history" in out.err

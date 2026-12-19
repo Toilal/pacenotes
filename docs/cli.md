@@ -860,6 +860,8 @@ review.
 A shallow clone can hide the highest release tag. Automatic selection requires
 the complete history of the default branch. Fetch the full history or use
 `--since REF` for a complete range starting at a reachable commit.
+The reference and the default branch must share a common ancestor for the
+native review. An unrelated branch stops the command before it prints a report.
 
 On GitHub, a search that returns 1,000 merged pull requests may omit more matches.
 The command stops before printing a report, even when exactly 1,000 match. Use

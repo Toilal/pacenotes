@@ -62,6 +62,15 @@ def _range(host: Host, root: Path, since: str | None) -> Range:
             "Fetch the full history or use --since with a reachable baseline."
         )
     if start:
+        # Unlike the commit list, both native reviews need a merge base.
+        try:
+            git.run(["merge-base", start, end], root)
+        except git.GitError as error:
+            raise HostError(
+                f"Cannot establish a common ancestor of {since} and {base}. "
+                "Use --since with a related commit or fetch the full history "
+                f"if the clone is shallow. {error}"
+            ) from None
         told = f"--since {since}"
     elif tag := git.last_release(end, root):
         start, told = git.resolve(tag, root), f"the release {tag}"
