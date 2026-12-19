@@ -2677,6 +2677,8 @@ def test_publish_tracked_link_transition(
         "partial-once",
         "partial-pid-raw",
         "partial-pid-edit",
+        "partial-prefix",
+        "partial-prefix-real",
     ],
 )
 def test_restore_respects_worktree_specific_filters(
@@ -2688,7 +2690,12 @@ def test_restore_respects_worktree_specific_filters(
     (root / ".gitattributes").write_text(
         "report.txt text\n" if source == "autocrlf" else f"report.txt filter={driver}\n"
     )
-    fails_late = source in ("partial-real", "partial-pid", "partial-once")
+    fails_late = source in (
+        "partial-real",
+        "partial-pid",
+        "partial-once",
+        "partial-prefix-real",
+    )
     if fails_late:
         (root / ".gitattributes").write_text(
             "report.txt filter=local\nz filter=reject\n"
@@ -2720,7 +2727,12 @@ def test_restore_respects_worktree_specific_filters(
         if args[0] == "push":
             assert (cwd / "report.txt").read_text() == "new\n"
             if fails_late:
-                git.run(["config", "--worktree", "filter.reject.smudge", "false"], root)
+                reject = (
+                    "echo edited:new > report.txt; false"
+                    if source == "partial-prefix-real"
+                    else "false"
+                )
+                git.run(["config", "--worktree", "filter.reject.smudge", reject], root)
                 git.run(
                     ["config", "--worktree", "filter.reject.required", "true"], root
                 )
@@ -2768,6 +2780,7 @@ def test_restore_respects_worktree_specific_filters(
                     "partial-detached": b"new\n",
                     "partial-edit": b"new\n",
                     "partial-pid-raw": b"new\n",
+                    "partial-prefix": b"edited:new\n",
                     "partial-pid-edit": b"314:edited\n",
                 }.get(source, b"base:new\n")
             )
@@ -2812,10 +2825,21 @@ def test_restore_respects_worktree_specific_filters(
         HostError,
         match="independent change"
         if source
-        in ("edit", "early", "partial-edit", "partial-pid-raw", "partial-pid-edit")
+        in (
+            "edit",
+            "early",
+            "partial-edit",
+            "partial-pid-raw",
+            "partial-pid-edit",
+            "partial-prefix",
+            "partial-prefix-real",
+        )
         else ("pushed" if fails_late else "locked"),
     ):
         host.merge(1, "merge")
+    if source in ("partial-prefix", "partial-prefix-real"):
+        assert (root / "report.txt").read_text() == "edited:new\n"
+        return
     if source == "partial-pid-edit":
         assert (root / "report.txt").read_text() == "314:edited\n"
         return
@@ -2995,7 +3019,9 @@ def test_restore_revalidates_earlier_paths_before_removal(
     monkeypatch.setattr(os, "rename", save_at_rename)
     monkeypatch.setattr(git, "_digest", save_while_hashing)
 
-    def change(cwd: Path, other: Path, path: Path, index: Path | None) -> bool:
+    def change(
+        cwd: Path, other: Path, path: Path, index: Path | None, rendered: Path
+    ) -> bool:
         nonlocal classified
         if path.name == "z":
             classified = True
@@ -3307,3 +3333,37 @@ def test_restore_no_links_never_copies_into_the_final_file(
     git._restore_missing(saved, here)
     assert here.read_bytes() == b"abcdefgh"
     assert not list(tmp_path.glob(".pacenotes-recovery-*"))
+
+
+def test_publication_materializes_each_smudge_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    (root / ".gitattributes").write_text("*.txt filter=local\n")
+    git.run(["add", ".gitattributes"], root)
+    git.run(["commit", "-m", "attributes"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    name = "nested/a '$(echo hi)'.txt"
+    (tree / "nested").mkdir()
+    (tree / name).write_text("new\n")
+    git.run(["add", name], tree)
+    git.run(["commit", "-m", "new"], tree)
+    git.run(
+        [
+            "config",
+            "--worktree",
+            "filter.local.smudge",
+            "echo %f >> .git/calls; sed 's/^/base:/'",
+        ],
+        root,
+    )
+    git.run(["config", "--worktree", "filter.local.clean", "sed 's/^base://'"], root)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    host.merge(1, "merge")
+    assert (root / name).read_text() == "base:new\n"
+    assert (root / ".git/calls").read_text() == name + "\n"
+    assert not git.dirty(root)
