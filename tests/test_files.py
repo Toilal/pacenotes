@@ -3264,3 +3264,46 @@ def test_recovery_across_bind_mount(
         host.merge(1, "merge")
     assert git.head(root) == before
     assert (root / "config").read_text() == "before"
+
+
+@pytest.mark.parametrize(
+    "event", ["space", "editor", "unsupported", "link-full", "link-limit"]
+)
+def test_restore_no_links_never_copies_into_the_final_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
+) -> None:
+    saved = tmp_path / "saved"
+    saved.write_bytes(b"abcdefgh")
+    here = tmp_path / "file"
+
+    def unavailable(*args, **kwargs):
+        if event == "link-full":
+            raise OSError(errno.ENOSPC, "full")
+        if event == "link-limit":
+            raise OSError(errno.EMLINK, "link limit")
+        raise OSError(errno.ENOTSUP, "no hard links")
+
+    def copy(source, target, *args, **kwargs):
+        target.write(source.read(4))
+        target.flush()
+        if here.exists():
+            if event == "space":
+                raise OSError(errno.ENOSPC, "only space for one copy")
+            here.chmod(0o600)
+            here.write_bytes(b"EDITOR!!")
+        target.write(source.read())
+
+    monkeypatch.setattr(os, "link", unavailable)
+    monkeypatch.setattr(shutil, "copyfileobj", copy)
+    if event == "unsupported":
+        monkeypatch.setattr(git, "_rename_exclusive", unavailable, raising=False)
+        with pytest.raises(OSError, match="original retained") as error:
+            git._restore_missing(saved, here)
+        [folder] = tmp_path.glob(".pacenotes-recovery-*")
+        assert str(folder) in str(error.value)
+        assert (folder / "original").read_bytes() == b"abcdefgh"
+        assert not here.exists()
+        return
+    git._restore_missing(saved, here)
+    assert here.read_bytes() == b"abcdefgh"
+    assert not list(tmp_path.glob(".pacenotes-recovery-*"))

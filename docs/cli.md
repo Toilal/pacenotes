@@ -280,6 +280,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   later writes by editors with files still open. Close those editors and recover
   any edits you need before removing the listed recovery folders (including
   the enclosing `.pacenotes-recovery-*` directory for ignored locations).
+  If the filesystem supports neither hard links nor exclusive rename,
+  recovery leaves the original at the reported `.pacenotes-recovery-*/original`
+  path. Check for independent changes before restoring it manually.
   The change request is marked `merged` and
   issues closed only once the base and any origin both hold the merge.
   A record that cannot be committed says the base holds the merge
