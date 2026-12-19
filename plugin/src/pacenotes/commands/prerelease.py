@@ -92,13 +92,18 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
             if not (shipped.start and git.holds(shipped.start, commit, root)):
                 kept.append(request)
         elif not (commit and git.known(commit, root)):
+            # Without a traceable merge (always the case for files), keep
+            # the explicit date fallback independent of the search window.
+            included = _when(request.merged_at) > started
             if divergent:
-                raise HostError(
-                    f"Cannot classify {host.words.of(request.number)} across divergent "
-                    "branches without its merge commit. Check the host and fetch the "
-                    "full history before retrying prerelease."
+                verdict = "included" if included else "excluded"
+                print(
+                    f"pacenotes: {host.words.of(request.number)} {verdict} by date "
+                    f"({request.merged_at}). No known merge commit on divergent "
+                    "branches. Verify this request manually.",
+                    file=sys.stderr,
                 )
-            if _when(request.merged_at) > started:
+            if included:
                 kept.append(request)
     return sorted(kept, key=lambda r: r.number)
 
