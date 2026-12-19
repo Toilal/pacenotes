@@ -631,34 +631,49 @@ def test_a_shared_hotfix_can_be_newer_than_an_unreleased_merge(
 
 
 @pytest.mark.parametrize(
-    ("commit", "merged"),
+    ("day", "commit", "merged", "included"),
     [
-        ("", "2026-01-02T13:00:00Z"),
-        ("", "2026-01-03T12:01:00Z"),
-        ("f" * 40, "2026-01-04T13:00:00Z"),
+        ("01", "", "2026-01-02T13:00:00Z", True),
+        ("05", "", "2026-01-02T13:00:00Z", False),
+        ("01", "", "2026-01-03T12:01:00Z", True),
+        ("05", "", "2026-01-03T12:01:00Z", False),
+        ("05", "", "2026-01-06T12:00:00Z", True),
+        ("05", "f" * 40, "2026-01-05T13:00:00Z", False),
+        ("05", "f" * 40, "2026-01-05T13:00:01Z", True),
     ],
 )
-def test_divergent_history_requires_a_traceable_merge(
+def test_unknown_merges_keep_the_explicit_date_fallback_on_divergent_branches(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     fake_gh: FakeGh,
     capsys: pytest.CaptureFixture[str],
+    day: str,
     commit: str,
     merged: str,
+    included: bool,
 ) -> None:
-    inside, _ = _shared_hotfix(tmp_path, monkeypatch, fake_gh, "05")
+    inside, _ = _shared_hotfix(tmp_path, monkeypatch, fake_gh, day)
     fake_gh.on(
         "pr",
         "list",
         "--base",
-        returns=[_pull(9, inside, [6], merged), _pull(7, commit, [], merged)],
+        returns=[_pull(9, inside, [], merged), _pull(7, commit, [6], merged)],
     )
+    _issue(fake_gh, 6, Criterion("AC-1", "When a, then b.", PENDING))
 
-    assert main(["prerelease", "--since", "main", "--json"]) == 1
-    out = capsys.readouterr()
-    assert not out.out
-    assert "PR #7" in out.err
-    assert "diverg" in out.err
+    assert main(["prerelease", "--since", "main", "--json"]) == 0
+    output = capsys.readouterr()
+    assert "PR #7" in output.err
+    assert ("included by date" if included else "excluded by date") in output.err
+    assert "PR #9" not in output.err
+    found = json.loads(output.out)
+    requests, issues = found["change_requests"], found["issues"]
+    assert isinstance(requests, list)
+    assert isinstance(issues, list)
+    assert [r["number"] for r in requests] == ([7, 9] if included else [9])
+    assert [i["number"] for i in issues] == ([6] if included else [])
+    if included:
+        assert issues[0]["criteria"][0]["id"] == "AC-1"
 
 
 def test_a_shallow_release_tip_cannot_prove_which_merges_are_shared(
