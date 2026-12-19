@@ -274,8 +274,10 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   during the push, inspect the reported conflict before retrying. Temporary
   worktrees are removed afterwards. If installing a published merge fails and
   recovery moves files aside, the error names a private `pacenotes-recovery-*`
-  folder in the common Git directory. It preserves those files at their relative
-  paths, including later writes by editors that still had them open. Close those
+  folder in the common Git directory, or beside the checkout on another volume.
+  At a mount root without a writable sibling, this is a private ignored folder
+  inside the checkout. It preserves files at their relative paths, including later
+  writes by editors that still had them open. Close those
   editors, recover any edits you need, then remove that recovery folder.
   The change request is marked `merged` and
   issues closed only once the base and any origin both hold the merge.

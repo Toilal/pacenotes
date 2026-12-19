@@ -2374,7 +2374,7 @@ def test_switched_checkout_never_publishes_another_branch(
     assert git.resolve("main", tmp_path / "origin.git") == before
 
 
-@pytest.mark.parametrize("fail", ["read-tree", "replace", "old-git"])
+@pytest.mark.parametrize("fail", ["read-tree", "replace", "old-git", "other-device"])
 def test_failed_checkout_publication_can_be_retried(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -2410,10 +2410,22 @@ def test_failed_checkout_publication_can_be_retried(
         blocked.setattr(git, "run", stop_checkout)
         if fail != "read-tree":
             blocked.setattr(os, "replace", stop_publication)
+        if fail == "other-device":
+            rename = os.rename
+
+            def reject_cross_device(src, dst):
+                if Path(dst).is_relative_to(root / ".git"):
+                    raise OSError(errno.EXDEV, "Invalid cross-device link")
+                rename(src, dst)
+
+            blocked.setattr(os, "rename", reject_cross_device)
         with pytest.raises(HostError, match="pushed") as error:
             host.merge(2, "merge")
     pushed = git.resolve("main", tmp_path / "origin.git")
     recoveries = list((root / ".git").glob("pacenotes-recovery-*"))
+    if fail == "other-device":
+        assert not recoveries
+        recoveries = list(tmp_path.glob("pacenotes-recovery-*"))
     if fail != "read-tree":
         [folder] = recoveries
         assert str(folder) in str(error.value)
