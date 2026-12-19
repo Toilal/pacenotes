@@ -403,13 +403,17 @@ def empty_tree(cwd: Path) -> str:
     return _hash_object(b"", cwd, "-t", "tree")
 
 
-def shallow_boundaries(cwd: Path) -> set[str]:
-    """Git records the commits whose parents are hidden, shared across worktrees."""
-    path = cwd / run(["rev-parse", "--git-path", "shallow"], cwd).strip()
-    try:
-        return set(path.read_text(encoding="ascii").split())
-    except FileNotFoundError:
-        return set()
+def truncated(start: str | None, end: str, cwd: Path) -> bool:
+    """A shallow boundary is a visible root. At exactly the history's depth
+    it can be a genuine root, so check the parents in the commit itself."""
+    if run(["rev-parse", "--is-shallow-repository"], cwd).strip() != "true":
+        return False
+    reach = f"{start}..{end}" if start else end
+    for sha in run(["rev-list", "--max-parents=0", reach], cwd).split():
+        headers = run(["cat-file", "commit", sha], cwd).partition("\n\n")[0]
+        if "\nparent " in headers:
+            return True
+    return False
 
 
 def first_commit(ref: str, cwd: Path) -> str:
