@@ -982,7 +982,7 @@ class Files:
         *,
         expected_closes: tuple[int, ...] | None = None,
         expected_head: str = "",
-    ) -> None:
+    ) -> tuple[str, str] | None:
         """Reads all the record needs, has git merge, then the base pushed, and only
         then records the merge: a merge stopped half way is finished by running it
         again, as the base holding the merge already is told by `_holds`."""
@@ -997,7 +997,8 @@ class Files:
                 self._ending(change, expected_closes)
                 expected_closes = tuple(change.closes)
             head, subject = self._head(change), self._subject(change, method)
-            pushed = _merged_by_git(
+            branch = change.branch
+            pushed, merged = _merged_by_git(
                 self._root(), change.base, head, method, subject, message or "", number
             )
             if pushed:
@@ -1021,6 +1022,7 @@ class Files:
                     f"but {self.words.of(number)} is not recorded merged: {error}. "
                     "The same `merge` run again records it, without merging again"
                 ) from None
+            return (branch, head) if merged else None
 
     def comment(self, number: int, body: str) -> str:
         if number not in self._change_paths():
@@ -1250,9 +1252,10 @@ def _merge_by(method: str, head: str, message: Sequence[str], there: Path) -> No
 
 def _merged_by_git(
     root: Path, base: str, head: str, method: str, subject: str, body: str, number: int
-) -> str:
+) -> tuple[str, bool]:
     """With a remote, merge in isolation so a failed push needs no rollback.
-    Publish first, then fast-forward the user's checkout to the exact commit."""
+    Publish first, then fast-forward the user's checkout to the exact commit.
+    Return a push refusal if any and whether this call merged the head."""
     there = _checkout_of(root, base)
     made = None
     candidate = None
@@ -1289,7 +1292,8 @@ def _merged_by_git(
             )
         working = candidate or there
         try:
-            if not _holds(working, "HEAD", head, number):
+            merged = not _holds(working, "HEAD", head, number)
+            if merged:
                 _merge_by(method, head, message, working)
         except git.GitError as error:
             if not candidate:
@@ -1297,7 +1301,7 @@ def _merged_by_git(
                     git.run(["reset", "--merge"], there)
             raise HostError(f"{head} cannot be merged into {base}: {error}") from None
         if not candidate:
-            return ""
+            return "", merged
         attempted = git.head(candidate)
         git.check_publication(there, base, before, attempted)
         refused = ""
@@ -1312,7 +1316,7 @@ def _merged_by_git(
             if git.branch(there) != base or git.head(there) != before:
                 raise git.GitError("branch or commit changed")
             if refused:
-                return refused
+                return refused, False
             git.publish(there, base, before, attempted, candidate)
         except git.GitError as error:
             outcome = (
@@ -1324,7 +1328,7 @@ def _merged_by_git(
                 f"{outcome}, but the checkout changed during the push or cannot "
                 f"be updated: {error}. Inspect it before retrying. Nothing was recorded"
             ) from None
-        return ""
+        return "", merged
     except git.GitError as error:
         raise HostError(f"{base} cannot be checked out to merge: {error}") from None
     finally:

@@ -343,12 +343,13 @@ class Host(Protocol):
         *,
         expected_closes: tuple[int, ...] | None = None,
         expected_head: str = "",
-    ) -> None:
+    ) -> tuple[str, str] | None:
         """Merges it with the method; the message given is the body of its commit,
         under the subject the host writes, else the host's whole. Hosts recording
         closure themselves must check expected_closes before merging and
         before recording. Remote hosts require expected_head and condition
-        the merge on that commit."""
+        the merge on that commit. Local Git returns the source branch and
+        commit it actually merged, or None when resuming an existing merge."""
         ...
 
     def comment(self, number: int, body: str) -> str:

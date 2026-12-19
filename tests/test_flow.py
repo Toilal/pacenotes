@@ -496,7 +496,14 @@ def test_merge_merges_closes_and_cleans_up(
     assert any(".behind_by" in call for call in fake_gh.calls)
     assert ["pr", "ready", "9"] in fake_gh.calls
     assert _merge_call("--rebase") in fake_gh.calls
-    assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
+    assert [
+        "push",
+        "--quiet",
+        "--force-with-lease=refs/heads/trips:" + "a" * 40,
+        "origin",
+        "--delete",
+        "refs/heads/trips",
+    ] in fake_git.calls
     out = capsys.readouterr().out
     assert "PR #9 merged (rebase)" in out
     assert "#7 closed, -status:doing" in out
@@ -1017,7 +1024,8 @@ def test_merge_pulls_only_a_main_checkout_on_the_base_branch(
     assert main(["merge", "7"]) == 0
 
     assert not any(call[0] == "pull" for call in fake_git.calls)
-    assert "deleted on origin" not in capsys.readouterr().out
+    assert not any("--delete" in call for call in fake_git.calls)
+    assert "trips not deleted on origin: merged head unknown" in capsys.readouterr().out
 
 
 def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
@@ -1200,7 +1208,7 @@ def test_merge_goes_on_with_its_cleanup_when_a_prototype_cannot_be_removed(
 
     out = capsys.readouterr().out
     assert "7: not removed (Permission denied)" in out
-    assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
+    assert not any("--delete" in call for call in fake_git.calls)
 
 
 @pytest.mark.parametrize("reply", ['{"state":', "{}", "null"])
