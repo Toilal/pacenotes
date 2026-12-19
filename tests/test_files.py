@@ -3532,3 +3532,64 @@ def test_filtered_mode_comes_from_the_tree(
     host.open_change_request("main", "other", "Update", "")
     host.merge(1, "merge")
     assert (root / "deploy").stat().st_mode == (root / "control").stat().st_mode
+
+
+@pytest.mark.parametrize(("cone", "old"), [(True, False), (False, False), (True, True)])
+def test_filtered_publication_respects_the_base_sparse_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cone: bool, old: bool
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    (root / ".gitattributes").write_text("*.bin filter=local\n")
+    git.run(["add", ".gitattributes"], root)
+    git.run(["commit", "-m", "attributes"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    for folder in ("assets", "src"):
+        (tree / folder).mkdir()
+        (tree / folder / "file.bin").write_text("new\n")
+    git.run(["add", "assets", "src"], tree)
+    git.run(["commit", "-m", "files"], tree)
+    run = git.run
+
+    def configure(args, cwd, **kwargs):
+        if args[0] == "push":
+            assert (cwd / "assets/file.bin").is_file()
+            patterns = (
+                ["--cone", "src", ".pacenotes"]
+                if cone
+                else ["--no-cone", "/*", "!/assets/"]
+            )
+            run(["sparse-checkout", "set", *patterns], root)
+            run(
+                [
+                    "config",
+                    "--worktree",
+                    "filter.local.smudge",
+                    "echo %f >> .git/calls; sed 's/^/base:/'",
+                ],
+                root,
+            )
+            run(
+                ["config", "--worktree", "filter.local.clean", "sed 's/^base://'"], root
+            )
+        return run(args, cwd, **kwargs)
+
+    subprocess_run = subprocess.run
+
+    def older_git(args, **kwargs):
+        if old and "check-rules" in args:
+            return subprocess.CompletedProcess(args, 129)
+        return subprocess_run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", older_git)
+    monkeypatch.setattr(git, "run", configure)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    host.merge(1, "merge")
+    assert not (root / "assets/file.bin").exists()
+    assert (root / "src/file.bin").read_text() == "base:new\n"
+    assert (root / ".git/calls").read_text() == "src/file.bin\n"
+    assert git.run(["ls-files", "-t", "assets/file.bin"], root).startswith("S ")
+    assert not git.dirty(root)
