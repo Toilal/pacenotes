@@ -67,13 +67,24 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
     """The change requests merged into the base in the range: by the commit of their
     merge when the host gives one this checkout has, else by when they were merged."""
     started = _when(git.date_of(shipped.first, root))
+    search_from = started
     if shipped.start and not git.holds(shipped.end, shipped.start, root):
         # Even the merge base can be newer than an unreleased request when
         # both branches picked up a later hotfix. Cover every path into the
         # range and never narrow the original search on skewed clocks.
         oldest = git.oldest_including_boundary(shipped.start, shipped.end, root)
-        started = min(started, datetime.fromtimestamp(oldest, UTC))
-    found = host.merged_into(shipped.base, started.astimezone(UTC).date().isoformat())
+        search_from = min(started, datetime.fromtimestamp(oldest, UTC))
+        # A wider query alone is not evidence that an untraceable merge
+        # shipped. Use the fork point for the date fallback when available.
+        try:
+            shared = git.run(["merge-base", shipped.start, shipped.end], root).strip()
+        except git.GitError:
+            pass  # No common history. Keep the explicit date fallback.
+        else:
+            started = _when(git.date_of(shared, root))
+    found = host.merged_into(
+        shipped.base, search_from.astimezone(UTC).date().isoformat()
+    )
     kept = []
     for request in found:
         commit = request.merge_commit
