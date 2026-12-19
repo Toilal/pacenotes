@@ -900,9 +900,12 @@ class Files:
 
     def _head(self, change: _Change) -> str:
         root = self._root()
-        for ref in (change.branch, f"origin/{change.branch}"):
+        for ref in (
+            f"refs/heads/{change.branch}",
+            f"refs/remotes/origin/{change.branch}",
+        ):
             with contextlib.suppress(git.GitError):
-                return git.resolve(ref, root)
+                return git.run(["show-ref", "--verify", "--hash", ref], root).strip()
         raise HostError(f"no branch {change.branch} here nor on origin")
 
     def behind(self, number: int) -> int:

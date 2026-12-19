@@ -264,7 +264,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   number as `#N`, which the remote's host would read as one of its own: the subject's
   suffix, and the description without its lines closing issues, which the merge closes
   itself; the description's sections and the branch's commit subjects stay as
-  written. The base checkout must have no uncommitted changes to tracked files.
+  written. Git looks up the source branch locally first, then under origin.
+  A tag with the same name never substitutes for the branch.
+  The base checkout must have no uncommitted changes to tracked files.
   If absent, a temporary checkout is made for it. Local merges run one at a time
   across worktrees of the repository, from reading the request through recording.
   Every issue, the change request and the default branch are read first. Without a
