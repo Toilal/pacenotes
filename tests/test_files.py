@@ -4369,3 +4369,31 @@ def test_an_offline_base_advance_cannot_skip_the_check_as_already_merged(
     assert host.behind(2) == 0
     host.merge(2, "merge")
     assert host.state(2) == "merged"
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_a_checkout_hook_cannot_change_the_candidate_base(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    held: bool,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    bare = tmp_path / "origin.git"
+    if held:
+        git.run(["push", "origin", "HEAD:main"], tree)
+    before = git.resolve("main", bare)
+    host = Files.at(tree)
+    assert host.behind(2) == 0
+    hook = root / ".git/hooks/post-checkout"
+    hook.write_text(
+        "#!/bin/sh\ngit symbolic-ref -q HEAD || git commit --allow-empty -m hook\n"
+    )
+    hook.chmod(0o755)
+    with pytest.raises(HostError, match="checkout changed"):
+        host.merge(2, "merge")
+    assert git.resolve("main", bare) == before
+    assert git.resolve("feat-1-trips", bare) == git.head(tree)
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"

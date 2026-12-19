@@ -1446,11 +1446,20 @@ def _merged_by_git(
         try:
             # A squash can succeed without creating a commit. Neither that
             # nor catching up with origin authorizes deleting a source branch.
-            if not candidate or not _holds(working, start, head, number):
+            if candidate and _holds(working, start, head, number):
+                # A checkout hook may have moved HEAD. A retry can only
+                # publish the fetched commit and never owns source cleanup.
+                if git.head(candidate) != start:
+                    raise HostError(
+                        "checkout changed before the merge, run merge again"
+                    )
+                attempted = start
+            else:
                 _merge_by(
                     method, head, message, working, start, None if candidate else base
                 )
-            merged = git.head(working) != start
+                attempted = git.head(working)
+            merged = attempted != start
         except git.GitError as error:
             if not candidate:
                 with contextlib.suppress(git.GitError):
@@ -1458,7 +1467,6 @@ def _merged_by_git(
             raise HostError(f"{head} cannot be merged into {base}: {error}") from None
         if not candidate:
             return "", merged
-        attempted = git.head(candidate)
         git.check_publication(there, base, before, attempted)
         refused = ""
         try:
