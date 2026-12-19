@@ -3142,8 +3142,9 @@ def test_partial_checkout_uses_git_boolean_values_for_autocrlf(
     assert not git._matches_checkout(root, other, path)
 
 
+@pytest.mark.parametrize("full", ["none", "primary", "sibling"])
 def test_recovery_spans_multiple_devices(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, full: str
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=True)
     (root / "nested").mkdir()
@@ -3174,6 +3175,20 @@ def test_recovery_spans_multiple_devices(
             raise OSError(errno.EXDEV, "mounted")
         rename(src, dst)
 
+    mkdir = Path.mkdir
+
+    def restrict(directory, *args, **kwargs):
+        if directory.name == "nested" and directory.parent.name.startswith(
+            "pacenotes-recovery-"
+        ):
+            parent = directory.parent.parent
+            if (full == "primary" and parent == root / ".git") or (
+                full == "sibling" and parent == root.parent
+            ):
+                raise OSError(errno.ENOSPC, "full")
+        mkdir(directory, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", restrict)
     monkeypatch.setattr(os, "replace", stop)
     monkeypatch.setattr(os, "rename", cross_device)
     with pytest.raises(HostError, match="pushed") as error:
@@ -3189,7 +3204,9 @@ def test_recovery_spans_multiple_devices(
     assert (second / "files/nested/b").read_text() == "after"
 
 
-@pytest.mark.parametrize("event", ["file-to-dir", "bind", "control"])
+@pytest.mark.parametrize(
+    "event", ["file-to-dir", "bind", "control", "read-only", "denied"]
+)
 def test_recovery_across_bind_mount(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
 ) -> None:
@@ -3230,6 +3247,17 @@ def test_recovery_across_bind_mount(
             raise OSError(errno.EXDEV, "mounted")
         rename(src, dst)
 
+    mkdir = git.tempfile.mkdtemp
+
+    def restrict(*args, **kwargs):
+        if kwargs.get("dir") == root.parent:
+            if event == "read-only":
+                raise OSError(errno.EROFS, "read-only mount")
+            if event == "denied":
+                raise PermissionError("restricted")
+        return mkdir(*args, **kwargs)
+
+    monkeypatch.setattr(git.tempfile, "mkdtemp", restrict)
     monkeypatch.setattr(os, "replace", stop)
     monkeypatch.setattr(os, "rename", cross)
     with pytest.raises(HostError, match="pushed"):
