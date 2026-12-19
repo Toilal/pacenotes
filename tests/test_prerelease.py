@@ -533,3 +533,46 @@ def test_github_search_limit_prevents_a_partial_report(
         assert [p["number"] for p in json.loads(out)["change_requests"]] == list(
             numbers
         )
+
+
+def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T12:00:00Z")
+    shared = _commit(root, "shared")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-02T12:00:00Z")
+    inside = _commit(root, "on develop")
+    git.run(["switch", "-c", "main", shared], root)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-03T12:00:00Z")
+    released = _commit(root, "release only")
+    fake_gh.on(
+        "pr",
+        "list",
+        "--base",
+        "develop",
+        "--state",
+        "merged",
+        "--search",
+        "merged:>=2026-01-01",
+        returns=[
+            _pull(8, shared, [6], "2026-01-01T12:01:00Z"),
+            _pull(9, inside, [7], "2026-01-02T12:00:00Z"),
+            _pull(10, "", [], "2026-01-02T14:00:00Z"),
+            _pull(11, released, [], "2026-01-03T12:00:00Z"),
+        ],
+    )
+    _issue(fake_gh, 7)
+
+    found = _shipped(capsys, "--since", "main")
+
+    assert found["start"] == released
+    assert _subjects(found) == ["on develop"]
+    requests, issues = found["change_requests"], found["issues"]
+    assert isinstance(requests, list)
+    assert isinstance(issues, list)
+    assert [r["number"] for r in requests] == [9, 10]
+    assert [i["number"] for i in issues] == [7]
