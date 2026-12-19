@@ -15,6 +15,7 @@ import tempfile
 import time
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 
 
 class GitError(Exception):
@@ -597,8 +598,8 @@ def _matches(here: Path, other: Path) -> bool:
 def _matches_checkout(
     cwd: Path, candidate: Path, path: Path, index: Path | None = None
 ) -> bool:
-    """An incomplete checkout has no published index. Only recover files
-    matching the candidate byte for byte. Otherwise the index records what
+    """An incomplete checkout has no published index. Check conversions in
+    the base worktree. Otherwise the pending index records what
     Git wrote and _restore_paths checks its stat data after classification."""
     if not _parents_exist(candidate, path):
         return False
@@ -621,6 +622,21 @@ def _matches_checkout(
     pending = run(
         ["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], cwd
     ).strip()
+    if filters == "driver":
+        # A smudge filter can produce unique bytes on each invocation. Let
+        # its clean filter verify the transformation. Untransformed bytes
+        # still need an exact checkout match (e.g. an editor removed a prefix).
+        name = path.as_posix()
+        raw = run(["hash-object", "--no-filters", "--", name], cwd).strip()
+        if raw != blob:
+            with contextlib.suppress(GitError):
+                cleaned = run(
+                    ["-c", "attr.tree=HEAD", "hash-object", "--", name],
+                    cwd,
+                    index=Path(pending),
+                )
+                if cleaned.strip() == blob:
+                    return True
     with tempfile.TemporaryFile() as output:
         filtered = subprocess.run(
             [
@@ -644,7 +660,9 @@ def _matches_checkout(
         )
 
 
-def _conversion(cwd: Path, path: Path, here: Path) -> bool:
+def _conversion(
+    cwd: Path, path: Path, here: Path
+) -> Literal["driver", "builtin"] | None:
     fields = run(
         [
             "-c",
@@ -666,24 +684,23 @@ def _conversion(cwd: Path, path: Path, here: Path) -> bool:
     for option in ("process", "smudge"):
         with contextlib.suppress(GitError):
             if run(["config", "--get", f"filter.{driver}.{option}"], cwd).strip():
-                return True
+                return "driver"
     inactive = {"unset", "unspecified"}
     if encoding not in inactive or ident not in inactive:
-        return True
+        return "builtin"
     if text == "unset":
-        return False
+        return None
     if text == "set" or legacy not in inactive or eol not in inactive:
-        return True
+        return "builtin"
     with here.open("rb") as source:
         if b"\0" in source.read(8000):
-            return False
+            return None
     if text == "auto":
-        return True
+        return "builtin"
     with contextlib.suppress(GitError):
-        return (
-            run(["config", "--bool", "--get", "core.autocrlf"], cwd).strip() == "true"
-        )
-    return False
+        if run(["config", "--bool", "--get", "core.autocrlf"], cwd).strip() == "true":
+            return "builtin"
+    return None
 
 
 def _identity(path: Path) -> tuple[int, int, int, int, bytes]:

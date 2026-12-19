@@ -2673,6 +2673,10 @@ def test_publish_tracked_link_transition(
         "partial-legacy",
         "partial-detached",
         "partial-real",
+        "partial-pid",
+        "partial-once",
+        "partial-pid-raw",
+        "partial-pid-edit",
     ],
 )
 def test_restore_respects_worktree_specific_filters(
@@ -2684,7 +2688,8 @@ def test_restore_respects_worktree_specific_filters(
     (root / ".gitattributes").write_text(
         "report.txt text\n" if source == "autocrlf" else f"report.txt filter={driver}\n"
     )
-    if source == "partial-real":
+    fails_late = source in ("partial-real", "partial-pid", "partial-once")
+    if fails_late:
         (root / ".gitattributes").write_text(
             "report.txt filter=local\nz filter=reject\n"
         )
@@ -2699,7 +2704,7 @@ def test_restore_respects_worktree_specific_filters(
     git.run(["push", "origin", "main"], root)
     tree = tmp_path / "other"
     git.run(["worktree", "add", "-b", "other", str(tree)], root)
-    if source == "partial-real":
+    if fails_late:
         (tree / "z").write_text("rejected")
         git.run(["add", "z"], tree)
     (tree / "report.txt").write_text("new\n")
@@ -2714,7 +2719,7 @@ def test_restore_respects_worktree_specific_filters(
     def configure(args, cwd, **kwargs):
         if args[0] == "push":
             assert (cwd / "report.txt").read_text() == "new\n"
-            if source == "partial-real":
+            if fails_late:
                 git.run(["config", "--worktree", "filter.reject.smudge", "false"], root)
                 git.run(
                     ["config", "--worktree", "filter.reject.required", "true"], root
@@ -2731,6 +2736,13 @@ def test_restore_respects_worktree_specific_filters(
                     "--worktree",
                     f"filter.{driver}.smudge",
                     {
+                        "partial-once": (
+                            'if mkdir .git/once 2>/dev/null; then sed "s/^/first:/"; '
+                            'else sed "s/^/later:/"; fi'
+                        ),
+                        "partial-pid-raw": 'sed "s/^/$$:/"',
+                        "partial-pid": 'sed "s/^/$$:/"',
+                        "partial-pid-edit": 'sed "s/^/$$:/"',
                         "contents": 'sed "s/^/$(git show :version):/"',
                         "commit": 'sed "s/^/$(git rev-parse HEAD):/"',
                         "index": 'sed "s/^/${GIT_INDEX_FILE##*/}:/"',
@@ -2744,7 +2756,7 @@ def test_restore_respects_worktree_specific_filters(
             )
         if (
             source.startswith("partial")
-            and source != "partial-real"
+            and not fails_late
             and args[0] == "read-tree"
             and "-u" in args
             and "--dry-run" not in args
@@ -2755,6 +2767,8 @@ def test_restore_respects_worktree_specific_filters(
                     "partial-legacy": b"new\r\n",
                     "partial-detached": b"new\n",
                     "partial-edit": b"new\n",
+                    "partial-pid-raw": b"new\n",
+                    "partial-pid-edit": b"314:edited\n",
                 }.get(source, b"base:new\n")
             )
             if source == "partial-attributes":
@@ -2797,11 +2811,15 @@ def test_restore_respects_worktree_specific_filters(
     with pytest.raises(
         HostError,
         match="independent change"
-        if source in ("edit", "early", "partial-edit")
-        else ("pushed" if source == "partial-real" else "locked"),
+        if source
+        in ("edit", "early", "partial-edit", "partial-pid-raw", "partial-pid-edit")
+        else ("pushed" if fails_late else "locked"),
     ):
         host.merge(1, "merge")
-    if source in ("edit", "early", "partial-edit"):
+    if source == "partial-pid-edit":
+        assert (root / "report.txt").read_text() == "314:edited\n"
+        return
+    if source in ("edit", "early", "partial-edit", "partial-pid-raw"):
         assert (root / "report.txt").read_text() == "new\n"
         return
     assert (root / "report.txt").read_text() == "old\n"
