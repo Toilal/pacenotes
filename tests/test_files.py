@@ -3734,3 +3734,59 @@ def test_blocked_originals_survive_direct_checkout_type_changes(
             if item.name.isdigit() and item.read_text() == f"local:old {path}\n"
         ]
         assert f"{path}: original retained at {copy}" in str(error.value)
+
+
+@pytest.mark.parametrize("base", ["ahead", "diverged", "stale"])
+def test_merge_refuses_unpublished_base_commits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    bare = tmp_path / "origin.git"
+    tree = tmp_path / "topic"
+    git.run(["worktree", "add", "-b", "topic", str(tree)], root)
+    git.run(["commit", "--allow-empty", "-m", "topic"], tree)
+    host = Files.at(tree)
+    request = host.open_change_request("main", "topic", "Topic", "")
+    (root / "private").write_text("private")
+    git.run(["add", "private"], root)
+    git.run(["commit", "-m", "private"], root)
+    local = git.head(root)
+    if base == "diverged":
+        git.run(["push", "origin", "topic:main"], root)
+    if base == "stale":
+        git.run(["config", "--unset-all", "remote.origin.fetch"], root)
+        git.run(["update-ref", "refs/remotes/origin/main", local], root)
+    remote = git.resolve("main", bare)
+
+    with pytest.raises(HostError, match="reconcile main with origin/main"):
+        host.merge(request.number, "merge")
+
+    assert git.head(root) == local
+    assert git.resolve("main", bare) == remote
+    assert host.change_request(request.number).state == "open"
+    assert not git.dirty(root)
+
+
+def test_merge_uses_the_fetched_base_even_when_a_local_branch_shadows_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    bare = tmp_path / "origin.git"
+    tree = tmp_path / "topic"
+    git.run(["worktree", "add", "-b", "topic", str(tree)], root)
+    git.run(["commit", "--allow-empty", "-m", "remote update"], tree)
+    git.run(["push", "origin", "topic:main"], tree)
+    git.run(["commit", "--allow-empty", "-m", "private"], tree)
+    private = git.head(tree)
+    git.run(["branch", "origin/main", private], tree)
+    git.run(["reset", "--soft", "HEAD~"], tree)
+    git.run(["commit", "--allow-empty", "-m", "topic"], tree)
+    host = Files.at(tree)
+    request = host.open_change_request("main", "topic", "Topic", "")
+
+    host.merge(request.number, "merge")
+
+    assert git.head(root) == git.resolve("main", bare)
+    assert git.holds(git.head(root), git.head(tree), bare)
+    assert not git.holds(git.head(root), private, root)
+    assert host.change_request(request.number).state == "merged"

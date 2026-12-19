@@ -268,7 +268,10 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   If absent, a temporary checkout is made for it. Local merges run one at a time
   across worktrees of the repository, from reading the request through recording.
   Every issue, the change request and the default branch are read first. Without a
-  remote the merge runs in the base checkout. With an origin, Git builds and pushes
+  remote the merge runs in the base checkout. With an origin, the local base must
+  match the fetched branch or be its ancestor. If it is ahead or has diverged,
+  save the unpublished commits and reconcile the branches before retrying.
+  Git builds from the fetched commit and pushes
   the merge in a separate detached worktree, then fast-forwards the base checkout.
   A refused push leaves that checkout untouched. If its branch or commit changes
   during the push, inspect the reported conflict before retrying. Temporary
