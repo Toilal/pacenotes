@@ -7,6 +7,7 @@ import contextlib
 import ctypes
 import errno
 import hashlib
+import itertools
 import os
 import re
 import shutil
@@ -17,7 +18,6 @@ import tempfile
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Literal
 
 
 class GitError(Exception):
@@ -32,14 +32,35 @@ FETCH_WAIT = (0.5, 1, 2)
 
 
 def run(
-    args: Sequence[str], cwd: Path, *, hooks: bool = True, index: Path | None = None
+    args: Sequence[str],
+    cwd: Path,
+    *,
+    hooks: bool = True,
+    index: Path | None = None,
+    conversions: tuple[Path, set[str]] | None = None,
 ) -> str:
     """Runs git; without `hooks`, none of the repository's hooks runs."""
-    unhooked = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
+    options = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
+    env = os.environ.copy() if index or conversions else None
+    if index and env is not None:
+        env["GIT_INDEX_FILE"] = str(index)
+    if conversions and env is not None:
+        folder, drivers = conversions
+        env["PACENOTES_CHECKOUT"] = folder.as_posix()
+        for driver in drivers:
+            # Git quotes %f for its own shell. No user command is interpolated.
+            options.extend(
+                [
+                    "-c",
+                    f'filter.{driver}.smudge=cat "$PACENOTES_CHECKOUT"/%f',
+                    "-c",
+                    f"filter.{driver}.required=true",
+                ]
+            )
     done = subprocess.run(
-        ["git", *unhooked, *args],
+        ["git", *options, *args],
         cwd=cwd,
-        env={**os.environ, "GIT_INDEX_FILE": str(index)} if index else None,
+        env=env or None,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -510,7 +531,8 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                 run(["update-ref", ref, commit, before], cwd)
                 completed = False
                 try:
-                    run(checkout, cwd, index=pending)
+                    conversions = _prepare_smudges(cwd, candidate, pending, backup)
+                    run(checkout, cwd, index=pending, conversions=conversions)
                     completed = True
                     os.replace(pending, index)
                 except (GitError, OSError) as failure:
@@ -576,6 +598,79 @@ def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]
     return paths
 
 
+def _prepare_smudges(
+    cwd: Path, candidate: Path, pending: Path, backup: Path
+) -> tuple[Path, set[str]] | None:
+    """Materialize one-shot filters once in the base checkout. Their clean
+    conversion can discard independent edits and smudging again can produce
+    different bytes. Leave long-running process filters to Git."""
+    try:
+        config = run(
+            ["config", "-z", "--get-regexp", r"^filter\..*\.(process|smudge)$"], cwd
+        )
+    except GitError:
+        return None  # No configured drivers.
+    settings = dict(item.split("\n", 1) for item in config.split("\0") if "\n" in item)
+    active = {
+        key[7:-7]
+        for key, command in settings.items()
+        if command
+        and key.endswith(".smudge")
+        and not settings.get(key[:-7] + ".process")
+    }
+    if not active:
+        return None
+    folder = backup / "smudged"
+    drivers: set[str] = set()
+    with (backup / "names").open("rb") as names:
+        attrs = subprocess.run(
+            ["git", "-c", "attr.tree=HEAD", "check-attr", "-z", "--stdin", "filter"],
+            stdin=names,
+            cwd=cwd,
+            capture_output=True,
+            check=False,
+            env={**os.environ, "GIT_INDEX_FILE": str(pending)},
+        )
+    if attrs.returncode:
+        raise GitError(os.fsdecode(attrs.stderr))
+    for raw, _, value in itertools.batched(attrs.stdout.split(b"\0")[:-1], 3):
+        driver = os.fsdecode(value)
+        if driver not in active:
+            continue
+        path = Path(os.fsdecode(raw))
+        if (
+            not _parents_exist(candidate, path)
+            or (candidate / path).is_symlink()
+            or not (candidate / path).is_file()
+        ):
+            continue
+        name = path.as_posix()
+        output = folder / path
+        output.parent.mkdir(exist_ok=True, parents=True)
+        with output.open("xb") as target:
+            converted = subprocess.run(
+                [
+                    "git",
+                    "-c",
+                    "attr.tree=HEAD",
+                    "cat-file",
+                    "--filters",
+                    f"--path={name}",
+                    f"HEAD:{name}",
+                ],
+                stdout=target,
+                cwd=cwd,
+                stderr=subprocess.PIPE,
+                check=False,
+                env={**os.environ, "GIT_INDEX_FILE": str(pending)},
+            )
+        if converted.returncode:
+            output.unlink()
+            raise GitError(os.fsdecode(converted.stderr))
+        drivers.add(driver)
+    return (folder, drivers) if drivers else None
+
+
 def _digest(path: Path) -> bytes:
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").digest()
@@ -598,7 +693,11 @@ def _matches(here: Path, other: Path) -> bool:
 
 
 def _matches_checkout(
-    cwd: Path, candidate: Path, path: Path, index: Path | None = None
+    cwd: Path,
+    candidate: Path,
+    path: Path,
+    index: Path | None = None,
+    rendered: Path | None = None,
 ) -> bool:
     """An incomplete checkout has no published index. Check conversions in
     the base worktree. Otherwise the pending index records what
@@ -614,6 +713,8 @@ def _matches_checkout(
         or here.stat().st_mode != there.stat().st_mode
     ):
         return False
+    if rendered is not None and rendered.is_file():
+        return _digest(here) == _digest(rendered)
     if index is not None:
         return True
     # Incomplete read-tree kept the original index. Ask Git for the
@@ -624,21 +725,6 @@ def _matches_checkout(
     pending = run(
         ["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], cwd
     ).strip()
-    if filters == "driver":
-        # A smudge filter can produce unique bytes on each invocation. Let
-        # its clean filter verify the transformation. Untransformed bytes
-        # still need an exact checkout match (e.g. an editor removed a prefix).
-        name = path.as_posix()
-        raw = run(["hash-object", "--no-filters", "--", name], cwd).strip()
-        if raw != blob:
-            with contextlib.suppress(GitError):
-                cleaned = run(
-                    ["-c", "attr.tree=HEAD", "hash-object", "--", name],
-                    cwd,
-                    index=Path(pending),
-                )
-                if cleaned.strip() == blob:
-                    return True
     with tempfile.TemporaryFile() as output:
         filtered = subprocess.run(
             [
@@ -662,9 +748,7 @@ def _matches_checkout(
         )
 
 
-def _conversion(
-    cwd: Path, path: Path, here: Path
-) -> Literal["driver", "builtin"] | None:
+def _conversion(cwd: Path, path: Path, here: Path) -> bool:
     fields = run(
         [
             "-c",
@@ -686,23 +770,23 @@ def _conversion(
     for option in ("process", "smudge"):
         with contextlib.suppress(GitError):
             if run(["config", "--get", f"filter.{driver}.{option}"], cwd).strip():
-                return "driver"
+                return True
     inactive = {"unset", "unspecified"}
     if encoding not in inactive or ident not in inactive:
-        return "builtin"
+        return True
     if text == "unset":
-        return None
+        return False
     if text == "set" or legacy not in inactive or eol not in inactive:
-        return "builtin"
+        return True
     with here.open("rb") as source:
         if b"\0" in source.read(8000):
-            return None
+            return False
     if text == "auto":
-        return "builtin"
+        return True
     with contextlib.suppress(GitError):
         if run(["config", "--bool", "--get", "core.autocrlf"], cwd).strip() == "true":
-            return "builtin"
-    return None
+            return True
+    return False
 
 
 def _identity(path: Path) -> tuple[int, int, int, int, bytes]:
@@ -829,7 +913,9 @@ def _restore_paths(
             if _matches(here, backup / str(i)):
                 continue
             identity = _identity(here)
-            if _matches_checkout(cwd, candidate, path, index):
+            if _matches_checkout(
+                cwd, candidate, path, index, backup / "smudged" / path
+            ):
                 remove.append((path, identity))
             else:
                 problems[path] = "independent change"
