@@ -3839,3 +3839,35 @@ def test_no_op_squash_keeps_the_source_branch(
     assert git.head(root) == before
     assert git.resolve(ref, bare) == source
     assert "not deleted" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("source", ["local", "remote", "missing"])
+def test_a_tag_cannot_stand_in_for_the_source_branch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=source == "remote")
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    tip = git.head(tree)
+    monkeypatch.chdir(root)
+    branch = "feat-1-trips"
+    if source != "local":
+        git.run(["worktree", "remove", str(tree)], root)
+        git.run(["branch", "-D", branch], root)
+    git.run(["tag", branch], root)
+    git.run(["tag", f"refs/heads/{branch}"], root)
+    host = Files.at(root)
+
+    if source == "missing":
+        with pytest.raises(HostError, match="no branch"):
+            host.merge(2, "merge")
+        assert host.state(2) == "open"
+        assert host.issue(1).state == "open"
+        assert not git.holds(git.head(root), tip, root)
+    else:
+        host.merge(2, "merge")
+        assert git.holds(git.head(root), tip, root)
+        assert host.state(2) == "merged"
+        assert host.issue(1).state == "closed"
