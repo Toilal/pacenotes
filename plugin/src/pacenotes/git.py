@@ -419,6 +419,12 @@ def commits(start: str | None, end: str, cwd: Path) -> list[tuple[str, str]]:
     ]
 
 
+def oldest_including_boundary(start: str, end: str, cwd: Path) -> int:
+    """Earliest commit time in a nonempty range or among its excluded parents."""
+    listed = run(["rev-list", "--timestamp", "--boundary", f"{start}..{end}"], cwd)
+    return min(int(line.split()[0]) for line in listed.splitlines())
+
+
 def date_of(commit: str, cwd: Path) -> str:
     """When the commit was made, as ISO 8601."""
     return run(
