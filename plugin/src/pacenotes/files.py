@@ -1349,13 +1349,24 @@ def _check_offline_merge(
 
 
 def _merge_by(
-    method: str, head: str, message: Sequence[str], there: Path, disposable: bool
+    method: str,
+    head: str,
+    message: Sequence[str],
+    there: Path,
+    start: str,
+    local_base: str | None,
 ) -> None:
     """Merges `head` into the base checked out at `there`; a squash that stages
     nothing, the base holding all the branch brings, commits nothing."""
     # A checkout hook can generate ignored files in the temporary candidate.
     # Only the actual checkout needs protection from overwrites.
-    merge = ["merge"] if disposable else ["merge", "--no-overwrite-ignore"]
+    merge = ["merge"] if local_base is None else ["merge", "--no-overwrite-ignore"]
+    # A failed check must never trigger reset --merge in another writer's checkout.
+    try:
+        if (local_base and git.branch(there) != local_base) or git.head(there) != start:
+            raise HostError("checkout changed before the merge, run merge again")
+    except git.GitError as error:
+        raise HostError(f"cannot confirm the merge checkout: {error}") from None
     if method == "rebase":
         git.run([*merge, "--ff-only", "--quiet", head], there)
     elif method == "squash":
@@ -1378,7 +1389,7 @@ def _merged_by_git(
     subject: str,
     body: str,
     number: int,
-    checked_base: str | None,
+    checked_base: str | None = None,
 ) -> tuple[str, bool]:
     """With a remote, merge in isolation so a failed push needs no rollback.
     Publish first, then fast-forward the user's checkout to the exact commit.
@@ -1406,6 +1417,11 @@ def _merged_by_git(
         before = git.resolve(f"refs/heads/{base}", there)
         if git.branch(there) != base:
             raise HostError(f"{base} is no longer checked out at {there}")
+        start = target or before
+        if checked_base is not None and start != checked_base:
+            raise HostError(
+                "base branch changed since the behind check, run merge again"
+            )
         if target is not None:
             if not git.holds(target, before, root):
                 raise HostError(
@@ -1430,13 +1446,10 @@ def _merged_by_git(
         try:
             # A squash can succeed without creating a commit. Neither that
             # nor catching up with origin authorizes deleting a source branch.
-            start = git.head(working)
-            if checked_base is not None and start != checked_base:
-                raise HostError(
-                    "base branch changed since the behind check, run merge again"
+            if not candidate or not _holds(working, start, head, number):
+                _merge_by(
+                    method, head, message, working, start, None if candidate else base
                 )
-            if not _holds(working, start, head, number):
-                _merge_by(method, head, message, working, candidate is not None)
             merged = git.head(working) != start
         except git.GitError as error:
             if not candidate:

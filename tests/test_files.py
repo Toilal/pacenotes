@@ -4322,3 +4322,50 @@ def test_a_files_merge_rechecks_the_base_checked_by_behind(
     assert git.holds(git.head(root), newer, root)
     assert host.state(2) == "merged"
     assert host.issue(1).state == "closed"
+
+
+@pytest.mark.parametrize("method", ["merge", "squash"])
+def test_a_local_base_move_during_the_merge_is_preserved(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    host = Files.at(tree)
+    assert host.behind(2) == 0
+    original = files._merge_by
+    moved = ""
+
+    def advance(*args):
+        nonlocal moved
+        git.run(["commit", "--allow-empty", "-m", "New base"], root)
+        moved = git.head(root)
+        original(*args)
+
+    monkeypatch.setattr(files, "_merge_by", advance)
+    with pytest.raises(HostError, match="checkout changed"):
+        host.merge(2, method)
+    assert moved
+    assert git.head(root) == moved
+    assert not (root / "trips.txt").exists()
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+
+
+def test_an_offline_base_advance_cannot_skip_the_check_as_already_merged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    host = Files.at(tree)
+    assert host.behind(2) == 0
+    git.run(["merge", "--ff-only", git.head(tree)], root)
+    with pytest.raises(HostError, match="base branch changed"):
+        host.merge(2, "merge")
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+    assert host.behind(2) == 0
+    host.merge(2, "merge")
+    assert host.state(2) == "merged"
