@@ -1678,3 +1678,31 @@ def test_unreadable_draft_reply(
     assert [url for method, url, _ in fake_glab.calls if method == "PUT"] == (
         [path] if stage in ("ready", "empty_request") else [path, f"{path}/merge"]
     )
+
+
+@pytest.mark.parametrize("world", ["github", "gitlab"], indirect=True)
+@pytest.mark.parametrize("scenario", ["fork_first", "fork_only", "own_only"])
+def test_pr_selects_only_the_repository_branch(
+    world: World, scenario: str, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.issue(5, title="Trips")
+    world.settings(Settings("develop", frozenset({"merge"})))
+    if scenario != "own_only":
+        world.change_request(9, head="trips", from_fork=True, body="Fork", base="other")
+    if scenario != "fork_only":
+        world.change_request(10, head="trips", body="Own")
+    adapter = world.host()
+    monkeypatch.setattr(hosts, "find", lambda repo: adapter)
+    fake_git.on()
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("rev-parse", "HEAD", returns=f"{SHA}\n")
+
+    assert main(["pr", "5", "--title", "Updated"]) == 0
+    [write] = world.written()
+    if scenario == "fork_only":
+        assert write[:-1] == ("open change", "develop", "trips", "Updated")
+    else:
+        assert write[:-1] == ("edit change", 10, "Updated")
+        assert "Own" in write[-1]
+    assert "Fork" not in write[-1]
+    assert write[-1].endswith("Closes #5\n")

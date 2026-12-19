@@ -602,6 +602,8 @@ pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
 Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
 against the default branch, titled as the issue, its description on the
 [pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
+A pull request from a fork with the same branch name is ignored. If only a fork
+matches, the command opens a new draft for this repository’s branch.
 With the pull request open, pushes and updates its title or description when given, and
 adds a missing `Closes #NUMBER`: it reads the issue first, refuses one it cannot read
 and changes nothing then, and says that the pull request now also closes it. A closing
