@@ -504,8 +504,10 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                 paths = _save_paths(cwd, backup, before, commit)
                 ref = f"refs/heads/{base}"
                 run(["update-ref", ref, commit, before], cwd)
+                completed = False
                 try:
                     run(checkout, cwd, index=pending)
+                    completed = True
                     os.replace(pending, index)
                 except (GitError, OSError) as failure:
                     # The original index is still installed, but read-tree may
@@ -518,7 +520,7 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                         backup,
                         paths,
                         rollback=(ref, before, commit),
-                        index=pending,
+                        index=pending if completed else None,
                     )
                     if recovery:
                         raise GitError(
@@ -594,34 +596,19 @@ def _matches(here: Path, other: Path) -> bool:
 def _matches_checkout(
     cwd: Path, candidate: Path, path: Path, index: Path | None = None
 ) -> bool:
-    """Compare the exact bytes, link target and mode; a clean filter can
-    discard independent edits. Use this checkout's smudge filter if needed."""
-    here, there = cwd / path, candidate / path
+    """An incomplete checkout has no published index. Only recover files
+    matching the candidate byte for byte. Otherwise the index records what
+    Git wrote and _restore_paths checks its stat data after classification."""
     if not _parents_exist(candidate, path):
         return False
-    if here.is_symlink() or there.is_symlink():
+    here, there = cwd / path, candidate / path
+    if index is None or here.is_symlink() or there.is_symlink():
         return _matches(here, there)
-    if (
-        not here.is_file()
-        or not there.is_file()
-        or here.stat().st_mode != there.stat().st_mode
-    ):
-        return False
-    blob = run(["rev-parse", "--verify", f"HEAD:{path.as_posix()}"], candidate).strip()
-    with tempfile.TemporaryFile() as output:
-        filtered = subprocess.run(
-            ["git", "cat-file", "--filters", f"--path={path.as_posix()}", blob],
-            cwd=cwd,
-            stdout=output,
-            env={**os.environ, "GIT_INDEX_FILE": str(index)} if index else None,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-        output.seek(0)
-        return (
-            filtered.returncode == 0
-            and _digest(here) == hashlib.file_digest(output, "sha256").digest()
-        )
+    return (
+        here.is_file()
+        and there.is_file()
+        and here.stat().st_mode == there.stat().st_mode
+    )
 
 
 def _identity(path: Path) -> tuple[int, int, int, int, bytes]:
@@ -709,8 +696,40 @@ def _restore_paths(
                 problems[path] = "independent change"
         except (OSError, GitError) as error:
             problems[path] = str(error)
-    # Checkout filters can read HEAD. Finish every comparison against the
-    # published commit before restoring the ref or touching any files.
+    # read-tree recorded the files it installed, including worktree-specific
+    # conversions. Check metadata after taking identities so edits on either
+    # side of that read are detected without running filters again.
+    if index is not None and remove:
+        changed = backup / "changed"
+        try:
+            run(
+                [
+                    "-c",
+                    "core.trustctime=true",
+                    "-c",
+                    "core.checkStat=default",
+                    "--attr-source=HEAD",
+                    "diff-files",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--name-only",
+                    "-z",
+                    f"--output={changed}",
+                ],
+                cwd,
+                index=index,
+            )
+            edited = {
+                Path(os.fsdecode(name))
+                for name in changed.read_bytes().split(b"\0")
+                if name
+            }
+            for path, _ in remove:
+                if path in edited:
+                    problems[path] = "independent change"
+        except (GitError, OSError) as error:
+            for path, _ in remove:
+                problems[path] = str(error)
     if rollback:
         ref, before, commit = rollback
         if ref != f"refs/heads/{branch(cwd)}":
@@ -718,6 +737,8 @@ def _restore_paths(
         run(["update-ref", ref, before, commit], cwd)
     recovery = None
     for path, identity in remove:
+        if path in problems:
+            continue
         try:
             check_local_folder(cwd, (cwd / path).parent)
             if recovery is None:

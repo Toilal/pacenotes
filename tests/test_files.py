@@ -2640,20 +2640,39 @@ def test_publish_tracked_link_transition(
     assert not git.dirty(root)
 
 
-@pytest.mark.parametrize("source", ["constant", "commit", "index", "edit"])
+@pytest.mark.parametrize(
+    "source",
+    [
+        "constant",
+        "commit",
+        "index",
+        "contents",
+        "edit",
+        "attributes",
+        "autocrlf",
+        "driver",
+        "early",
+        "readonly",
+    ],
+)
 def test_restore_respects_worktree_specific_filters(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=True)
     git.run(["config", "extensions.worktreeConfig", "true"], root)
-    (root / ".gitattributes").write_text("report.txt filter=local\n")
+    driver = "unset" if source == "driver" else "local"
+    (root / ".gitattributes").write_text(
+        "report.txt text\n" if source == "autocrlf" else f"report.txt filter={driver}\n"
+    )
     (root / "report.txt").write_text("old\n")
-    git.run(["add", ".gitattributes", "report.txt"], root)
+    (root / "version").write_text("prior")
+    git.run(["add", ".gitattributes", "report.txt", "version"], root)
     git.run(["commit", "-m", "old"], root)
     git.run(["push", "origin", "main"], root)
     tree = tmp_path / "other"
     git.run(["worktree", "add", "-b", "other", str(tree)], root)
     (tree / "report.txt").write_text("new\n")
+    (tree / "version").write_text("next")
     git.run(["commit", "-am", "new"], tree)
     host = Files.at(tree)
     host.open_change_request("main", "other", "Update", "")
@@ -2664,12 +2683,15 @@ def test_restore_respects_worktree_specific_filters(
     def configure(args, cwd, **kwargs):
         if args[0] == "push":
             assert (cwd / "report.txt").read_text() == "new\n"
+            if source == "autocrlf":
+                git.run(["config", "--worktree", "core.autocrlf", "true"], root)
             git.run(
                 [
                     "config",
                     "--worktree",
-                    "filter.local.smudge",
+                    f"filter.{driver}.smudge",
                     {
+                        "contents": 'sed "s/^/$(git show :version):/"',
                         "commit": 'sed "s/^/$(git rev-parse HEAD):/"',
                         "index": 'sed "s/^/${GIT_INDEX_FILE##*/}:/"',
                     }.get(source, "sed 's/^/base:/'"),
@@ -2677,19 +2699,37 @@ def test_restore_respects_worktree_specific_filters(
                 root,
             )
             git.run(
-                ["config", "--worktree", "filter.local.clean", "sed 's/^[^:]*://'"],
+                ["config", "--worktree", f"filter.{driver}.clean", "sed 's/^[^:]*://'"],
                 root,
             )
-        return run(args, cwd, **kwargs)
+        result = run(args, cwd, **kwargs)
+        if (
+            source == "early"
+            and args[0] == "read-tree"
+            and "-u" in args
+            and "--dry-run" not in args
+            and cwd == root
+        ):
+            (root / "report.txt").write_text("new\n")
+        return result
 
     monkeypatch.setattr(git, "run", configure)
 
     def stop(src, dst):
         if dst == root / ".git/index":
-            prefix = {"commit": git.head(root), "index": "index.lock"}.get(
-                source, "base"
-            )
-            assert (root / "report.txt").read_text() == f"{prefix}:new\n"
+            prefix = {
+                "contents": "prior",
+                "commit": git.head(root),
+                "index": "index.lock",
+            }.get(source, "base")
+            if source == "autocrlf":
+                assert (root / "report.txt").read_bytes() == b"new\r\n"
+            elif source != "early":
+                assert (root / "report.txt").read_text() == f"{prefix}:new\n"
+            if source == "attributes":
+                (root / ".gitattributes").write_text("report.txt -filter\n")
+            if source == "readonly":
+                src.chmod(0o400)
             if source == "edit":
                 (root / "report.txt").write_text("new\n")
             raise PermissionError("locked")
@@ -2697,14 +2737,16 @@ def test_restore_respects_worktree_specific_filters(
 
     monkeypatch.setattr(os, "replace", stop)
     with pytest.raises(
-        HostError, match="independent change" if source == "edit" else "locked"
+        HostError,
+        match="independent change" if source in ("edit", "early") else "locked",
     ):
         host.merge(1, "merge")
-    if source == "edit":
+    if source in ("edit", "early"):
         assert (root / "report.txt").read_text() == "new\n"
         return
     assert (root / "report.txt").read_text() == "old\n"
-    assert not git.dirty(root)
+    if source != "attributes":
+        assert not git.dirty(root)
 
 
 def test_restore_continues_after_an_independent_file_blocks_a_directory(
@@ -2823,6 +2865,7 @@ def test_compare_checkout_streams_large_files(
 
     def stream(args, **kwargs):
         if args[:2] == ["git", "cat-file"]:
+            assert "--filters" not in args
             assert not kwargs.get("capture_output")
             assert kwargs["stdout"] != subprocess.PIPE
         return run(args, **kwargs)
