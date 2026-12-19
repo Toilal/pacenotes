@@ -50,7 +50,7 @@ MERGED_FIELDS = (
     "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
     "closingIssuesReferences,mergeCommit"
 )
-MERGED_LIMIT = "1000"
+MERGED_LIMIT = 1000
 ISSUE_PAGE = """
 query($owner:String!, $name:String!, $after:String, $states:[IssueState!]) {
   repository(owner:$owner, name:$name) {
@@ -667,8 +667,13 @@ class GitHub:
 
     def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
         listed = ["pr", "list", "--base", base, "--state", "merged"]
-        searched = ["--search", f"merged:>={since}", "--limit", MERGED_LIMIT]
+        searched = ["--search", f"merged:>={since}", "--limit", str(MERGED_LIMIT)]
         found = gh.run_json([*listed, *searched, "--json", MERGED_FIELDS], self.repo)
+        if len(found) >= MERGED_LIMIT:
+            raise HostError(
+                f"GitHub search reached the limit of {MERGED_LIMIT} merged PRs. "
+                "Results may be incomplete. Use --since REF to review a shorter range."
+            )
         return [change_request_of(item) for item in found]
 
     def state(self, number: int) -> str:
