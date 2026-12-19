@@ -1292,9 +1292,12 @@ def _merged_by_git(
             )
         working = candidate or there
         try:
-            merged = not _holds(working, "HEAD", head, number)
-            if merged:
+            # A squash can succeed without creating a commit. Neither that
+            # nor catching up with origin authorizes deleting a source branch.
+            start = git.head(working)
+            if not _holds(working, start, head, number):
                 _merge_by(method, head, message, working)
+            merged = git.head(working) != start
         except git.GitError as error:
             if not candidate:
                 with contextlib.suppress(git.GitError):

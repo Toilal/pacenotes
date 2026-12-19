@@ -3817,3 +3817,25 @@ def test_cleanup_preserves_new_remote_work(
     assert newer
     assert git.resolve(ref, bare) == newer
     assert "not deleted" in capsys.readouterr().out
+
+
+def test_no_op_squash_keeps_the_source_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare = tmp_path / "origin.git"
+    ref = "refs/heads/feat-1-trips"
+    source = git.head(tree)
+    # The base acquired the same changes independently, without the source commit.
+    git.run(["merge", "--squash", source], root)
+    git.run(["commit", "-m", "Independent change"], root)
+    git.run(["push", "origin", "main"], root)
+    before = git.head(root)
+
+    assert main(["merge", "1", "--method", "squash", "--force"]) == 0
+
+    assert git.head(root) == before
+    assert git.resolve(ref, bare) == source
+    assert "not deleted" in capsys.readouterr().out
