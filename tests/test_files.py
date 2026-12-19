@@ -3404,7 +3404,9 @@ def test_publication_materializes_each_smudge_once(
     assert not git.dirty(root)
 
 
-@pytest.mark.parametrize("event", ["reject", "partial", "edit", "success"])
+@pytest.mark.parametrize(
+    "event", ["reject", "partial", "edit", "success", "old-sparse"]
+)
 def test_partial_checkout_restores_variable_process_filter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
 ) -> None:
@@ -3418,7 +3420,7 @@ def test_partial_checkout_restores_variable_process_filter(
     tree = tmp_path / "other"
     git.run(["worktree", "add", "-b", "other", str(tree)], root)
     (tree / "report").write_text("new\n")
-    (tree / "z").write_text(event)
+    (tree / "z").write_text("reject" if event == "old-sparse" else event)
     git.run(["add", "report", "z"], tree)
     git.run(["commit", "-m", "new"], tree)
     # A Git protocol v2 filter: a fresh process writes different bytes.
@@ -3465,6 +3467,8 @@ while True:
 
     def enable(args, cwd, **kwargs):
         if args[0] == "push":
+            if event == "old-sparse":
+                run(["sparse-checkout", "set", "--cone", ".pacenotes"], root)
             run(
                 [
                     "config",
@@ -3477,6 +3481,14 @@ while True:
             run(["config", "--worktree", "filter.local.required", "true"], root)
         return run(args, cwd, **kwargs)
 
+    subprocess_run = subprocess.run
+
+    def older_git(args, **kwargs):
+        if event == "old-sparse" and "check-rules" in args:
+            return subprocess.CompletedProcess(args, 129)
+        return subprocess_run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", older_git)
     monkeypatch.setattr(git, "run", enable)
     host = Files.at(tree)
     host.open_change_request("main", "other", "Update", "")
