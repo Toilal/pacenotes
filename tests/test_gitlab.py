@@ -144,13 +144,46 @@ def test_another_refusal_of_a_label_is_said(fake_glab: FakeGlab) -> None:
         GitLab("o/r", "gitlab.com").put_label(Label("size:S", "c2e0c6", ""))
 
 
+@pytest.mark.parametrize("project", [1, 2])
+def test_checks_read_jobs_and_bridges_in_the_pipeline_project(
+    fake_glab: FakeGlab, project: int
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips", from_fork=True)
+    world.checks(9, Check("wrong project", "failed"))
+    world.requests[9]["head_pipeline"]["project_id"] = project
+    if project == 1:
+        world.requests[9]["head_pipeline"].update(
+            sha=MERGED, ref="refs/merge-requests/9/merge"
+        )
+        fake_glab.on(
+            "GET",
+            f"projects/1/repository/commits/{MERGED}",
+            returns={"parent_ids": [HEAD_SHA]},
+        )
+    path = f"projects/{project}/pipelines/90"
+    fake_glab.on(
+        "GET", f"{path}/jobs", returns=[{"name": "tests", "status": "success"}]
+    )
+    fake_glab.on(
+        "GET", f"{path}/bridges", returns=[{"name": "child", "status": "failed"}]
+    )
+
+    assert world.host().checks(9) == [
+        Check("tests", "passed"),
+        Check("child", "failed"),
+    ]
+    assert len(fake_glab.hostnames) == 1
+
+
 def test_a_pipeline_of_an_older_commit_is_no_check(fake_glab: FakeGlab) -> None:
     world = GitLabWorld(fake_glab)
     world.change_request(9, head="trips")
     world.checks(9, Check("tests", "passed"))
-    world.requests[9]["head_pipeline"]["sha"] = SHA
+    world.requests[9]["head_pipeline"].update(sha=SHA, project_id=2)
 
     assert world.host().checks(9) is None
+    assert all("/pipelines/" not in path for _, path, _ in fake_glab.calls)
 
 
 @pytest.mark.parametrize(

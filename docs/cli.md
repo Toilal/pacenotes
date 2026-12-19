@@ -774,6 +774,8 @@ its merge request's pipeline for that commit, a trigger job standing as its down
 pipeline once it has one, as GitLab reports that pipeline's status), its state,
 `passed`, `failed`, `pending`, `skipped` or `blocked` (it waits on someone to start it,
 as a manual job that the pipeline needs), and its link, then how many and what is left.
+GitLab jobs and trigger jobs are read from the project running the pipeline, which
+can be the contributor’s fork.
 Exits 0 only when there are checks and none failed, is pending nor blocked: no check on
 that commit yet is not green. `--watch` waits until none is pending, and for the first check up to five
 minutes: none by then and no CI seen on the pull request, the repository runs none, and

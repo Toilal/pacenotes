@@ -822,12 +822,14 @@ class GitLab:
         pipeline = item.get("head_pipeline") or {}
         if not pipeline:
             return []
-        if not self._on_last_commit(number, item, pipeline):
+        project = pipeline.get("project_id")
+        owner = GitLab(str(project), self.hostname) if project else self
+        if not owner._on_last_commit(number, item, pipeline):
             return None
         held = pipeline.get("status") == "manual"
         path = f"pipelines/{pipeline['id']}"
-        jobs = self._pages(f"{path}/jobs")
-        bridges = self._pages(f"{path}/bridges")
+        jobs = owner._pages(f"{path}/jobs")
+        bridges = owner._pages(f"{path}/bridges")
         if not jobs and not bridges:
             url = str(pipeline.get("web_url") or "")
             return [Check("pipeline", _state(pipeline, held=False), url)]
