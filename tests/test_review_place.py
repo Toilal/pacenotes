@@ -849,6 +849,19 @@ def test_show_ends_with_the_step_of_the_first_case_that_holds(
     }
 
 
+@pytest.mark.parametrize("other", [NIT, {**BUG, "pre_existing": True}])
+def test_show_settles_open_findings_before_reviewing_a_fix(
+    host: Host, capsys: pytest.CaptureFixture[str], other: dict[str, Any]
+) -> None:
+    host.status, host.acceptance = "doing", VERIFIED
+    host.put("pull/9", _fixed(_review([BUG, other])))
+
+    assert main(["show", "7"]) == 0
+    assert capsys.readouterr().out.endswith("\nnext: review, F2 to settle\n")
+    assert main(["show", "7", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["next"]["why"] == "F2 to settle"
+
+
 def test_show_cannot_tell_the_step_when_the_review_cannot_be_read(
     host: Host, capsys: pytest.CaptureFixture[str]
 ) -> None:
