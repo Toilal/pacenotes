@@ -37,30 +37,13 @@ def run(
     *,
     hooks: bool = True,
     index: Path | None = None,
-    conversions: tuple[Path, set[str]] | None = None,
 ) -> str:
     """Runs git; without `hooks`, none of the repository's hooks runs."""
     options = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
-    env = os.environ.copy() if index or conversions else None
-    if index and env is not None:
-        env["GIT_INDEX_FILE"] = str(index)
-    if conversions and env is not None:
-        folder, drivers = conversions
-        env["PACENOTES_CHECKOUT"] = folder.as_posix()
-        for driver in drivers:
-            # Git quotes %f for its own shell. No user command is interpolated.
-            options.extend(
-                [
-                    "-c",
-                    f'filter.{driver}.smudge=cat "$PACENOTES_CHECKOUT"/%f',
-                    "-c",
-                    f"filter.{driver}.required=true",
-                ]
-            )
     done = subprocess.run(
         ["git", *options, *args],
         cwd=cwd,
-        env=env or None,
+        env={**os.environ, "GIT_INDEX_FILE": str(index)} if index else None,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -531,8 +514,11 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                 run(["update-ref", ref, commit, before], cwd)
                 completed = False
                 try:
-                    conversions = _prepare_smudges(cwd, candidate, pending, backup)
-                    run(checkout, cwd, index=pending, conversions=conversions)
+                    with contextlib.ExitStack() as stack:
+                        prepared = _prepare_smudges(
+                            cwd, candidate, pending, backup, stack
+                        )
+                        _install_checkout(cwd, checkout, pending, backup, prepared)
                     completed = True
                     os.replace(pending, index)
                 except (GitError, OSError) as failure:
@@ -599,29 +585,20 @@ def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]
 
 
 def _prepare_smudges(
-    cwd: Path, candidate: Path, pending: Path, backup: Path
-) -> tuple[Path, set[str]] | None:
-    """Materialize one-shot filters once in the base checkout. Their clean
-    conversion can discard independent edits and smudging again can produce
-    different bytes. Leave long-running process filters to Git."""
+    cwd: Path, candidate: Path, pending: Path, backup: Path, stack: contextlib.ExitStack
+) -> dict[Path, Path]:
+    """Materialize each filtered file once on its destination volume. Keep
+    only a digest for rollback, as clean can discard independent edits and
+    smudging again can produce different bytes."""
     try:
         config = run(
             ["config", "-z", "--get-regexp", r"^filter\..*\.(process|smudge)$"], cwd
         )
     except GitError:
-        return None  # No configured drivers.
+        return {}  # No configured drivers.
     settings = dict(item.split("\n", 1) for item in config.split("\0") if "\n" in item)
-    active = {
-        key[7:-7]
-        for key, command in settings.items()
-        if command
-        and key.endswith(".smudge")
-        and not settings.get(key[:-7] + ".process")
-    }
-    if not active:
-        return None
-    folder = backup / "smudged"
-    drivers: set[str] = set()
+    active = {key[7:].rsplit(".", 1)[0] for key, command in settings.items() if command}
+    prepared: dict[Path, Path] = {}
     with (backup / "names").open("rb") as names:
         attrs = subprocess.run(
             ["git", "-c", "attr.tree=HEAD", "check-attr", "-z", "--stdin", "filter"],
@@ -645,8 +622,17 @@ def _prepare_smudges(
         ):
             continue
         name = path.as_posix()
-        output = folder / path
-        output.parent.mkdir(exist_ok=True, parents=True)
+        # Select the deepest existing parent without traversing links,
+        # including when checkout replaces a file with a directory.
+        parent = cwd
+        for part in path.parts[:-1]:
+            child = parent / part
+            if child.is_symlink() or child.is_junction() or not child.is_dir():
+                break
+            parent = child
+        folder = _private_recovery(parent)
+        stack.callback(shutil.rmtree, folder)
+        output = folder / "converted"
         with output.open("xb") as target:
             converted = subprocess.run(
                 [
@@ -667,8 +653,44 @@ def _prepare_smudges(
         if converted.returncode:
             output.unlink()
             raise GitError(os.fsdecode(converted.stderr))
-        drivers.add(driver)
-    return (folder, drivers) if drivers else None
+        shutil.copymode(candidate / path, output)
+        digest = backup / "smudged" / path
+        digest.parent.mkdir(exist_ok=True, parents=True)
+        digest.write_bytes(_digest(output))
+        prepared[path] = output
+    return prepared
+
+
+def _install_checkout(
+    cwd: Path,
+    checkout: list[str],
+    pending: Path,
+    backup: Path,
+    prepared: dict[Path, Path],
+) -> None:
+    if not prepared:
+        run(checkout, cwd, index=pending)
+        return
+    # Let Git remove the previous files and handle directory transitions.
+    # Excluding the prepared paths prevents read-tree from running their
+    # filters a second time. Install them exclusively before updating the index.
+    commit = checkout[-1]
+    reduced = backup / "reduced"
+    run(["read-tree", commit], cwd, index=reduced)
+    for path in prepared:
+        run(
+            ["update-index", "--force-remove", "--", path.as_posix()],
+            cwd,
+            index=reduced,
+        )
+    tree = run(["write-tree"], cwd, index=reduced).strip()
+    run([*checkout[:-1], tree], cwd, index=pending)
+    for path, output in prepared.items():
+        here = cwd / path
+        check_local_folder(cwd, here.parent)
+        here.parent.mkdir(exist_ok=True, parents=True)
+        _rename_exclusive(output, here)
+    run(["read-tree", "-m", tree, commit], cwd, index=pending)
 
 
 def _digest(path: Path) -> bytes:
@@ -714,7 +736,7 @@ def _matches_checkout(
     ):
         return False
     if rendered is not None and rendered.is_file():
-        return _digest(here) == _digest(rendered)
+        return _digest(here) == rendered.read_bytes()
     if index is not None:
         return True
     # Incomplete read-tree kept the original index. Ask Git for the
@@ -951,7 +973,7 @@ def _restore_paths(
                 if name
             }
             for path, _ in remove:
-                if path in edited:
+                if path in edited and not (backup / "smudged" / path).is_file():
                     problems[path] = "independent change"
         except (GitError, OSError) as error:
             for path, _ in remove:

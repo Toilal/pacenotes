@@ -3335,19 +3335,33 @@ def test_restore_no_links_never_copies_into_the_final_file(
     assert not list(tmp_path.glob(".pacenotes-recovery-*"))
 
 
+@pytest.mark.parametrize("case", ["ordinary", "full", "file-to-dir", "dir-to-file"])
 def test_publication_materializes_each_smudge_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=True)
     git.run(["config", "extensions.worktreeConfig", "true"], root)
     (root / ".gitattributes").write_text("*.txt filter=local\n")
+    if case == "file-to-dir":
+        (root / "nested").write_text("before")
+        git.run(["add", "nested"], root)
+    elif case == "dir-to-file":
+        (root / "entry.txt").mkdir()
+        (root / "entry.txt" / "old").write_text("before")
+        git.run(["add", "entry.txt"], root)
     git.run(["add", ".gitattributes"], root)
     git.run(["commit", "-m", "attributes"], root)
     git.run(["push", "origin", "main"], root)
     tree = tmp_path / "other"
     git.run(["worktree", "add", "-b", "other", str(tree)], root)
     name = "nested/a '$(echo hi)'.txt"
-    (tree / "nested").mkdir()
+    if case == "file-to-dir":
+        git.run(["rm", "nested"], tree)
+    if case == "dir-to-file":
+        name = "entry.txt"
+        git.run(["rm", "-r", name], tree)
+    else:
+        (tree / "nested").mkdir()
     (tree / name).write_text("new\n")
     git.run(["add", name], tree)
     git.run(["commit", "-m", "new"], tree)
@@ -3363,7 +3377,124 @@ def test_publication_materializes_each_smudge_once(
     git.run(["config", "--worktree", "filter.local.clean", "sed 's/^base://'"], root)
     host = Files.at(tree)
     host.open_change_request("main", "other", "Update", "")
+    run = subprocess.run
+
+    def restrict(args, **kwargs):
+        if case == "full" and "cat-file" in args and "--filters" in args:
+            output = kwargs["stdout"]
+            if not isinstance(output.name, int) and not Path(
+                output.name
+            ).is_relative_to(root):
+                raise OSError(errno.ENOSPC, "temporary volume full")
+        return run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", restrict)
     host.merge(1, "merge")
     assert (root / name).read_text() == "base:new\n"
     assert (root / ".git/calls").read_text() == name + "\n"
+    assert not git.dirty(root)
+
+
+@pytest.mark.parametrize("event", ["reject", "partial", "edit", "success"])
+def test_partial_checkout_restores_variable_process_filter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    (root / ".gitattributes").write_text("report filter=local\nz filter=local\n")
+    (root / "report").write_text("old\n")
+    git.run(["add", ".gitattributes", "report"], root)
+    git.run(["commit", "-m", "original"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "report").write_text("new\n")
+    (tree / "z").write_text(event)
+    git.run(["add", "report", "z"], tree)
+    git.run(["commit", "-m", "new"], tree)
+    # A Git protocol v2 filter: a fresh process writes different bytes.
+    (root / ".git/process.py").write_text(r"""
+import os
+import sys
+
+def read():
+    result = []
+    while True:
+        header = sys.stdin.buffer.read(4)
+        if not header:
+            sys.exit(0)
+        size = int(header, 16)
+        if not size:
+            return result
+        result.append(sys.stdin.buffer.read(size - 4))
+
+def send(*lines):
+    for line in lines:
+        sys.stdout.buffer.write(b"%04x" % (len(line) + 4) + line)
+    sys.stdout.buffer.write(b"0000")
+    sys.stdout.buffer.flush()
+
+read()
+send(b"git-filter-server\n", b"version=2\n")
+read()
+send(b"capability=clean\n", b"capability=smudge\n")
+while True:
+    header = read()
+    data = b"".join(read())
+    if b"command=clean\n" in header:
+        data = data.split(b":", 1)[-1]
+    elif data == b"reject":
+        send(b"status=error\n")
+        continue
+    else:
+        data = str(os.getpid()).encode() + b":" + data
+    send(b"status=success\n")
+    send(data)
+    send()
+""")
+    run = git.run
+
+    def enable(args, cwd, **kwargs):
+        if args[0] == "push":
+            run(
+                [
+                    "config",
+                    "--worktree",
+                    "filter.local.process",
+                    f'"{sys.executable}" .git/process.py',
+                ],
+                root,
+            )
+            run(["config", "--worktree", "filter.local.required", "true"], root)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", enable)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    if event == "success":
+        host.merge(1, "merge")
+        assert (root / "report").read_text().endswith(":new\n")
+        assert (root / "z").read_text().endswith(":success")
+        assert not git.dirty(root)
+        return
+    install = git._rename_exclusive
+
+    def interrupt(source, destination):
+        if destination == root / "z":
+            assert (root / "report").read_text().endswith(":new\n")
+            if event == "edit":
+                (root / "report").write_text("edited:new\n")
+            raise OSError("interrupted")
+        install(source, destination)
+
+    monkeypatch.setattr(git, "_rename_exclusive", interrupt)
+    with pytest.raises(
+        HostError, match="independent change" if event == "edit" else "pushed"
+    ):
+        host.merge(1, "merge")
+    assert not (root / "z").exists()
+    if event == "edit":
+        assert (root / "report").read_text() == "edited:new\n"
+        return
+    assert (root / "report").read_text() == "old\n"
     assert not git.dirty(root)
