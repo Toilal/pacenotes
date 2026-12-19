@@ -96,6 +96,7 @@ def test_the_range_starts_where_since_says(
     found = _shipped(capsys, "--since", "main")
 
     assert found["start"] == first
+    assert f"{first}...{git.head(root)}" in str(found["native_review"])
     assert _subjects(found) == ["three", "two"]
 
 
@@ -114,7 +115,7 @@ def test_with_no_release_the_whole_history_is_read(
 
     out = capsys.readouterr().out
     assert "since the first commit: no release tag, the whole history" in out
-    assert f"`{first}...{end}`" in out
+    assert f"`{end}`" in out
     assert "  " + first[:12] + " one" in out
 
 
@@ -375,7 +376,7 @@ def test_with_no_release_the_review_starts_at_the_root_whatever_the_dates(
 ) -> None:
     root = _repository(tmp_path, monkeypatch, fake_gh)
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-02-01T12:00:00Z")
-    first = _commit(root, "one")
+    _commit(root, "one")
     git.run(["switch", "--quiet", "-c", "aside"], root)
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2020-01-01T12:00:00Z")
     (root / "g.txt").write_text("older", encoding="utf-8")
@@ -388,9 +389,8 @@ def test_with_no_release_the_review_starts_at_the_root_whatever_the_dates(
 
     found = _shipped(capsys)
 
-    assert str(found["native_review"]).startswith(
-        f'the `code-review` skill, args "medium {first}...'
-    )
+    span = str(found["native_review"]).split('"')[1].split()[-1]
+    assert git.run(["diff", "--name-only", span], root).split() == ["f.txt", "g.txt"]
 
 
 def test_a_local_tag_origin_moved_leaves_the_local_tags_read(
@@ -463,6 +463,49 @@ def test_reading_the_range_changes_nothing_on_the_host_nor_in_the_checkout(
     }
     assert git.run(["status", "--porcelain"], root) == ""
     assert git.run(["show-ref"], root) == refs
+
+
+@pytest.mark.parametrize("assistant", ["codex", "claude"])
+@pytest.mark.parametrize("more", [False, True])
+def test_first_review_includes_the_initial_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    assistant: str,
+    more: bool,
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    (root / "initial").write_text("kept")
+    git.run(["add", "initial"], root)
+    _commit(root, "first")
+    if more:
+        _commit(root, "second")
+    refs = git.run(["show-ref"], root)
+    (root / "initial").write_text("pending")
+    git.run(["add", "initial"], root)
+    staged = git.run(["write-tree"], root)
+
+    assert main(["--assistant", assistant, "prerelease", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    native = report["native_review"]
+    if assistant == "codex":
+        target = native.split("--commit ")[1].split()[0]
+        comparison = [target + "^", target]
+    else:
+        span = native.split('"')[1].split()[-1]
+        comparison = [span]
+        target = span.split("...")[1]
+    assert git.run(["diff", "--name-only", *comparison], root).split() == [
+        "f.txt",
+        "initial",
+    ]
+    assert git.run(["diff", target, "HEAD"], root) == ""
+    assert report["end"] == git.head(root)
+    assert report["start"] is None
+    assert git.run(["show-ref"], root) == refs
+    assert git.run(["write-tree"], root) == staged
+    assert (root / "initial").read_text() == "pending"
 
 
 @pytest.mark.parametrize("count", [999, 1000])
