@@ -4,6 +4,7 @@ pull request's branch pushed from it."""
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import errno
 import hashlib
 import os
@@ -11,6 +12,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Sequence
@@ -753,34 +755,55 @@ def _restore_missing(saved: Path, here: Path) -> None:
     if saved.is_symlink():
         os.symlink(os.readlink(saved), here)
         return
-    with tempfile.TemporaryDirectory(dir=here.parent) as folder:
-        copy = Path(folder) / "original"
+    folder = _private_recovery(here.parent)
+    retained = False
+    try:
+        copy = folder / "original"
         with saved.open("rb") as source, copy.open("xb") as target:
             shutil.copyfileobj(source, target)
         shutil.copystat(saved, copy)
-        if os.name == "nt":
-            # Windows rename is atomic and refuses an existing destination.
-            copy.rename(here)
-            return
-        try:
-            os.link(copy, here)
-            return
-        except OSError as error:
-            if error.errno not in (errno.ENOTSUP, errno.EPERM, errno.ENOSYS):
-                raise
-        # A volume without links cannot publish via link. Reserve the name
-        # exclusively and grant access only after the data is complete.
-        fd = os.open(here, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0)
-        with os.fdopen(fd, "wb") as target:
+        if os.name != "nt":
             try:
-                with copy.open("rb") as source:
-                    shutil.copyfileobj(source, target)
-                target.flush()
-                os.fchmod(fd, stat.S_IMODE(saved.stat().st_mode))
-            except OSError:
-                if os.path.samestat(here.lstat(), os.fstat(fd)):
-                    here.unlink()
+                os.link(copy, here)
+                return
+            except FileExistsError:
                 raise
+            except OSError:
+                # The filesystem may support rename even when it cannot
+                # allocate a hard link. Never copy into the final name.
+                pass
+        try:
+            _rename_exclusive(copy, here)
+        except FileExistsError:
+            raise
+        except OSError as error:
+            retained = True
+            raise OSError(
+                f"{error}. Original file not installed; original retained at {copy}"
+            ) from error
+    finally:
+        if not retained:
+            shutil.rmtree(folder)
+
+
+def _rename_exclusive(source: Path, destination: Path) -> None:
+    """Publish the complete private copy without replacing any concurrent save."""
+    if os.name == "nt":
+        # Windows rename is atomic and refuses an existing destination.
+        source.rename(destination)
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+    src, dst = os.fsencode(source), os.fsencode(destination)
+    if sys.platform == "linux" and hasattr(libc, "renameat2"):
+        # AT_FDCWD, RENAME_NOREPLACE
+        result = libc.renameat2(-100, src, -100, dst, 1)
+    elif sys.platform == "darwin" and hasattr(libc, "renamex_np"):
+        result = libc.renamex_np(src, dst, 4)  # RENAME_EXCL
+    else:
+        raise OSError(errno.ENOTSUP, "exclusive rename unavailable")
+    if result:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), destination)
 
 
 def _restore_paths(
