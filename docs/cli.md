@@ -624,9 +624,10 @@ would take what follows it for code or a comment.
 
 It ends with where the description stands: none yet, up to date, or the commits made
 since it was written, neither the merges nor what they brought from the base branch. The
-commit it was written at is in a comment the host does not show, set by `--fill` and
-`--body`; when the branch no longer has it, all the branch's commits are given. Sections
-left empty are named.
+hidden comment set by `--fill` and `--body` holds the full SHA-1 or SHA-256 commit ID.
+Updating the description replaces any duplicate leading markers. When the branch
+no longer has that commit, all the branch's commits are given. Sections left empty
+are named.
 
 ```
 pacenotes review NUMBER [--json]
