@@ -842,8 +842,8 @@ on the base branch.
 pacenotes prerelease [--since REF] [--json]
 ```
 
-Reads what the next release ships, and changes nothing but what a fetch of origin
-brings, its tags and the default branch: the commits of that branch from the last
+Reads what the next release ships. It fetches origin’s tags and default branch
+and lists the commits of that branch from the last
 release to its head. The last release is the highest tag `vX.Y.Z` or `X.Y.Z` the branch
 holds, ordered as versions (`v1.10.0` above `v1.9.0`), a pre-release such as
 `v2.0.0-rc.1` left out, the local tags when origin's cannot be fetched (one of them
@@ -862,7 +862,12 @@ after its start), the issues each closes with their acceptance criteria (how man
 verified, the deferred ones with where and when to check them, the pending ones), and
 the native review to run on the range: Claude Code's `code-review` skill with args
 `LEVEL START...END`, or `codex review --base START`, which reads the checkout, so it
-says when the checkout is not at the branch's head. `prerelease.native.level` and
+says when the checkout is not at the branch's head. For a first release without a
+baseline, Git stores two unreferenced commits locally, an empty parent and a snapshot
+of the shipped tree. Claude Code compares the pair and Codex uses `--commit` on the
+snapshot, including files unchanged since the initial commit. No branch, tag, index
+or working file is changed by this comparison. Git can garbage-collect the objects.
+`prerelease.native.level` and
 `prerelease.native.model` set its level and model ([configuration](configuration.md)).
 `--json` prints it for the `prerelease` skill.
 

@@ -178,8 +178,12 @@ def indexed(path: str, cwd: Path) -> bytes:
 
 def blob_id(data: bytes, cwd: Path) -> str:
     """The id of the blob of these bytes, as they are."""
+    return _hash_object(data, cwd, "--no-filters")
+
+
+def _hash_object(data: bytes, cwd: Path, *options: str) -> str:
     done = subprocess.run(
-        ["git", "hash-object", "--no-filters", "--stdin"],
+        ["git", "hash-object", *options, "--stdin"],
         cwd=cwd,
         input=data,
         capture_output=True,
@@ -391,6 +395,22 @@ def last_release(ref: str, cwd: Path) -> str | None:
 
 def _version(tag: str) -> tuple[int, ...]:
     return tuple(int(part) for part in tag.removeprefix("v").split("."))
+
+
+def first_review(ref: str, cwd: Path) -> tuple[str, str]:
+    """Two unreferenced commits for a parent-to-child diff of the entire tree.
+    A standalone empty base has no merge base with HEAD. Fixed metadata keeps
+    repeated reads identical and requires no configured author or signing key."""
+    identity = "Pacenotes <pacenotes@example.invalid> 0 +0000"
+    metadata = f"author {identity}\ncommitter {identity}\n\nFirst release review\n"
+
+    def snapshot(headers: str) -> str:
+        return _hash_object((headers + metadata).encode(), cwd, "-w", "-t", "commit")
+
+    empty = _hash_object(b"", cwd, "-w", "-t", "tree")
+    base = snapshot(f"tree {empty}\n")
+    tree = run(["rev-parse", f"{ref}^{{tree}}"], cwd).strip()
+    return base, snapshot(f"tree {tree}\nparent {base}\n")
 
 
 def first_commit(ref: str, cwd: Path) -> str:

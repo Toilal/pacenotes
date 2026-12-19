@@ -29,8 +29,7 @@ class Range:
     since: str
     commits: list[tuple[str, str]]
     first: str
-    """The commit the review's diff starts at: the root of the history when no release
-    came before."""
+    """The date anchor for finding merged requests."""
 
 
 @dataclass
@@ -132,8 +131,18 @@ def run(args: argparse.Namespace, host: Host) -> int:
     lacks = CHANGE_REQUESTS in host.lacks
     requests = [] if lacks else _merged(host, shipped, root)
     issues = _shipped(host, requests)
+    base, tip = (
+        (shipped.start, shipped.end)
+        if shipped.start
+        else git.first_review(shipped.end, root)
+    )
     native = native_review(
-        config, args.assistant, level, f"{shipped.first}...{shipped.end}", MODEL
+        config,
+        args.assistant,
+        level,
+        f"{base}...{tip}",
+        MODEL,
+        single_commit=shipped.start is None,
     )
     at_head = git.head(root) == shipped.end
     if args.json:
@@ -193,9 +202,10 @@ def _print(
     lacks: bool,
 ) -> None:
     whole = "" if shipped.start else ", the whole history"
+    span = f"{shipped.start}...{shipped.end}" if shipped.start else shipped.end
     print(
         f"The next release ships {len(shipped.commits)} commit(s) of {shipped.base}, "
-        f"since {shipped.since}{whole}: `{shipped.first}...{shipped.end}`"
+        f"since {shipped.since}{whole}: `{span}`"
     )
     for sha, told in shipped.commits:
         print(f"  {sha[:12]} {told}")
