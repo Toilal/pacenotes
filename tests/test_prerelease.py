@@ -485,22 +485,19 @@ def test_first_review_includes_the_initial_files(
     (root / "initial").write_text("pending")
     git.run(["add", "initial"], root)
     staged = git.run(["write-tree"], root)
+    objects = git.run(["count-objects"], root)
 
     assert main(["--assistant", assistant, "prerelease", "--json"]) == 0
     report = json.loads(capsys.readouterr().out)
+    assert git.run(["count-objects"], root) == objects
     native = report["native_review"]
     if assistant == "codex":
-        target = native.split("--commit ")[1].split()[0]
-        comparison = [target + "^", target]
+        assert "--base" not in native
+        span = native.split("git diff ")[1].split("'")[0]
     else:
         span = native.split('"')[1].split()[-1]
-        comparison = [span]
-        target = span.split("...")[1]
-    assert git.run(["diff", "--name-only", *comparison], root).split() == [
-        "f.txt",
-        "initial",
-    ]
-    assert git.run(["diff", target, "HEAD"], root) == ""
+    assert git.run(["diff", "--name-only", span], root).split() == ["f.txt", "initial"]
+    assert span.endswith(".." + git.head(root))
     assert report["end"] == git.head(root)
     assert report["start"] is None
     assert git.run(["show-ref"], root) == refs

@@ -397,20 +397,10 @@ def _version(tag: str) -> tuple[int, ...]:
     return tuple(int(part) for part in tag.removeprefix("v").split("."))
 
 
-def first_review(ref: str, cwd: Path) -> tuple[str, str]:
-    """Two unreferenced commits for a parent-to-child diff of the entire tree.
-    A standalone empty base has no merge base with HEAD. Fixed metadata keeps
-    repeated reads identical and requires no configured author or signing key."""
-    identity = "Pacenotes <pacenotes@example.invalid> 0 +0000"
-    metadata = f"author {identity}\ncommitter {identity}\n\nFirst release review\n"
-
-    def snapshot(headers: str) -> str:
-        return _hash_object((headers + metadata).encode(), cwd, "-w", "-t", "commit")
-
-    empty = _hash_object(b"", cwd, "-w", "-t", "tree")
-    base = snapshot(f"tree {empty}\n")
-    tree = run(["rev-parse", f"{ref}^{{tree}}"], cwd).strip()
-    return base, snapshot(f"tree {tree}\nparent {base}\n")
+def empty_tree(cwd: Path) -> str:
+    """Git knows the empty tree without storing it. Ask for its id in this
+    repository's object format, which can be SHA-1 or SHA-256."""
+    return _hash_object(b"", cwd, "-t", "tree")
 
 
 def first_commit(ref: str, cwd: Path) -> str:
