@@ -852,32 +852,25 @@ def _restore_paths(
         if ref != f"refs/heads/{branch(cwd)}":
             raise GitError("checkout changed during publication")
         run(["update-ref", ref, before, commit], cwd)
-    # A checkout can span mounts. Keep the primary destination and fall
-    # back per directory so a later EXDEV never discards earlier files.
-    primary = None
-    local: dict[Path, Path] = {}
+    folders: dict[Path, Path] = {}
+    common = None
     for path, identity in remove:
         if path in problems:
             continue
         try:
-            here = cwd / path
-            check_local_folder(cwd, here.parent)
-            if primary is None:
-                if rollback:
-                    common = run(
-                        ["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd
-                    ).strip()
-                    primary = Path(
-                        tempfile.mkdtemp(prefix="pacenotes-recovery-", dir=common)
+            check_local_folder(cwd, (cwd / path).parent)
+            if rollback:
+                if common is None:
+                    common = Path(
+                        run(
+                            ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            cwd,
+                        ).strip()
                     )
-                else:
-                    primary = backup / "displaced"
-            try:
-                _move_aside(here, primary / path, identity)
-            except OSError as error:
-                if error.errno != errno.EXDEV:
-                    raise
-                _displace_locally(cwd, path, identity, local)
+                _displace_locally(cwd, path, identity, folders, common)
+            else:
+                folders[backup] = backup / "displaced"
+                _move_aside(cwd / path, folders[backup] / path, identity)
         except (OSError, GitError) as error:
             problems[path] = str(error)
     for i, path in enumerate(paths):
@@ -898,9 +891,8 @@ def _restore_paths(
                 problems.setdefault(path, "independent change")
         except OSError as error:
             problems.setdefault(path, str(error))
-    folders = [primary, *local.values()]
     recovery = ", ".join(
-        str(folder) for folder in folders if folder and _retained(folder)
+        str(folder) for folder in folders.values() if _retained(folder)
     )
     if problems:
         details = ", ".join(f"{path}: {reason}" for path, reason in problems.items())
@@ -915,34 +907,39 @@ def _displace_locally(
     path: Path,
     identity: tuple[int, int, int, int, bytes],
     folders: dict[Path, Path],
+    common: Path,
 ) -> None:
     # Only rename itself can detect bind mounts. Try outside the checkout
     # first, then the shallowest location on the right mount so recovery
     # never blocks restoring a file that became a directory.
-    parents = [cwd.parent, *(cwd / p for p in reversed(path.parents))]
+    parents = [common, cwd.parent, *(cwd / p for p in reversed(path.parents))]
     for parent in parents:
-        if parent not in folders:
-            try:
-                if parent == cwd.parent:
+        try:
+            if parent not in folders:
+                if parent in (common, cwd.parent):
                     folders[parent] = Path(
                         tempfile.mkdtemp(prefix="pacenotes-recovery-", dir=parent)
                     )
                 else:
-                    private = Path(
-                        tempfile.mkdtemp(prefix=".pacenotes-recovery-", dir=parent)
-                    )
-                    (private / ".gitignore").write_text("*\n", encoding="ascii")
-                    folders[parent] = private / "files"
-            except PermissionError:
-                if parent == parents[-1]:
-                    raise
-                continue
-        try:
+                    folders[parent] = _private_recovery(parent) / "files"
             _move_aside(cwd / path, folders[parent] / path, identity)
             return
-        except OSError as error:
-            if error.errno != errno.EXDEV or parent == parents[-1]:
+        except OSError:
+            # Even a writable directory on another mount can fill up
+            # while preparing the nested path. Never retry a GitError
+            # (identity mismatch or independent save).
+            if parent == parents[-1]:
                 raise
+
+
+def _private_recovery(parent: Path) -> Path:
+    private = Path(tempfile.mkdtemp(prefix=".pacenotes-recovery-", dir=parent))
+    try:
+        (private / ".gitignore").write_text("*\n", encoding="ascii")
+    except OSError:
+        shutil.rmtree(private, ignore_errors=True)
+        raise
+    return private
 
 
 def _retained(folder: Path) -> bool:
