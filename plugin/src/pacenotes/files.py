@@ -1260,34 +1260,91 @@ def _tree(root: Path, commit: str) -> str:
     return git.run(["rev-parse", f"{commit}^{{tree}}"], root).strip()
 
 
-def _merge_by(
-    method: str,
-    head: str,
-    message: Sequence[str],
-    there: Path,
-    options: str,
-    hooks: Sequence[str],
+def _check_offline_merge(
+    there: Path, base: str, before: str, head: str, method: str
 ) -> None:
+    """Check incoming paths without touching the user's index or merge state.
+    Only the real merge runs hooks, in the checkout that owns the base."""
+    for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        path = git.run(["rev-parse", "--git-path", marker], there).removesuffix("\n")
+        if (there / path).exists():
+            raise HostError(f"{marker} exists in {there}, finish that operation first")
+
+    def setting(key: str) -> str:
+        return git.run(["config", "--default", "", "--get", key], there).removesuffix(
+            "\n"
+        )
+
+    options = setting(f"branch.{base}.mergeOptions")
+    strategy = setting("pull.twohead")
+    result = head
+    if options or strategy or not git.holds(head, before, there):
+        # A detached worktree does not read includeIf.onbranch for the
+        # base. Keep its effective path-selection settings for the preview.
+        settings = []
+        for key in (
+            "pull.twohead",
+            "merge.directoryRenames",
+            "merge.renames",
+            "merge.renameLimit",
+            "diff.renames",
+            "diff.renameLimit",
+        ):
+            if value := setting(key):
+                settings.extend(["-c", f"{key}={value}"])
+        # A strategy such as ours or a directory rename can change the
+        # resulting paths. Let Git parse its own merge options via an alias.
+        merge = (
+            ["-c", f"alias.pacenotes-preview=merge {options}", "pacenotes-preview"]
+            if options
+            else ["merge"]
+        )
+        flag = {"merge": "--no-ff", "squash": "--squash", "rebase": "--ff-only"}[method]
+        with tempfile.TemporaryDirectory(prefix="pacenotes-preview-") as directory:
+            preview = Path(directory)
+            try:
+                git.run(
+                    ["worktree", "add", "--quiet", "--detach", directory, before],
+                    there,
+                    hooks=False,
+                )
+                git.run(
+                    [*settings, *merge, flag, "--quiet", "--no-commit", head],
+                    preview,
+                    hooks=False,
+                )
+                result = git.run(["write-tree"], preview, hooks=False).strip()
+            finally:
+                with contextlib.suppress(git.GitError):
+                    git.run(
+                        ["worktree", "remove", "--force", directory], there, hooks=False
+                    )
+    git.check_publication(there, base, before, result)
+
+
+def _merge_by(method: str, head: str, message: Sequence[str], there: Path) -> None:
     """Merges `head` into the base checked out at `there`; a squash that stages
     nothing, the base holding all the branch brings, commits nothing."""
-    # Detached HEAD does not select branch.<base>.mergeOptions. Git aliases
-    # use Git's own option splitting and put the explicit flags last.
-    merge = (
-        ["-c", f"alias.pacenotes-merge=merge {options}", "pacenotes-merge"]
-        if options
-        else ["merge"]
-    )
     if method == "rebase":
-        git.run([*hooks, *merge, "--ff-only", "--quiet", head], there)
+        git.run(["merge", "--ff-only", "--no-overwrite-ignore", "--quiet", head], there)
     elif method == "squash":
-        git.run([*hooks, *merge, "--squash", "--quiet", head], there)
+        git.run(["merge", "--squash", "--no-overwrite-ignore", "--quiet", head], there)
         try:
             git.run(["diff", "--cached", "--quiet"], there)
         except git.GitError:
-            git.run([*hooks, "commit", "--quiet", *message], there)
+            git.run(["commit", "--quiet", *message], there)
     else:
         git.run(
-            [*hooks, *merge, "--no-ff", "--commit", "--quiet", *message, head], there
+            [
+                "merge",
+                "--no-ff",
+                "--commit",
+                "--no-overwrite-ignore",
+                "--quiet",
+                *message,
+                head,
+            ],
+            there,
         )
     if method != "squash" and not git.holds(git.head(there), head, there):
         raise git.GitError(f"the resulting commit does not contain {head}")
@@ -1296,7 +1353,8 @@ def _merge_by(
 def _merged_by_git(
     root: Path, base: str, head: str, method: str, subject: str, body: str, number: int
 ) -> tuple[str, bool]:
-    """Merge in isolation, then publish the exact commit after checking the base.
+    """With a remote, merge in isolation so a failed push needs no rollback.
+    Publish first, then fast-forward the user's checkout to the exact commit.
     Return a push refusal if any and whether this call merged the head."""
     there = _checkout_of(root, base)
     made = None
@@ -1321,52 +1379,42 @@ def _merged_by_git(
         before = git.resolve(f"refs/heads/{base}", there)
         if git.branch(there) != base:
             raise HostError(f"{base} is no longer checked out at {there}")
-        if target is not None and not git.holds(target, before, root):
-            raise HostError(
-                f"cannot confirm that origin/{base} contains the local base. "
-                f"Save any unpublished commits and reconcile {base} with "
-                f"origin/{base} before retrying"
+        if target is not None:
+            if not git.holds(target, before, root):
+                raise HostError(
+                    f"cannot confirm that origin/{base} contains the local base. "
+                    f"Save any unpublished commits and reconcile {base} with "
+                    f"origin/{base} before retrying"
+                )
+            candidate = Path(tempfile.mkdtemp(prefix="pacenotes-candidate-"))
+            git.run(
+                ["worktree", "add", "--quiet", "--detach", str(candidate), target], root
             )
-        start = target or before
-        # Even a fast-forwardable branch can produce a different tree
-        # under a configured merge strategy. Check the actual result.
-        candidate = Path(tempfile.mkdtemp(prefix="pacenotes-candidate-"))
-        git.run(["worktree", "add", "--quiet", "--detach", str(candidate), start], root)
+        elif _holds(there, before, head, number):
+            return "", False
+        else:
+            try:
+                _check_offline_merge(there, base, before, head, method)
+            except git.GitError as error:
+                raise HostError(
+                    f"{head} cannot be merged into {base}: {error}"
+                ) from None
+        working = candidate or there
         try:
-            if not _holds(candidate, start, head, number):
-                options = ""
-                hooks = []
-                if target is None:
-                    # Relative hooks directories can be ignored in the base
-                    # checkout and missing from a fresh worktree.
-                    locate = [
-                        "rev-parse",
-                        "--path-format=absolute",
-                        "--git-path",
-                        "hooks",
-                    ]
-                    installed = git.run(locate, there).removesuffix("\n")
-                    if installed != git.run(locate, candidate).removesuffix("\n"):
-                        hooks = ["-c", f"core.hooksPath={installed}"]
-                    options = git.run(
-                        [
-                            "config",
-                            "--default",
-                            "",
-                            "--get",
-                            f"branch.{base}.mergeOptions",
-                        ],
-                        there,
-                    ).removesuffix("\n")
-                _merge_by(method, head, message, candidate, options, hooks)
+            # A squash can succeed without creating a commit. Neither that
+            # nor catching up with origin authorizes deleting a source branch.
+            start = git.head(working)
+            if not _holds(working, start, head, number):
+                _merge_by(method, head, message, working)
+            merged = git.head(working) != start
         except git.GitError as error:
+            if not candidate:
+                with contextlib.suppress(git.GitError):
+                    git.run(["reset", "--merge"], there)
             raise HostError(f"{head} cannot be merged into {base}: {error}") from None
-        attempted = git.head(candidate)
-        merged = attempted != start
-        if target is None:
-            if merged:
-                git.publish(there, base, before, attempted, candidate)
+        if not candidate:
             return "", merged
+        attempted = git.head(candidate)
         git.check_publication(there, base, before, attempted)
         refused = ""
         try:
