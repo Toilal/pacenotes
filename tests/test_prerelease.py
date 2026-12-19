@@ -463,3 +463,33 @@ def test_reading_the_range_changes_nothing_on_the_host_nor_in_the_checkout(
     }
     assert git.run(["status", "--porcelain"], root) == ""
     assert git.run(["show-ref"], root) == refs
+
+
+@pytest.mark.parametrize("count", [999, 1000])
+def test_github_search_limit_prevents_a_partial_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    count: int,
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-02-01T12:00:00Z")
+    _commit(root, "first")
+    numbers = range(1, count + 1)
+    pulls = [_pull(n, "", [], "2026-02-01T12:01:00Z") for n in numbers]
+    fake_gh.on("pr", "list", "--base", returns=pulls)
+
+    status = main(["prerelease", "--json"])
+    out, err = capsys.readouterr()
+    if count == 1000:
+        assert status != 0
+        assert not out
+        assert "incomplete" in err
+        assert "1000" in err
+        assert "--since" in err
+    else:
+        assert status == 0
+        assert [p["number"] for p in json.loads(out)["change_requests"]] == list(
+            numbers
+        )

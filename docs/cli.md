@@ -852,6 +852,10 @@ releases by merging into a branch (`--since origin/main`). With neither, the ran
 the whole history, and it says so; with no commit in it, it says there is nothing to
 review.
 
+On GitHub, a search that returns 1,000 merged pull requests may omit more matches.
+The command stops before printing a report, even when exactly 1,000 match. Use
+`--since REF` to review a shorter range and check earlier changes separately.
+
 It lists the pull requests merged into the default branch in the range (the commit the
 host gives of the merge is in it, or, with none this checkout has, they were merged
 after its start), the issues each closes with their acceptance criteria (how many are
