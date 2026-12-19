@@ -176,6 +176,7 @@ class GitLabServer:
                     "source_project_id": 1,
                     "target_project_id": 1,
                     "merged_at": None,
+                    "diverged_commits_count": 0,
                     "sha": "a" * 40,
                     "head_pipeline": {"id": 7, "status": "success"},
                 }
@@ -502,3 +503,38 @@ def test_setup_merges_a_project_s_label_in_another_case_into_its_group_s(
     assert "Type:Bug" not in server.labels
     assert bug.name not in server.labels
     assert server.issues[1]["labels"] == ["priority:high", "type:bug"]
+
+
+@pytest.mark.real_host
+@pytest.mark.parametrize("count", ["missing", None, False, -1, "bad", 2])
+def test_gitlab_merge_requires_a_known_zero_or_an_explicit_override(
+    server: GitLabServer,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    count: str | int | None,
+) -> None:
+    _git(fake_git, "feat-1-trips")
+    assert main(["new", "feature", "--title", "Trips", "--size", "S"]) == 0
+    acceptance = _write(tmp_path, "acceptance.md", "When x, then y.\n")
+    assert main(["section", "1", "--fill", f"acceptance={acceptance}"]) == 0
+    assert main(["check", "1", "--all", "--ready"]) == 0
+    assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
+    assert main(["pr", "1"]) == 0
+    request = server.requests[1]
+    if count == "missing":
+        del request["diverged_commits_count"]
+    else:
+        request["diverged_commits_count"] = count
+
+    assert main(["merge", "1"]) == 1
+    assert request["draft"]
+    assert request["state"] == "opened"
+    message = "lacks 2 commits" if count == 2 else "diverged_commits_count"
+    assert message in capsys.readouterr().err
+
+    assert main(["merge", "1", "--force"]) == 0
+    out = capsys.readouterr().out
+    assert ("lacks 2 commits" if count == 2 else "unknown") in out
+    assert "(forced)" in out
+    assert request["state"] == "merged"
