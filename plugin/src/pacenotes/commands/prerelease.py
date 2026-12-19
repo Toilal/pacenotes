@@ -68,20 +68,20 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
     merge when the host gives one this checkout has, else by when they were merged."""
     started = _when(git.date_of(shipped.first, root))
     search_from = started
-    if shipped.start and not git.holds(shipped.end, shipped.start, root):
+    divergent = shipped.start is not None and not git.holds(
+        shipped.end, shipped.start, root
+    )
+    if divergent and shipped.start:
+        if git.run(["rev-parse", "--is-shallow-repository"], root).strip() == "true":
+            raise HostError(
+                "Cannot compare divergent branches in a shallow checkout. "
+                "Fetch the full history and retry prerelease."
+            )
         # Even the merge base can be newer than an unreleased request when
         # both branches picked up a later hotfix. Cover every path into the
         # range and never narrow the original search on skewed clocks.
         oldest = git.oldest_including_boundary(shipped.start, shipped.end, root)
         search_from = min(started, datetime.fromtimestamp(oldest, UTC))
-        # A wider query alone is not evidence that an untraceable merge
-        # shipped. Use the fork point for the date fallback when available.
-        try:
-            shared = git.run(["merge-base", shipped.start, shipped.end], root).strip()
-        except git.GitError:
-            pass  # No common history. Keep the explicit date fallback.
-        else:
-            started = _when(git.date_of(shared, root))
     found = host.merged_into(
         shipped.base, search_from.astimezone(UTC).date().isoformat()
     )
@@ -92,6 +92,12 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
             if not (shipped.start and git.holds(shipped.start, commit, root)):
                 kept.append(request)
         elif not (commit and git.known(commit, root)):
+            if divergent:
+                raise HostError(
+                    f"Cannot classify {host.words.of(request.number)} across divergent "
+                    "branches without its merge commit. Check the host and fetch the "
+                    "full history before retrying prerelease."
+                )
             if _when(request.merged_at) > started:
                 kept.append(request)
     return sorted(kept, key=lambda r: r.number)

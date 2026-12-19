@@ -856,14 +856,16 @@ On GitHub, a search that returns 1,000 merged pull requests may omit more matche
 The command stops before printing a report, even when exactly 1,000 match. Use
 `--since REF` to review a shorter range and check earlier changes separately.
 
-When the release branch has diverged, the search for merged requests uses the earliest commit date among the
-release tip, the shipped commits and their immediate parents. This keeps
-requests merged before a later release-only commit. For unknown merge commits
-the date fallback uses the common ancestor when available. A known merge commit must
+When the release branch has diverged, the search for merged requests uses the
+earliest commit date among the release tip, the shipped commits and their immediate
+parents. This keeps requests merged before a later release-only commit.
+Use a full checkout for divergent branches. When a merge commit is missing
+or unavailable locally, the command stops and names the request. A date alone
+cannot tell which branch contains the change. A known merge commit must
 still belong to the default branch and be absent from the release branch.
 
 It lists the pull requests merged into the default branch in the range (the commit the
-host gives of the merge is in it, or, with none this checkout has, they were merged
+host gives of the merge is in it, or, for linear history with no known merge commit, they were merged
 after its start), the issues each closes with their acceptance criteria (how many are
 verified, the deferred ones with where and when to check them, the pending ones), and
 the native review to run on the range: Claude Code's `code-review` skill with args

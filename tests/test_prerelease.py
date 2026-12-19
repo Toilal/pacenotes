@@ -561,7 +561,6 @@ def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
         returns=[
             _pull(8, shared, [6], "2026-01-01T12:01:00Z"),
             _pull(9, inside, [7], "2026-01-02T12:00:00Z"),
-            _pull(10, "", [], "2026-01-02T14:00:00Z"),
             _pull(11, released, [], "2026-01-03T12:00:00Z"),
         ],
     )
@@ -574,18 +573,13 @@ def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
     requests, issues = found["change_requests"], found["issues"]
     assert isinstance(requests, list)
     assert isinstance(issues, list)
-    assert [r["number"] for r in requests] == [9, 10]
+    assert [r["number"] for r in requests] == [9]
     assert [i["number"] for i in issues] == [7]
 
 
-@pytest.mark.parametrize("release_day", ["01", "05"])
-def test_a_shared_hotfix_can_be_newer_than_an_unreleased_merge(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    fake_gh: FakeGh,
-    capsys: pytest.CaptureFixture[str],
-    release_day: str,
-) -> None:
+def _shared_hotfix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_gh: FakeGh, release_day: str
+) -> tuple[str, str]:
     root = _repository(tmp_path, monkeypatch, fake_gh)
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T12:00:00Z")
     shared = _commit(root, "shared")
@@ -599,6 +593,18 @@ def test_a_shared_hotfix_can_be_newer_than_an_unreleased_merge(
     git.run(["switch", "develop"], root)
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-04T12:00:00Z")
     git.run([*AUTHOR, "merge", "-s", "ours", "--no-edit", hotfix], root)
+    return inside, hotfix
+
+
+@pytest.mark.parametrize("release_day", ["01", "05"])
+def test_a_shared_hotfix_can_be_newer_than_an_unreleased_merge(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    release_day: str,
+) -> None:
+    inside, hotfix = _shared_hotfix(tmp_path, monkeypatch, fake_gh, release_day)
     fake_gh.on(
         "pr",
         "list",
@@ -609,8 +615,6 @@ def test_a_shared_hotfix_can_be_newer_than_an_unreleased_merge(
         "--search",
         "merged:>=2026-01-01",
         returns=[
-            _pull(7, "", [], "2026-01-02T13:00:00Z"),
-            _pull(10, "", [], "2026-01-04T13:00:00Z"),
             _pull(8, hotfix, [6], "2026-01-03T12:00:00Z"),
             _pull(9, inside, [7], "2026-01-02T12:00:00Z"),
         ],
@@ -622,5 +626,55 @@ def test_a_shared_hotfix_can_be_newer_than_an_unreleased_merge(
     requests, issues = found["change_requests"], found["issues"]
     assert isinstance(requests, list)
     assert isinstance(issues, list)
-    assert [r["number"] for r in requests] == [9, 10]
+    assert [r["number"] for r in requests] == [9]
     assert [i["number"] for i in issues] == [7]
+
+
+@pytest.mark.parametrize(
+    ("commit", "merged"),
+    [
+        ("", "2026-01-02T13:00:00Z"),
+        ("", "2026-01-03T12:01:00Z"),
+        ("f" * 40, "2026-01-04T13:00:00Z"),
+    ],
+)
+def test_divergent_history_requires_a_traceable_merge(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    commit: str,
+    merged: str,
+) -> None:
+    inside, _ = _shared_hotfix(tmp_path, monkeypatch, fake_gh, "05")
+    fake_gh.on(
+        "pr",
+        "list",
+        "--base",
+        returns=[_pull(9, inside, [6], merged), _pull(7, commit, [], merged)],
+    )
+
+    assert main(["prerelease", "--since", "main", "--json"]) == 1
+    out = capsys.readouterr()
+    assert not out.out
+    assert "PR #7" in out.err
+    assert "diverg" in out.err
+
+
+def test_a_shallow_release_tip_cannot_prove_which_merges_are_shared(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, hotfix = _shared_hotfix(tmp_path, monkeypatch, fake_gh, "05")
+    root = Path.cwd()
+    (root / ".git/shallow").write_text(git.resolve("main", root) + "\n")
+    fake_gh.on(
+        "pr", "list", "--base", returns=[_pull(8, hotfix, [], "2026-01-03T12:01:00Z")]
+    )
+
+    assert main(["prerelease", "--since", "main", "--json"]) == 1
+    out = capsys.readouterr()
+    assert not out.out
+    assert "shallow" in out.err
