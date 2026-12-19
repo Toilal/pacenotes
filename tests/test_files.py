@@ -3871,3 +3871,42 @@ def test_a_tag_cannot_stand_in_for_the_source_branch(
         assert git.holds(git.head(root), tip, root)
         assert host.state(2) == "merged"
         assert host.issue(1).state == "closed"
+
+
+@pytest.mark.parametrize("source", ["advanced", "deleted", "local"])
+def test_a_files_merge_refreshes_only_a_remote_source(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    tip = git.head(tree)
+    monkeypatch.chdir(root)
+    branch = "feat-1-trips"
+    if source != "local":
+        git.run(["worktree", "remove", str(tree)], root)
+        git.run(["branch", "-D", branch], root)
+    other = tmp_path / "other"
+    bare = tmp_path / "origin.git"
+    git.run(["clone", "-b", branch, str(bare), str(other)], root)
+    git.run(["commit", "--allow-empty", "-m", "New work"], other)
+    newer = git.head(other)
+    git.run(["push", "origin", branch], other)
+    assert git.resolve(f"origin/{branch}", root) == tip
+    host = Files.at(root)
+    if source == "deleted":
+        git.run(["push", "origin", "--delete", branch], other)
+        with pytest.raises(HostError):
+            host.merge(2, "merge")
+        assert host.state(2) == "open"
+        assert host.issue(1).state == "open"
+        assert not git.holds(git.head(root), tip, root)
+    else:
+        merged = host.merge(2, "merge")
+        expected = tip if source == "local" else newer
+        assert merged == (branch, expected)
+        assert git.holds(git.resolve("main", bare), expected, bare)
+        assert host.state(2) == "merged"
+        assert host.issue(1).state == "closed"
