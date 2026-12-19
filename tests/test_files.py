@@ -4280,3 +4280,45 @@ def test_a_files_merge_rechecks_the_source_checked_by_behind(
     if source != "deleted":
         assert host.behind(2) == 0
         assert host.merge(2, "merge") == (branch, git.head(tree))
+
+
+@pytest.mark.parametrize("origin", [False, True])
+@pytest.mark.parametrize("method", ["merge", "squash"])
+def test_a_files_merge_rechecks_the_base_checked_by_behind(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    origin: bool,
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=origin)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    host = Files.at(tree)
+    before = git.head(root)
+    assert host.behind(2) == 0
+    message = host.merge_message(2, method)
+    other = root
+    bare = tmp_path / "origin.git"
+    if origin:
+        other = tmp_path / "other"
+        git.run(["clone", "-b", "main", str(bare), str(other)], tmp_path)
+    git.run(["commit", "--allow-empty", "-m", "New base"], other)
+    newer = git.head(other)
+    if origin:
+        git.run(["push", "origin", "main"], other)
+
+    with pytest.raises(HostError, match="base branch changed"):
+        host.merge(2, method, message)
+    assert git.head(root) == (before if origin else newer)
+    if origin:
+        assert git.resolve("main", bare) == newer
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+
+    # A fresh check sees the lag and the caller can explicitly accept it.
+    assert host.behind(2) == 1
+    assert main(["merge", "1", "--method", method, "--force"]) == 0
+    assert git.holds(git.head(root), newer, root)
+    assert host.state(2) == "merged"
+    assert host.issue(1).state == "closed"
