@@ -241,3 +241,46 @@ def test_worktrees_git_cannot_list_at_all_raise_its_error(fake_git: FakeGit) -> 
 
     with pytest.raises(git.GitError, match="not a git repository"):
         git.worktrees(Path("/nowhere"))
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("stale", [False, True])
+def test_upstream_in_a_clone_tracking_only_the_feature(
+    tmp_path: Path, bare_clone: Path, stale: bool
+) -> None:
+    first = git.head(bare_clone)
+    source = tmp_path / "source"
+    _real_git(
+        source,
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example.com",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "second",
+    )
+    _real_git(source, "push", str(bare_clone), "develop", "develop:feature")
+    clone = tmp_path / "clone"
+    _real_git(
+        tmp_path,
+        "clone",
+        "--single-branch",
+        "-b",
+        "feature",
+        str(bare_clone),
+        str(clone),
+    )
+    if stale:
+        _real_git(clone, "update-ref", "refs/remotes/origin/develop", first)
+
+    assert git.merge_base("develop", clone) == git.head(source)
+
+
+@pytest.mark.spawns
+def test_upstream_without_a_remote_uses_the_local_base(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    source = tmp_path / "source"
+    assert git.merge_base("develop", source) == git.head(source)

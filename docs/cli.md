@@ -663,6 +663,9 @@ the command says so and writes nothing.
 Its layout is one file, `plugin/src/pacenotes/review_comment.md`, which says how it is
 written.
 
+The review uses the fetched base commit even in a single-branch clone that tracks
+only the feature branch. With no remote it uses the local base.
+
 Without an action, `review` says where the review stands and what comes next:
 
 1. A first pass, on the whole branch: the assistant's native review, then a reviewer
