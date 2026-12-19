@@ -652,8 +652,14 @@ class GitHub:
     ) -> list[ChangeRequest]:
         state = "all" if closed else "open"
         listed = ["pr", "list", "--head", branch, "--state", state]
-        found = gh.run_json([*listed, "--json", BRANCH_FIELDS], self.repo)
-        return [change_request_of(item) for item in found]
+        # Forks can fill the entire result before the repository's own branch.
+        limit = 100
+        while True:
+            args = [*listed, "--limit", str(limit), "--json", BRANCH_FIELDS]
+            found = gh.run_json(args, self.repo)
+            if len(found) < limit:
+                return [change_request_of(item) for item in found]
+            limit *= 2
 
     def change_request(self, number: int) -> ChangeRequest:
         view = ["pr", "view", str(number), "--json", PULL_FIELDS]

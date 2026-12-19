@@ -1706,3 +1706,31 @@ def test_pr_selects_only_the_repository_branch(
         assert "Own" in write[-1]
     assert "Fork" not in write[-1]
     assert write[-1].endswith("Closes #5\n")
+
+
+@pytest.mark.parametrize("closed", [False, True])
+@pytest.mark.parametrize(
+    ("forks", "local"), [(0, False), (1, True), (100, False), (200, True)]
+)
+def test_github_lists_every_branch_match(
+    fake_gh: FakeGh, closed: bool, forks: int, local: bool
+) -> None:
+    world = GitHubWorld(fake_gh)
+    fake_gh.on(
+        "pr",
+        "list",
+        "--head",
+        "trips",
+        "--state",
+        "all" if closed else "open",
+        returns=[],
+    )
+    for number in range(1, forks + 1):
+        world.change_request(number, head="trips", from_fork=True)
+    if local:
+        world.change_request(500, head="trips", state="closed" if closed else "open")
+
+    matches = world.host().change_requests("trips", closed=closed)
+
+    assert len(matches) == forks + int(local)
+    assert [p.number for p in matches if not p.from_fork] == ([500] if local else [])
