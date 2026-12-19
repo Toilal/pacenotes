@@ -1280,7 +1280,8 @@ def _check_offline_merge(
     result = head
     if options or strategy or not git.holds(head, before, there):
         # A detached worktree does not read includeIf.onbranch for the
-        # base. Keep its effective path-selection settings for the preview.
+        # base. Keep its path-selection settings and identity: even with
+        # --no-commit Git may require a configured committer.
         settings = []
         for key in (
             "pull.twohead",
@@ -1289,6 +1290,11 @@ def _check_offline_merge(
             "merge.renameLimit",
             "diff.renames",
             "diff.renameLimit",
+            "user.useConfigOnly",
+            "user.name",
+            "user.email",
+            "committer.name",
+            "committer.email",
         ):
             if value := setting(key):
                 settings.extend(["-c", f"{key}={value}"])
