@@ -693,3 +693,29 @@ def test_a_shallow_release_tip_cannot_prove_which_merges_are_shared(
     out = capsys.readouterr()
     assert not out.out
     assert "shallow" in out.err
+
+
+def test_a_shallow_clone_cannot_masquerade_as_a_first_release(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    _commit(root, "released")
+    _tag(root, "v1.0.0")
+    boundary = _commit(root, "boundary")
+    _commit(root, "tip")
+    clone = tmp_path / "clone"
+    git.run(["clone", "--depth=2", root.as_uri(), str(clone)], root)
+    monkeypatch.chdir(clone)
+
+    assert main(["prerelease", "--json"]) == 1
+    out = capsys.readouterr()
+    assert not out.out
+    assert "shallow" in out.err
+    assert "full history" in out.err
+
+    bounded = _shipped(capsys, "--since", boundary)
+    assert bounded["start"] == boundary
+    assert _subjects(bounded) == ["tip"]

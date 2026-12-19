@@ -153,6 +153,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
     level = str(config.get(LEVEL))
     shipped = _range(host, root, args.since)
     shipped.commits.extend(git.commits(shipped.start, shipped.end, root))
+    boundaries = git.shallow_boundaries(root)
+    if any(sha in boundaries for sha, _ in shipped.commits):
+        raise HostError(
+            "The release range crosses a shallow history boundary. "
+            "Fetch the full history or use --since with a reachable baseline."
+        )
     if not shipped.commits:
         print(f"Nothing to review: {shipped.base} has no commit since {shipped.since}.")
         return 0
