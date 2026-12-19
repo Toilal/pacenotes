@@ -1229,6 +1229,54 @@ def _record_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Files, "_save_change", failing)
 
 
+def test_files_merge_commits_even_with_no_commit_configured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    git.run(["config", "branch.main.mergeOptions", "--no-commit"], root)
+    before, source = git.head(root), git.head(tree)
+    host = Files.at(tree)
+
+    host.merge(2, "merge")
+
+    assert git.run(["show", "-s", "--format=%P"], root).strip() == f"{before} {source}"
+    assert not git.dirty(root)
+    assert host.state(2) == "merged"
+    assert host.issue(1).state == "closed"
+
+
+@pytest.mark.parametrize("method", ["merge", "rebase"])
+@pytest.mark.parametrize("origin", [False, True])
+def test_files_merge_rejects_success_without_the_source(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+    origin: bool,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=origin)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    before = git.head(root)
+    host = Files.at(tree)
+    run = git.run
+
+    def skipped(args: list[str], cwd: Path, **kwargs: bool) -> str:
+        if args[0] == "merge":
+            return ""
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", skipped)
+    with pytest.raises(HostError, match="does not contain"):
+        host.merge(2, method)
+
+    assert git.head(root) == before
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+    if origin:
+        assert git.resolve("refs/heads/main", tmp_path / "origin.git") == before
+
+
 @pytest.mark.parametrize(
     ("first", "again"), [("squash", "merge"), ("merge", "squash"), ("rebase", "squash")]
 )

@@ -296,6 +296,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   those bytes before temporary storage is cleared, then remove the folder.
   The change request is marked `merged` and
   issues closed only once the base and any origin both hold the merge.
+  The merge-commit method explicitly commits even when the branch sets
+  `mergeOptions = --no-commit`. After a merge commit or fast-forward, the
+  resulting history must contain the source commit before recording the merge.
   A record that cannot be committed says the base holds the merge
   and the change request is not recorded. Run again, `merge` goes on from where it stopped: a base
   that holds the merge already (the current branch tip is in it, or a commit of its own ends with
