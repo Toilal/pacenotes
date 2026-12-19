@@ -272,7 +272,12 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   the merge in a separate detached worktree, then fast-forwards the base checkout.
   A refused push leaves that checkout untouched. If its branch or commit changes
   during the push, inspect the reported conflict before retrying. Temporary
-  worktrees are removed afterwards. The change request is marked `merged` and
+  worktrees are removed afterwards. If installing a published merge fails and
+  recovery moves files aside, the error names a private `pacenotes-recovery-*`
+  folder in the common Git directory. It preserves those files at their relative
+  paths, including later writes by editors that still had them open. Close those
+  editors, recover any edits you need, then remove that recovery folder.
+  The change request is marked `merged` and
   issues closed only once the base and any origin both hold the merge.
   A record that cannot be committed says the base holds the merge
   and the change request is not recorded. Run again, `merge` goes on from where it stopped: a base

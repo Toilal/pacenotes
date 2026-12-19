@@ -2408,9 +2408,17 @@ def test_failed_checkout_publication_can_be_retried(
             blocked.setattr(git, "run", stop_checkout)
         else:
             blocked.setattr(os, "replace", stop_publication)
-        with pytest.raises(HostError, match="pushed"):
+        with pytest.raises(HostError, match="pushed") as error:
             host.merge(2, "merge")
     pushed = git.resolve("main", tmp_path / "origin.git")
+    recoveries = list((root / ".git").glob("pacenotes-recovery-*"))
+    if fail == "replace":
+        [folder] = recoveries
+        assert str(folder) in str(error.value)
+        assert not folder.stat().st_mode & 0o077
+        assert (folder / "trips.txt").read_text() == "trips\n"
+    else:
+        assert not recoveries
     assert pushed != before == git.head(root)
     assert not git.dirty(root)
     assert not (root / "trips.txt").exists()
@@ -2826,7 +2834,9 @@ def test_compare_checkout_streams_large_files(
     assert not git._matches_checkout(root, other, path)
 
 
-@pytest.mark.parametrize("edit", ["rewrite", "replace", "link", "unchanged"])
+@pytest.mark.parametrize(
+    "edit", ["rewrite", "replace", "link", "during_hash", "during_rename", "unchanged"]
+)
 def test_restore_revalidates_earlier_paths_before_removal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: str
 ) -> None:
@@ -2838,9 +2848,33 @@ def test_restore_revalidates_earlier_paths_before_removal(
     (backup / "0").write_text("before")
     (backup / "1").write_text("before")
     first = root / "a"
+    digest = git._digest
+    classified = False
+
+    def save_while_hashing(path):
+        result = digest(path)
+        if path == first and classified and edit == "during_hash":
+            new = root / "save"
+            new.write_text("editor")
+            new.replace(first)
+        return result
+
+    rename = os.rename
+
+    def save_at_rename(src, dst):
+        if src == first and edit == "during_rename":
+            new = root / "save"
+            new.write_text("editor")
+            new.replace(first)
+        rename(src, dst)
+
+    monkeypatch.setattr(os, "rename", save_at_rename)
+    monkeypatch.setattr(git, "_digest", save_while_hashing)
 
     def change(cwd: Path, other: Path, path: Path, index: Path | None) -> bool:
+        nonlocal classified
         if path.name == "z":
+            classified = True
             if edit == "rewrite":
                 first.write_text("editor")
             elif edit == "replace":
@@ -2863,5 +2897,49 @@ def test_restore_revalidates_earlier_paths_before_removal(
         if edit == "link":
             assert os.readlink(first) == "elsewhere"
         else:
-            assert first.read_text() == ("editor" if edit == "rewrite" else "new")
+            assert first.read_text() == (
+                "editor"
+                if edit in ("rewrite", "during_hash", "during_rename")
+                else "new"
+            )
     assert (root / "z").read_text() == "before"
+
+
+@pytest.mark.parametrize("event", ["open", "double", "added"])
+def test_failed_removal_keeps_displaced_files_accessible(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
+) -> None:
+    root, candidate, backup = (tmp_path / name for name in ("here", "other", "backup"))
+    for directory in (root, candidate, backup):
+        directory.mkdir()
+    path = root / "a"
+    path.write_text("new")
+    (candidate / "a").write_text("new")
+    if event != "added":
+        (backup / "0").write_text("original")
+    rename = os.rename
+
+    def replace(src, dst):
+        if event == "double":
+            new = root / "editor"
+            new.write_text("first")
+            new.replace(path)
+        rename(src, dst)
+        if event != "open":
+            path.write_text("second")
+
+    monkeypatch.setattr(os, "rename", replace)
+    monkeypatch.setattr(git, "_matches_checkout", lambda *args: True)
+    with path.open("a") as editor:
+        if event == "open":
+            git._restore_paths(root, candidate, backup, [Path("a")])
+            editor.write(" updated")
+        else:
+            with pytest.raises(git.GitError, match="independent change"):
+                git._restore_paths(root, candidate, backup, [Path("a")])
+    assert path.read_text() == ("original" if event == "open" else "second")
+    assert (backup / "displaced/a").read_text() == {
+        "double": "first",
+        "added": "new",
+        "open": "new updated",
+    }[event]

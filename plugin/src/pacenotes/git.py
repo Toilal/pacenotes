@@ -507,12 +507,12 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                 try:
                     run(checkout, cwd, index=pending)
                     os.replace(pending, index)
-                except (GitError, OSError):
+                except (GitError, OSError) as failure:
                     # The original index is still installed, but read-tree may
                     # have written only some of the files before failing.
                     if branch(cwd) != base:
                         raise GitError("checkout changed during publication") from None
-                    _restore_paths(
+                    recovery = _restore_paths(
                         cwd,
                         candidate,
                         backup,
@@ -520,6 +520,10 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                         rollback=(ref, before, commit),
                         index=pending,
                     )
+                    if recovery:
+                        raise GitError(
+                            f"{failure}. Displaced files retained in {recovery}"
+                        ) from None
                     raise
         except BaseException:
             pending.unlink(missing_ok=True)
@@ -629,7 +633,51 @@ def _identity(path: Path) -> tuple[int, int, int, int, bytes]:
         content = _digest(path)
     else:
         raise GitError("independent change")
+    now = path.lstat()
+    if not os.path.samestat(info, now) or (
+        info.st_ctime_ns,
+        info.st_mtime_ns,
+        info.st_size,
+        info.st_mode,
+    ) != (now.st_ctime_ns, now.st_mtime_ns, now.st_size, now.st_mode):
+        raise GitError("independent change")
     return info.st_dev, info.st_ino, info.st_mode, info.st_ctime_ns, content
+
+
+def _move_aside(
+    path: Path, moved: Path, expected: tuple[int, int, int, int, bytes]
+) -> None:
+    """An editor may still hold the original file open even after a rename.
+    Keep the displaced inode available for recovery, including late saves."""
+    moved.parent.mkdir(exist_ok=True, parents=True)
+    if _identity(path) != expected:
+        raise GitError("independent change")
+    os.rename(path, moved)
+    try:
+        actual = _identity(moved)
+        # Renaming changes ctime, but not inode, mode, or contents.
+        if expected[:3] != actual[:3] or expected[-1] != actual[-1]:
+            raise GitError("independent change")
+    except (GitError, OSError) as error:
+        try:
+            os.link(moved, path, follow_symlinks=False)
+        except OSError:
+            raise GitError(f"independent change preserved at {moved}") from error
+        raise
+    if os.path.lexists(path):
+        raise GitError("independent change")
+
+
+def _restore_missing(saved: Path, here: Path) -> None:
+    """Install the saved file exclusively, even if an editor saves mid-copy."""
+    here.parent.mkdir(exist_ok=True, parents=True)
+    if saved.is_symlink():
+        os.symlink(os.readlink(saved), here)
+        return
+    with tempfile.TemporaryDirectory(dir=here.parent) as folder:
+        copy = Path(folder) / "original"
+        shutil.copy2(saved, copy)
+        os.link(copy, here)
 
 
 def _restore_paths(
@@ -640,7 +688,7 @@ def _restore_paths(
     *,
     rollback: tuple[str, str, str] | None = None,
     index: Path | None = None,
-) -> None:
+) -> Path | None:
     """Classify all files before removing any (including .gitattributes).
     A conflict on one path must not prevent restoration of other paths."""
     problems: dict[Path, str] = {}
@@ -668,12 +716,21 @@ def _restore_paths(
         if ref != f"refs/heads/{branch(cwd)}":
             raise GitError("checkout changed during publication")
         run(["update-ref", ref, before, commit], cwd)
+    recovery = None
     for path, identity in remove:
         try:
             check_local_folder(cwd, (cwd / path).parent)
-            if _identity(cwd / path) != identity:
-                raise GitError("independent change")
-            (cwd / path).unlink()
+            if recovery is None:
+                if rollback:
+                    common = run(
+                        ["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd
+                    ).strip()
+                    recovery = Path(
+                        tempfile.mkdtemp(prefix="pacenotes-recovery-", dir=common)
+                    )
+                else:
+                    recovery = backup / "displaced"
+            _move_aside(cwd / path, recovery / path, identity)
         except (OSError, GitError) as error:
             problems[path] = str(error)
     for i, path in enumerate(paths):
@@ -689,10 +746,17 @@ def _restore_paths(
                             child.rmdir()
                 here.rmdir()
             if not os.path.lexists(here):
-                here.parent.mkdir(exist_ok=True, parents=True)
-                shutil.copy2(saved, here, follow_symlinks=False)
+                _restore_missing(saved, here)
+            elif not _matches(here, saved):
+                problems.setdefault(path, "independent change")
         except OSError as error:
-            problems[path] = str(error)
+            problems.setdefault(path, str(error))
+    if recovery and not any(recovery.iterdir()):
+        recovery.rmdir()
+        recovery = None
     if problems:
         details = ", ".join(f"{path}: {reason}" for path, reason in problems.items())
+        if recovery:
+            details += f". Displaced files retained in {recovery}"
         raise GitError(f"could not fully restore the checkout: {details}")
+    return recovery
