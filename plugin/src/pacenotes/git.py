@@ -515,9 +515,7 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                 completed = False
                 try:
                     with contextlib.ExitStack() as stack:
-                        prepared = _prepare_smudges(
-                            cwd, candidate, pending, backup, stack
-                        )
+                        prepared = _prepare_smudges(cwd, pending, backup, stack)
                         _install_checkout(cwd, checkout, pending, backup, prepared)
                     completed = True
                     os.replace(pending, index)
@@ -585,7 +583,7 @@ def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]
 
 
 def _prepare_smudges(
-    cwd: Path, candidate: Path, pending: Path, backup: Path, stack: contextlib.ExitStack
+    cwd: Path, pending: Path, backup: Path, stack: contextlib.ExitStack
 ) -> dict[Path, Path]:
     """Materialize each filtered file once on its destination volume. Keep
     only a digest for rollback, as clean can discard independent edits and
@@ -615,13 +613,12 @@ def _prepare_smudges(
         if driver not in active:
             continue
         path = Path(os.fsdecode(raw))
-        if (
-            not _parents_exist(candidate, path)
-            or (candidate / path).is_symlink()
-            or not (candidate / path).is_file()
-        ):
-            continue
         name = path.as_posix()
+        mode = run(
+            ["--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", name], cwd
+        ).partition(" ")[0]
+        if mode not in ("100644", "100755"):
+            continue
         # Select the deepest existing parent without traversing links,
         # including when checkout replaces a file with a directory.
         parent = cwd
@@ -633,7 +630,10 @@ def _prepare_smudges(
         folder = _private_recovery(parent)
         stack.callback(shutil.rmtree, folder)
         output = folder / "converted"
-        with output.open("xb") as target:
+        # Git uses the committed executable bit and the destination umask.
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        fd = os.open(output, flags, 0o777 if mode == "100755" else 0o666)
+        with os.fdopen(fd, "wb") as target:
             converted = subprocess.run(
                 [
                     "git",
@@ -653,10 +653,9 @@ def _prepare_smudges(
         if converted.returncode:
             output.unlink()
             raise GitError(os.fsdecode(converted.stderr))
-        shutil.copymode(candidate / path, output)
         digest = backup / "smudged" / path
         digest.parent.mkdir(exist_ok=True, parents=True)
-        digest.write_bytes(_digest(output))
+        digest.write_bytes(_filtered_identity(output))
         prepared[path] = output
     return prepared
 
@@ -693,6 +692,10 @@ def _install_checkout(
     run(["read-tree", "-m", tree, commit], cwd, index=pending)
 
 
+def _filtered_identity(path: Path) -> bytes:
+    return path.stat().st_mode.to_bytes(4, "big") + _digest(path)
+
+
 def _digest(path: Path) -> bytes:
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").digest()
@@ -724,6 +727,13 @@ def _matches_checkout(
     """An incomplete checkout has no published index. Check conversions in
     the base worktree. Otherwise the pending index records what
     Git wrote and _restore_paths checks its stat data after classification."""
+    if rendered is not None and rendered.is_file():
+        here = cwd / path
+        return (
+            not here.is_symlink()
+            and here.is_file()
+            and _filtered_identity(here) == rendered.read_bytes()
+        )
     if not _parents_exist(candidate, path):
         return False
     here, there = cwd / path, candidate / path
@@ -735,8 +745,6 @@ def _matches_checkout(
         or here.stat().st_mode != there.stat().st_mode
     ):
         return False
-    if rendered is not None and rendered.is_file():
-        return _digest(here) == rendered.read_bytes()
     if index is not None:
         return True
     # Incomplete read-tree kept the original index. Ask Git for the
