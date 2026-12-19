@@ -3498,3 +3498,37 @@ while True:
         return
     assert (root / "report").read_text() == "old\n"
     assert not git.dirty(root)
+
+
+@pytest.mark.parametrize("executable", [False, True])
+def test_filtered_mode_comes_from_the_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, executable: bool
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    git.run(["config", "core.filemode", "false"], root)
+    (root / ".gitattributes").write_text("deploy filter=local\n")
+    git.run(["add", ".gitattributes"], root)
+    git.run(["commit", "-m", "attributes"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    for name in ("deploy", "control"):
+        (tree / name).write_text("new\n")
+    git.run(["add", "deploy", "control"], tree)
+    if executable:
+        git.run(["update-index", "--chmod=+x", "deploy", "control"], tree)
+    git.run(["commit", "-m", "files"], tree)
+    run = git.run
+
+    def configure(args, cwd, **kwargs):
+        if args[0] == "push":
+            (cwd / "deploy").chmod(0o644 if executable else 0o777)
+            run(["config", "--worktree", "filter.local.smudge", "cat"], root)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", configure)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    host.merge(1, "merge")
+    assert (root / "deploy").stat().st_mode == (root / "control").stat().st_mode
