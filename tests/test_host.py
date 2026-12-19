@@ -1636,3 +1636,45 @@ def test_remote_draft_recovery(
         assert "draft" in err
         assert "no merge is pending" in err
         assert "not merged:" not in err
+
+
+@pytest.mark.parametrize(
+    "stage", ["ready", "merge", "state", "empty_state", "empty_request"]
+)
+def test_unreadable_draft_reply(
+    fake_glab: FakeGlab,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    stage: str,
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.issue(5, body="pending")
+    world.settings(Settings("develop", frozenset({"merge"})))
+    world.change_request(9, head="trips", body="Closes #5", draft=True)
+    world.behind(9, 0)
+    adapter = world.host()
+    monkeypatch.setattr(hosts, "find", lambda repo: adapter)
+    fake_git.on()
+    path = f"{world.BASE}/merge_requests/9"
+    broken = "null" if stage.startswith("empty") else '{"state":'
+
+    def marked(_: str) -> str:
+        if stage == "empty_request":
+            fake_glab.on("GET", path, returns=broken)
+        return "{}"
+
+    def merged(_: str) -> str:
+        fake_glab.on("GET", path, returns=broken)
+        return "{}"
+
+    fake_glab.on("PUT", path, returns=broken if stage == "ready" else marked)
+    fake_glab.on("PUT", f"{path}/merge", returns=broken if stage == "merge" else merged)
+    assert main(["merge", "5", "--pr", "9", "--method", "merge", "--force"]) == 1
+    err = capsys.readouterr().err
+    assert "MR !9" in err
+    assert ("unreadable" if stage.startswith("empty") else "Expecting value") in err
+    assert "restore draft" in err
+    assert [url for method, url, _ in fake_glab.calls if method == "PUT"] == (
+        [path] if stage in ("ready", "empty_request") else [path, f"{path}/merge"]
+    )
