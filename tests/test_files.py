@@ -3000,3 +3000,22 @@ def test_failed_removal_keeps_displaced_files_accessible(
         "added": "new",
         "open": "new updated",
     }[event]
+
+
+def test_restore_needs_no_hard_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved = tmp_path / "saved"
+    saved.write_text("before")
+    here = tmp_path / "file"
+
+    def unavailable(*args, **kwargs):
+        raise OSError(errno.ENOTSUP, "no hard links")
+
+    monkeypatch.setattr(os, "link", unavailable)
+    git._restore_missing(saved, here)
+    assert here.read_text() == "before"
+    here.write_text("independent")
+    with pytest.raises(FileExistsError):
+        git._restore_missing(saved, here)
+    assert here.read_text() == "independent"
