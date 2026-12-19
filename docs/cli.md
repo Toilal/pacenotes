@@ -863,10 +863,9 @@ verified, the deferred ones with where and when to check them, the pending ones)
 the native review to run on the range: Claude Code's `code-review` skill with args
 `LEVEL START...END`, or `codex review --base START`, which reads the checkout, so it
 says when the checkout is not at the branch's head. For a first release without a
-baseline, Git stores two unreferenced commits locally, an empty parent and a snapshot
-of the shipped tree. Claude Code compares the pair and Codex uses `--commit` on the
-snapshot, including files unchanged since the initial commit. No branch, tag, index
-or working file is changed by this comparison. Git can garbage-collect the objects.
+baseline, the comparison is `EMPTY_TREE..END` for both assistants, including files
+unchanged since the initial commit. Codex takes this diff as its review target because
+`--base` needs a common ancestor. The comparison works with a read-only Git directory.
 `prerelease.native.level` and
 `prerelease.native.model` set its level and model ([configuration](configuration.md)).
 `--json` prints it for the `prerelease` skill.

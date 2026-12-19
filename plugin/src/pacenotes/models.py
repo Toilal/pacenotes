@@ -129,7 +129,7 @@ def native_review(
     args: str,
     key: str = "review.native.model",
     *,
-    single_commit: bool = False,
+    whole_tree: bool = False,
 ) -> str:
     """The assistant's native review, at that level, on the commits `args` ends with,
     on the model `key` gives: Claude Code's `code-review` skill, run by a fresh agent
@@ -137,8 +137,13 @@ def native_review(
     `codex review`, given the model and the effort."""
     chosen = model(config, key, assistant)
     if assistant == CODEX:
-        base, _, end = args.rsplit(" ", 1)[-1].partition("...")
-        target = f"--commit {end}" if single_commit else f"--base {base}"
+        # --base looks for a merge base, which a tree object cannot have.
+        base = args.rsplit(" ", 1)[-1].split("...")[0]
+        target = (
+            f"'Review the changes in git diff {args}'"
+            if whole_tree
+            else f"--base {base}"
+        )
         configured = [f'-c model_reasoning_effort="{level}"']
         if chosen.name:
             configured.append(f'-c review_model="{chosen.name}"')

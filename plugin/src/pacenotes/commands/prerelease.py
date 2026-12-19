@@ -131,18 +131,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
     lacks = CHANGE_REQUESTS in host.lacks
     requests = [] if lacks else _merged(host, shipped, root)
     issues = _shipped(host, requests)
-    base, tip = (
-        (shipped.start, shipped.end)
+    span = (
+        f"{shipped.start}...{shipped.end}"
         if shipped.start
-        else git.first_review(shipped.end, root)
+        else f"{git.empty_tree(root)}..{shipped.end}"
     )
     native = native_review(
-        config,
-        args.assistant,
-        level,
-        f"{base}...{tip}",
-        MODEL,
-        single_commit=shipped.start is None,
+        config, args.assistant, level, span, MODEL, whole_tree=shipped.start is None
     )
     at_head = git.head(root) == shipped.end
     if args.json:
