@@ -1330,23 +1330,34 @@ def test_offline_merge_preserves_base_recovery(
     assert host.state(1) == "open"
 
 
+@pytest.mark.parametrize("case", ["diverged", "linear", "policy"])
 def test_offline_merge_uses_base_identity(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = tmp_path / "other"
     git.run(["worktree", "add", "-b", "other", str(tree)], root)
     git.run(["commit", "--allow-empty", "-m", "incoming"], tree)
     git.run(["config", "extensions.worktreeConfig", "true"], root)
-    git.run(["config", "user.email", "shared@example.org"], root)
+    if case != "linear":
+        git.run(["commit", "--allow-empty", "-m", "diverge"], root)
+    git.run(["config", "user.useConfigOnly", "true"], root)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     git.run(["switch", "--detach"], root)
     local = tmp_path / "local"
     git.run(["worktree", "add", str(local), "main"], root)
-    git.run(["config", "--worktree", "user.email", "local@example.org"], local)
+    identity = tmp_path / "identity"
+    if case == "policy":
+        identity.write_text("[user]\n    useConfigOnly = false\n")
+        monkeypatch.setenv("EMAIL", "local@example.org")
+    else:
+        identity.write_text("[user]\n    email = local@example.org\n")
+    git.run(
+        ["config", "--worktree", "includeIf.onbranch:main.path", str(identity)], local
+    )
     monkeypatch.delenv("GIT_COMMITTER_EMAIL")
-    host = Files.at(tree)
-    host.open_change_request("main", "other", "Other", "")
-    host.merge(1, "merge")
+    files._merged_by_git(tree, "main", git.head(tree), "merge", "Merge", "", 1)
     assert git.run(["log", "-1", "--format=%ce"], local).strip() == "local@example.org"
 
 
