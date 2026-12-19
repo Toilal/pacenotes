@@ -820,9 +820,12 @@ repository offers first (on GitLab, `squash` when it squashes by default, else i
 method), else with the method it allows that the base branch's last 30 commits use most
 (merge commits, squashed `(#N)` or `(change request N)` subjects, or a linear history:
 rebase), and stops when a rule holds it.
-Then checks each issue it closes closed and removes its status, deletes the branch on origin
-(unless the host does, or it is a fork's) and pulls the main checkout when it is on the
-base branch. Run again on a merged pull request, it does the rest.
+Then checks that each issue it closes is closed and removes its status. Unless the
+host handles deletion or the branch belongs to a fork, Git deletes the source branch
+on origin only if it still points to the exact commit merged by this run. A refused
+deletion is reported without undoing the merge. On a retry of an already merged
+request, the branch is left alone. Cleanup still pulls the main checkout when it is
+on the base branch.
 
 ## Releasing
 

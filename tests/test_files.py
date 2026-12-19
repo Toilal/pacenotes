@@ -3790,3 +3790,30 @@ def test_merge_uses_the_fetched_base_even_when_a_local_branch_shadows_it(
     assert git.holds(git.head(root), git.head(tree), bare)
     assert not git.holds(git.head(root), private, root)
     assert host.change_request(request.number).state == "merged"
+
+
+def test_cleanup_preserves_new_remote_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare = tmp_path / "origin.git"
+    ref = "refs/heads/feat-1-trips"
+    run = git.run
+    newer = ""
+
+    def advance(args, cwd, **kwargs):
+        nonlocal newer
+        if args[0] == "push" and "--delete" in args:
+            run(["commit", "--allow-empty", "-m", "new work"], tree)
+            newer = git.head(tree)
+            run(["push", "origin", ref], tree)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", advance)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert Files(root / files.FOLDER).state(2) == "merged"
+    assert newer
+    assert git.resolve(ref, bare) == newer
+    assert "not deleted" in capsys.readouterr().out
