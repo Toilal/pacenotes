@@ -821,13 +821,15 @@ write the description in the commit (GitLab: a commit template holding
 and with the co-authors GitHub names.
 On GitLab, the methods are the project's (`merge`, semi-linear as `merge`, fast-forward
 as `rebase`) and `squash` unless it never squashes; a running pipeline has the merge
-request merge once it passes, and `merge` says it is not merged yet. It marks it ready,
-merges it with `merge.method` when the configuration sets one, else with the method the
+request merge once it passes, and `merge` says it is not merged yet.
+If the repository disallows the method selected by `--method` or `merge.method`,
+the command stops before marking the request ready. An explicit `--method`
+overrides the configuration. With automatic selection, the command uses the method the
 repository offers first (on GitLab, `squash` when it squashes by default, else its merge
 method), else with the method it allows that the base branch's last 30 commits use most
 (merge commits, squashed `(#N)` or `(change request N)` subjects, or a linear history:
-rebase), and stops when a rule holds it.
-Then checks that each issue it closes is closed and removes its status. Unless the
+rebase). It marks the request ready and merges it unless a rule holds it.
+It then checks that each issue it closes is closed and removes its status. Unless the
 host handles deletion or the branch belongs to a fork, Git deletes the source branch
 on origin only if it still points to the exact commit merged by this run. A refused
 deletion is reported without undoing the merge. On a retry of an already merged

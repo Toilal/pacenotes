@@ -301,6 +301,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
         chosen = args.method or (
             method(settings, base, root) if configured == "auto" else configured
         )
+        if chosen not in settings.methods:
+            allowed = ", ".join(sorted(settings.methods))
+            if not allowed:
+                raise HostError("the repository allows no merge method")
+            raise HostError(
+                f"merge method {chosen} is unavailable, choose --method from {allowed}"
+            )
         source = _submit(host, pr, chosen, settings)
         print(f"{host.words.of(number)} merged ({chosen}): {url}")
     else:
