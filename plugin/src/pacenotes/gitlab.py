@@ -740,7 +740,10 @@ class GitLab:
     def behind(self, number: int) -> int:
         asked = {"include_diverged_commits_count": "true"}
         item = self._get(f"merge_requests/{number}", **asked)
-        return int(item.get("diverged_commits_count") or 0)
+        count = item.get("diverged_commits_count") if isinstance(item, dict) else None
+        if type(count) is not int or count < 0:
+            raise HostError(f"MR !{number}: missing or invalid diverged_commits_count")
+        return count
 
     def merge_message(self, number: int, method: str) -> str:
         return ""

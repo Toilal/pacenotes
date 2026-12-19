@@ -796,7 +796,9 @@ one of the pull request it merges, else the one still on the issue; a pull reque
 reviewed is merged, and `merge` says so. It refuses, before changing anything, a pull
 request whose branch lacks a commit of its base, as the host counts them for what it
 would merge (a fork's branch included): it says how many and that the `update` skill
-brings it up to date (`--force` to merge anyway; it says so). On GitHub and GitLab,
+brings it up to date (`--force` to merge anyway; it says so). On GitLab, a missing or invalid
+`diverged_commits_count` also stops the merge unless you pass `--force`. The command
+reports when you override an unknown count. On GitHub and GitLab,
 `merge` requires the original head commit when requesting the merge, even with
 `--force`. It rechecks a draft before marking it ready. That step is separate from
 the merge, so a later refusal can leave the request ready. If someone already
