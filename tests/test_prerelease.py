@@ -609,6 +609,8 @@ def test_a_shared_hotfix_can_be_newer_than_an_unreleased_merge(
         "--search",
         "merged:>=2026-01-01",
         returns=[
+            _pull(7, "", [], "2026-01-02T13:00:00Z"),
+            _pull(10, "", [], "2026-01-04T13:00:00Z"),
             _pull(8, hotfix, [6], "2026-01-03T12:00:00Z"),
             _pull(9, inside, [7], "2026-01-02T12:00:00Z"),
         ],
@@ -620,5 +622,5 @@ def test_a_shared_hotfix_can_be_newer_than_an_unreleased_merge(
     requests, issues = found["change_requests"], found["issues"]
     assert isinstance(requests, list)
     assert isinstance(issues, list)
-    assert [r["number"] for r in requests] == [9]
+    assert [r["number"] for r in requests] == [9, 10]
     assert [i["number"] for i in issues] == [7]
