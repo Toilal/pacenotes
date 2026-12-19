@@ -3122,3 +3122,99 @@ def test_partial_checkout_uses_git_boolean_values_for_autocrlf(
     assert git._matches_checkout(root, other, path)
     (root / path).write_bytes(b"independent")
     assert not git._matches_checkout(root, other, path)
+
+
+def test_recovery_spans_multiple_devices(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    (root / "nested").mkdir()
+    paths = [Path("a"), Path("nested/b")]
+    for path in paths:
+        (root / path).write_text("before")
+    git.run(["add", "a", "nested/b"], root)
+    git.run(["commit", "-m", "old"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    for path in paths:
+        (tree / path).write_text("after")
+    git.run(["commit", "-am", "new"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    status = git.run(["status", "--porcelain"], root)
+    replace = os.replace
+    rename = os.rename
+
+    def stop(src, dst):
+        if dst == root / ".git/index":
+            raise PermissionError("locked")
+        replace(src, dst)
+
+    def cross_device(src, dst):
+        if src == root / "nested/b" and not Path(dst).is_relative_to(root / "nested"):
+            raise OSError(errno.EXDEV, "mounted")
+        rename(src, dst)
+
+    monkeypatch.setattr(os, "replace", stop)
+    monkeypatch.setattr(os, "rename", cross_device)
+    with pytest.raises(HostError, match="pushed") as error:
+        host.merge(1, "merge")
+    for path in paths:
+        assert (root / path).read_text() == "before"
+    assert git.run(["status", "--porcelain"], root) == status
+    [first] = (root / ".git").glob("pacenotes-recovery-*")
+    [second] = (root / "nested").glob(".pacenotes-recovery-*")
+    assert str(first) in str(error.value)
+    assert str(second) in str(error.value)
+    assert (first / "a").read_text() == "after"
+    assert (second / "files/nested/b").read_text() == "after"
+
+
+@pytest.mark.parametrize("event", ["file-to-dir", "bind", "control"])
+def test_recovery_across_bind_mount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    (root / "config").write_text("before")
+    git.run(["add", "config"], root)
+    git.run(["commit", "-m", "old"], root)
+    git.run(["push", "origin", "main"], root)
+    before = git.head(root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    if event == "bind":
+        (tree / "config").write_text("new")
+    else:
+        (tree / "config").unlink()
+        (tree / "config").mkdir()
+        (tree / "config/default").write_text("new")
+    git.run(["add", "config"], tree)
+    git.run(["commit", "-m", "new"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    rename, replace = os.rename, os.replace
+
+    def stop(src, dst):
+        if dst == root / ".git/index":
+            raise PermissionError("locked")
+        replace(src, dst)
+
+    def cross(src, dst):
+        if (
+            event != "control"
+            and Path(src).is_relative_to(root / "config")
+            and (
+                Path(dst).is_relative_to(root / ".git")
+                or not Path(dst).is_relative_to(root)
+            )
+        ):
+            raise OSError(errno.EXDEV, "mounted")
+        rename(src, dst)
+
+    monkeypatch.setattr(os, "replace", stop)
+    monkeypatch.setattr(os, "rename", cross)
+    with pytest.raises(HostError, match="pushed"):
+        host.merge(1, "merge")
+    assert git.head(root) == before
+    assert (root / "config").read_text() == "before"
