@@ -3433,6 +3433,7 @@ def test_publication_materializes_each_smudge_once(
 def test_partial_checkout_restores_variable_process_filter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
 ) -> None:
+    monkeypatch.setattr(git.tempfile, "tempdir", str(tmp_path))
     root = _code(tmp_path / "repo", monkeypatch, origin=True)
     git.run(["config", "extensions.worktreeConfig", "true"], root)
     (root / ".gitattributes").write_text("report filter=local\nz filter=local\n")
@@ -3531,6 +3532,7 @@ while True:
         assert (root / "report").read_text().endswith(":new\n")
         assert (root / "z").read_text().endswith(":success")
         assert not git.dirty(root)
+        assert not list(tmp_path.glob("pacenotes-originals-*"))
         return
     if event.startswith("unsupported"):
         if event == "unsupported-edit":
@@ -3545,9 +3547,9 @@ while True:
             HostError, match=r"left in place.*original retained"
         ) as error:
             host.merge(1, "merge")
-        [folder] = root.glob(".pacenotes-recovery-*")
-        assert str(folder) in str(error.value)
-        assert (folder / "original").read_text() == "old\n"
+        [folder] = tmp_path.glob("pacenotes-originals-*")
+        assert f"report: original retained at {folder / '0'}" in str(error.value)
+        assert (folder / "0").read_text() == "old\n"
         assert (root / "report").read_text().endswith(":new\n")
         if event == "unsupported-edit":
             assert (root / "report").read_text() == "edited:new\n"
@@ -3574,6 +3576,7 @@ while True:
         return
     assert (root / "report").read_text() == "old\n"
     assert not git.dirty(root)
+    assert not list(tmp_path.glob("pacenotes-originals-*"))
 
 
 @pytest.mark.parametrize("executable", [False, True])
@@ -3669,3 +3672,65 @@ def test_filtered_publication_respects_the_base_sparse_checkout(
     assert (root / ".git/calls").read_text() == "src/file.bin\n"
     assert git.run(["ls-files", "-t", "assets/file.bin"], root).startswith("S ")
     assert not git.dirty(root)
+
+
+@pytest.mark.parametrize("old_directory", [True, False])
+def test_blocked_originals_survive_direct_checkout_type_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old_directory: bool
+) -> None:
+    monkeypatch.setattr(git.tempfile, "tempdir", str(tmp_path))
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    (root / ".gitattributes").write_text("*.txt filter=local\n")
+    parent = Path("entry.txt")
+    old = [parent / "a.txt", parent / "b.txt"] if old_directory else [parent]
+    if old_directory:
+        (root / parent).mkdir()
+    for path in old:
+        (root / path).write_text(f"old {path}\n")
+    git.run(["add", ".gitattributes", "entry.txt"], root)
+    git.run(["commit", "-m", "original"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["rm", "-r", "entry.txt"], tree)
+    new = parent if old_directory else parent / "new.txt"
+    (tree / new).parent.mkdir(exist_ok=True)
+    (tree / new).write_text("new\n")
+    git.run(["add", "entry.txt"], tree)
+    git.run(["commit", "-m", "replace"], tree)
+    git.run(["config", "--worktree", "filter.local.clean", "sed 's/^local://'"], root)
+    git.run(["config", "--worktree", "filter.local.smudge", "sed 's/^/local:/'"], root)
+    for path in old:
+        (root / path).write_text(f"local:old {path}\n")
+    git.run(["add", "entry.txt"], root)
+    before = git.head(root)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Update", "")
+    replace = os.replace
+
+    def stop(source, destination):
+        if destination == root / ".git/index":
+            assert (root / new).read_text() == "local:new\n"
+            raise OSError("index locked")
+        replace(source, destination)
+
+    def unsupported(*args, **kwargs):
+        raise OSError(errno.ENOTSUP, "not supported")
+
+    monkeypatch.setattr(os, "replace", stop)
+    monkeypatch.setattr(os, "link", unsupported)
+    monkeypatch.setattr(git, "_rename_exclusive", unsupported)
+    with pytest.raises(HostError, match="left in place") as error:
+        host.merge(1, "merge")
+    assert git.head(root) == before
+    assert (root / new).read_text() == "local:new\n"
+    [folder] = tmp_path.glob("pacenotes-originals-*")
+    assert not folder.stat().st_mode & 0o077
+    for path in old:
+        [copy] = [
+            item
+            for item in folder.iterdir()
+            if item.name.isdigit() and item.read_text() == f"local:old {path}\n"
+        ]
+        assert f"{path}: original retained at {copy}" in str(error.value)

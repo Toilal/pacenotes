@@ -507,8 +507,12 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
             with target, index.open("rb") as source:
                 shutil.copyfileobj(source, target)
             checkout = check_publication(cwd, base, before, commit, pending)
-            with tempfile.TemporaryDirectory() as folder:
-                backup = Path(folder)
+            with contextlib.ExitStack() as cleanup:
+                originals = tempfile.TemporaryDirectory(
+                    prefix="pacenotes-originals-", delete=False
+                )
+                cleanup.callback(originals.cleanup)
+                backup = Path(originals.name)
                 paths = _save_paths(cwd, backup, before, commit)
                 ref = f"refs/heads/{base}"
                 run(["update-ref", ref, commit, before], cwd)
@@ -523,17 +527,33 @@ def publish(cwd: Path, base: str, before: str, commit: str, candidate: Path) -> 
                 except (GitError, OSError) as failure:
                     # The original index is still installed, but read-tree may
                     # have written only some of the files before failing.
-                    if branch(cwd) != base:
-                        raise GitError("checkout changed during publication") from None
-                    recovery = _restore_paths(
-                        cwd,
-                        candidate,
-                        backup,
-                        paths,
-                        rollback=(ref, before, commit),
-                        index=pending if completed else None,
-                        direct=direct,
-                    )
+                    try:
+                        if branch(cwd) != base:
+                            raise GitError(
+                                "checkout changed during publication"
+                            ) from None
+                        recovery = _restore_paths(
+                            cwd,
+                            candidate,
+                            backup,
+                            paths,
+                            rollback=(ref, before, commit),
+                            index=pending if completed else None,
+                            direct=direct,
+                        )
+                    except (GitError, OSError) as error:
+                        # A file/directory replacement can block restores
+                        # above or below the conflicting path. Retain the
+                        # original bytes in situ, even on a full volume.
+                        saved = [
+                            f"{path}: original retained at {backup / str(i)}"
+                            for i, path in enumerate(paths)
+                            if os.path.lexists(backup / str(i))
+                        ]
+                        if saved:
+                            cleanup.pop_all()
+                            raise GitError(f"{error}. {', '.join(saved)}") from None
+                        raise
                     if recovery:
                         raise GitError(
                             f"{failure}. Displaced files retained in {recovery}"
@@ -1010,13 +1030,7 @@ def _restore_paths(
             if direct and path in direct:
                 # A second conversion could differ from what Git wrote, or
                 # even match an independent edit. Keep both versions.
-                reason = "ambiguous filtered file left in place"
-                saved = backup / str(i)
-                if os.path.lexists(saved):
-                    original = _private_recovery(here.parent) / "original"
-                    shutil.copy2(saved, original, follow_symlinks=False)
-                    reason += f", original retained at {original}"
-                problems[path] = reason
+                problems[path] = "ambiguous filtered file left in place"
                 continue
             identity = _identity(here)
             if _matches_checkout(
