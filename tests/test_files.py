@@ -2374,7 +2374,7 @@ def test_switched_checkout_never_publishes_another_branch(
     assert git.resolve("main", tmp_path / "origin.git") == before
 
 
-@pytest.mark.parametrize("fail", ["read-tree", "replace"])
+@pytest.mark.parametrize("fail", ["read-tree", "replace", "old-git"])
 def test_failed_checkout_publication_can_be_retried(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -2389,8 +2389,11 @@ def test_failed_checkout_publication_can_be_retried(
     replace = os.replace
 
     def stop_checkout(args, cwd, **kwargs):
+        if fail == "old-git" and any(arg.startswith("--attr-source=") for arg in args):
+            raise git.GitError("unknown option: --attr-source")
         if (
-            args[0] == "read-tree"
+            fail == "read-tree"
+            and args[0] == "read-tree"
             and "-u" in args
             and "--dry-run" not in args
             and cwd == root
@@ -2404,15 +2407,14 @@ def test_failed_checkout_publication_can_be_retried(
         replace(src, dst)
 
     with monkeypatch.context() as blocked:
-        if fail == "read-tree":
-            blocked.setattr(git, "run", stop_checkout)
-        else:
+        blocked.setattr(git, "run", stop_checkout)
+        if fail != "read-tree":
             blocked.setattr(os, "replace", stop_publication)
         with pytest.raises(HostError, match="pushed") as error:
             host.merge(2, "merge")
     pushed = git.resolve("main", tmp_path / "origin.git")
     recoveries = list((root / ".git").glob("pacenotes-recovery-*"))
-    if fail == "replace":
+    if fail != "read-tree":
         [folder] = recoveries
         assert str(folder) in str(error.value)
         assert not folder.stat().st_mode & 0o077
