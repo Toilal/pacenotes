@@ -184,12 +184,14 @@ class Review:
             return f"{', '.join(blocking)} open"
         if self.opened:
             return f"pass {len(self.passes) + 1} under way"
-        if self.next_step() == AGAIN:
-            ids = [f.id for f in self.unreviewed()]
-            return f"{', '.join(ids)} fixed, not reviewed again"
-        if self.next_step() == CAP:
+        # Settling a nonblocking finding takes priority in the workflow,
+        # but cannot waive a required pass on a different finding.
+        ids = [f.id for f in self.unreviewed()]
+        if not ids:
+            return ""
+        if len(self.passes) >= self.max_passes:
             return f"{len(self.passes)} passes and fixes not reviewed again"
-        return ""
+        return f"{', '.join(ids)} fixed, not reviewed again"
 
     def open_pass(
         self,
