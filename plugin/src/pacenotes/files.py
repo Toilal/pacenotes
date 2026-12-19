@@ -165,7 +165,7 @@ class Files:
 
     def __init__(self, folder: Path, checkout: Path | None = None) -> None:
         self.folder = folder
-        self._checked_heads: dict[int, str] = {}
+        self._checked_tips: dict[int, tuple[str, str]] = {}
         self.checkout = checkout or folder.parent.parent
 
     @classmethod
@@ -918,19 +918,25 @@ class Files:
 
     def _checked_head(self, change: _Change) -> str:
         head = self._head(change)
-        if self._checked_heads.get(change.number, head) != head:
+        checked = self._checked_tips.get(change.number)
+        if checked and checked[1] != head:
             raise HostError(
                 "source branch changed since the behind check, run merge again"
             )
         return head
 
     def behind(self, number: int) -> int:
-        self._checked_heads.pop(number, None)
+        self._checked_tips.pop(number, None)
         change = self._one_change(number)
         root = self._root()
         try:
-            base, head = git.upstream(change.base, root), self._head(change)
-            self._checked_heads[number] = head
+            base = (
+                git.upstream(change.base, root)
+                if git.has_remote(root)
+                else git.resolve(f"refs/heads/{change.base}", root)
+            )
+            head = self._head(change)
+            self._checked_tips[number] = base, head
             if _holds(root, base, head, number):
                 return 0
             counted = git.run(["rev-list", "--count", f"{head}..{base}"], root)
@@ -1023,8 +1029,16 @@ class Files:
             head = self._checked_head(change)
             subject = self._subject(change, method, head)
             branch = change.branch
+            checked = self._checked_tips.get(number)
             pushed, merged = _merged_by_git(
-                self._root(), change.base, head, method, subject, message or "", number
+                self._root(),
+                change.base,
+                head,
+                method,
+                subject,
+                message or "",
+                number,
+                checked[0] if checked else None,
             )
             if pushed:
                 raise HostError(
@@ -1357,7 +1371,14 @@ def _merge_by(
 
 
 def _merged_by_git(
-    root: Path, base: str, head: str, method: str, subject: str, body: str, number: int
+    root: Path,
+    base: str,
+    head: str,
+    method: str,
+    subject: str,
+    body: str,
+    number: int,
+    checked_base: str | None,
 ) -> tuple[str, bool]:
     """With a remote, merge in isolation so a failed push needs no rollback.
     Publish first, then fast-forward the user's checkout to the exact commit.
@@ -1410,6 +1431,10 @@ def _merged_by_git(
             # A squash can succeed without creating a commit. Neither that
             # nor catching up with origin authorizes deleting a source branch.
             start = git.head(working)
+            if checked_base is not None and start != checked_base:
+                raise HostError(
+                    "base branch changed since the behind check, run merge again"
+                )
             if not _holds(working, start, head, number):
                 _merge_by(method, head, message, working, candidate is not None)
             merged = git.head(working) != start

@@ -267,8 +267,8 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   written. Git looks up the source branch locally first.
   Without a local branch, it fetches that branch from origin and merges the
   fetched commit. A failed fetch stops the merge even if a cached copy exists.
-  A tag with the same name never substitutes for the branch. If the source
-  changes after the behind check, run the merge command again to check the new tip.
+  A tag with the same name never substitutes for the branch. If the source or base
+  changes after the behind check, run the merge command again to check both tips.
   The base checkout must have no uncommitted changes to tracked files.
   If absent, a temporary checkout is made for it. Local merges run one at a time
   across worktrees of the repository, from reading the request through recording.
