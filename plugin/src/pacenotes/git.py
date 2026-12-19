@@ -582,6 +582,28 @@ def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]
     return paths
 
 
+def _sparse_paths(cwd: Path, backup: Path) -> set[bytes]:
+    """Git before check-rules can still mark skip-worktree entries. Use
+    a private index and empty worktree so reapply touches no user files."""
+    index, empty = backup / "selection", backup / "empty"
+    empty.mkdir()
+    tree = f"--work-tree={empty}"
+    run([tree, "read-tree", "HEAD"], cwd, index=index)
+    run([tree, "sparse-checkout", "reapply"], cwd, index=index)
+    result = subprocess.run(
+        ["git", tree, "ls-files", "-t", "-z"],
+        cwd=cwd,
+        env={**os.environ, "GIT_INDEX_FILE": str(index)},
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode:
+        raise GitError(os.fsdecode(result.stderr))
+    return {
+        entry[2:] for entry in result.stdout.split(b"\0") if entry.startswith(b"H ")
+    }
+
+
 def _prepare_smudges(
     cwd: Path, pending: Path, backup: Path, stack: contextlib.ExitStack
 ) -> dict[Path, Path]:
@@ -613,11 +635,11 @@ def _prepare_smudges(
                 capture_output=True,
                 check=False,
             )
-            if rules.returncode:
-                # Older Git has no check-rules. Let read-tree perform the
-                # sparse checkout itself rather than guessing its selection.
-                return {}
-            selected = set(rules.stdout.split(b"\0"))
+            selected = (
+                _sparse_paths(cwd, backup)
+                if rules.returncode
+                else set(rules.stdout.split(b"\0"))
+            )
             names.seek(0)
         attrs = subprocess.run(
             ["git", "-c", "attr.tree=HEAD", "check-attr", "-z", "--stdin", "filter"],
