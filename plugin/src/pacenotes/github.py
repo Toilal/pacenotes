@@ -667,7 +667,14 @@ class GitHub:
 
     def state(self, number: int) -> str:
         view = ["pr", "view", str(number), "--json", "state"]
-        return str(gh.run_json(view, self.repo)["state"]).lower()
+        item = gh.run_json(view, self.repo)
+        if not isinstance(item, dict) or item.get("state") not in (
+            "OPEN",
+            "CLOSED",
+            "MERGED",
+        ):
+            raise HostError("missing or unreadable pull request state")
+        return str(item["state"]).lower()
 
     def open_change_request(
         self, base: str, head: str, title: str, body: str

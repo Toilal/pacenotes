@@ -1201,3 +1201,15 @@ def test_merge_goes_on_with_its_cleanup_when_a_prototype_cannot_be_removed(
     out = capsys.readouterr().out
     assert "7: not removed (Permission denied)" in out
     assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
+
+
+@pytest.mark.parametrize("reply", ['{"state":', "{}", "null"])
+def test_unreadable_merge_state_after_ready(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], reply: str
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    fake_gh.on("pr", "view", "9", "--json", "state", returns=reply)
+    assert main(["merge", "7"]) == 1
+    err = capsys.readouterr().err
+    assert "checking merge status" in err
+    assert "restore draft" in err

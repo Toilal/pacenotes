@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import time
 from collections import Counter
@@ -228,11 +229,13 @@ def _submit(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> N
         _merge(host, pr, chosen, settings)
         phase = "checking merge status"
         done = host.state(number)
-    except HostError as error:
+    except (HostError, json.JSONDecodeError) as error:
         if recovery:
             raise HostError(f"{name} error while {phase}: {error}{recovery}") from None
         if phase == "requesting merge":
             raise HostError(f"{name} not merged: {error}") from None
+        if isinstance(error, json.JSONDecodeError):
+            raise HostError(f"{name} error while {phase}: {error}") from None
         raise
     if done != MERGED:
         raise HostError(

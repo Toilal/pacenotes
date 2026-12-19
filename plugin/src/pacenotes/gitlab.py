@@ -697,7 +697,10 @@ class GitLab:
         return merged
 
     def state(self, number: int) -> str:
-        return STATES.get(str(self._get(f"merge_requests/{number}")["state"]), OPEN)
+        item = self._get(f"merge_requests/{number}")
+        if not isinstance(item, dict) or str(item.get("state")) not in STATES:
+            raise HostError("missing or unreadable merge request state")
+        return STATES[str(item["state"])]
 
     def open_change_request(
         self, base: str, head: str, title: str, body: str
@@ -754,6 +757,8 @@ class GitLab:
         if not expected_head.strip():
             raise HostError("missing head commit, check the branch and run merge again")
         item = self._get(f"merge_requests/{number}")
+        if not isinstance(item, dict):
+            raise HostError("missing or unreadable merge request")
         fields: dict[str, Any] = {"squash": method == "squash", "sha": expected_head}
         if message is not None:
             if method == "squash":
