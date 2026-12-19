@@ -1330,7 +1330,10 @@ def test_offline_merge_preserves_base_recovery(
     assert host.state(1) == "open"
 
 
-@pytest.mark.parametrize("case", ["diverged", "linear", "policy"])
+@pytest.mark.parametrize(
+    "case",
+    ["diverged", "linear", "policy", "empty", "alternate", "bare", "unset", "shared"],
+)
 def test_offline_merge_uses_base_identity(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -1348,15 +1351,45 @@ def test_offline_merge_uses_base_identity(
     local = tmp_path / "local"
     git.run(["worktree", "add", str(local), "main"], root)
     identity = tmp_path / "identity"
-    if case == "policy":
-        identity.write_text("[user]\n    useConfigOnly = false\n")
+    if case in ("policy", "empty", "alternate"):
+        value = "" if case == "empty" else "false"
+        identity.write_text(f"[user]\n    useConfigOnly = {value}\n")
         monkeypatch.setenv("EMAIL", "local@example.org")
+    elif case == "bare":
+        git.run(["config", "user.useConfigOnly", "false"], root)
+        identity.write_text("[user]\n    useConfigOnly\n")
+        monkeypatch.setenv("EMAIL", "local@example.org")
+    elif case == "unset":
+        git.run(["config", "--unset", "user.useConfigOnly"], root)
+        monkeypatch.setenv("EMAIL", "local@example.org")
+        only_preview = tmp_path / "policy"
+        only_preview.write_text("[user]\n    useConfigOnly = true\n")
+        git.run(
+            [
+                "config",
+                "includeIf.gitdir:**/worktrees/pacenotes-preview-*.path",
+                str(only_preview),
+            ],
+            root,
+        )
     else:
+        if case == "shared":
+            git.run(["config", "user.email", "shared@example.org"], root)
         identity.write_text("[user]\n    email = local@example.org\n")
     git.run(
         ["config", "--worktree", "includeIf.onbranch:main.path", str(identity)], local
     )
     monkeypatch.delenv("GIT_COMMITTER_EMAIL")
+    if case == "alternate":
+        alternate = tmp_path / "alternate"
+        alternate.write_text("[user]\n    useConfigOnly = true\n")
+        monkeypatch.setenv("GIT_CONFIG", str(alternate))
+    if case == "bare":
+        before = git.head(local)
+        with pytest.raises(git.GitError):
+            files._check_offline_merge(local, "main", before, git.head(tree), "merge")
+        assert git.head(local) == before
+        return
     files._merged_by_git(tree, "main", git.head(tree), "merge", "Merge", "", 1)
     assert git.run(["log", "-1", "--format=%ce"], local).strip() == "local@example.org"
 
