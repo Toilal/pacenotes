@@ -198,6 +198,51 @@ def _merge(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> No
     )
 
 
+def _submit(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> None:
+    number = pr.number
+    mark_ready = pr.draft
+    if mark_ready and pr.head_commit is not None:
+        # The ready transition cannot be pinned. Recheck before writing,
+        # and still require the original commit on the actual merge.
+        if not pr.head_commit.strip():
+            raise HostError("missing head commit, check the branch and run merge again")
+        current = host.change_request(number)
+        if current.head_commit != pr.head_commit:
+            raise HostError("head changed, check the branch and run merge again")
+        mark_ready = current.draft
+
+    name = host.words.of(number)
+    recovery = ""
+    if mark_ready and pr.head_commit is not None:
+        recovery = (
+            f"\nThe draft may now be ready. Check {pr.url} for changes and any "
+            "queued or automatic merge. Manually restore draft status there only "
+            "if the request is still open, no merge is pending and the team still "
+            "wants a draft."
+        )
+    phase = "marking ready"
+    try:
+        if mark_ready:
+            host.mark_ready(number)
+        phase = "requesting merge"
+        _merge(host, pr, chosen, settings)
+        phase = "checking merge status"
+        done = host.state(number)
+    except HostError as error:
+        if recovery:
+            raise HostError(f"{name} error while {phase}: {error}{recovery}") from None
+        if phase == "requesting merge":
+            raise HostError(f"{name} not merged: {error}") from None
+        raise
+    if done != MERGED:
+        raise HostError(
+            f"{name} is not merged yet ({done.upper()}): a merge "
+            f"queue, a pipeline or a rule holds it. After the request, "
+            "the host controls how later pushes affect the merge"
+            f"{recovery or ': ' + pr.url}"
+        )
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "merge")
     root = Path.cwd()
@@ -248,30 +293,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         chosen = args.method or (
             method(settings, base, root) if configured == "auto" else configured
         )
-        if pr.draft:
-            # A ready transition has no atomic head check. Refuse changes
-            # already visible here and still pin the subsequent merge.
-            if pr.head_commit is not None:
-                if not pr.head_commit.strip():
-                    raise HostError(
-                        "missing head commit, check the branch and run merge again"
-                    )
-                if host.change_request(number).head_commit != pr.head_commit:
-                    raise HostError(
-                        "head changed, check the branch and run merge again"
-                    )
-            host.mark_ready(number)
-        try:
-            _merge(host, pr, chosen, settings)
-        except HostError as error:
-            raise HostError(f"{host.words.of(number)} not merged: {error}") from None
-        done = host.state(number)
-        if done != MERGED:
-            raise HostError(
-                f"{host.words.of(number)} is not merged yet ({done.upper()}): a merge "
-                f"queue, a pipeline or a rule holds it. After the request, "
-                f"the host controls how later pushes affect the merge: {url}"
-            )
+        _submit(host, pr, chosen, settings)
         print(f"{host.words.of(number)} merged ({chosen}): {url}")
     else:
         print(f"{host.words.of(number)} already merged: {url}")

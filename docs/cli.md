@@ -792,7 +792,14 @@ would merge (a fork's branch included): it says how many and that the `update` s
 brings it up to date (`--force` to merge anyway; it says so). On GitHub and GitLab,
 `merge` requires the original head commit when requesting the merge, even with
 `--force`. It rechecks a draft before marking it ready. That step is separate from
-the merge, so a later refusal can leave the request ready. If the commit is
+the merge, so a later refusal can leave the request ready. If someone already
+marked it ready, the command skips that update. After a ready attempt, a lost
+response can mean the host accepted the operation. Check the linked request,
+its current title and status, and any pending merge before retrying. Restore
+draft status manually on the host only if the request remains open, no merge
+is pending and the team still wants a draft. The command never rolls back the
+change automatically, since that could overwrite another maintainer's edit.
+If the commit is
 missing or has changed, check the branch and run `merge` again.
 For a queued or automatic merge the match applies when the host accepts the
 request. The host decides whether later pushes keep the merge scheduled.

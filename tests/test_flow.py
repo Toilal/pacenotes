@@ -635,7 +635,10 @@ def test_merge_stops_on_a_rule_that_holds_the_pr(
 
     assert main(["merge", "7"]) == 1
 
-    assert "PR #9 not merged: Pull request is not mergeable" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "PR #9" in err
+    assert "Pull request is not mergeable" in err
+    assert "restore" in err
 
 
 def test_merge_keeps_the_status_of_an_issue_left_open(

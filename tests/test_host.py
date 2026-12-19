@@ -1560,3 +1560,79 @@ def test_merge_refuses_a_changed_or_missing_head(
         assert sent == (
             [] if missing or draft else [{"squash": False, "sha": original}]
         )
+
+
+@pytest.mark.parametrize("world", ["github", "gitlab"], indirect=True)
+@pytest.mark.parametrize(
+    "scenario",
+    ["refused", "already_ready", "ready_lost", "merge_lost", "state_lost", "queued"],
+)
+def test_remote_draft_recovery(
+    world: World,
+    scenario: str,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    world.issue(5, body="pending")
+    world.settings(Settings("develop", frozenset({"merge"})))
+    world.change_request(9, head="trips", body="Closes #5", draft=True)
+    adapter = world.host()
+    monkeypatch.setattr(hosts, "find", lambda repo: adapter)
+    fake_git.on()
+    ready = scenario == "already_ready"
+    refused = scenario in ("refused", "already_ready")
+    reason = "review required" if refused else "connection lost"
+    if isinstance(world, GitHubWorld):
+        item, key = world.pulls[9], "isDraft"
+        if scenario == "ready_lost":
+            world.fake.on("pr", "ready", fails=reason)
+        if refused or scenario == "merge_lost":
+            world.fake.on("pr", "merge", fails=reason)
+    else:
+        assert isinstance(world, GitLabWorld)
+        item, key = world.requests[9], "draft"
+        path = f"{world.BASE}/merge_requests/9"
+        if scenario == "ready_lost":
+            world.fake.on("PUT", path, fails=reason)
+        if refused or scenario == "merge_lost":
+            world.fake.on("PUT", f"{path}/merge", fails=reason)
+
+    def edit(number: int) -> int:
+        item[key] = not ready
+        item["title"] = "New title" if ready else "Draft: New title"
+        return 0
+
+    def state(number: int) -> str:
+        if scenario == "state_lost":
+            raise host.HostError(reason)
+        return "open"
+
+    monkeypatch.setattr(adapter, "behind", edit)
+    monkeypatch.setattr(adapter, "state", state)
+    assert main(["merge", "5", "--pr", "9", "--method", "merge", "--force"]) == 1
+    err = capsys.readouterr().err
+    if isinstance(world, GitHubWorld):
+        writes = [
+            args[1]
+            for args in world.fake.calls
+            if args[0] == "pr" and args[1] != "view"
+        ]
+        assert writes == ([] if ready else ["ready"]) + (
+            [] if scenario == "ready_lost" else ["merge"]
+        )
+    else:
+        sent = [fields for verb, _, fields in world.fake.calls if verb == "PUT"]
+        expected = [] if ready else [{"title": "New title"}]
+        if scenario != "ready_lost":
+            expected.append({"squash": False, "sha": HEAD_SHA})
+        assert sent == expected
+    assert ("queue" if scenario == "queued" else reason) in err
+    if ready:
+        assert "restore" not in err
+    else:
+        assert world.URL in err
+        assert "restore" in err
+        assert "draft" in err
+        assert "no merge is pending" in err
+        assert "not merged:" not in err
