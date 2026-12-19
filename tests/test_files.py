@@ -2667,6 +2667,12 @@ def test_publish_tracked_link_transition(
         "driver",
         "early",
         "readonly",
+        "partial",
+        "partial-edit",
+        "partial-attributes",
+        "partial-legacy",
+        "partial-detached",
+        "partial-real",
     ],
 )
 def test_restore_respects_worktree_specific_filters(
@@ -2678,6 +2684,14 @@ def test_restore_respects_worktree_specific_filters(
     (root / ".gitattributes").write_text(
         "report.txt text\n" if source == "autocrlf" else f"report.txt filter={driver}\n"
     )
+    if source == "partial-real":
+        (root / ".gitattributes").write_text(
+            "report.txt filter=local\nz filter=reject\n"
+        )
+    if source == "partial-legacy":
+        (root / ".gitattributes").write_text("report.txt crlf\n")
+    if source == "partial-detached":
+        (root / ".gitattributes").write_text("report.txt text\n")
     (root / "report.txt").write_text("old\n")
     (root / "version").write_text("prior")
     git.run(["add", ".gitattributes", "report.txt", "version"], root)
@@ -2685,6 +2699,9 @@ def test_restore_respects_worktree_specific_filters(
     git.run(["push", "origin", "main"], root)
     tree = tmp_path / "other"
     git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    if source == "partial-real":
+        (tree / "z").write_text("rejected")
+        git.run(["add", "z"], tree)
     (tree / "report.txt").write_text("new\n")
     (tree / "version").write_text("next")
     git.run(["commit", "-am", "new"], tree)
@@ -2697,6 +2714,15 @@ def test_restore_respects_worktree_specific_filters(
     def configure(args, cwd, **kwargs):
         if args[0] == "push":
             assert (cwd / "report.txt").read_text() == "new\n"
+            if source == "partial-real":
+                git.run(["config", "--worktree", "filter.reject.smudge", "false"], root)
+                git.run(
+                    ["config", "--worktree", "filter.reject.required", "true"], root
+                )
+            if source == "partial-legacy":
+                git.run(["config", "--worktree", "core.eol", "crlf"], root)
+            if source == "partial-detached":
+                (cwd / "report.txt").write_bytes(b"new\r\n")
             if source == "autocrlf":
                 git.run(["config", "--worktree", "core.autocrlf", "true"], root)
             git.run(
@@ -2716,6 +2742,24 @@ def test_restore_respects_worktree_specific_filters(
                 ["config", "--worktree", f"filter.{driver}.clean", "sed 's/^[^:]*://'"],
                 root,
             )
+        if (
+            source.startswith("partial")
+            and source != "partial-real"
+            and args[0] == "read-tree"
+            and "-u" in args
+            and "--dry-run" not in args
+            and cwd == root
+        ):
+            (root / "report.txt").write_bytes(
+                {
+                    "partial-legacy": b"new\r\n",
+                    "partial-detached": b"new\n",
+                    "partial-edit": b"new\n",
+                }.get(source, b"base:new\n")
+            )
+            if source == "partial-attributes":
+                (root / ".gitattributes").write_text("report.txt -filter\n")
+            raise git.GitError("later filter locked")
         result = run(args, cwd, **kwargs)
         if (
             source == "early"
@@ -2752,14 +2796,16 @@ def test_restore_respects_worktree_specific_filters(
     monkeypatch.setattr(os, "replace", stop)
     with pytest.raises(
         HostError,
-        match="independent change" if source in ("edit", "early") else "locked",
+        match="independent change"
+        if source in ("edit", "early", "partial-edit")
+        else ("pushed" if source == "partial-real" else "locked"),
     ):
         host.merge(1, "merge")
-    if source in ("edit", "early"):
+    if source in ("edit", "early", "partial-edit"):
         assert (root / "report.txt").read_text() == "new\n"
         return
     assert (root / "report.txt").read_text() == "old\n"
-    if source != "attributes":
+    if source not in ("attributes", "partial-attributes"):
         assert not git.dirty(root)
 
 
@@ -2857,14 +2903,17 @@ def test_restore_reports_independent_edits_and_preserves_originals(
         assert file.read_bytes() == b"new\nindependent\n"
 
 
+@pytest.mark.parametrize("binary", [True, False])
 def test_compare_checkout_streams_large_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, binary: bool
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     other = tmp_path / "other"
     git.run(["worktree", "add", "-b", "other", str(other)], root)
     path = Path("large")
-    content = b"x" * 1048576 + b"\n"
+    if binary:
+        git.run(["config", "core.autocrlf", "true"], root)
+    content = (b"\0" if binary else b"") + b"x" * 1048576 + b"\n"
     (root / path).write_bytes(content)
     (other / path).write_bytes(content)
     git.run(["add", "large"], other)
@@ -2878,7 +2927,7 @@ def test_compare_checkout_streams_large_files(
         return read(file)
 
     def stream(args, **kwargs):
-        if args[:2] == ["git", "cat-file"]:
+        if "cat-file" in args:
             assert "--filters" not in args
             assert not kwargs.get("capture_output")
             assert kwargs["stdout"] != subprocess.PIPE

@@ -603,13 +603,85 @@ def _matches_checkout(
     if not _parents_exist(candidate, path):
         return False
     here, there = cwd / path, candidate / path
-    if index is None or here.is_symlink() or there.is_symlink():
+    if here.is_symlink() or there.is_symlink():
         return _matches(here, there)
-    return (
-        here.is_file()
-        and there.is_file()
-        and here.stat().st_mode == there.stat().st_mode
-    )
+    if (
+        not here.is_file()
+        or not there.is_file()
+        or here.stat().st_mode != there.stat().st_mode
+    ):
+        return False
+    if index is not None:
+        return True
+    # Incomplete read-tree kept the original index. Ask Git for the
+    # published blob with this checkout's conversions, never those of the
+    # detached worktree. Stream plain blobs even with automatic CRLF enabled.
+    filters = _conversion(cwd, path, here)
+    blob = run(["rev-parse", "--verify", f"HEAD:{path.as_posix()}"], candidate).strip()
+    pending = run(
+        ["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], cwd
+    ).strip()
+    with tempfile.TemporaryFile() as output:
+        filtered = subprocess.run(
+            [
+                "git",
+                "-c",
+                "attr.tree=HEAD",
+                "cat-file",
+                *(["--filters", f"--path={path.as_posix()}"] if filters else ["blob"]),
+                blob,
+            ],
+            cwd=cwd,
+            stdout=output,
+            env={**os.environ, "GIT_INDEX_FILE": pending},
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        output.seek(0)
+        return (
+            filtered.returncode == 0
+            and _digest(here) == hashlib.file_digest(output, "sha256").digest()
+        )
+
+
+def _conversion(cwd: Path, path: Path, here: Path) -> bool:
+    fields = run(
+        [
+            "-c",
+            "attr.tree=HEAD",
+            "check-attr",
+            "-z",
+            "filter",
+            "text",
+            "crlf",
+            "eol",
+            "working-tree-encoding",
+            "ident",
+            "--",
+            path.as_posix(),
+        ],
+        cwd,
+    ).split("\0")
+    driver, text, legacy, eol, encoding, ident = fields[2::3]
+    for option in ("process", "smudge"):
+        with contextlib.suppress(GitError):
+            if run(["config", "--get", f"filter.{driver}.{option}"], cwd).strip():
+                return True
+    inactive = {"unset", "unspecified"}
+    if encoding not in inactive or ident not in inactive:
+        return True
+    if text == "unset":
+        return False
+    if text == "set" or legacy not in inactive or eol not in inactive:
+        return True
+    with here.open("rb") as source:
+        if b"\0" in source.read(8000):
+            return False
+    if text == "auto":
+        return True
+    with contextlib.suppress(GitError):
+        return run(["config", "--get", "core.autocrlf"], cwd).strip() == "true"
+    return False
 
 
 def _identity(path: Path) -> tuple[int, int, int, int, bytes]:
