@@ -107,8 +107,11 @@ def _next(
     if not (review.passes or review.opened):
         return {"skill": "implement", "why": "not reviewed yet"}
     if review.next_step() != CLEAN:
-        left = [f.id for f in review.open()]
-        why = review.blocking() or f"{', '.join(left)} to settle"
+        left = review.open()
+        if left and not any(f.blocks for f in left):
+            why = f"{', '.join(f.id for f in left)} to settle"
+        else:
+            why = review.blocking()
         return {"skill": "review", "why": why}
     if held:
         return {"skill": "verify", "why": held}
