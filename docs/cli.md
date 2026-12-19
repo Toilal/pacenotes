@@ -277,7 +277,10 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   first and refuses to overwrite ignored files. When the branches have diverged
   or the base has merge options, it previews the merge in a temporary worktree
   without running hooks. The actual merge uses the base checkout's hooks and
-  configuration. A custom merge driver that depends on checkout-local files can
+  configuration. Pacenotes rechecks the base immediately before invoking Git.
+  Keep the base checkout idle during the merge. Other Git processes do not
+  share the Pacenotes lock and can change HEAD after this final check.
+  A custom merge driver that depends on checkout-local files can
   prevent the preview from completing. Avoid concurrent edits during a merge,
   since files created after the check can still be overwritten.
   With an origin, the local base must
