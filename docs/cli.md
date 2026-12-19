@@ -822,7 +822,7 @@ and with the co-authors GitHub names.
 On GitLab, the methods are the project's (`merge`, semi-linear as `merge`, fast-forward
 as `rebase`) and `squash` unless it never squashes; a running pipeline has the merge
 request merge once it passes, and `merge` says it is not merged yet.
-If the repository disallows the method selected by `--method` or `merge.method`,
+If the GitLab project disallows the method selected by `--method` or `merge.method`,
 the command stops before marking the request ready. An explicit `--method`
 overrides the configuration. With automatic selection, the command uses the method the
 repository offers first (on GitLab, `squash` when it squashes by default, else its merge

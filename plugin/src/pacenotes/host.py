@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 WAITS_ON = "issues waiting on others"
 CHANGE_REQUESTS = "change requests"
+MERGE_METHOD_OVERRIDE = "per-request merge strategy override"
 DISCUSSIONS = "comments on issues"
 ORGANIZATIONS = "organizations"
 CHECKS = "checks"

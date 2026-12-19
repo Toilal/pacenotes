@@ -15,6 +15,7 @@ from pacenotes.host import (
     BLOCKED,
     CLOSED,
     FAILED,
+    MERGE_METHOD_OVERRIDE,
     MERGED,
     OPEN,
     PASSED,
@@ -154,7 +155,7 @@ class GitLab:
 
     name = "GitLab"
     comment_limit = 1_000_000
-    lacks = frozenset({WAITS_ON})
+    lacks = frozenset({WAITS_ON, MERGE_METHOD_OVERRIDE})
     words = Words("merge request", "MR", "!")
     layout = GITLAB_LAYOUT
 
