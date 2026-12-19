@@ -1253,7 +1253,7 @@ def test_offline_merge_checks_literal_paths(
     assert (root / name).read_text() == "mine"
 
 
-@pytest.mark.parametrize("case", ["divergent", "ignored"])
+@pytest.mark.parametrize("case", ["divergent", "ignored", "hook"])
 def test_offline_merge_preserves_base_configuration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -1269,6 +1269,18 @@ def test_offline_merge_preserves_base_configuration(
         out.write("\nsettings\n.local-hooks\n")
     host = Files.at(tree)
     host.open_change_request("main", "other", "Settings", "")
+    if case == "hook":
+        git.run(["config", "core.hooksPath", ".local-hooks"], root)
+        hook = root / ".local-hooks/pre-merge-commit"
+        hook.parent.mkdir()
+        hook.write_text("#!/bin/sh\necho blocked >&2\nexit 1\n")
+        hook.chmod(0o755)
+        before = git.head(root)
+        with pytest.raises(HostError, match="blocked"):
+            host.merge(1, "merge")
+        assert git.head(root) == before
+        assert host.state(1) == "open"
+        return
     git.run(["config", "branch.main.mergeOptions", "-s ours"], root)
     if case == "ignored":
         (root / "settings").write_text("mine")

@@ -1261,7 +1261,12 @@ def _tree(root: Path, commit: str) -> str:
 
 
 def _merge_by(
-    method: str, head: str, message: Sequence[str], there: Path, options: str
+    method: str,
+    head: str,
+    message: Sequence[str],
+    there: Path,
+    options: str,
+    hooks: Sequence[str],
 ) -> None:
     """Merges `head` into the base checked out at `there`; a squash that stages
     nothing, the base holding all the branch brings, commits nothing."""
@@ -1273,15 +1278,17 @@ def _merge_by(
         else ["merge"]
     )
     if method == "rebase":
-        git.run([*merge, "--ff-only", "--quiet", head], there)
+        git.run([*hooks, *merge, "--ff-only", "--quiet", head], there)
     elif method == "squash":
-        git.run([*merge, "--squash", "--quiet", head], there)
+        git.run([*hooks, *merge, "--squash", "--quiet", head], there)
         try:
             git.run(["diff", "--cached", "--quiet"], there)
         except git.GitError:
-            git.run(["commit", "--quiet", *message], there)
+            git.run([*hooks, "commit", "--quiet", *message], there)
     else:
-        git.run([*merge, "--no-ff", "--commit", "--quiet", *message, head], there)
+        git.run(
+            [*hooks, *merge, "--no-ff", "--commit", "--quiet", *message, head], there
+        )
     if method != "squash" and not git.holds(git.head(there), head, there):
         raise git.GitError(f"the resulting commit does not contain {head}")
 
@@ -1328,7 +1335,19 @@ def _merged_by_git(
         try:
             if not _holds(candidate, start, head, number):
                 options = ""
+                hooks = []
                 if target is None:
+                    # Relative hooks directories can be ignored in the base
+                    # checkout and missing from a fresh worktree.
+                    locate = [
+                        "rev-parse",
+                        "--path-format=absolute",
+                        "--git-path",
+                        "hooks",
+                    ]
+                    installed = git.run(locate, there).removesuffix("\n")
+                    if installed != git.run(locate, candidate).removesuffix("\n"):
+                        hooks = ["-c", f"core.hooksPath={installed}"]
                     options = git.run(
                         [
                             "config",
@@ -1339,7 +1358,7 @@ def _merged_by_git(
                         ],
                         there,
                     ).removesuffix("\n")
-                _merge_by(method, head, message, candidate, options)
+                _merge_by(method, head, message, candidate, options, hooks)
         except git.GitError as error:
             raise HostError(f"{head} cannot be merged into {base}: {error}") from None
         attempted = git.head(candidate)
