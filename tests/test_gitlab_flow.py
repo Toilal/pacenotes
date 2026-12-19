@@ -258,13 +258,19 @@ def _write(tmp_path: Path, name: str, text: str) -> str:
 
 
 @pytest.mark.real_host
+@pytest.mark.parametrize("configured", [False, True])
 def test_an_issue_goes_from_new_to_merge_on_gitlab(
+    configured: bool,
     server: GitLabServer,
     fake_git: FakeGit,
     fake_gh: FakeGh,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    if configured:
+        folder = tmp_path / ".pacenotes"
+        folder.mkdir(exist_ok=True)
+        _write(folder, "config.yaml", "merge: {method: rebase}\n")
     _git(fake_git, "main")
     server.labels.update(
         {x.name: {"name": x.name, "color": f"#{x.color}"} for x in LABELS}
@@ -303,10 +309,18 @@ def test_an_issue_goes_from_new_to_merge_on_gitlab(
     [review] = server.notes["merge_requests/1"]
     assert "<!-- pacenotes:review -->" in review["body"]
 
-    assert main(["merge", "1"]) == 0
+    unsupported = [] if configured else ["--method", "rebase"]
+    assert main(["merge", "1", *unsupported]) == 1
+    assert "rebase is unavailable" in capsys.readouterr().err
+    assert server.requests[1]["draft"]
+    assert server.requests[1]["state"] == "opened"
+
+    allowed = ["--method", "merge"] if configured else []
+    assert main(["merge", "1", *allowed]) == 0
 
     out = capsys.readouterr().out
-    assert "MR !1 merged (squash)" in out
+    chosen = "merge" if configured else "squash"
+    assert f"MR !1 merged ({chosen})" in out
     assert "#1 closed, -status:doing" in out
     assert server.requests[1]["state"] == "merged"
     assert not server.requests[1]["draft"]
