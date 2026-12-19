@@ -576,3 +576,49 @@ def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
     assert isinstance(issues, list)
     assert [r["number"] for r in requests] == [9, 10]
     assert [i["number"] for i in issues] == [7]
+
+
+@pytest.mark.parametrize("release_day", ["01", "05"])
+def test_a_shared_hotfix_can_be_newer_than_an_unreleased_merge(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    release_day: str,
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T12:00:00Z")
+    shared = _commit(root, "shared")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-02T12:00:00Z")
+    inside = _commit(root, "on develop")
+    git.run(["switch", "-c", "main", shared], root)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-03T12:00:00Z")
+    hotfix = _commit(root, "hotfix")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", f"2026-01-{release_day}T13:00:00Z")
+    _commit(root, "release only")
+    git.run(["switch", "develop"], root)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-04T12:00:00Z")
+    git.run([*AUTHOR, "merge", "-s", "ours", "--no-edit", hotfix], root)
+    fake_gh.on(
+        "pr",
+        "list",
+        "--base",
+        "develop",
+        "--state",
+        "merged",
+        "--search",
+        "merged:>=2026-01-01",
+        returns=[
+            _pull(8, hotfix, [6], "2026-01-03T12:00:00Z"),
+            _pull(9, inside, [7], "2026-01-02T12:00:00Z"),
+        ],
+    )
+    _issue(fake_gh, 7)
+
+    found = _shipped(capsys, "--since", "main")
+
+    requests, issues = found["change_requests"], found["issues"]
+    assert isinstance(requests, list)
+    assert isinstance(issues, list)
+    assert [r["number"] for r in requests] == [9]
+    assert [i["number"] for i in issues] == [7]

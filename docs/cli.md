@@ -857,7 +857,8 @@ The command stops before printing a report, even when exactly 1,000 match. Use
 `--since REF` to review a shorter range and check earlier changes separately.
 
 When the release branch has diverged, the search for merged requests and the
-date fallback for unknown merge commits start at the common ancestor. This keeps
+date fallback for unknown merge commits use the earliest commit date among the
+release tip, the shipped commits and their immediate parents. This keeps
 requests merged before a later release-only commit. A known merge commit must
 still belong to the default branch and be absent from the release branch.
 

@@ -66,16 +66,13 @@ def _range(host: Host, root: Path, since: str | None) -> Range:
 def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
     """The change requests merged into the base in the range: by the commit of their
     merge when the host gives one this checkout has, else by when they were merged."""
-    # A release-only commit can postdate merges already on the default branch.
-    # Start the search at their common ancestor, keeping the actual range for
-    # ancestry checks. Unrelated histories share no release.
-    anchor = shipped.first
-    if shipped.start:
-        try:
-            anchor = git.run(["merge-base", shipped.start, shipped.end], root).strip()
-        except git.GitError:
-            anchor = git.first_commit(shipped.end, root)
-    started = _when(git.date_of(anchor, root))
+    started = _when(git.date_of(shipped.first, root))
+    if shipped.start and not git.holds(shipped.end, shipped.start, root):
+        # Even the merge base can be newer than an unreleased request when
+        # both branches picked up a later hotfix. Cover every path into the
+        # range and never narrow the original search on skewed clocks.
+        oldest = git.oldest_including_boundary(shipped.start, shipped.end, root)
+        started = min(started, datetime.fromtimestamp(oldest, UTC))
     found = host.merged_into(shipped.base, started.astimezone(UTC).date().isoformat())
     kept = []
     for request in found:
