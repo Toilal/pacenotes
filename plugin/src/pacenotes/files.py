@@ -900,13 +900,20 @@ class Files:
 
     def _head(self, change: _Change) -> str:
         root = self._root()
-        for ref in (
-            f"refs/heads/{change.branch}",
-            f"refs/remotes/origin/{change.branch}",
-        ):
-            with contextlib.suppress(git.GitError):
-                return git.run(["show-ref", "--verify", "--hash", ref], root).strip()
-        raise HostError(f"no branch {change.branch} here nor on origin")
+        local = f"refs/heads/{change.branch}"
+        lookup = ["show-ref", "--verify", "--hash"]
+        with contextlib.suppress(git.GitError):
+            return git.run([*lookup, local], root).strip()
+        if not git.has_remote(root):
+            raise HostError(f"no branch {change.branch} here nor on origin")
+        remote = f"refs/remotes/origin/{change.branch}"
+        try:
+            git.fetch(f"+{local}:{remote}", root)
+            return git.run([*lookup, remote], root).strip()
+        except git.GitError as error:
+            raise HostError(
+                f"cannot fetch source branch {change.branch}: {error}"
+            ) from None
 
     def behind(self, number: int) -> int:
         change = self._one_change(number)
@@ -920,7 +927,7 @@ class Files:
             raise HostError(f"how far behind cannot be told: {error}") from None
         return int(counted.strip())
 
-    def _subjects(self, change: _Change) -> list[str]:
+    def _subjects(self, change: _Change, head: str) -> list[str]:
         """The subjects of the branch's own commits, the oldest first."""
         root = self._root()
         try:
@@ -931,7 +938,7 @@ class Files:
                     "--no-show-signature",
                     "--reverse",
                     "--format=%s",
-                    f"{base}..{self._head(change)}",
+                    f"{base}..{head}",
                 ],
                 root,
             )
@@ -939,12 +946,14 @@ class Files:
             raise HostError(f"the commits of {change.branch}: {error}") from None
         return listed.splitlines()
 
-    def _subject(self, change: _Change, method: str) -> str:
+    def _subject(self, change: _Change, method: str, head: str) -> str:
         """The merge's subject. A squash takes the one the branch's first commit was
         written with, which the repository's commit hooks already passed. Neither says
         `#N`: the remote's host would read it as one of its own."""
         if method == "squash":
-            first = next(iter(self._subjects(change)), change.title or change.branch)
+            first = next(
+                iter(self._subjects(change, head)), change.title or change.branch
+            )
             return f"{first} {_squashed(change.number)}"
         return f"Merge branch '{change.branch}'"
 
@@ -952,10 +961,11 @@ class Files:
         change = self._one_change(number)
         if method == "rebase":
             return ""
+        head = self._head(change)
         if method == "merge":
-            return f"{self._subject(change, method)}\n\n{change.title}\n"
-        listed = "".join(f"* {subject}\n" for subject in self._subjects(change))
-        return f"{self._subject(change, method)}\n\n{listed}"
+            return f"{self._subject(change, method, head)}\n\n{change.title}\n"
+        listed = "".join(f"* {subject}\n" for subject in self._subjects(change, head))
+        return f"{self._subject(change, method, head)}\n\n{listed}"
 
     def _open_change(self, number: int) -> _Change:
         change = self._one_change(number)
@@ -999,7 +1009,8 @@ class Files:
                 change = self._open_change(number)
                 self._ending(change, expected_closes)
                 expected_closes = tuple(change.closes)
-            head, subject = self._head(change), self._subject(change, method)
+            head = self._head(change)
+            subject = self._subject(change, method, head)
             branch = change.branch
             pushed, merged = _merged_by_git(
                 self._root(), change.base, head, method, subject, message or "", number
