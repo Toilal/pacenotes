@@ -524,3 +524,24 @@ def test_an_unreadable_remote_does_not_hide_another(
     assert not git.is_checkout_of("other/o/r", checkout)
     with pytest.raises(git.GitError):
         hosts.refuse_other("o/r", checkout)
+
+
+@pytest.mark.parametrize(
+    ("address", "matches"),
+    [
+        ("https://alice@github.com/owner/repo.git", True),
+        ("https://GITHUB.COM/Owner/repo/", True),
+        ("git@github.com:owner/Repo.git", True),
+        ("ssh://git@github.com/owner/repo", True),
+        ("https://github.com@other.org/Owner/Repo", False),
+        ("https://github.com:8443/Owner/Repo", False),
+        ("https://github.com/Fork/Repo", False),
+        ("https://other.org/path/@github.com/Owner/Repo", False),
+        ("github.com/Owner/Repo", False),
+    ],
+)
+def test_review_remote_identity(
+    address: str, matches: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hosts, "ssh_host", lambda alias: alias)
+    assert hosts.matches_remote("https://github.com/Owner/Repo", address) is matches
