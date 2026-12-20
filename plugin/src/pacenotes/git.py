@@ -380,9 +380,23 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
         "-c",
         f"remote.{name}.pushurl={address}",
     ]
-    if run([*options, "ls-remote", "--get-url", name], root).splitlines() != [address]:
-        raise GitError("cannot verify push destination")
     env = None
+    query = ["ls-remote", "--get-url", name]
+    if run([*options, *query], root).splitlines() != [address]:
+        if local_address(address):
+            raise GitError("cannot verify push destination")
+        # A chain of insteadOf rules can rewrite the resolved address again.
+        # Let Git expand the original spelling once and verify the result.
+        original = run(["config", "--get-all", "remote.origin.url"], root).splitlines()
+        if len(original) != 1:
+            raise GitError("cannot verify push destination")
+        env = dict(os.environ, PACENOTES_ORIGIN_URL=original[0])
+        options = [
+            f"--config-env=remote.{name}.{field}=PACENOTES_ORIGIN_URL"
+            for field in ("url", "pushurl")
+        ]
+        if run([*options, *query], root, env=env).splitlines() != [address]:
+            raise GitError("cannot verify push destination")
     if address.startswith(("http://", "https://")):
         options.extend(["-c", "http.followRedirects=false"])
         # An empty proxy explicitly disables a general proxy. Keep any
