@@ -664,6 +664,15 @@ class GitHub:
                 return [change_request_of(item) for item in found]
             limit *= 2
 
+    def source_url(self, request: ChangeRequest) -> str:
+        home = request.url.rsplit("/pull/", 1)[0]
+        if not request.from_fork:
+            return home
+        view = ["pr", "view", str(request.number), "--json", "headRepository"]
+        source = gh.run_json(view, self.repo).get("headRepository") or {}
+        path = source.get("nameWithOwner")
+        return f"{home.rsplit('/', 2)[0]}/{path}" if path else ""
+
     def change_request(self, number: int) -> ChangeRequest:
         view = ["pr", "view", str(number), "--json", PULL_FIELDS]
         return change_request_of(gh.run_json(view, self.repo), number)

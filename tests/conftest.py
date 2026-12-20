@@ -200,6 +200,7 @@ def gitignore_as_committed(monkeypatch: pytest.MonkeyPatch) -> None:
 def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     """A checkout of o/r, its only remote `origin`."""
     fake = FakeGit()
+    fake.on("config", "--default", "", "--get")
     fake.on("remote", returns="origin\n")
     fake.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
     fake.on("remote", "get-url", "origin", returns="git@github.com:o/r.git\n")

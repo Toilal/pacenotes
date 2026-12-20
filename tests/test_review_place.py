@@ -131,6 +131,7 @@ class Host:
             "isDraft": False,
             "isCrossRepository": number in self.forks,
             "headRefName": self._head(number),
+            "headRepository": {"nameWithOwner": "contributor/r"},
             "headRefOid": "a" * 40,
             "body": self.bodies.get(number, "Closes #7 and fixes #8"),
             "comments": self.comments.get(f"pull/{number}", []),
@@ -419,6 +420,80 @@ def test_a_pass_accepts_local_fixes_on_the_source_branch(
     assert review.passes[0].head == HEAD
     assert review.opened
     assert review.opened.head == HEAD
+
+
+@pytest.mark.parametrize("fork", [True, False])
+@pytest.mark.parametrize("action", ["brief", "pass"])
+@pytest.mark.parametrize(
+    "tracking",
+    [
+        "amend",
+        "descendant",
+        "other",
+        "other-tip",
+        "other-ref",
+        "unknown",
+        "restricted",
+        "lookalike",
+        "port",
+        "missing",
+    ],
+)
+def test_a_tracked_review_uses_the_source_repository_and_ref(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    fork: bool,
+    action: str,
+    tracking: str,
+) -> None:
+    if fork:
+        host.forks = {9}
+    host.pulls[9]["headRefOid"] = "c" * 40
+    if tracking == "other-tip":
+        host.pulls[9]["headRefOid"] = HEAD
+    if tracking == "missing":
+        if not fork:
+            host.pulls[9]["url"] = ""
+        host.pulls[9]["headRepository"] = None
+    wrong = tracking in ("other", "other-tip", "restricted")
+    remote = "fork" if fork != wrong else "origin"
+    ref = "elsewhere" if tracking == "other-ref" else "trips"
+    config = ("config", "--default", "", "--get")
+    fake_git.on(*config, "branch.trips.remote", returns=remote)
+    fake_git.on(*config, "branch.trips.merge", returns=f"refs/heads/{ref}")
+    if tracking == "restricted":
+        fake_git.on("for-each-ref", returns=" ")
+    repo = "contributor/r" if remote == "fork" else "o/r"
+    address = f"https://github.com/{repo}.git"
+    if tracking == "lookalike":
+        address = f"github.com/{repo}.git"
+    if tracking == "port":
+        address = f"https://github.com:1234/{repo}.git"
+    fake_git.on(
+        "remote",
+        "get-url",
+        remote,
+        returns=address,
+        fails="unknown" if tracking == "unknown" else None,
+    )
+    if tracking == "amend":
+        fake_git.on("merge-base", "--is-ancestor", fails="amended")
+    allowed = tracking in ("amend", "descendant")
+    args = ["--commit", HEAD] if action == "brief" else []
+    result = main(["review", "7", action, _file(tmp_path, []), *args])
+    assert result == (0 if allowed else 1)
+    assert bool(host.reviews("pull/9")) == allowed
+
+
+def test_only_a_standalone_pass_accepts_a_detached_published_tip(
+    host: Host, fake_git: FakeGit, tmp_path: Path
+) -> None:
+    fake_git.on("branch", "--show-current", returns="")
+    report = _file(tmp_path, [])
+    assert main(["review", "7", "brief", report, "--commit", HEAD]) == 1
+    assert host.reviews("pull/9") == []
+    assert main(["review", "7", "pass", report]) == 0
 
 
 def test_review_does_not_prescribe_a_pass_on_an_unrelated_branch(
