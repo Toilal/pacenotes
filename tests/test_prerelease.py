@@ -535,13 +535,13 @@ def test_github_search_limit_prevents_a_partial_report(
         )
 
 
-@pytest.mark.parametrize("merged_back", [False, True])
+@pytest.mark.parametrize("topology", ["divergent", "merge", "fast-forward"])
 def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     fake_gh: FakeGh,
     capsys: pytest.CaptureFixture[str],
-    merged_back: bool,
+    topology: str,
 ) -> None:
     root = _repository(tmp_path, monkeypatch, fake_gh)
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T12:00:00Z")
@@ -551,10 +551,17 @@ def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
     git.run(["switch", "-c", "main", shared], root)
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-03T12:00:00Z")
     released = _commit(root, "release only")
+    merged_back = topology != "divergent"
     if merged_back:
-        git.run(["switch", "develop"], root)
+        git.run(
+            ["switch", "-c", "integrate", "develop" if topology == "merge" else "main"],
+            root,
+        )
         monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-04T12:00:00Z")
-        git.run([*AUTHOR, "merge", "-s", "ours", "-m", "back", "main"], root)
+        other = "main" if topology == "merge" else "develop"
+        git.run([*AUTHOR, "merge", "-s", "ours", "-m", "back", other], root)
+        git.run(["switch", "develop"], root)
+        git.run(["merge", "--ff-only", "integrate"], root)
     fake_gh.on(
         "pr",
         "list",
@@ -563,7 +570,7 @@ def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
         "--state",
         "merged",
         "--search",
-        "merged:>=2026-01-02" if merged_back else "merged:>=2026-01-01",
+        "merged:2026-01-02..2026-01-02" if merged_back else "merged:>=2026-01-01",
         returns=[
             _pull(8, shared, [6], "2026-01-01T12:01:00Z"),
             _pull(9, inside, [7], "2026-01-02T12:00:00Z"),
@@ -796,11 +803,17 @@ def test_unrelated_baselines_stop_before_a_review(
     assert "full history" in out.err
 
 
-def test_old_topic_commits_do_not_widen_a_linear_release_search(
+@pytest.mark.parametrize(
+    ("reverse", "capped"),
+    [(False, None), (True, None), (False, "prior"), (False, "recent")],
+)
+def test_old_topic_history_keeps_the_release_search_separate(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     fake_gh: FakeGh,
     capsys: pytest.CaptureFixture[str],
+    reverse: bool,
+    capped: str | None,
 ) -> None:
     root = _repository(tmp_path, monkeypatch, fake_gh)
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T12:00:00Z")
@@ -812,20 +825,36 @@ def test_old_topic_commits_do_not_widen_a_linear_release_search(
     _commit(root, "released")
     _tag(root, "v1.0.0")
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-06-02T12:00:00Z")
-    git.run([*AUTHOR, "merge", "-s", "ours", "-m", "merged", "topic"], root)
-    fake_gh.on(
-        "pr",
-        "list",
-        "--base",
-        "develop",
-        "--state",
-        "merged",
-        "--search",
-        "merged:>=2026-06-01",
-        returns=[_pull(9, git.head(root), [], "2026-06-02T12:00:00Z")],
-    )
+    if reverse:
+        git.run(["switch", "topic"], root)
+    other = "develop" if reverse else "topic"
+    git.run([*AUTHOR, "merge", "-s", "ours", "-m", "merged", other], root)
+    if reverse:
+        git.run(["switch", "develop"], root)
+        git.run(["merge", "--ff-only", "topic"], root)
+    prior = [_pull(n, "", [], "2026-01-01T12:01:00Z") for n in range(1, 1000)]
+    recent = [_pull(1000, git.head(root), [], "2026-06-02T12:00:00Z")]
+    if capped == "prior":
+        prior.append(_pull(1001, "", [], "2026-01-02T12:01:00Z"))
+    elif capped == "recent":
+        recent.extend(
+            _pull(n, "", [], "2026-06-02T12:00:00Z") for n in range(1001, 2000)
+        )
+    query = ["pr", "list", "--base", "develop", "--state", "merged", "--search"]
+    fake_gh.on(*query, "merged:>=2026-01-01", returns=prior + recent)
+    fake_gh.on(*query, "merged:2026-01-01..2026-05-31", returns=prior)
+    fake_gh.on(*query, "merged:>=2026-06-01", returns=recent)
+
+    if capped:
+        assert main(["prerelease", "--json"]) != 0
+        out, err = capsys.readouterr()
+        assert not out
+        assert "incomplete" in err
+        assert "1000" in err
+        return
 
     found = _shipped(capsys)
     requests = found["change_requests"]
     assert isinstance(requests, list)
-    assert [r["number"] for r in requests] == [9]
+    assert [r["number"] for r in requests] == [1000]
+    assert any("merged:2026-01-01..2026-05-31" in call for call in fake_gh.calls)

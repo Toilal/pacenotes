@@ -7,6 +7,7 @@ import base64
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date, timedelta
 from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -667,9 +668,19 @@ class GitHub:
         view = ["pr", "view", str(number), "--json", PULL_FIELDS]
         return change_request_of(gh.run_json(view, self.repo), number)
 
-    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+    def merged_into(
+        self, base: str, since: str, *, split: str | None = None
+    ) -> list[ChangeRequest]:
+        if split and since < split:
+            previous = date.fromisoformat(split) - timedelta(days=1)
+            return self._merged(base, f"{since}..{previous}") + self._merged(
+                base, f">={split}"
+            )
+        return self._merged(base, f">={since}")
+
+    def _merged(self, base: str, dates: str) -> list[ChangeRequest]:
         listed = ["pr", "list", "--base", base, "--state", "merged"]
-        searched = ["--search", f"merged:>={since}", "--limit", str(MERGED_LIMIT)]
+        searched = ["--search", f"merged:{dates}", "--limit", str(MERGED_LIMIT)]
         found = gh.run_json([*listed, *searched, "--json", MERGED_FIELDS], self.repo)
         if len(found) >= MERGED_LIMIT:
             raise HostError(
