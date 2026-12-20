@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -539,3 +540,16 @@ def test_cleanup_on_git_without_indexed_configuration(
 
     monkeypatch.setattr(git, "run", legacy)
     git.delete_merged(tmp_path, "topic", "a" * 40, address)
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(os.name != "posix", reason="raw filesystem bytes")
+@pytest.mark.parametrize("suffix", [b"\xff", b"\xfe", b"\xef\xbf\xbd"])
+def test_cleanup_never_replaces_destination_bytes(
+    tmp_path: Path, suffix: bytes
+) -> None:
+    git.run(["init", "--quiet"], tmp_path)
+    target = os.fsencode(tmp_path) + b"/repo-" + suffix
+    subprocess.run(["git", "remote", "add", "origin", target], cwd=tmp_path, check=True)
+    expected = os.fsdecode(target) if suffix == b"\xef\xbf\xbd" else ""
+    assert git.origin_destination(tmp_path) == expected
