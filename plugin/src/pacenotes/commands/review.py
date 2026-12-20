@@ -609,7 +609,7 @@ def _source(
         config = ["config", "--default", "", "--get"]
         remote = git.run([*config, f"branch.{branch}.remote"], root).strip()
         ref = git.run([*config, f"branch.{branch}.merge"], root).strip()
-        if remote or ref:
+        if ref:
             if remote and ref == f"refs/heads/{branch}":
                 address = git.run(["remote", "get-url", remote], root).strip()
                 if hosts.matches_remote(host.source_url(pr), address):
