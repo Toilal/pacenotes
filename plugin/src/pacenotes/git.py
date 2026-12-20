@@ -35,6 +35,7 @@ def run(
     args: Sequence[str],
     cwd: Path,
     *,
+    missing_ok: bool = False,
     hooks: bool = True,
     index: Path | None = None,
     env: Mapping[str, str] | None = None,
@@ -52,6 +53,8 @@ def run(
         errors="replace",
         check=False,
     )
+    if missing_ok and done.returncode == 1 and not done.stderr and not done.stdout:
+        return ""
     if done.returncode != 0:
         raise GitError(done.stderr.strip() or f"`git {' '.join(args)}` failed")
     return done.stdout
@@ -75,6 +78,14 @@ def branch(cwd: Path) -> str:
     if not name:
         raise GitError("HEAD is detached: check a branch out first")
     return name
+
+
+def first_merge_ref(branch: str, root: Path) -> str | None:
+    """Git tracks the first merge value, even if a later one is empty.
+    A missing key exits 1. A configured blank value still has a terminator."""
+    key = f"branch.{branch}.merge"
+    values = run(["config", "--null", "--get-all", key], root, missing_ok=True)
+    return values.partition("\0")[0] if values else None
 
 
 def main_checkout(cwd: Path) -> Path:

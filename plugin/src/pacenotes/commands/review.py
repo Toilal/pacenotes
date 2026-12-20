@@ -608,14 +608,9 @@ def _source(
         # Git hides the upstream when its remote or fetch refspec is missing.
         config = ["config", "--default", "", "--get"]
         remote = git.run([*config, f"branch.{branch}.remote"], root).strip()
-        key = f"branch.{branch}.merge"
-        if git.run([*config, key], root).strip():
-            # A multi-branch pull tracks the first entry. --get returns the last.
-            if (
-                remote
-                and git.run(["config", "--get-all", key], root).partition("\n")[0]
-                == f"refs/heads/{branch}"
-            ):
+        ref = git.first_merge_ref(branch, root)
+        if ref is not None:
+            if remote and ref == f"refs/heads/{branch}":
                 address = git.run(["remote", "get-url", remote], root).strip()
                 if hosts.matches_remote(host.source_url(pr), address):
                     return branch

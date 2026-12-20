@@ -18,6 +18,17 @@ RACES = [
 ]
 
 
+@pytest.mark.spawns
+@pytest.mark.parametrize("refs", [[], [""], ["refs/heads/another", ""]])
+def test_first_merge_ref_on_a_branch_with_an_equals_sign(
+    tmp_path: Path, refs: list[str]
+) -> None:
+    git.run(["init", "-q"], tmp_path)
+    for ref in refs:
+        git.run(["config", "--add", "branch.trips=v2.merge", ref], tmp_path)
+    assert git.first_merge_ref("trips=v2", tmp_path) == (refs[0] if refs else None)
+
+
 def _fetching(
     monkeypatch: pytest.MonkeyPatch, failures: list[str]
 ) -> tuple[list[Sequence[str]], list[float]]:

@@ -168,7 +168,14 @@ class FakeGit:
     def on(self, *prefix: str, returns: str = "", fails: str | None = None) -> None:
         self.answers[prefix] = git.GitError(fails) if fails is not None else returns
 
-    def run(self, args: Sequence[str], cwd: Path, *, hooks: bool = True) -> str:
+    def run(
+        self,
+        args: Sequence[str],
+        cwd: Path,
+        *,
+        hooks: bool = True,
+        missing_ok: bool = False,
+    ) -> str:
         self.calls.append(list(args))
         for prefix in sorted(self.answers, key=len, reverse=True):
             if tuple(args[: len(prefix)]) == prefix:
@@ -201,6 +208,7 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     """A checkout of o/r, its only remote `origin`."""
     fake = FakeGit()
     fake.on("config", "--default", "", "--get")
+    fake.on("config", "--null", "--get-all")
     fake.on("remote", returns="origin\n")
     fake.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
     fake.on("remote", "get-url", "origin", returns="git@github.com:o/r.git\n")
