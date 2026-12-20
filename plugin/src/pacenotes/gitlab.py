@@ -683,6 +683,16 @@ class GitLab:
         found = self._pages("merge_requests", source_branch=branch, state=state)
         return [change_request_of(item) for item in found]
 
+    def source_url(self, request: ChangeRequest) -> str:
+        if not request.from_fork:
+            return home_of(request.url)
+        item = self._get(f"merge_requests/{request.number}")
+        project = item.get("source_project_id")
+        if not project:
+            return ""
+        source = GitLab(str(project), self.hostname)
+        return str(source._project.get("web_url") or "")
+
     def change_request(self, number: int) -> ChangeRequest:
         found = change_request_of(self._get(f"merge_requests/{number}"), number)
         within = f"{home_of(found.url)}/-/issues/"

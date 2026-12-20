@@ -302,6 +302,10 @@ class Host(Protocol):
         others too; a fork's branch of that name included, told apart."""
         ...
 
+    def source_url(self, request: ChangeRequest) -> str:
+        """The repository of the source branch, empty when unknown."""
+        ...
+
     def change_request(self, number: int) -> ChangeRequest: ...
 
     def merged_into(

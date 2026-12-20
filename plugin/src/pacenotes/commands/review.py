@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
 
-from pacenotes import git, inputs, proof, review_place
+from pacenotes import git, hosts, inputs, proof, review_place
 from pacenotes.config import for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -231,7 +231,7 @@ def _steps(
         )
     if pr:
         try:
-            _source(pr, root, head, brief=True)
+            _source(host, pr, root, head, brief=True)
         except ReviewError as error:
             return f" {error}"
     start = _start(review, base, head, root)
@@ -595,20 +595,30 @@ def _check(
     )
 
 
-def _source(pr: ChangeRequest, root: Path, head: str, *, brief: bool = False) -> str:
-    """A branch name alone cannot distinguish two remotes. Files have no
-    published tip. A detached standalone pass needs the exact commit."""
+def _source(
+    host: Host, pr: ChangeRequest, root: Path, head: str, *, brief: bool = False
+) -> str:
+    """A tracking branch identifies the source even after a local rewrite.
+    Without tracking, rely on the published tip or the files' branch name."""
     branch = git.run(["branch", "--show-current"], root).strip()
     tip = pr.head_commit
     if branch and branch == pr.head:
-        if tip is None or head == tip or (tip and git.is_ancestor(tip, root)):
+        if tip is None:
+            return branch
+        # Git hides the upstream when its remote or fetch refspec is missing.
+        config = ["config", "--default", "", "--get"]
+        remote = git.run([*config, f"branch.{branch}.remote"], root).strip()
+        ref = git.run([*config, f"branch.{branch}.merge"], root).strip()
+        if remote or ref:
+            if remote and ref == f"refs/heads/{branch}":
+                address = git.run(["remote", "get-url", remote], root).strip()
+                if hosts.matches_remote(host.source_url(pr), address):
+                    return branch
+        elif head == tip or (tip and git.is_ancestor(tip, root)):
             return branch
     elif not branch and not brief and head == tip:
         return branch
-    raise ReviewError(
-        f"run the review on the source branch `{pr.head}` of {pr.url}"
-        + (f" with its published commit `{tip[:7]}`" if tip else "")
-    )
+    raise ReviewError(f"run the review on the source branch `{pr.head}` of {pr.url}")
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
@@ -661,7 +671,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
                     f"the review range changed: run the native review again, "
                     f"`pacenotes review {number}` gives its args"
                 )
-            branch = _source(pr, root, head, brief=True)
+            branch = _source(host, pr, root, head, brief=True)
             review.open_pass(head, base, start, data, branch=branch, extra=args.extra)
             print(_saved(number, review, item, pr, repo, host), file=sys.stderr)
         elif args.extra or args.commit:
@@ -708,7 +718,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         base, head = ("", "") if review.opened else _to_review(host, root, pr)
         at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
         if not review.opened:
-            _source(pr, root, head)
+            _source(host, pr, root, head)
         review.record(head, base, at, data)
     elif action == "fix":
         if args.same_as:

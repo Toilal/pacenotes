@@ -950,6 +950,23 @@ def _built(
     return tree
 
 
+def test_a_files_review_refuses_another_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    git.run(["switch", "-c", "another"], tree)
+    report = tmp_path / "review.json"
+    report.write_text("[]")
+    for action in (
+        ["brief", str(report), "--commit", git.head(tree)],
+        ["pass", str(report)],
+    ):
+        assert main(["review", "1", *action]) == 1
+        assert "source branch `feat-1-trips`" in capsys.readouterr().err
+    assert not Files(root / files.FOLDER).change_request(2).comments
+
+
 def _reviewed_and_accepted(
     tree: Path,
     tmp_path: Path,

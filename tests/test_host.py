@@ -1214,6 +1214,19 @@ def test_a_link_into_the_code_reads_back_as_it_was_given(world: World) -> None:
     assert not addresses.is_run(addresses.commit(SHA))
 
 
+def test_review_source_of_a_fork_on_gitlab(fake_glab: FakeGlab) -> None:
+    project = gitlab.GitLab("o/r", "gitlab.example.org")
+    url = "https://gitlab.example.org/o/r/-/merge_requests/9"
+    request = host.ChangeRequest(9, url)
+    assert project.source_url(request) == "https://gitlab.example.org/o/r"
+    fake_glab.on(
+        "GET", "projects/o%2Fr/merge_requests/9", returns={"source_project_id": 12}
+    )
+    source = "https://gitlab.example.org/contributor/r"
+    fake_glab.on("GET", "projects/12", returns={"web_url": source})
+    assert project.source_url(replace(request, from_fork=True)) == source
+
+
 def test_the_repositorys_settings_are_read(world: World) -> None:
     merging = Settings(
         "develop",

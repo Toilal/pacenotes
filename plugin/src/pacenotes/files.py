@@ -831,6 +831,9 @@ class Files:
             if c.branch == branch and (closed or c.state == OPEN)
         ]
 
+    def source_url(self, request: ChangeRequest) -> str:
+        return ""
+
     def change_request(self, number: int) -> ChangeRequest:
         return self._request(self._one_change(number))
 
