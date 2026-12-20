@@ -372,13 +372,12 @@ def cleanup_destination(root: Path) -> Iterator[str]:
 def _config_keys(root: Path) -> set[str]:
     """Git section and variable names ignore case. Subsections preserve it."""
     names = run(["config", "--name-only", "--list", "-z"], root)
-    return {
-        section.lower() + "." + subsection + dot + variable.lower()
-        for key in names.split("\0")
-        if key
-        for section, _, rest in [key.partition(".")]
-        for subsection, dot, variable in [rest.rpartition(".")]
-    }
+    keys = set()
+    for key in names.split("\0"):
+        section, _, rest = key.partition(".")
+        subsection, dot, variable = rest.rpartition(".")
+        keys.add(section.lower() + "." + subsection + dot + variable.lower())
+    return keys
 
 
 def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
@@ -386,29 +385,21 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
     append a second destination. An explicit push URL bypasses pushInsteadOf.
     Copy origin's fetch refspecs so Git updates the usual tracking ref."""
     name = f"pacenotes-{secrets.token_hex(12)}"
+    # Git applies insteadOf once. Map a fresh, exact alias straight to
+    # the verified destination in the push process, even if a rule for
+    # origin or its resolved URL changes between checking and deleting.
+    alias = name + ":"
     options = [
         "-c",
-        f"remote.{name}.url={address}",
+        f"url.{address}.insteadOf={alias}",
         "-c",
-        f"remote.{name}.pushurl={address}",
+        f"remote.{name}.url={alias}",
+        "-c",
+        f"remote.{name}.pushurl={alias}",
     ]
     env = None
-    query = ["ls-remote", "--get-url", name]
-    if run([*options, *query], root).splitlines() != [address]:
-        if local_address(address):
-            raise GitError("cannot verify push destination")
-        # A chain of insteadOf rules can rewrite the resolved address again.
-        # Let Git expand the original spelling once and verify the result.
-        original = run(["config", "--get-all", "remote.origin.url"], root).splitlines()
-        if len(original) != 1:
-            raise GitError("cannot verify push destination")
-        env = dict(os.environ, PACENOTES_ORIGIN_URL=original[0])
-        options = [
-            f"--config-env=remote.{name}.{field}=PACENOTES_ORIGIN_URL"
-            for field in ("url", "pushurl")
-        ]
-        if run([*options, *query], root, env=env).splitlines() != [address]:
-            raise GitError("cannot verify push destination")
+    if run([*options, "ls-remote", "--get-url", name], root).splitlines() != [address]:
+        raise GitError("cannot verify push destination")
     if address.startswith(("http://", "https://")):
         options.extend(["-c", "http.followRedirects=false"])
         # An empty proxy explicitly disables a general proxy. Keep any

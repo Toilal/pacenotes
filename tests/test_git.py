@@ -408,8 +408,9 @@ def test_cleanup_respects_origin_proxy_settings(
 
 
 @pytest.mark.spawns
+@pytest.mark.parametrize("case", ["ordinary", "multiple", "changed"])
 def test_cleanup_resolves_origin_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     address = "https://git.example.test/team/project.git"
     git.run(["init", "--quiet"], tmp_path)
@@ -423,6 +424,21 @@ def test_cleanup_resolves_origin_once(
         ],
         tmp_path,
     )
+    if case == "multiple":
+        git.run(
+            [
+                "remote",
+                "set-url",
+                "--add",
+                "origin",
+                "https://read.example.test/project.git",
+            ],
+            tmp_path,
+        )
+        git.run(
+            ["remote", "set-url", "--push", "origin", "company:team/project.git"],
+            tmp_path,
+        )
     assert git.origin_destination(tmp_path) == address
     run = git.run
     checked = []
@@ -431,6 +447,11 @@ def test_cleanup_resolves_origin_once(
         if "push" not in args:
             return run(args, cwd, **kwargs)
         opts, name = args[: args.index("push")], args[-3]
+        if case == "changed":
+            run(["config", "--unset", "url.https://git.example.test/.insteadOf"], cwd)
+            run(
+                ["config", "url.https://other.example.test/.insteadOf", "company:"], cwd
+            )
         checked.append(
             run([*opts, "ls-remote", "--get-url", name], cwd, **kwargs).strip()
         )

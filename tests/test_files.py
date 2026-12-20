@@ -4585,17 +4585,24 @@ def test_cleanup_stays_with_the_published_repo(
     assert git.resolve(ref, untouched) == tip
 
 
-def test_cleanup_rejects_rewrites_of_a_pinned_path(tmp_path: Path) -> None:
+def test_cleanup_preserves_a_pinned_path_despite_rewrites(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files_repo.identity(monkeypatch)
     root = tmp_path / "project"
     bare = tmp_path / "origin.git"
     git.run(["init", "--quiet", str(root)], tmp_path)
     git.run(["init", "--quiet", "--bare", str(bare)], tmp_path)
     git.run(["remote", "add", "origin", str(bare)], root)
+    git.run(["commit", "--allow-empty", "-m", "initial"], root)
+    git.run(["push", "origin", "HEAD:refs/heads/topic"], root)
     git.run(["config", "url.other.insteadOf", "/proc/"], root)
     with git.cleanup_destination(root) as address:
-        if address:
-            with pytest.raises(git.GitError, match="cannot verify push destination"):
-                git.delete_merged(root, "topic", "a" * 40, address)
+        if not address:
+            pytest.skip("no stable directory handle")
+        git.delete_merged(root, "topic", git.head(root), address)
+    with pytest.raises(git.GitError):
+        git.resolve("refs/heads/topic", bare)
 
 
 @pytest.mark.parametrize("escape", ["%FF", "%FE", "%00"])
