@@ -889,9 +889,11 @@ On GitHub, a search that returns 1,000 merged pull requests may omit more matche
 The command stops before printing a report, even when exactly 1,000 match. Use
 `--since REF` to review a shorter range and check earlier changes separately.
 
-When the release branch has diverged, the search for merged requests uses the
-earliest commit date among the release tip, the shipped commits and their immediate
-parents. This keeps requests merged before a later release-only commit.
+With a release tag or an explicit baseline, the search for merged requests starts
+on the earliest date among the baseline and the shipped commits. This keeps
+requests merged before a later release-only commit, even after the release branch
+merges back. For divergent branches the search also covers the immediate parents
+of the shipped commits.
 Use a full checkout for divergent branches. A known merge commit must belong
 to the default branch and be absent from the release branch. When the merge
 commit is unavailable, as for requests tracked in files, the date remains an
