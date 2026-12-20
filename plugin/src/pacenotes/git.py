@@ -252,6 +252,30 @@ def staged_as(path: str, cwd: Path) -> tuple[str, str] | None:
         return entry(path, cwd, copy)
 
 
+def ssh_config(alias: str, *args: str, cwd: Path | None = None) -> dict[str, str]:
+    """The destination OpenSSH would use without connecting to it."""
+    try:
+        shown = subprocess.run(
+            ["ssh", "-G", alias, *args],
+            cwd=cwd,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return dict(
+        re.findall(
+            r"^(hostname|port|user|proxycommand|proxyjump|hostkeyalias|controlpath)"
+            r"[ \t]+([^\r\n]+)$",
+            shown,
+            re.M,
+        )
+    )
+
+
 def has_remote(cwd: Path) -> bool:
     """Whether the repository has any remote: one not named `origin` still has its
     fetches and pushes tried, and refused by name."""

@@ -5,7 +5,6 @@ checkout's remote, else that key, else the CLI logged in to it."""
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 from typing import Any, cast
 
@@ -30,19 +29,7 @@ def where(address: str) -> tuple[str, str] | None:
 def ssh_host(alias: str) -> str:
     """The host an SSH alias stands for, as `ssh -G` reads `~/.ssh/config`, else the
     alias."""
-    try:
-        shown = subprocess.run(
-            ["ssh", "-G", alias],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=10,
-            check=True,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return alias
-    found = re.search(r"^hostname\s+(\S+)\s*$", shown, re.M)
-    return found[1].lower() if found else alias
+    return git.ssh_config(alias).get("hostname", alias).lower()
 
 
 def _reached(address: str) -> tuple[tuple[str, ...], str] | None:
@@ -126,9 +113,11 @@ def matches_remote(repo: str, address: str) -> bool:
             server, expected, path = target[2], "22", target[4]
         else:
             return False
-        if (clone[3] or "22") != expected:
+        alias = clone[1] or clone[2]
+        effective = git.ssh_config(f"git@{alias}")
+        if (clone[3] or effective.get("port", "22")) != expected:
             return False
-        name, project = ssh_host(clone[1] or clone[2]), clone[4]
+        name, project = effective.get("hostname", alias), clone[4]
     return name.lower() == server.lower() and project.lower() in (
         path.lower(),
         path.lower() + ".git",

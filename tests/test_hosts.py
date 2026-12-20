@@ -545,7 +545,7 @@ def test_an_unreadable_remote_does_not_hide_another(
 def test_review_remote_identity(
     address: str, matches: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(hosts, "ssh_host", lambda alias: alias)
+    monkeypatch.setattr(git, "ssh_config", lambda alias: {})
     assert hosts.matches_remote("https://github.com/Owner/Repo", address) is matches
 
 
@@ -564,9 +564,11 @@ def test_review_uses_the_advertised_ssh_endpoint(
     address: str, matches: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        hosts,
-        "ssh_host",
-        lambda alias: "gitlab.example.org" if alias == "alias" else alias,
+        git,
+        "ssh_config",
+        lambda alias: (
+            {"hostname": "gitlab.example.org"} if alias == "git@alias" else {}
+        ),
     )
     source = "ssh://git@gitlab.example.org:2222/o/r.git"
     assert hosts.matches_remote(source, address) is matches
@@ -583,3 +585,28 @@ def test_review_compares_effective_web_ports(scheme: str, default: str) -> None:
     assert not hosts.matches_remote(custom, plain + ".git")
     assert not hosts.matches_remote(plain, custom + ".git")
     assert not hosts.matches_remote("http://example.org/o/r", "https://example.org/o/r")
+
+
+@pytest.mark.parametrize(
+    ("address", "configured", "expected"),
+    [
+        ("git@alias:o/r.git", "2222", True),
+        ("ssh://git@alias/o/r", "2222", True),
+        ("ssh://git@alias:2222/o/r", "22", True),
+        ("ssh://git@alias:22/o/r", "2222", False),
+        ("git@alias:o/r", "22", False),
+    ],
+)
+def test_review_uses_the_effective_ssh_port(
+    address: str, configured: str, expected: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        shown = f"hostname gitlab.example.org\nport {configured}\n"
+        return subprocess.CompletedProcess(args, 0, shown, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(hosts, "ssh_host", SSH_HOST)
+    source = "ssh://git@gitlab.example.org:2222/o/r.git"
+    assert hosts.matches_remote(source, address) is expected
