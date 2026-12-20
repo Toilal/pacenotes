@@ -4594,3 +4594,15 @@ def test_cleanup_rejects_rewrites_of_a_pinned_path(tmp_path: Path) -> None:
     git.run(["config", "url.other.insteadOf", "/proc/"], root)
     with git.cleanup_destination(root) as (address, _):
         assert not address
+
+
+@pytest.mark.parametrize("escape", ["%FF", "%FE", "%00"])
+def test_cleanup_skips_ambiguous_file_urls(tmp_path: Path, escape: str) -> None:
+    # Distinct filesystem bytes can collapse to one Unicode replacement.
+    # A NUL must never reach the subprocess argument list.
+    replacement = tmp_path / "\ufffd"
+    git.run(["init", "--bare", "--quiet", str(replacement)], tmp_path)
+    assert not files._destination(f"{tmp_path.as_uri()}/{escape}", tmp_path)
+    assert files._destination(replacement.as_uri(), tmp_path) == files._destination(
+        str(replacement), tmp_path
+    )
