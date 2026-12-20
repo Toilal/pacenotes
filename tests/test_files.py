@@ -4481,3 +4481,41 @@ def test_cleanup_respects_git_suffix_fallbacks(
         assert "feat-1-trips deleted on origin" in capsys.readouterr().out
         with pytest.raises(git.GitError):
             git.resolve(ref, bare)
+
+
+@pytest.mark.parametrize("fallback", [True, False])
+def test_cleanup_preserves_a_replacement_repository(
+    fallback: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, fork = tmp_path / "origin.git", tmp_path / "fork.git"
+    git.run(["clone", "--bare", str(bare), str(fork)], root)
+    address = tmp_path / "origin" if fallback else bare
+    git.run(["remote", "set-url", "origin", str(address)], root)
+    if fallback:
+        git.run(["config", "extensions.worktreeConfig", "true"], root)
+        git.run(
+            ["config", "--worktree", f"url.{address}/..insteadOf", str(address)], tree
+        )
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, fork)
+    run = git.run
+
+    def replace_after_push(args, cwd, **kwargs):
+        result = run(args, cwd, **kwargs)
+        if args[0] == "push" and args[-1].endswith(":refs/heads/main"):
+            if not fallback:
+                bare.rename(tmp_path / "original.git")
+            fork.rename(address)
+        return result
+
+    monkeypatch.setattr(git, "run", replace_after_push)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert not fork.exists()
+    assert git.resolve(ref, address) == tip
+    assert "not deleted on origin" in capsys.readouterr().out
