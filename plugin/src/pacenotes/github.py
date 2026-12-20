@@ -80,8 +80,9 @@ MERGE_TEXT = (
     "... on PullRequest{viewerMergeBodyText(mergeType:$method)}}}"
 )
 EARLIER_CHECKS = (
-    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,"
-    "name:$name){pullRequest(number:$number){commits(last:100){nodes{commit{"
+    "query($owner:String!,$name:String!,$number:Int!,$before:String){repository(owner:$owner,"
+    "name:$name){pullRequest(number:$number){commits(last:100,before:$before){"
+    "pageInfo{hasPreviousPage startCursor} nodes{commit{"
     "statusCheckRollup{state}}}}}}}"
 )
 CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
@@ -768,13 +769,46 @@ class GitHub:
         """Whether a check or a status was reported on one of the pull request's
         commits."""
         owner, name = gh.repo_name(self.repo).split("/", 1)
-        asked = {"query": EARLIER_CHECKS, "owner": owner, "name": name}
-        fields = [a for key, value in asked.items() for a in ("-f", f"{key}={value}")]
-        answer = gh.run_json(["api", "graphql", *fields, "-F", f"number={number}"])
-        pull = answer["data"]["repository"]["pullRequest"]
-        return any(
-            node["commit"]["statusCheckRollup"] for node in pull["commits"]["nodes"]
-        )
+        args = ["api", "graphql", "-f", f"query={EARLIER_CHECKS}"]
+        fields = [
+            "-f",
+            f"owner={owner}",
+            "-f",
+            f"name={name}",
+            "-F",
+            f"number={number}",
+        ]
+        before: list[str] = []
+        seen: set[str] = set()
+        incomplete = f"cannot read the full check history of PR #{number}"
+        while True:
+            try:
+                answer = gh.run_json([*args, *before, *fields])
+                if answer.get("errors"):
+                    raise HostError(incomplete)
+                page = answer["data"]["repository"]["pullRequest"]["commits"]
+                nodes = page["nodes"]
+                if not isinstance(nodes, list) or not nodes:
+                    raise HostError(incomplete)
+                if any(
+                    node["commit"]["statusCheckRollup"] is not None for node in nodes
+                ):
+                    return True
+                info = page["pageInfo"]
+                if info["hasPreviousPage"] is False:
+                    return False
+                cursor = info["startCursor"]
+                if (
+                    info["hasPreviousPage"] is not True
+                    or not isinstance(cursor, str)
+                    or not cursor
+                    or cursor in seen
+                ):
+                    raise HostError(incomplete)
+            except (TypeError, KeyError, AttributeError, ValueError):
+                raise HostError(incomplete) from None
+            seen.add(cursor)
+            before = ["-f", f"before={cursor}"]
 
     def checks(self, number: int) -> list[Check] | None:
         listed = ["pr", "checks", str(number), "--json", "name,bucket,link"]

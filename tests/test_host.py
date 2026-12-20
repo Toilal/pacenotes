@@ -387,10 +387,15 @@ class GitHubWorld:
         self.fake.on("pr", "checks", str(number), fails="no checks reported")
         self.earlier_checks("SUCCESS", None)
 
-    def earlier_checks(self, *rollups: str | None) -> None:
+    def earlier_checks(
+        self, *rollups: str | None, before: str = "", previous: str | None = None
+    ) -> None:
         nodes = [{"commit": {"statusCheckRollup": r and {"state": r}}} for r in rollups]
-        pull = {"commits": {"nodes": nodes}}
-        query = ("api", "graphql", "-f", f"query={github.EARLIER_CHECKS}")
+        info = {"hasPreviousPage": previous is not None, "startCursor": previous}
+        pull = {"commits": {"nodes": nodes, "pageInfo": info}}
+        query = ["api", "graphql", "-f", f"query={github.EARLIER_CHECKS}"]
+        if before:
+            query += ["-f", f"before={before}"]
         self.fake.on(*query, returns={"data": {"repository": {"pullRequest": pull}}})
 
     def written(self) -> list[tuple[Any, ...]]:

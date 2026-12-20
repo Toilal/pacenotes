@@ -798,8 +798,10 @@ can be the contributor’s fork.
 Exits 0 only when there are checks and none failed, is pending nor blocked: no check on
 that commit yet is not green. `--watch` waits until none is pending, and for the first check up to five
 minutes: none by then and no CI seen on the pull request, the repository runs none, and
-it exits 0; a CI that ran on the pull request but not on that commit is not green. On
-GitLab, a pipeline without a job (as a broken `.gitlab-ci.yml` leaves it) is one check,
+it exits 0; a CI that ran on the pull request but not on that commit is not green.
+On GitHub, the command searches older commits in pages of 100 until it finds a check
+or reaches the beginning of the pull request. An incomplete read fails the command.
+On GitLab, a pipeline without a job (as a broken `.gitlab-ci.yml` leaves it) is one check,
 `pipeline`, in its own state.
 
 ```
