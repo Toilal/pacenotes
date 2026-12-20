@@ -107,6 +107,22 @@ def test_gitlab_cleans_only_generated_messages_that_copy_the_description(
     assert [fields for verb, _, fields in fake_glab.calls if verb == "PUT"] == [payload]
 
 
+def test_an_explicit_squash_message_stays_on_the_squash_commit(
+    fake_glab: FakeGlab,
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.project.update(
+        merge_method="merge",
+        squash_commit_template="%{title}",
+        merge_commit_template="%{description}",
+    )
+    world.change_request(9, head="trips")
+    world.host().merge(9, "squash", "Summary", expected_head=HEAD_SHA)
+    assert [fields for verb, _, fields in fake_glab.calls if verb == "PUT"] == [
+        {"sha": HEAD_SHA, "squash": True, "squash_commit_message": "Trips\n\nSummary"}
+    ]
+
+
 def test_a_draft_keeps_its_mark_when_retitled(fake_glab: FakeGlab) -> None:
     world = GitLabWorld(fake_glab)
     world.change_request(9, head="trips", draft=True)

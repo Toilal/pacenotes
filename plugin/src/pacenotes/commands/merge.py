@@ -196,6 +196,7 @@ def _merge(
         number,
         chosen,
         message,
+        from_description=True,
         expected_closes=pr.closes,
         expected_head=pr.head_commit or "",
     )
