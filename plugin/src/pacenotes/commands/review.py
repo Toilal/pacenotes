@@ -241,8 +241,8 @@ def _steps(
     return f"""
   1. the native review: {native}
   2. its findings, all and as they are, as a JSON list to FILE, then \
-`{cli} brief FILE --commit {head[:12]}{extra}`: the task of a reviewer with a fresh \
-context{_agent(review, repo, assistant)}
+`{cli} brief FILE --commit {start}...{head[:12]}{extra}`: the task of a reviewer with \
+a fresh context{_agent(review, repo, assistant)}
   3. that reviewer records its answer, with the command its task ends with; \
 then `{cli}` says what comes next"""
 
@@ -618,13 +618,16 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 )
             if not args.commit:
                 raise ReviewError("give --commit, the one the native review read")
-            if not re.fullmatch(r"[0-9a-fA-F]{7,40}", args.commit):
+            span = re.fullmatch(
+                r"(?:([0-9a-fA-F]{40})\.\.\.)?([0-9a-fA-F]{7,40})", args.commit
+            )
+            if not span:
                 raise ReviewError(
                     f"{args.commit!r} is no sha: give the one the native review read"
                 )
             data = loads(text)
             base, head = _to_review(host, root, pr)
-            read = git.resolve(args.commit, root)
+            read = git.resolve(span[2], root)
             if read != head:
                 raise ReviewError(
                     f"the native review read `{read[:7]}`, and the branch is at "
@@ -632,6 +635,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
                     f"its args"
                 )
             start = _start(review, base, head, root)
+            if span[1] and span[1].lower() != start:
+                raise ReviewError(
+                    f"the review range changed: run the native review again, "
+                    f"`pacenotes review {number}` gives its args"
+                )
             branch = git.branch(root)
             review.open_pass(head, base, start, data, branch=branch, extra=args.extra)
             print(_saved(number, review, item, pr, repo, host), file=sys.stderr)

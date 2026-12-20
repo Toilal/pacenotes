@@ -648,7 +648,7 @@ are named.
 ```
 pacenotes review NUMBER [--json]
 pacenotes review NUMBER pass FILE
-pacenotes review NUMBER brief [FILE --commit SHA [--extra]]
+pacenotes review NUMBER brief [FILE --commit START...SHA [--extra]]
 pacenotes review NUMBER fix ID [--commit SHA | --same-as ID] [--test TEST]
 pacenotes review NUMBER dismiss ID… --reason PROOF
 pacenotes review NUMBER file ID… --issue OTHER
@@ -729,17 +729,20 @@ Other details of the actions:
   without the commit the pass that reopened it read, one with nothing changed since its
   last commit (`FILE` itself does not count), and a `FILE` empty, missing or not UTF-8.
 
-- **`brief FILE --commit SHA`** opens a pass and prints the task of its reviewer, who
+- **`brief FILE --commit START...SHA`** opens a pass and prints the task of its reviewer, who
   records its answer itself: the task ends with the file to write it to, in the system's
   temporary folder, named after the issue and the brief and new each time the task is
   printed, so that a fresh reviewer never finds another's answer, and the whole
   command that records it, `pass` with the CLI as it was started (`uv run -q --script`
   and the script's path from the plugin). `FILE` is
   what the native review found, as it gave it: a JSON list, `[]` for none; `SHA` is the
-  commit it read, which must be the one the branch is at. The pass is saved in the
+  commit it read, which must be the one the branch is at. `START` is the full SHA
+  the native diff started from. If retargeting the request changes that start, run
+  the review again. Older callers giving only `SHA` check the head alone.
+  The pass is saved in the
   comment first: the native findings, numbered `N1`…, the commit and the fixes to check.
   Until its answer is recorded, `review` gives it as the next step, the merge waits,
-  `brief` without `FILE` prints the task again, and `brief FILE --commit SHA` starts it
+  `brief` without `FILE` prints the task again, and `brief FILE --commit START...SHA` starts it
   over on the current commit. It refuses a checkout with uncommitted changes, a finding still open,
   and a sixth pass: `--extra` allows one more, each time.
 - **`pass`** records the reviewer's answer, for the commit its brief named. The JSON may
