@@ -794,3 +794,38 @@ def test_unrelated_baselines_stop_before_a_review(
     assert "common ancestor" in out.err
     assert "--since" in out.err
     assert "full history" in out.err
+
+
+def test_old_topic_commits_do_not_widen_a_linear_release_search(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repository(tmp_path, monkeypatch, fake_gh)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T12:00:00Z")
+    _commit(root, "shared")
+    git.run(["switch", "-c", "topic"], root)
+    _commit(root, "old topic")
+    git.run(["switch", "develop"], root)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-06-01T12:00:00Z")
+    _commit(root, "released")
+    _tag(root, "v1.0.0")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-06-02T12:00:00Z")
+    git.run([*AUTHOR, "merge", "-s", "ours", "-m", "merged", "topic"], root)
+    fake_gh.on(
+        "pr",
+        "list",
+        "--base",
+        "develop",
+        "--state",
+        "merged",
+        "--search",
+        "merged:>=2026-06-01",
+        returns=[_pull(9, git.head(root), [], "2026-06-02T12:00:00Z")],
+    )
+
+    found = _shipped(capsys)
+    requests = found["change_requests"]
+    assert isinstance(requests, list)
+    assert [r["number"] for r in requests] == [9]

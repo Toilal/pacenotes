@@ -435,9 +435,9 @@ def commits(start: str | None, end: str, cwd: Path) -> list[tuple[str, str]]:
     ]
 
 
-def oldest_in_range(start: str, end: str, cwd: Path, *, boundary: bool) -> int:
-    """Earliest commit time in the range, optionally including excluded parents."""
-    options = ["--boundary"] if boundary else []
+def oldest_in_range(start: str, end: str, cwd: Path, *, divergent: bool) -> int:
+    """Earliest first-parent date, or all paths and boundaries on divergence."""
+    options = ["--boundary"] if divergent else ["--first-parent"]
     listed = run(["rev-list", "--timestamp", *options, f"{start}..{end}"], cwd)
     return min(int(line.split()[0]) for line in listed.splitlines())
 
