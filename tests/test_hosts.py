@@ -570,3 +570,16 @@ def test_review_uses_the_advertised_ssh_endpoint(
     )
     source = "ssh://git@gitlab.example.org:2222/o/r.git"
     assert hosts.matches_remote(source, address) is matches
+
+
+@pytest.mark.parametrize(("scheme", "default"), [("http", "80"), ("https", "443")])
+def test_review_compares_effective_web_ports(scheme: str, default: str) -> None:
+    plain = f"{scheme}://example.org/o/r"
+    explicit = f"{scheme}://example.org:{default}/o/r"
+    custom = f"{scheme}://example.org:8443/o/r"
+    assert hosts.matches_remote(plain, explicit + ".git")
+    assert hosts.matches_remote(explicit, plain + ".git")
+    assert hosts.matches_remote(custom, custom + ".git")
+    assert not hosts.matches_remote(custom, plain + ".git")
+    assert not hosts.matches_remote(plain, custom + ".git")
+    assert not hosts.matches_remote("http://example.org/o/r", "https://example.org/o/r")
