@@ -1827,3 +1827,13 @@ def test_github_lists_every_branch_match(
 
     assert len(matches) == forks + int(local)
     assert [p.number for p in matches if not p.from_fork] == ([500] if local else [])
+
+
+def test_cleanup_respects_the_web_port_of_nested_projects() -> None:
+    repo = "https://gitlab.example.org:8443/group/sub/project"
+    adapter = gitlab.GitLab("group/sub/project", "gitlab.example.org")
+    request = host.ChangeRequest(9, repo + "/-/merge_requests/9")
+
+    assert adapter.merged_to(request, repo + ".git")
+    assert not adapter.merged_to(request, repo.replace(":8443", ":9443"))
+    assert not adapter.merged_to(request, repo.replace(":8443", ""))
