@@ -643,6 +643,22 @@ class GitLab:
             return GitLabAddresses(str(self._project["web_url"]))
         return GitLabAddresses(home_of(issue_url))
 
+    def _description_commits(self, method: str) -> set[str]:
+        """A squash can also generate a merge commit, even for mandatory squashes."""
+        project = self._project
+        commits = set()
+        if method == "squash" and DESCRIPTION in str(
+            project.get("squash_commit_template")
+        ):
+            commits.add("squash")
+        if (
+            method in ("squash", "merge")
+            and project.get("merge_method") != "ff"
+            and DESCRIPTION in str(project.get("merge_commit_template"))
+        ):
+            commits.add("merge")
+        return commits
+
     def settings(self) -> Settings:
         item = self._project
         base = "rebase" if item.get("merge_method") == "ff" else "merge"
@@ -650,17 +666,11 @@ class GitLab:
         methods = {"squash"} if squash == "always" else {base}
         if squash not in ("always", "never"):
             methods.add("squash")
-        templates = {
-            "squash": item.get("squash_commit_template"),
-            "merge": item.get("merge_commit_template"),
-        }
         return Settings(
             default_branch=str(item.get("default_branch") or ""),
             methods=frozenset(methods),
             describing=frozenset(
-                name
-                for name, template in templates.items()
-                if name in methods and DESCRIPTION in str(template or "")
+                name for name in methods if self._description_commits(name)
             ),
             deletes_merged=bool(item.get("remove_source_branch_after_merge")),
             preferred="squash" if squash in ("always", "default_on") else base,
@@ -765,10 +775,13 @@ class GitLab:
             raise HostError("missing or unreadable merge request")
         fields: dict[str, Any] = {"squash": method == "squash", "sha": expected_head}
         if message is not None:
-            if method == "squash":
+            # An explicit body without a matching template still addresses
+            # the selected method, as for other hosts.
+            commits = self._description_commits(method) or {method}
+            if "squash" in commits:
                 subject = DRAFT.sub("", str(item.get("title") or ""))
                 fields["squash_commit_message"] = f"{subject}\n\n{message}"
-            else:
+            if "merge" in commits:
                 source, target = item.get("source_branch"), item.get("target_branch")
                 subject = f"Merge branch '{source}' into '{target}'"
                 fields["merge_commit_message"] = f"{subject}\n\n{message}"

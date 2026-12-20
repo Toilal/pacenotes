@@ -7,6 +7,7 @@ import json
 
 import pytest
 
+from pacenotes.commands.merge import _merge
 from pacenotes.gitlab import GitLab, GitLabAddresses
 from pacenotes.glab import GlabError
 from pacenotes.host import Check, Settings
@@ -59,6 +60,51 @@ def test_the_method_offered_first_is_the_preferred_one(
     world.project.update(merge_method=merge_method, squash_option=squash_option)
 
     assert world.host().settings().preferred == preferred
+
+
+@pytest.mark.parametrize(
+    ("project_method", "chosen", "templates", "expected"),
+    [
+        ("merge", "squash", "both", "both"),
+        ("rebase_merge", "squash", "both", "both"),
+        ("merge", "squash", "merge", "merge"),
+        ("merge", "squash", "squash", "squash"),
+        ("merge", "squash", "none", "none"),
+        ("ff", "squash", "both", "squash"),
+        ("ff", "squash", "merge", "none"),
+        ("merge", "merge", "both", "merge"),
+        ("merge", "merge", "squash", "none"),
+        ("ff", "rebase", "both", "none"),
+    ],
+)
+def test_gitlab_cleans_only_generated_messages_that_copy_the_description(
+    fake_glab: FakeGlab, project_method: str, chosen: str, templates: str, expected: str
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.project.update(
+        merge_method=project_method,
+        squash_option="always" if chosen == "squash" else "default_off",
+        merge_commit_template="%{description}"
+        if templates in ("merge", "both")
+        else "%{title}",
+        squash_commit_template="%{description}"
+        if templates in ("squash", "both")
+        else "%{title}",
+    )
+    world.change_request(
+        9, head="trips", body="<!-- pacenotes:template pr -->\nA trip."
+    )
+    host = world.host()
+    _merge(host, host.change_request(9), chosen, host.settings())
+
+    payload = {"sha": HEAD_SHA, "squash": chosen == "squash"}
+    if expected in ("squash", "both"):
+        payload["squash_commit_message"] = "Trips\n\nA trip.\n"
+    if expected in ("merge", "both"):
+        payload["merge_commit_message"] = (
+            "Merge branch 'trips' into 'develop'\n\nA trip.\n"
+        )
+    assert [fields for verb, _, fields in fake_glab.calls if verb == "PUT"] == [payload]
 
 
 def test_a_draft_keeps_its_mark_when_retitled(fake_glab: FakeGlab) -> None:
