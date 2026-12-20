@@ -736,3 +736,19 @@ def test_review_with_real_git_default_ssh_config(
     )
     git.run(["config", "core.sshCommand", "ssh -p 22"], tmp_path)
     assert hosts.matches_remote(source, "git@example.org:o/r")
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("value", ["none", "/dev/null"])
+def test_review_with_ssh_configuration_disabled(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    import shutil
+
+    if not shutil.which("ssh"):
+        pytest.skip("OpenSSH is unavailable")
+    source = "https://example.org/o/r"
+    monkeypatch.setenv("GIT_SSH_COMMAND", f"ssh -F {value}")
+    assert hosts.matches_remote(source, "git@example.org:o/r")
+    monkeypatch.setenv("GIT_SSH_COMMAND", f"ssh -F {value} -p 2222")
+    assert not hosts.matches_remote(source, "git@example.org:o/r")
