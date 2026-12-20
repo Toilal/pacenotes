@@ -335,14 +335,18 @@ def hosted_destination(address: str, url: str, suffix: str) -> bool:
     if not url.endswith(suffix):
         return False
     repo = url.removesuffix(suffix)
-    match = re.fullmatch(r"https?://([a-zA-Z0-9.-]+)/([\w.-]+(?:/[\w.-]+)+)", repo)
+    match = re.fullmatch(
+        r"https?://([a-zA-Z0-9.-]+(:[0-9]+)?)/([\w.-]+(?:/[\w.-]+)+)", repo
+    )
     if not match:
         return False
-    server, path = match.groups()
+    server, port, path = match.groups()
     address = address.removesuffix("/")
-    return any(
+    if address in (repo, repo + ".git"):
+        return True
+    return not port and any(
         address in (url, url + ".git")
-        for url in (repo, f"git@{server}:{path}", f"ssh://git@{server}/{path}")
+        for url in (f"git@{server}:{path}", f"ssh://git@{server}/{path}")
     )
 
 
