@@ -499,9 +499,11 @@ def test_merge_merges_closes_and_cleans_up(
     monkeypatch.setattr("pacenotes.git.secrets.token_hex", lambda _: "test")
     options = [
         "-c",
-        f"remote.pacenotes-test.url={fetch}",
+        f"url.{fetch}.insteadOf=pacenotes-test:",
         "-c",
-        f"remote.pacenotes-test.pushurl={fetch}",
+        "remote.pacenotes-test.url=pacenotes-test:",
+        "-c",
+        "remote.pacenotes-test.pushurl=pacenotes-test:",
     ]
     fake_git.on(*options, "ls-remote", "--get-url", "pacenotes-test", returns=fetch)
     if fetch.startswith("https:"):
