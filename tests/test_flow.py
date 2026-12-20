@@ -503,9 +503,9 @@ def test_merge_merges_closes_and_cleans_up(
         "-c",
         f"remote.pacenotes-test.pushurl={fetch}",
     ]
+    fake_git.on(*options, "ls-remote", "--get-url", "pacenotes-test", returns=fetch)
     if fetch.startswith("https:"):
         options.extend(["-c", "http.followRedirects=false"])
-    fake_git.on(*options, "ls-remote", "--get-url", "pacenotes-test", returns=fetch)
     fake_git.on("config", "--get-all", "remote.origin.fetch")
     fake_git.on(*options, "push")
     fake_git.on("remote", "get-url", "origin", returns=fetch + "\n")
