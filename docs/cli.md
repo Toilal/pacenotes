@@ -809,7 +809,8 @@ On GitHub, the command searches older commits in pages of 100 until it finds a c
 or reaches the beginning of the pull request. If GitHub stops before returning all commits or
 the head changes during pagination, the command cannot confirm that CI is absent and fails.
 On GitLab, a pipeline without a job (as a broken `.gitlab-ci.yml` leaves it) is one check,
-`pipeline`, in its own state.
+`pipeline`, in its own state. If a failed or canceled pipeline has jobs or trigger jobs
+and none reports a failure, an extra `pipeline` check reports it and links to the pipeline.
 
 ```
 pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]

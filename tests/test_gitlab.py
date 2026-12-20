@@ -4,15 +4,17 @@ templates, a merge a pipeline holds."""
 from __future__ import annotations
 
 import json
+from argparse import Namespace
 
 import pytest
 
+from pacenotes.commands import checks
 from pacenotes.commands.merge import _merge
 from pacenotes.gitlab import GitLab, GitLabAddresses
 from pacenotes.glab import GlabError
 from pacenotes.host import Check, Settings
 from pacenotes.schema import Label
-from tests.conftest import FakeGlab
+from tests.conftest import FakeGit, FakeGlab
 from tests.test_host import HEAD_SHA, SHA, GitLabWorld
 
 URL = "https://gitlab.com/o/r"
@@ -236,6 +238,56 @@ def test_checks_read_jobs_and_bridges_in_the_pipeline_project(
         Check("child", "failed"),
     ]
     assert len(fake_glab.hostnames) == 1
+
+
+def test_watch_reports_a_canceled_pipeline_with_only_passed_and_skipped_jobs(
+    fake_glab: FakeGlab, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.issue(5, closed_by=[9])
+    world.change_request(9, head="trips", closes=[5])
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    world.checks(9, Check("tests", "passed"), Check("docs", "skipped"))
+    world.requests[9]["head_pipeline"].update(
+        status="canceled", web_url="https://h/p/90"
+    )
+
+    assert checks.run(Namespace(number=5, watch=True), world.host()) == 1
+    assert "failed   pipeline  https://h/p/90" in capsys.readouterr().out
+
+
+def test_a_failed_pipeline_with_only_a_successful_bridge_still_fails(
+    fake_glab: FakeGlab,
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", "passed"))
+    world.requests[9]["head_pipeline"]["status"] = "failed"
+    path = f"{world.BASE}/pipelines/90"
+    fake_glab.on("GET", f"{path}/jobs", returns=[])
+    fake_glab.on(
+        "GET", f"{path}/bridges", returns=[{"name": "child", "status": "success"}]
+    )
+
+    assert world.host().checks(9) == [
+        Check("child", "passed"),
+        Check("pipeline", "failed"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [("failed", "failed"), ("canceled", "failed"), ("success", "passed")],
+)
+def test_pipeline_adds_no_redundant_check(
+    fake_glab: FakeGlab, status: str, state: str
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", state))
+    world.requests[9]["head_pipeline"]["status"] = status
+
+    assert world.host().checks(9) == [Check("tests", state), Check("lint", "skipped")]
 
 
 def test_a_pipeline_of_an_older_commit_is_no_check(fake_glab: FakeGlab) -> None:
