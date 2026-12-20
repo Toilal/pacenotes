@@ -499,8 +499,6 @@ def test_merge_merges_closes_and_cleans_up(
     monkeypatch.setattr("pacenotes.git.secrets.token_hex", lambda _: "test")
     options = [
         "-c",
-        f"url.{fetch}.insteadOf=pacenotes-test:",
-        "-c",
         "remote.pacenotes-test.url=pacenotes-test:",
         "-c",
         "remote.pacenotes-test.pushurl=pacenotes-test:",

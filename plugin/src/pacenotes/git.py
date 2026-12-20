@@ -389,16 +389,22 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
     # the verified destination in the push process, even if a rule for
     # origin or its resolved URL changes between checking and deleting.
     alias = name + ":"
+    # The address is part of the key. Git splits -c at the first "=",
+    # even inside a URL. Supply the key and value separately.
+    env = os.environ.copy()
+    index = int(env.get("GIT_CONFIG_COUNT") or 0)
+    env["GIT_CONFIG_COUNT"] = str(index + 1)
+    env[f"GIT_CONFIG_KEY_{index}"] = f"url.{address}.insteadOf"
+    env[f"GIT_CONFIG_VALUE_{index}"] = alias
     options = [
-        "-c",
-        f"url.{address}.insteadOf={alias}",
         "-c",
         f"remote.{name}.url={alias}",
         "-c",
         f"remote.{name}.pushurl={alias}",
     ]
-    env = None
-    if run([*options, "ls-remote", "--get-url", name], root).splitlines() != [address]:
+    if run([*options, "ls-remote", "--get-url", name], root, env=env).splitlines() != [
+        address
+    ]:
         raise GitError("cannot verify push destination")
     if address.startswith(("http://", "https://")):
         options.extend(["-c", "http.followRedirects=false"])
@@ -407,8 +413,6 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
         keys = _config_keys(root)
         for key in ("proxy", "proxyauthmethod"):
             if f"remote.origin.{key}" in keys:
-                if env is None:
-                    env = os.environ.copy()
                 variable = f"PACENOTES_ORIGIN_{key.upper()}"
                 value = run(["config", "--get", f"remote.origin.{key}"], root)
                 env[variable] = value.removesuffix("\n")
@@ -422,10 +426,7 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
     ref = f"refs/heads/{head}"
     lease = f"--force-with-lease={ref}:{commit}"
     command = [*options, "push", "--quiet", lease, name, "--delete", ref]
-    if env is None:
-        run(command, root)
-    else:
-        run(command, root, env=env)
+    run(command, root, env=env)
 
 
 def origin_destination(root: Path) -> str:
