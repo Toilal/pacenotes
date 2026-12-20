@@ -1012,11 +1012,13 @@ class Files:
 
     def merged_to(self, request: ChangeRequest, address: str) -> bool:
         # A relative path in the temporary worktree can name a different repo.
-        if Path(address).is_absolute() and Path(self._published_to).is_absolute():
-            try:
-                return Path(address).samefile(self._published_to)
-            except OSError:
-                return False
+        if Path(address).is_absolute():
+            # Compare names, never directory inodes. Git may append .git to
+            # either name even when both point at the same empty directory.
+            # Only normalize redundant separators and dots in the parent.
+            parent, name = os.path.split(address.rstrip("/"))
+            other, published = os.path.split(self._published_to.rstrip("/"))
+            return name == published and Path(parent) == Path(other)
         return address == self._published_to and bool(re.match(r"^[^/]+:", address))
 
     def merge(
