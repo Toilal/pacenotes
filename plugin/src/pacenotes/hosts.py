@@ -100,19 +100,26 @@ def _names(repo: str, remote: tuple[tuple[str, ...], str] | None) -> bool:
 
 def matches_remote(repo: str, address: str) -> bool:
     """Whether this particular remote points at the named repository."""
-    target = re.fullmatch(r"https?://([a-zA-Z0-9.-]+)(:[0-9]+)?/(.+)", repo)
+    web = re.compile(r"(https?://)(?:[^/@?#\s]*@)?([a-z0-9.-]+)(:[0-9]+)?/(.+)", re.I)
+    target = web.fullmatch(repo)
     if not target:
         return False
-    server, port, path = target.groups()
+    scheme, server, port, path = target.groups()
     address = address.removesuffix("/")
-    if address in (repo, repo + ".git"):
-        return True
-    if port or not address.startswith(("git@", "ssh://git@")):
-        return False
-    ssh = re.fullmatch(r"(?:git@([^/:]+):|ssh://git@([^/:]+)/)(.+)", address)
-    if not ssh or ssh[3] not in (path, path + ".git"):
-        return False
-    return ssh_host(ssh[1] or ssh[2]) == server.lower()
+    url = web.fullmatch(address)
+    if url:
+        if url[1].lower() != scheme.lower() or url[3] != port:
+            return False
+        name, project = url[2], url[4]
+    else:
+        ssh = re.fullmatch(r"(?:git@([^/:]+):|ssh://git@([^/:]+)/)(.+)", address)
+        if not ssh or port:
+            return False
+        name, project = ssh_host(ssh[1] or ssh[2]), ssh[3]
+    return name.lower() == server.lower() and project.lower() in (
+        path.lower(),
+        path.lower() + ".git",
+    )
 
 
 def is_remote(repo: str, cwd: Path) -> bool:
