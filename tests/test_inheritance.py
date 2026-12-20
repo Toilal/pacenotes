@@ -496,6 +496,7 @@ class Merging:
         method: str,
         message: str | None = None,
         *,
+        from_description: bool = False,
         expected_closes: tuple[int, ...] | None = None,
         expected_head: str = "",
     ) -> None:

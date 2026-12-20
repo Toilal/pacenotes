@@ -765,6 +765,7 @@ class GitLab:
         method: str,
         message: str | None = None,
         *,
+        from_description: bool = False,
         expected_closes: tuple[int, ...] | None = None,
         expected_head: str = "",
     ) -> None:
@@ -775,9 +776,9 @@ class GitLab:
             raise HostError("missing or unreadable merge request")
         fields: dict[str, Any] = {"squash": method == "squash", "sha": expected_head}
         if message is not None:
-            # An explicit body without a matching template still addresses
-            # the selected method, as for other hosts.
-            commits = self._description_commits(method) or {method}
+            commits = (
+                self._description_commits(method) if from_description else {method}
+            )
             if "squash" in commits:
                 subject = DRAFT.sub("", str(item.get("title") or ""))
                 fields["squash_commit_message"] = f"{subject}\n\n{message}"
