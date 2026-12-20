@@ -87,7 +87,9 @@ def review_ssh_endpoint(root: Path, alias: str, port: str | None) -> dict[str, s
     Never execute the checkout's SSH command or read a file it specifies."""
     command = os.environ.get("GIT_SSH_COMMAND")
     if command is None:
-        command = run(["config", "--default", "", "--get", "core.sshCommand"], root)
+        command = run(
+            ["config", "--default", "", "--get", "core.sshCommand"], root
+        ).removesuffix("\n")
         if not command and Path(os.environ.get("GIT_SSH", "ssh")).name != "ssh":
             return {}
     args: list[str] = []

@@ -709,3 +709,30 @@ def test_a_custom_git_ssh_wrapper_cannot_identify_the_remote(
         },
     )
     assert not hosts.matches_remote("https://example.org/o/r", "git@alias:o/r")
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("wrapper", [None, "ssh", "custom-wrapper"])
+def test_review_with_real_git_default_ssh_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wrapper: str | None
+) -> None:
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    monkeypatch.delenv("GIT_SSH", raising=False)
+    if wrapper:
+        monkeypatch.setenv("GIT_SSH", wrapper)
+    git.run(["init", "-q"], tmp_path)
+    monkeypatch.setattr(
+        git,
+        "ssh_config",
+        lambda *args, **kwargs: {
+            "hostname": "example.org",
+            "port": "22",
+            "user": "git",
+        },
+    )
+    source = "https://example.org/o/r"
+    assert hosts.matches_remote(source, "git@example.org:o/r") is (
+        wrapper != "custom-wrapper"
+    )
+    git.run(["config", "core.sshCommand", "ssh -p 22"], tmp_path)
+    assert hosts.matches_remote(source, "git@example.org:o/r")
