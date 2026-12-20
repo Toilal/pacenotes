@@ -109,7 +109,8 @@ def matches_remote(repo: str, address: str) -> bool:
         if not target:
             return False
         scheme, server, port, path = target.groups()
-        if url[1].lower() != scheme.lower() or url[3] != port:
+        default = ":443" if scheme.lower() == "https://" else ":80"
+        if url[1].lower() != scheme.lower() or (url[3] or default) != (port or default):
             return False
         name, project = url[2], url[4]
     else:
