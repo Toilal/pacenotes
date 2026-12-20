@@ -834,7 +834,9 @@ class Files:
     def change_request(self, number: int) -> ChangeRequest:
         return self._request(self._one_change(number))
 
-    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+    def merged_into(
+        self, base: str, since: str, *, split: str | None = None
+    ) -> list[ChangeRequest]:
         return [
             self._request(c)
             for c in self._changes().values()

@@ -304,11 +304,13 @@ class Host(Protocol):
 
     def change_request(self, number: int) -> ChangeRequest: ...
 
-    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+    def merged_into(
+        self, base: str, since: str, *, split: str | None = None
+    ) -> list[ChangeRequest]:
         """The change requests merged into `base` on that day (`YYYY-MM-DD`) or
         after, each with the issues it closes and `merge_commit`, the commit the host
         gives of its merge: a merge commit, a squash or the last of a rebase, "" when it
-        gives none."""
+        gives none. A host with capped searches can split the range at `split`."""
         ...
 
     def state(self, number: int) -> str:

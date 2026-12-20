@@ -690,7 +690,9 @@ class GitLab:
         notes = self._comments(f"merge_requests/{number}", found.url)
         return replace(found, closes=_numbers(closing, within), comments=notes)
 
-    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+    def merged_into(
+        self, base: str, since: str, *, split: str | None = None
+    ) -> list[ChangeRequest]:
         found = self._pages(
             "merge_requests",
             target_branch=base,
