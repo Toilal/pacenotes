@@ -4417,9 +4417,9 @@ def test_a_checkout_hook_cannot_change_the_candidate_base(
     assert host.issue(1).state == "open"
 
 
-@pytest.mark.parametrize("forked", [True, False])
+@pytest.mark.parametrize("spelling", ["fork", "dot", "end-dot"])
 def test_cleanup_skips_a_worktree_specific_fork(
-    forked: bool,
+    spelling: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -4430,7 +4430,11 @@ def test_cleanup_skips_a_worktree_specific_fork(
     bare, fork = tmp_path / "origin.git", tmp_path / "fork.git"
     git.run(["clone", "--bare", str(bare), str(fork)], root)
     git.run(["config", "extensions.worktreeConfig", "true"], root)
-    address = str(fork) if forked else f"{tmp_path}/./origin.git"
+    address = {
+        "fork": str(fork),
+        "dot": f"{tmp_path}/./origin.git",
+        "end-dot": f"{bare}/.",
+    }[spelling]
     git.run(["config", "--worktree", f"url.{address}.insteadOf", str(bare)], tree)
     assert git.run(["remote", "get-url", "--push", "origin"], tree).strip() == address
     assert git.run(["remote", "get-url", "--push", "origin"], root).strip() == str(bare)
@@ -4439,7 +4443,7 @@ def test_cleanup_skips_a_worktree_specific_fork(
     assert main(["merge", "1", "--method", "squash"]) == 0
     assert git.resolve("refs/heads/main", bare) == git.head(root)
     assert git.resolve(ref, fork) == tip
-    if forked:
+    if spelling == "fork":
         assert "not deleted on origin" in capsys.readouterr().out
     else:
         assert "feat-1-trips deleted on origin" in capsys.readouterr().out

@@ -1015,10 +1015,25 @@ class Files:
         if Path(address).is_absolute():
             # Compare names, never directory inodes. Git may append .git to
             # either name even when both point at the same empty directory.
-            # Only normalize redundant separators and dots in the parent.
-            parent, name = os.path.split(address.rstrip("/"))
-            other, published = os.path.split(self._published_to.rstrip("/"))
-            return name == published and Path(parent) == Path(other)
+            path = Path(address)
+            if path != Path(self._published_to):
+                return False
+            if address.rstrip("/").endswith("/.") == self._published_to.rstrip(
+                "/"
+            ).endswith("/."):
+                return True
+            # A final dot can affect suffix fallback. Only equate it with
+            # the directory itself when Git finds a repository directly.
+            for candidate in (path / ".git", path):
+                try:
+                    git.run(
+                        ["rev-parse", "--resolve-git-dir", str(candidate)],
+                        self.checkout,
+                    )
+                except git.GitError:
+                    continue
+                return True
+            return False
         return address == self._published_to and bool(re.match(r"^[^/]+:", address))
 
     def merge(
