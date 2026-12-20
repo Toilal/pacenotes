@@ -1837,3 +1837,22 @@ def test_cleanup_respects_the_web_port_of_nested_projects() -> None:
     assert adapter.merged_to(request, repo + ".git")
     assert not adapter.merged_to(request, repo.replace(":8443", ":9443"))
     assert not adapter.merged_to(request, repo.replace(":8443", ""))
+
+
+@pytest.mark.parametrize("target", ["github.com", "elsewhere.example", ""])
+def test_cleanup_checks_the_effective_ssh_server(
+    target: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    def inspect_ssh(
+        args: list[str], **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        assert args == ["ssh", "-G", "git@github.com"]
+        return subprocess.CompletedProcess(args, 0, f"hostname {target}\nport 22\n", "")
+
+    monkeypatch.setattr(subprocess, "run", inspect_ssh)
+    request = host.ChangeRequest(9, "https://github.com/o/r/pull/9")
+    assert github.GitHub("o/r").merged_to(request, "git@github.com:o/r.git") == (
+        target == "github.com"
+    )
