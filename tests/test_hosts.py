@@ -545,6 +545,7 @@ def test_an_unreadable_remote_does_not_hide_another(
 def test_review_remote_identity(
     address: str, matches: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(git, "ssh_port", lambda root: "")
     monkeypatch.setattr(git, "ssh_config", lambda alias: {})
     assert hosts.matches_remote("https://github.com/Owner/Repo", address) is matches
 
@@ -570,6 +571,7 @@ def test_review_uses_the_advertised_ssh_endpoint(
             {"hostname": "gitlab.example.org"} if alias == "git@alias" else {}
         ),
     )
+    monkeypatch.setattr(git, "ssh_port", lambda root: "")
     source = "ssh://git@gitlab.example.org:2222/o/r.git"
     assert hosts.matches_remote(source, address) is matches
 
@@ -608,5 +610,40 @@ def test_review_uses_the_effective_ssh_port(
 
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(hosts, "ssh_host", SSH_HOST)
+    monkeypatch.setattr(git, "ssh_port", lambda root: "")
     source = "ssh://git@gitlab.example.org:2222/o/r.git"
     assert hosts.matches_remote(source, address) is expected
+
+
+@pytest.mark.parametrize(
+    ("command", "environment", "expected"),
+    [
+        ("ssh -p 22", None, True),
+        ("ssh -p22", None, True),
+        ("ssh -o Port=22", None, True),
+        ("ssh -oPort=22", None, True),
+        ("ssh -p 22", "ssh -p 2222", False),
+        ("ssh -p 2222", "ssh -p 22", True),
+        ("ssh -p 22 -p 2222", None, True),
+        ("ssh -i private-key", None, False),
+        ("ssh -i private-key -p22", None, True),
+        ("ssh -i '-p22'", None, False),
+    ],
+)
+def test_review_checks_gits_ssh_port_override(
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+    environment: str | None,
+    expected: bool,
+) -> None:
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    if environment:
+        monkeypatch.setenv("GIT_SSH_COMMAND", environment)
+    fake_git.on("config", "--default", "", "--get", "core.sshCommand", returns=command)
+    monkeypatch.setattr(
+        git, "ssh_config", lambda alias: {"hostname": "example.org", "port": "2222"}
+    )
+    source = "ssh://git@example.org/o/r.git"
+    assert hosts.matches_remote(source, "git@alias:o/r") is expected
+    assert hosts.matches_remote(source, "ssh://git@alias:2222/o/r") is expected
