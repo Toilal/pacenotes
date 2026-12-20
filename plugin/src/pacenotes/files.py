@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from ruamel.yaml import YAML
 
@@ -165,7 +166,7 @@ class Files:
 
     def __init__(self, folder: Path, checkout: Path | None = None) -> None:
         self.folder = folder
-        self._published_to = ""
+        self._published_to: str | tuple[int, int] = ""
         self._checked_tips: dict[int, tuple[str, str]] = {}
         self.checkout = checkout or folder.parent.parent
 
@@ -1011,30 +1012,9 @@ class Files:
         return [issues[n] for n in change.closes if issues[n].state == OPEN]
 
     def merged_to(self, request: ChangeRequest, address: str) -> bool:
-        # A relative path in the temporary worktree can name a different repo.
-        if Path(address).is_absolute():
-            # Compare names, never directory inodes. Git may append .git to
-            # either name even when both point at the same empty directory.
-            path = Path(address)
-            if path != Path(self._published_to):
-                return False
-            if address.rstrip("/").endswith("/.") == self._published_to.rstrip(
-                "/"
-            ).endswith("/."):
-                return True
-            # A final dot can affect suffix fallback. Only equate it with
-            # the directory itself when Git finds a repository directly.
-            for candidate in (path / ".git", path):
-                try:
-                    git.run(
-                        ["rev-parse", "--resolve-git-dir", str(candidate)],
-                        self.checkout,
-                    )
-                except git.GitError:
-                    continue
-                return True
-            return False
-        return address == self._published_to and bool(re.match(r"^[^/]+:", address))
+        return bool(self._published_to) and self._published_to == _destination(
+            address, self.checkout
+        )
 
     def merge(
         self,
@@ -1414,6 +1394,32 @@ def _merge_by(
         raise git.GitError(f"the resulting commit does not contain {head}")
 
 
+def _destination(address: str, root: Path) -> str | tuple[int, int]:
+    """Capture the local Git directory identity at publication and again at
+    cleanup. An identical URL can reach a new repository after a rename."""
+    if address.startswith("file:///"):
+        address = unquote(address.removeprefix("file://"))
+    if not Path(address).is_absolute():
+        # A relative path can resolve differently in the temporary checkout.
+        return address if re.match(r"^[^/]+:", address) else ""
+    # Git accepts worktrees and bare repositories and can append .git.
+    # An empty directory matching the URL is not the repository's identity.
+    for name in (address.rstrip("/"), address.rstrip("/") + ".git"):
+        for candidate in (Path(name) / ".git", Path(name)):
+            try:
+                directory = git.run(
+                    ["rev-parse", "--resolve-git-dir", str(candidate)], root
+                ).rstrip("\n")
+            except git.GitError:
+                continue
+            try:
+                info = (root / directory).stat()
+            except OSError:
+                return ""
+            return info.st_dev, info.st_ino
+    return ""
+
+
 def _merged_by_git(
     root: Path,
     base: str,
@@ -1423,7 +1429,7 @@ def _merged_by_git(
     body: str,
     number: int,
     checked_base: str | None = None,
-) -> tuple[str, bool, str]:
+) -> tuple[str, bool, str | tuple[int, int]]:
     """With a remote, merge in isolation so a failed push needs no rollback.
     Publish first, then fast-forward the user's checkout to the exact commit.
     Return a push refusal if any and whether this call merged the head,
@@ -1502,7 +1508,7 @@ def _merged_by_git(
         if not candidate:
             return "", merged, ""
         git.check_publication(there, base, before, attempted)
-        destination = git.origin_destination(candidate)
+        destination = _destination(git.origin_destination(candidate), candidate)
         refused = ""
         try:
             git.run(
