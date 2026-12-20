@@ -1839,20 +1839,49 @@ def test_cleanup_respects_the_web_port_of_nested_projects() -> None:
     assert not adapter.merged_to(request, repo.replace(":8443", ""))
 
 
-@pytest.mark.parametrize("target", ["github.com", "elsewhere.example", ""])
+@pytest.mark.parametrize(
+    ("target", "port", "user", "route", "safe"),
+    [
+        ("github.com", 22, "git", "", True),
+        ("elsewhere.example", 22, "git", "", False),
+        ("", 22, "git", "", False),
+        ("github.com", 2222, "git", "", False),
+        ("github.com", 22, "other", "", False),
+        ("github.com", 22, "git", "proxycommand nc mirror.example 22", False),
+        ("github.com", 22, "git", "proxyjump gateway", False),
+        ("github.com", 22, "git", "hostkeyalias mirror", False),
+        ("github.com", 22, "git", "controlpath /tmp/other-socket", False),
+    ],
+)
 def test_cleanup_checks_the_effective_ssh_server(
-    target: str, monkeypatch: pytest.MonkeyPatch
+    fake_git: FakeGit,
+    target: str,
+    port: int,
+    user: str,
+    route: str,
+    safe: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import subprocess
 
     def inspect_ssh(
         args: list[str], **kwargs: object
     ) -> subprocess.CompletedProcess[str]:
-        assert args == ["ssh", "-G", "git@github.com"]
-        return subprocess.CompletedProcess(args, 0, f"hostname {target}\nport 22\n", "")
+        assert args == ["ssh", "-G", "git@github.com", "git-receive-pack 'o/r.git'"]
+        assert kwargs["cwd"] == Path.cwd()
+        shown = f"hostname {target}\nport {port}\nuser {user}\n{route}\n"
+        return subprocess.CompletedProcess(args, 0, shown, "")
 
     monkeypatch.setattr(subprocess, "run", inspect_ssh)
-    request = host.ChangeRequest(9, "https://github.com/o/r/pull/9")
-    assert github.GitHub("o/r").merged_to(request, "git@github.com:o/r.git") == (
-        target == "github.com"
+    for key in ("GIT_SSH", "GIT_SSH_COMMAND", "GIT_CONFIG"):
+        monkeypatch.delenv(key, raising=False)
+    fake_git.on("config", "--name-only", "--list", "-z")
+    fake_git.on(
+        "remote",
+        "get-url",
+        "--push",
+        "--all",
+        "origin",
+        returns="git@github.com:o/r.git",
     )
+    assert bool(git.origin_destination(Path.cwd())) == safe
