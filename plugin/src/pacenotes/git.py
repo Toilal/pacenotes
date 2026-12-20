@@ -325,7 +325,13 @@ def local_address(address: str) -> bool:
 def local_repository(address: str, root: Path) -> Path | None:
     """Resolve local worktrees and bare remotes, including Git's .git fallback."""
     if address.startswith("file:///"):
-        address = unquote(address.removeprefix("file://"))
+        # A lossy conversion can conflate distinct Git destinations.
+        try:
+            address = unquote(address.removeprefix("file://"), errors="strict")
+        except UnicodeDecodeError:
+            return None
+        if "\0" in address:
+            return None
     for name in (address.rstrip("/"), address.rstrip("/") + ".git"):
         for candidate in (Path(name) / ".git", Path(name)):
             try:
