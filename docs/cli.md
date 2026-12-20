@@ -840,6 +840,9 @@ Where the host is set to
 write the description in the commit (GitLab: a commit template holding
 `%{description}`), `merge` gives it without its comments nor the sections left empty,
 and with the co-authors GitHub names.
+A GitLab squash can also produce a merge commit unless the project uses
+fast-forward merges. Pacenotes cleans each message whose template includes
+`%{description}` and leaves the other messages to GitLab.
 On GitLab, the methods are the project's (`merge`, semi-linear as `merge`, fast-forward
 as `rebase`) and `squash` unless it never squashes; a running pipeline has the merge
 request merge once it passes, and `merge` says it is not merged yet.
