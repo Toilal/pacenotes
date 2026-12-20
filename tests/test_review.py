@@ -1129,6 +1129,30 @@ def test_retargeting_cannot_extend_the_native_review(
     assert main([*cmd, f"{BASE}...{HEAD}"]) == 0
 
 
+def test_a_sha256_brief_requires_both_full_commit_ids(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _world(fake_gh, fake_git)
+    start, head = "b" * 64, "a" * 64
+    fake_git.on("merge-base", returns=start)
+    fake_git.on("rev-parse", "HEAD", returns=head)
+    assert main(["review", "7"]) == 0
+    assert f"--commit {start}...{head}" in capsys.readouterr().out
+    report = tmp_path / "report.json"
+    report.write_text("[]")
+    cmd = ["review", "7", "brief", str(report), "--commit"]
+    for span in (f"{BASE}...{HEAD}", f"{start}...{start}", f"{head}...{head}"):
+        assert main([*cmd, span]) == 1
+        assert fake_gh.body_files == []
+    assert main([*cmd, f"{start}...{head}"]) == 0
+    opened = of_comment(fake_gh.body_files[0]).opened
+    assert opened is not None
+    assert (opened.start, opened.head) == (start, head)
+
+
 def test_review_without_a_request_uses_the_default_branch(
     fake_gh: FakeGh, fake_git: FakeGit
 ) -> None:

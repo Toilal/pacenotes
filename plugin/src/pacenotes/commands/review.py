@@ -618,9 +618,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 )
             if not args.commit:
                 raise ReviewError("give --commit, the one the native review read")
-            span = re.fullmatch(
-                r"([0-9a-fA-F]{40})\.\.\.([0-9a-fA-F]{40})", args.commit
-            )
+            oid = r"([0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?)"
+            span = re.fullmatch(rf"{oid}\.\.\.{oid}", args.commit)
             if not span:
                 raise ReviewError(
                     f"{args.commit!r} is no review range: give --commit START...SHA "
