@@ -229,6 +229,11 @@ def _steps(
         return (
             " run it in the worktree of the issue's branch, here is nothing to review"
         )
+    if pr:
+        try:
+            _source(pr, root, head, brief=True)
+        except ReviewError as error:
+            return f" {error}"
     start = _start(review, base, head, root)
     cli = f"pacenotes review {number}"
     level = _level(number, review, item, pr, repo, host)
