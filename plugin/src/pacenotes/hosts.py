@@ -101,21 +101,33 @@ def _names(repo: str, remote: tuple[tuple[str, ...], str] | None) -> bool:
 def matches_remote(repo: str, address: str) -> bool:
     """Whether this particular remote points at the named repository."""
     web = re.compile(r"(https?://)(?:[^/@?#\s]*@)?([a-z0-9.-]+)(:[0-9]+)?/(.+)", re.I)
-    target = web.fullmatch(repo)
-    if not target:
-        return False
-    scheme, server, port, path = target.groups()
+    ssh = re.compile(r"(?:git@([^/:]+):|ssh://git@([^/:]+)(?::([0-9]+))?/)(.+)")
     address = address.removesuffix("/")
+    target = web.fullmatch(repo)
     url = web.fullmatch(address)
     if url:
+        if not target:
+            return False
+        scheme, server, port, path = target.groups()
         if url[1].lower() != scheme.lower() or url[3] != port:
             return False
         name, project = url[2], url[4]
     else:
-        ssh = re.fullmatch(r"(?:git@([^/:]+):|ssh://git@([^/:]+)/)(.+)", address)
-        if not ssh or port:
+        clone = ssh.fullmatch(address)
+        if not clone:
             return False
-        name, project = ssh_host(ssh[1] or ssh[2]), ssh[3]
+        advertised = ssh.fullmatch(repo)
+        if advertised:
+            server = advertised[1] or advertised[2]
+            expected = advertised[3] or "22"
+            path = advertised[4].removesuffix(".git")
+        elif target:
+            server, expected, path = target[2], "22", target[4]
+        else:
+            return False
+        if (clone[3] or "22") != expected:
+            return False
+        name, project = ssh_host(clone[1] or clone[2]), clone[4]
     return name.lower() == server.lower() and project.lower() in (
         path.lower(),
         path.lower() + ".git",

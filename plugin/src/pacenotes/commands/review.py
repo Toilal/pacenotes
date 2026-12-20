@@ -612,7 +612,8 @@ def _source(
         if ref is not None:
             if remote and ref == f"refs/heads/{branch}":
                 address = git.run(["remote", "get-url", remote], root).strip()
-                if hosts.matches_remote(host.source_url(pr), address):
+                source = host.source_url(pr, ssh=address.startswith(("ssh://", "git@")))
+                if hosts.matches_remote(source, address):
                     return branch
         elif head == tip or (tip and git.is_ancestor(tip, root)):
             return branch

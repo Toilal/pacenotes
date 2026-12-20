@@ -302,7 +302,7 @@ class Host(Protocol):
         others too; a fork's branch of that name included, told apart."""
         ...
 
-    def source_url(self, request: ChangeRequest) -> str:
+    def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         """The repository of the source branch, empty when unknown."""
         ...
 

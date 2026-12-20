@@ -533,6 +533,8 @@ def test_an_unreadable_remote_does_not_hide_another(
         ("https://GITHUB.COM/Owner/repo/", True),
         ("git@github.com:owner/Repo.git", True),
         ("ssh://git@github.com/owner/repo", True),
+        ("ssh://git@github.com:22/owner/repo", True),
+        ("ssh://git@github.com:2222/owner/repo", False),
         ("https://github.com@other.org/Owner/Repo", False),
         ("https://github.com:8443/Owner/Repo", False),
         ("https://github.com/Fork/Repo", False),
@@ -545,3 +547,26 @@ def test_review_remote_identity(
 ) -> None:
     monkeypatch.setattr(hosts, "ssh_host", lambda alias: alias)
     assert hosts.matches_remote("https://github.com/Owner/Repo", address) is matches
+
+
+@pytest.mark.parametrize(
+    ("address", "matches"),
+    [
+        ("ssh://git@gitlab.example.org:2222/o/r.git", True),
+        ("ssh://git@alias:2222/o/r", True),
+        ("ssh://git@gitlab.example.org:2223/o/r.git", False),
+        ("ssh://git@gitlab.example.org:2222/fork/r.git", False),
+        ("ssh://git@other.example.org:2222/o/r.git", False),
+        ("git@gitlab.example.org:o/r", False),
+    ],
+)
+def test_review_uses_the_advertised_ssh_endpoint(
+    address: str, matches: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        hosts,
+        "ssh_host",
+        lambda alias: "gitlab.example.org" if alias == "alias" else alias,
+    )
+    source = "ssh://git@gitlab.example.org:2222/o/r.git"
+    assert hosts.matches_remote(source, address) is matches

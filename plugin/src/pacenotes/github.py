@@ -664,7 +664,7 @@ class GitHub:
                 return [change_request_of(item) for item in found]
             limit *= 2
 
-    def source_url(self, request: ChangeRequest) -> str:
+    def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         home = request.url.rsplit("/pull/", 1)[0]
         if not request.from_fork:
             return home
