@@ -876,7 +876,9 @@ rebase). It marks the request ready and merges it unless a rule holds it.
 It then checks that each issue it closes is closed and removes its status. Unless the
 host handles deletion or the branch belongs to a fork, Git deletes the source branch
 on origin only if it still points to the exact commit merged by this run. The single
-push URL must match the fetch URL. On GitHub and GitLab it must also identify the
+push URL must match the fetch URL. Cleanup uses a temporary remote name for
+the push so a concurrent change to origin cannot add another destination. Hooks
+that check the remote name see this temporary name. On GitHub and GitLab it must also identify the
 request's repository by its web URL or standard Git SSH address. SSH cleanup
 requires direct access to the expected server on port 22 without custom SSH commands.
 HTTP cleanup disables redirects. In file mode,

@@ -4592,8 +4592,10 @@ def test_cleanup_rejects_rewrites_of_a_pinned_path(tmp_path: Path) -> None:
     git.run(["init", "--quiet", "--bare", str(bare)], tmp_path)
     git.run(["remote", "add", "origin", str(bare)], root)
     git.run(["config", "url.other.insteadOf", "/proc/"], root)
-    with git.cleanup_destination(root) as (address, _):
-        assert not address
+    with git.cleanup_destination(root) as address:
+        if address:
+            with pytest.raises(git.GitError, match="cannot verify push destination"):
+                git.delete_merged(root, "topic", "a" * 40, address)
 
 
 @pytest.mark.parametrize("escape", ["%FF", "%FE", "%00"])
@@ -4620,6 +4622,10 @@ def test_local_cleanup_uses_origin_with_an_explicit_push_url(
     _reviewed_and_accepted(tree, tmp_path, capsys)
     if rewrite:
         git.run(["config", f"url.{tmp_path}/other/.pushInsteadOf", "/proc/"], root)
+        git.run(
+            ["remote", "set-url", "--push", "origin", str(tmp_path / "origin.git")],
+            root,
+        )
     bare = tmp_path / "origin.git"
     tracking = "refs/remotes/origin/feat-1-trips"
     assert git.resolve(tracking, root) == git.head(tree)
@@ -4628,3 +4634,27 @@ def test_local_cleanup_uses_origin_with_an_explicit_push_url(
         git.resolve("refs/heads/feat-1-trips", bare)
     with pytest.raises(git.GitError):
         git.resolve(tracking, root)
+
+
+def test_cleanup_never_rereads_origins_push_urls_for_deletion(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, other = tmp_path / "origin.git", tmp_path / "other.git"
+    git.run(["clone", "--bare", str(bare), str(other)], root)
+    run = git.run
+
+    def change_origin(args, cwd, **kwargs):
+        if "push" in args and "--delete" in args:
+            run(["remote", "set-url", "--push", "origin", str(other)], tree)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", change_origin)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/feat-1-trips", other) == git.head(tree)
+    with pytest.raises(git.GitError):
+        git.resolve("refs/heads/feat-1-trips", bare)

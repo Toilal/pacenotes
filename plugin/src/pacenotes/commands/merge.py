@@ -337,13 +337,17 @@ def run(args: argparse.Namespace, host: Host) -> int:
         if source is None or source[0] != head:
             print(f"{head} not deleted on origin: merged head unknown")
         else:
-            with git.cleanup_destination(root) as (address, options):
+            with git.cleanup_destination(root) as address:
                 if not address or not host.merged_to(pr, address):
                     print(
                         f"{head} not deleted on origin: cannot verify push destination"
                     )
                 else:
-                    _delete(root, head, source[1], address, options)
+                    try:
+                        git.delete_merged(root, head, source[1], address)
+                        print(f"{head} deleted on origin")
+                    except git.GitError as error:
+                        print(f"{head} not deleted on origin: {error}")
     try:
         if git.branch(main) == base:
             git.run(["pull", "--ff-only", "--quiet"], main)
@@ -351,20 +355,3 @@ def run(args: argparse.Namespace, host: Host) -> int:
     except git.GitError as error:
         print(f"{main}: not pulled ({error})")
     return 0
-
-
-def _delete(
-    root: Path, head: str, commit: str, address: str, options: list[str]
-) -> None:
-    ref = f"refs/heads/{head}"
-    lease = f"--force-with-lease={ref}:{commit}"
-    try:
-        if address.startswith(("http://", "https://")):
-            options = ["-c", "http.followRedirects=false"]
-        git.run(
-            [*options, "push", "--quiet", lease, "origin", "--delete", ref],
-            root,
-        )
-        print(f"{head} deleted on origin")
-    except git.GitError as error:
-        print(f"{head} not deleted on origin: {error}")

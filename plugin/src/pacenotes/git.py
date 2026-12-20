@@ -12,6 +12,7 @@ import hashlib
 import itertools
 import os
 import re
+import secrets
 import shlex
 import shutil
 import stat
@@ -345,42 +346,53 @@ def local_repository(address: str, root: Path) -> Path | None:
 
 
 @contextlib.contextmanager
-def cleanup_destination(root: Path) -> Iterator[tuple[str, list[str]]]:
+def cleanup_destination(root: Path) -> Iterator[str]:
     """Keep a local repository open from the identity check through deletion.
     If no stable path to the descriptor exists, leave the branch alone."""
     address = origin_destination(root)
     if not local_address(address):
-        yield address, []
+        yield address
         return
     directory = local_repository(address, root)
     if directory is None:
-        yield "", []
+        yield ""
         return
     try:
         fd = os.open(directory, os.O_RDONLY)
     except OSError:
-        yield "", []
+        yield ""
         return
     try:
         pinned = Path(f"/proc/{os.getpid()}/fd/{fd}")
-        # Keep origin's fetch refspecs so Git updates the tracking ref.
-        # An explicit push URL also prevents pushInsteadOf rewrites.
-        options = ["-c", f"remote.origin.pushurl={pinned}"]
-        query = ["remote", "get-url", "--push", "--all", "origin"]
-        try:
-            actual = run([*options, *query], root).splitlines()
-            if len(actual) > 1:
-                # Reset an existing push URL only if Git supports the reset.
-                options = ["-c", "remote.origin.pushurl=", *options]
-                actual = run([*options, *query], root).splitlines()
-        except GitError:
-            actual = []
-        if pinned.is_dir() and actual == [str(pinned)]:
-            yield str(pinned), options
-        else:
-            yield "", []
+        yield str(pinned) if pinned.is_dir() else ""
     finally:
         os.close(fd)
+
+
+def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
+    """Use a per-command remote so a concurrent change to origin cannot
+    append a second destination. An explicit push URL bypasses pushInsteadOf.
+    Copy origin's fetch refspecs so Git updates the usual tracking ref."""
+    name = f"pacenotes-{secrets.token_hex(12)}"
+    options = [
+        "-c",
+        f"remote.{name}.url={address}",
+        "-c",
+        f"remote.{name}.pushurl={address}",
+    ]
+    if address.startswith(("http://", "https://")):
+        options.extend(["-c", "http.followRedirects=false"])
+    if run([*options, "ls-remote", "--get-url", name], root).splitlines() != [address]:
+        raise GitError("cannot verify push destination")
+    try:
+        mappings = run(["config", "--get-all", "remote.origin.fetch"], root)
+    except GitError:
+        mappings = ""
+    for refspec in mappings.splitlines():
+        options.extend(["-c", f"remote.{name}.fetch={refspec}"])
+    ref = f"refs/heads/{head}"
+    lease = f"--force-with-lease={ref}:{commit}"
+    run([*options, "push", "--quiet", lease, name, "--delete", ref], root)
 
 
 def origin_destination(root: Path) -> str:
