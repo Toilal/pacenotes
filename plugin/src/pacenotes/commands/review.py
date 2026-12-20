@@ -136,13 +136,13 @@ def _language(item: Issue) -> str:
     return said(item.body, "the language the issue is in")
 
 
-def _range(host: Host, root: Path) -> tuple[str, str]:
-    default = host.settings().default_branch
-    return git.merge_base(default, root), git.head(root)
+def _range(host: Host, root: Path, pr: ChangeRequest | None) -> tuple[str, str]:
+    target = pr.base if pr and pr.base else host.settings().default_branch
+    return git.merge_base(target, root), git.head(root)
 
 
-def _to_review(host: Host, root: Path) -> tuple[str, str]:
-    base, head = _range(host, root)
+def _to_review(host: Host, root: Path, pr: ChangeRequest) -> tuple[str, str]:
+    base, head = _range(host, root, pr)
     if base == head:
         raise ReviewError(
             "this checkout has no commit to review: run it in the worktree of the "
@@ -224,7 +224,7 @@ def _steps(
     root = Path.cwd()
     if git.dirty(root):
         return " commit the changes of the checkout first: a pass reviews a commit"
-    base, head = _range(host, root)
+    base, head = _range(host, root, pr)
     if base == head:
         return (
             " run it in the worktree of the issue's branch, here is nothing to review"
@@ -623,7 +623,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
                     f"{args.commit!r} is no sha: give the one the native review read"
                 )
             data = loads(text)
-            base, head = _to_review(host, root)
+            base, head = _to_review(host, root, pr)
             read = git.resolve(args.commit, root)
             if read != head:
                 raise ReviewError(
@@ -676,7 +676,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     root = Path.cwd()
     if action == "pass":
         data = loads(text)
-        base, head = ("", "") if review.opened else _to_review(host, root)
+        base, head = ("", "") if review.opened else _to_review(host, root, pr)
         at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
         review.record(head, base, at, data)
     elif action == "fix":

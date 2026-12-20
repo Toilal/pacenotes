@@ -682,8 +682,10 @@ the command says so and writes nothing.
 Its layout is one file, `plugin/src/pacenotes/review_comment.md`, which says how it is
 written.
 
-The review uses the fetched base commit even in a single-branch clone that tracks
-only the feature branch. With no remote it uses the local base.
+The native review and the recorded pass use the merge base with the pull request's
+target branch. The repository default applies when no target is available. The review
+uses the fetched base commit even in a single-branch clone that tracks only the
+feature branch. With no remote it uses the local base.
 
 Without an action, `review` says where the review stands and what comes next:
 
@@ -695,8 +697,8 @@ Without an action, `review` says where the review stands and what comes next:
 2. The findings to settle.
 3. Another pass, the same way, when a critical or major finding the change adds, or a
    finding a pass reopened, was fixed since the last one. It is on the commits since
-   that pass, or on the whole branch when its commit is no longer in it or the default
-   branch was merged into it since.
+   that pass, or on the whole branch when its commit is no longer in it or the merge
+   base with the target branch has changed.
 4. Clean. Fixes recorded after the last pass, minor or pre-existing ones no pass
    reopened, are named in the verdict as fixed without a pass, after the commit that
    pass reviewed.

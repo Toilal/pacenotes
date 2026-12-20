@@ -1035,6 +1035,7 @@ def _world(
     *comments: Any,
     size: str = "size:M",
     body: str = "",
+    target: str = "develop",
 ) -> None:
     behind(fake_gh, 0)
     fake_gh.on(
@@ -1053,6 +1054,7 @@ def _world(
         "view",
         returns={
             "number": 9,
+            "baseRefName": target,
             "url": f"{REPO}/pull/9",
             "state": "OPEN",
             "mergedAt": None,
@@ -1074,6 +1076,45 @@ def _world(
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("log", returns="Good signature for me@example.org\nfix: x\n")
     fake_git.on("log", "--no-show-signature", returns="fix: count the last\n")
+
+
+@pytest.mark.parametrize("action", ["brief", "pass"])
+def test_review_uses_the_request_target(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    action: str,
+) -> None:
+    _world(fake_gh, fake_git, target="release")
+    fake_git.on(
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/remotes/origin/release^{commit}",
+        returns=NEXT,
+    )
+    fake_git.on("merge-base", "HEAD", NEXT, returns=NEXT)
+    assert main(["--assistant", "codex", "review", "7"]) == 0
+    assert f"codex review --base {NEXT} " in capsys.readouterr().out
+
+    report = tmp_path / "report.json"
+    report.write_text("[]")
+    args = AT if action == "brief" else []
+    assert main(["review", "7", action, str(report), *args]) == 0
+    saved = of_comment(fake_gh.body_files[0])
+    entry = saved.opened if action == "brief" else saved.passes[0]
+    assert entry is not None
+    assert entry.base == NEXT
+
+
+def test_review_without_a_request_uses_the_default_branch(
+    fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    _world(fake_gh, fake_git)
+    assert review_command._range(GitHub("o/r"), Path.cwd(), None) == (BASE, HEAD)
+    refspec = "+refs/heads/develop:refs/remotes/origin/develop"
+    assert ["fetch", "--quiet", "origin", refspec] in fake_git.calls
 
 
 @pytest.mark.parametrize(("size", "level"), [("size:S", "medium"), ("size:L", "high")])
