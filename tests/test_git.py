@@ -307,3 +307,73 @@ def test_upstream_without_a_remote_uses_the_local_base(
 ) -> None:
     source = tmp_path / "source"
     assert git.merge_base("develop", source) == git.head(source)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "git@host:team/repo",
+        "deploy@host:team/repo",
+        "host:team/repo",
+        "ssh://deploy@host/team/repo",
+        "ssh://git@host:22/team/repo",
+        "git+ssh://host/team/repo",
+        "ssh+git://host/team/repo",
+    ],
+)
+@pytest.mark.parametrize(
+    "custom", ["", "GIT_SSH", "GIT_SSH_COMMAND", "core.sshCommand"]
+)
+def test_origin_destination_only_trusts_standard_ssh(
+    fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch, address: str, custom: str
+) -> None:
+    monkeypatch.delenv("GIT_SSH", raising=False)
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    if custom.startswith("GIT_"):
+        monkeypatch.setenv(custom, "other")
+    fake_git.on("remote", "get-url", returns=address)
+    fake_git.on("remote", "get-url", "origin", returns=address)
+    fake_git.on("config", "--name-only", "--list", "-z", returns=custom)
+    monkeypatch.delenv("GIT_CONFIG", raising=False)
+    monkeypatch.setattr("getpass.getuser", lambda: "default")
+    user = address.split("://")[-1].split("@")[0] if "@" in address else "default"
+    monkeypatch.setattr(
+        git,
+        "ssh_config",
+        lambda *args, **kwargs: {"user": user, "hostname": "host", "port": "22"},
+    )
+    assert git.origin_destination(Path.cwd()) == ("" if custom else address)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        "GIT_CONFIG",
+        "remote.origin.receivepack",
+        "remote.origin.vcs",
+        "http.curloptresolve",
+        "http.https://host/.curloptresolve",
+    ],
+)
+def test_origin_destination_rejects_transport_overrides(
+    fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch, override: str
+) -> None:
+    fake_git.on("config", "--name-only", "--list", "-z", returns=override)
+    if override == "GIT_CONFIG":
+        monkeypatch.setenv("GIT_CONFIG", "/dev/null")
+    fake_git.on("remote", "get-url", returns="https://host/o/p")
+    fake_git.on("remote", "get-url", "origin", returns="https://host/o/p")
+    assert not git.origin_destination(Path.cwd())
+
+
+@pytest.mark.parametrize(
+    "address", ["http://host/o/p", "https://host/o/p", "/repo.git", "file:///repo.git"]
+)
+def test_non_ssh_destinations_ignore_ssh_commands(
+    fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch, address: str
+) -> None:
+    monkeypatch.setenv("GIT_SSH", "other")
+    fake_git.on("config", "--name-only", "--list", "-z", returns="core.sshcommand")
+    fake_git.on("remote", "get-url", returns=address)
+    fake_git.on("remote", "get-url", "origin", returns=address)
+    assert git.origin_destination(Path.cwd()) == address

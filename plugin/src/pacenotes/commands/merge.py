@@ -344,7 +344,15 @@ def run(args: argparse.Namespace, host: Host) -> int:
             ref = f"refs/heads/{head}"
             lease = f"--force-with-lease={ref}:{source[1]}"
             try:
-                git.run(["push", "--quiet", lease, "origin", "--delete", ref], root)
+                options = (
+                    ["-c", "http.followRedirects=false"]
+                    if address.startswith(("http://", "https://"))
+                    else []
+                )
+                git.run(
+                    [*options, "push", "--quiet", lease, "origin", "--delete", ref],
+                    root,
+                )
                 print(f"{head} deleted on origin")
             except git.GitError as error:
                 print(f"{head} not deleted on origin: {error}")

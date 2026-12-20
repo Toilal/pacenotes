@@ -7,6 +7,7 @@ import contextlib
 import ctypes
 import errno
 import getopt
+import getpass
 import hashlib
 import itertools
 import os
@@ -327,14 +328,58 @@ def origin_destination(root: Path) -> str:
         return ""
     if len(push) != 1 or not push[0] or push != fetch:
         return ""
-    if push[0].startswith(("git@", "ssh://")):
-        try:
-            custom = run(["config", "--default", "", "--get", "core.sshCommand"], root)
-        except GitError:
+    # Git config alone honors GIT_CONFIG. It might hide a worktree's overrides.
+    if "GIT_CONFIG" in os.environ:
+        return ""
+    try:
+        keys = set(
+            run(["config", "--name-only", "--list", "-z"], root).lower().split("\0")
+        )
+    except GitError:
+        return ""
+    if keys & {"remote.origin.vcs", "remote.origin.receivepack"}:
+        return ""
+    address = push[0]
+    if Path(address).is_absolute() or address.startswith("file:///"):
+        return address
+    if address.startswith(("https://", "http://")):
+        if any(
+            key.startswith("http.")
+            and key.endswith((".curloptresolve", ".followredirects"))
+            for key in keys
+        ):
             return ""
-        if custom.strip() or "GIT_SSH" in os.environ or "GIT_SSH_COMMAND" in os.environ:
-            return ""
-    return push[0]
+        return address
+    if (
+        "core.sshcommand" in keys
+        or "GIT_SSH" in os.environ
+        or "GIT_SSH_COMMAND" in os.environ
+    ):
+        return ""
+    return address if _direct_ssh(address, root) else ""
+
+
+def _direct_ssh(address: str, root: Path) -> bool:
+    # SSH rules can match the current directory and the remote command.
+    authority = r"(?:(?P<user>[\w.][\w.-]*)@)?(?P<host>[\w.][\w.-]*)"
+    found = re.fullmatch(
+        r"(?:ssh|git\+ssh|ssh\+git)://"
+        + authority
+        + r"(?P<port>:22)?(?P<path>/[\w./-]+)",
+        address,
+    ) or re.fullmatch(authority + r":(?P<path>[\w./-]+)", address)
+    if not found:
+        return False
+    host, user = found["host"], found["user"]
+    target = f"{user}@{host}" if user else host
+    command = f"git-receive-pack '{found['path']}'"
+    args = ["-p", "22", target] if found.groupdict().get("port") else [target]
+    effective = ssh_config(*args, command, cwd=root)
+    return effective == {
+        "hostname": host,
+        "port": "22",
+        "user": user or getpass.getuser(),
+    }
 
 
 def hosted_destination(address: str, url: str, suffix: str) -> bool:
@@ -351,13 +396,14 @@ def hosted_destination(address: str, url: str, suffix: str) -> bool:
     address = address.removesuffix("/")
     if address in (repo, repo + ".git"):
         return True
-    if port or not any(
+    return not port and any(
         address in (url, url + ".git")
-        for url in (f"git@{server}:{path}", f"ssh://git@{server}/{path}")
-    ):
-        return False
-    effective = ssh_config(f"git@{server}")
-    return effective.get("hostname") == server and effective.get("port") == "22"
+        for url in (
+            f"git@{server}:{path}",
+            f"ssh://git@{server}/{path}",
+            f"ssh://git@{server}:22/{path}",
+        )
+    )
 
 
 def has_remote(cwd: Path) -> bool:

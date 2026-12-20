@@ -492,9 +492,11 @@ def test_merge_merges_closes_and_cleans_up(
     monkeypatch.delenv("GIT_SSH", raising=False)
     monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
     monkeypatch.setattr(
-        "pacenotes.git.ssh_config", lambda _: {"hostname": "github.com", "port": "22"}
+        "pacenotes.git.ssh_config",
+        lambda *args, **kwargs: {"hostname": "github.com", "port": "22", "user": "git"},
     )
-    fake_git.on("config", "--default", "", "--get", "core.sshCommand")
+    fake_git.on("config", "--name-only", "--list", "-z")
+    fake_git.on("-c", "http.followRedirects=false", "push")
     fake_git.on("remote", "get-url", "origin", returns=fetch + "\n")
     fake_git.on("remote", "get-url", "--push", "--all", "origin", returns=push + "\n")
     original = fake_gh.run
@@ -527,7 +529,9 @@ def test_merge_merges_closes_and_cleans_up(
         assert not any("--delete" in call for call in fake_git.calls)
         assert "trips not deleted on origin: cannot verify" in capsys.readouterr().out
         return
+    options = ["-c", "http.followRedirects=false"] if push.startswith("https:") else []
     assert [
+        *options,
         "push",
         "--quiet",
         "--force-with-lease=refs/heads/trips:" + "a" * 40,

@@ -878,7 +878,8 @@ host handles deletion or the branch belongs to a fork, Git deletes the source br
 on origin only if it still points to the exact commit merged by this run. The single
 push URL must match the fetch URL. On GitHub and GitLab it must also identify the
 request's repository by its web URL or standard Git SSH address. SSH cleanup
-requires the expected server on port 22 without custom SSH commands. In file mode,
+requires direct access to the expected server on port 22 without custom SSH commands.
+HTTP cleanup disables redirects. In file mode,
 the destination must match the one used by the worktree that pushed the merge.
 Otherwise cleanup
 leaves the branch in place and explains why. A refused
