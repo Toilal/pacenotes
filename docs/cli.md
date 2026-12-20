@@ -681,7 +681,8 @@ the command says so and writes nothing.
 
 Start a pass on the source branch of the selected pull request, even when the issue
 links to it from another checkout. Local fixes on that branch can be reviewed before
-pushing. For a fork, the checked-out commit must also match the published tip.
+pushing. The checkout must include the published tip when there is one, including
+for a fork.
 A standalone `pass FILE` from a detached checkout requires that exact tip as well.
 
 Its layout is one file, `plugin/src/pacenotes/review_comment.md`, which says how it is
