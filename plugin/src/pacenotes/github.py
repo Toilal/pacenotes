@@ -7,11 +7,12 @@ import base64
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date, timedelta
 from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from pacenotes import gh
+from pacenotes import gh, git
 from pacenotes.host import (
     FAILED,
     PASSED,
@@ -50,7 +51,7 @@ MERGED_FIELDS = (
     "number,url,state,isDraft,mergedAt,baseRefName,headRefName,isCrossRepository,body,"
     "closingIssuesReferences,mergeCommit"
 )
-MERGED_LIMIT = "1000"
+MERGED_LIMIT = 1000
 ISSUE_PAGE = """
 query($owner:String!, $name:String!, $after:String, $states:[IssueState!]) {
   repository(owner:$owner, name:$name) {
@@ -80,8 +81,10 @@ MERGE_TEXT = (
     "... on PullRequest{viewerMergeBodyText(mergeType:$method)}}}"
 )
 EARLIER_CHECKS = (
-    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,"
-    "name:$name){pullRequest(number:$number){commits(last:100){nodes{commit{"
+    "query($owner:String!,$name:String!,$number:Int!,$before:String){repository(owner:$owner,"
+    "name:$name){pullRequest(number:$number){headRefOid "
+    "commits(last:100,before:$before){"
+    "totalCount pageInfo{hasPreviousPage startCursor} nodes{commit{oid "
     "statusCheckRollup{state}}}}}}}"
 )
 CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
@@ -652,17 +655,47 @@ class GitHub:
     ) -> list[ChangeRequest]:
         state = "all" if closed else "open"
         listed = ["pr", "list", "--head", branch, "--state", state]
-        found = gh.run_json([*listed, "--json", BRANCH_FIELDS], self.repo)
-        return [change_request_of(item) for item in found]
+        # Forks can fill the entire result before the repository's own branch.
+        limit = 100
+        while True:
+            args = [*listed, "--limit", str(limit), "--json", BRANCH_FIELDS]
+            found = gh.run_json(args, self.repo)
+            if len(found) < limit:
+                return [change_request_of(item) for item in found]
+            limit *= 2
+
+    def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
+        home = request.url.rsplit("/pull/", 1)[0]
+        if not request.from_fork:
+            return home
+        view = ["pr", "view", str(request.number), "--json", "headRepository"]
+        source = gh.run_json(view, self.repo).get("headRepository") or {}
+        path = source.get("nameWithOwner")
+        return f"{home.rsplit('/', 2)[0]}/{path}" if path else ""
 
     def change_request(self, number: int) -> ChangeRequest:
         view = ["pr", "view", str(number), "--json", PULL_FIELDS]
         return change_request_of(gh.run_json(view, self.repo), number)
 
-    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+    def merged_into(
+        self, base: str, since: str, *, split: str | None = None
+    ) -> list[ChangeRequest]:
+        if split and since < split:
+            previous = date.fromisoformat(split) - timedelta(days=1)
+            return self._merged(base, f"{since}..{previous}") + self._merged(
+                base, f">={split}"
+            )
+        return self._merged(base, f">={since}")
+
+    def _merged(self, base: str, dates: str) -> list[ChangeRequest]:
         listed = ["pr", "list", "--base", base, "--state", "merged"]
-        searched = ["--search", f"merged:>={since}", "--limit", MERGED_LIMIT]
+        searched = ["--search", f"merged:{dates}", "--limit", str(MERGED_LIMIT)]
         found = gh.run_json([*listed, *searched, "--json", MERGED_FIELDS], self.repo)
+        if len(found) >= MERGED_LIMIT:
+            raise HostError(
+                f"GitHub search reached the limit of {MERGED_LIMIT} merged PRs. "
+                "Results may be incomplete. Use --since REF to review a shorter range."
+            )
         return [change_request_of(item) for item in found]
 
     def state(self, number: int) -> str:
@@ -714,12 +747,16 @@ class GitHub:
         text = str(answer["data"]["node"]["viewerMergeBodyText"])
         return text.replace("\r\n", "\n")
 
+    def merged_to(self, request: ChangeRequest, address: str) -> bool:
+        return git.hosted_destination(address, request.url, f"/pull/{request.number}")
+
     def merge(
         self,
         number: int,
         method: str,
         message: str | None = None,
         *,
+        from_description: bool = False,
         expected_closes: tuple[int, ...] | None = None,
         expected_head: str = "",
     ) -> None:
@@ -756,13 +793,65 @@ class GitHub:
         """Whether a check or a status was reported on one of the pull request's
         commits."""
         owner, name = gh.repo_name(self.repo).split("/", 1)
-        asked = {"query": EARLIER_CHECKS, "owner": owner, "name": name}
-        fields = [a for key, value in asked.items() for a in ("-f", f"{key}={value}")]
-        answer = gh.run_json(["api", "graphql", *fields, "-F", f"number={number}"])
-        pull = answer["data"]["repository"]["pullRequest"]
-        return any(
-            node["commit"]["statusCheckRollup"] for node in pull["commits"]["nodes"]
-        )
+        args = ["api", "graphql", "-f", f"query={EARLIER_CHECKS}"]
+        fields = [
+            "-f",
+            f"owner={owner}",
+            "-f",
+            f"name={name}",
+            "-F",
+            f"number={number}",
+        ]
+        before: list[str] = []
+        seen: set[str] = set()
+        commits: set[str] = set()
+        snapshot: tuple[str, int] | None = None
+        incomplete = f"cannot read the full check history of PR #{number}"
+        while True:
+            try:
+                answer = gh.run_json([*args, *before, *fields])
+                if answer.get("errors"):
+                    raise HostError(incomplete)
+                pull = answer["data"]["repository"]["pullRequest"]
+                page = pull["commits"]
+                nodes = page["nodes"]
+                if not isinstance(nodes, list) or not nodes:
+                    raise HostError(incomplete)
+                if any(
+                    node["commit"]["statusCheckRollup"] is not None for node in nodes
+                ):
+                    return True
+                # GitHub can end the connection before totalCount commits.
+                # Only a complete snapshot proves the absence of earlier CI.
+                tip, total = pull["headRefOid"], page["totalCount"]
+                if not isinstance(tip, str) or not tip or type(total) is not int:
+                    raise HostError(incomplete)
+                if snapshot is None:
+                    snapshot = tip, total
+                elif snapshot != (tip, total):
+                    raise HostError(incomplete)
+                for node in nodes:
+                    oid = node["commit"]["oid"]
+                    if not isinstance(oid, str) or not oid or oid in commits:
+                        raise HostError(incomplete)
+                    commits.add(oid)
+                info = page["pageInfo"]
+                if info["hasPreviousPage"] is False:
+                    if len(commits) != total:
+                        raise HostError(incomplete)
+                    return False
+                cursor = info["startCursor"]
+                if (
+                    info["hasPreviousPage"] is not True
+                    or not isinstance(cursor, str)
+                    or not cursor
+                    or cursor in seen
+                ):
+                    raise HostError(incomplete)
+            except (TypeError, KeyError, AttributeError, ValueError):
+                raise HostError(incomplete) from None
+            seen.add(cursor)
+            before = ["-f", f"before={cursor}"]
 
     def checks(self, number: int) -> list[Check] | None:
         listed = ["pr", "checks", str(number), "--json", "name,bucket,link"]

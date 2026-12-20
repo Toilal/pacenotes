@@ -264,11 +264,29 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   number as `#N`, which the remote's host would read as one of its own: the subject's
   suffix, and the description without its lines closing issues, which the merge closes
   itself; the description's sections and the branch's commit subjects stay as
-  written. The base checkout must have no uncommitted changes to tracked files.
+  written. Git looks up the source branch locally first.
+  Without a local branch, it fetches that branch from origin and merges the
+  fetched commit. A failed fetch stops the merge even if a cached copy exists.
+  A tag with the same name never substitutes for the branch. If the source or base
+  changes after the behind check, run the merge command again to check both tips.
+  The base checkout must have no uncommitted changes to tracked files.
   If absent, a temporary checkout is made for it. Local merges run one at a time
   across worktrees of the repository, from reading the request through recording.
   Every issue, the change request and the default branch are read first. Without a
-  remote the merge runs in the base checkout. With an origin, Git builds and pushes
+  remote the merge runs in the base checkout. Pacenotes checks incoming paths
+  first and refuses to overwrite ignored files. When the branches have diverged
+  or the base has merge options, it previews the merge in a temporary worktree
+  without running hooks. The actual merge uses the base checkout's hooks and
+  configuration. Pacenotes rechecks the base immediately before invoking Git.
+  Keep the base checkout idle during the merge. Other Git processes do not
+  share the Pacenotes lock and can change HEAD after this final check.
+  A custom merge driver that depends on checkout-local files can
+  prevent the preview from completing. Avoid concurrent edits during a merge,
+  since files created after the check can still be overwritten.
+  With an origin, the local base must
+  match the fetched branch or be its ancestor. If it is ahead or has diverged,
+  save the unpublished commits and reconcile the branches before retrying.
+  Git builds from the fetched commit and pushes
   the merge in a separate detached worktree, then fast-forwards the base checkout.
   A refused push leaves that checkout untouched. If its branch or commit changes
   during the push, inspect the reported conflict before retrying. Temporary
@@ -288,9 +306,12 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   those bytes before temporary storage is cleared, then remove the folder.
   The change request is marked `merged` and
   issues closed only once the base and any origin both hold the merge.
+  The merge-commit method explicitly commits even when the branch sets
+  `mergeOptions = --no-commit`. After a merge commit or fast-forward, the
+  resulting history must contain the source commit before recording the merge.
   A record that cannot be committed says the base holds the merge
   and the change request is not recorded. Run again, `merge` goes on from where it stopped: a base
-  that holds the merge already (the branch is in it, or a commit of its own ends with
+  that holds the merge already (the current branch tip is in it, or a commit of its own ends with
   `(change request N)` and the branch has its files, or those of the base it took in
   since) is not merged again, whatever the method, nor counted behind, and a squash
   that would add nothing commits nothing; it is pushed, then recorded.
@@ -298,7 +319,7 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   the change is built.
 - **With or without a remote**: with an `origin`, `pr` pushes the branch, `merge` brings
   the base up to date from it first, then pushes it and deletes the branch there.
-  Without one, nothing is fetched, pushed nor pulled: only git runs.
+  Without one, no fetch, push or pull is needed.
 - **No comments on issues**: a comment goes on a change request only.
 
 ## Working on issues
@@ -599,6 +620,8 @@ pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
 Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
 against the default branch, titled as the issue, its description on the
 [pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
+A pull request from a fork with the same branch name is ignored. If only a fork
+matches, the command opens a new draft for this repository’s branch.
 With the pull request open, pushes and updates its title or description when given, and
 adds a missing `Closes #NUMBER`: it reads the issue first, refuses one it cannot read
 and changes nothing then, and says that the pull request now also closes it. A closing
@@ -617,14 +640,15 @@ would take what follows it for code or a comment.
 
 It ends with where the description stands: none yet, up to date, or the commits made
 since it was written, neither the merges nor what they brought from the base branch. The
-commit it was written at is in a comment the host does not show, set by `--fill` and
-`--body`; when the branch no longer has it, all the branch's commits are given. Sections
-left empty are named.
+hidden comment set by `--fill` and `--body` holds the full SHA-1 or SHA-256 commit ID.
+Updating the description replaces any duplicate leading markers. When the branch
+no longer has that commit, all the branch's commits are given. Sections left empty
+are named.
 
 ```
 pacenotes review NUMBER [--json]
 pacenotes review NUMBER pass FILE
-pacenotes review NUMBER brief [FILE --commit SHA [--extra]]
+pacenotes review NUMBER brief [FILE --commit START...SHA [--extra]]
 pacenotes review NUMBER fix ID [--commit SHA | --same-as ID] [--test TEST]
 pacenotes review NUMBER dismiss ID… --reason PROOF
 pacenotes review NUMBER file ID… --issue OTHER
@@ -655,8 +679,20 @@ state, every finding whole. A comment over what its host keeps (262,144 bytes on
 the oldest pass first, until it fits; open ones stay whole. When even that is too long,
 the command says so and writes nothing.
 
+Start a pass on the source branch of the selected pull request, even when the issue
+links to it from another checkout. Local fixes on that branch can be reviewed before
+pushing. A tracked branch must follow the source repository and branch, including
+for a fork. This allows local amendments. Without tracking, the checkout must
+include the published tip when there is one.
+A standalone `pass FILE` from a detached checkout requires that exact tip as well.
+
 Its layout is one file, `plugin/src/pacenotes/review_comment.md`, which says how it is
 written.
+
+The native review and the recorded pass use the merge base with the pull request's
+target branch. The repository default applies when no target is available. The review
+uses the fetched base commit even in a single-branch clone that tracks only the
+feature branch. With no remote it uses the local base.
 
 Without an action, `review` says where the review stands and what comes next:
 
@@ -668,8 +704,8 @@ Without an action, `review` says where the review stands and what comes next:
 2. The findings to settle.
 3. Another pass, the same way, when a critical or major finding the change adds, or a
    finding a pass reopened, was fixed since the last one. It is on the commits since
-   that pass, or on the whole branch when its commit is no longer in it or the default
-   branch was merged into it since.
+   that pass, or on the whole branch when its commit is no longer in it or the merge
+   base with the target branch has changed.
 4. Clean. Fixes recorded after the last pass, minor or pre-existing ones no pass
    reopened, are named in the verdict as fixed without a pass, after the commit that
    pass reviewed.
@@ -700,17 +736,21 @@ Other details of the actions:
   without the commit the pass that reopened it read, one with nothing changed since its
   last commit (`FILE` itself does not count), and a `FILE` empty, missing or not UTF-8.
 
-- **`brief FILE --commit SHA`** opens a pass and prints the task of its reviewer, who
+- **`brief FILE --commit START...SHA`** opens a pass and prints the task of its reviewer, who
   records its answer itself: the task ends with the file to write it to, in the system's
   temporary folder, named after the issue and the brief and new each time the task is
   printed, so that a fresh reviewer never finds another's answer, and the whole
   command that records it, `pass` with the CLI as it was started (`uv run -q --script`
   and the script's path from the plugin). `FILE` is
   what the native review found, as it gave it: a JSON list, `[]` for none; `SHA` is the
-  commit it read, which must be the one the branch is at. The pass is saved in the
+  full SHA of the commit it read, which must be the one the branch is at. `START` is the full SHA
+  the native diff started from. If retargeting the request changes that start, run
+  the review again. Older callers giving only `SHA` must rerun `review NUMBER` and use the
+  range it prints.
+  The pass is saved in the
   comment first: the native findings, numbered `N1`…, the commit and the fixes to check.
   Until its answer is recorded, `review` gives it as the next step, the merge waits,
-  `brief` without `FILE` prints the task again, and `brief FILE --commit SHA` starts it
+  `brief` without `FILE` prints the task again, and `brief FILE --commit START...SHA` starts it
   over on the current commit. It refuses a checkout with uncommitted changes, a finding still open,
   and a sixth pass: `--extra` allows one more, each time.
 - **`pass`** records the reviewer's answer, for the commit its brief named. The JSON may
@@ -766,12 +806,18 @@ its merge request's pipeline for that commit, a trigger job standing as its down
 pipeline once it has one, as GitLab reports that pipeline's status), its state,
 `passed`, `failed`, `pending`, `skipped` or `blocked` (it waits on someone to start it,
 as a manual job that the pipeline needs), and its link, then how many and what is left.
+GitLab jobs and trigger jobs are read from the project running the pipeline, which
+can be the contributor’s fork.
 Exits 0 only when there are checks and none failed, is pending nor blocked: no check on
 that commit yet is not green. `--watch` waits until none is pending, and for the first check up to five
 minutes: none by then and no CI seen on the pull request, the repository runs none, and
-it exits 0; a CI that ran on the pull request but not on that commit is not green. On
-GitLab, a pipeline without a job (as a broken `.gitlab-ci.yml` leaves it) is one check,
-`pipeline`, in its own state.
+it exits 0; a CI that ran on the pull request but not on that commit is not green.
+On GitHub, the command searches older commits in pages of 100 until it finds a check
+or reaches the beginning of the pull request. If GitHub stops before returning all commits or
+the head changes during pagination, the command cannot confirm that CI is absent and fails.
+On GitLab, a pipeline without a job (as a broken `.gitlab-ci.yml` leaves it) is one check,
+`pipeline`, in its own state. If a failed or canceled pipeline has jobs or trigger jobs
+and none reports a failure, an extra `pipeline` check reports it and links to the pipeline.
 
 ```
 pacenotes merge NUMBER [--pr PR] [--method {squash,rebase,merge}]
@@ -784,14 +830,21 @@ verified or deferred and matches its seal when the issue has one (any of them is
 given, once for the pull request; one that holds it is named, a criterion changed since
 its seal with `seal` to take it in) and its review has no
 critical or major finding of the change open, nor the fix of one (or of a finding a
-pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so). That review is the
+pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so).
+An open minor or pre-existing finding alone does not block a merge. It cannot
+waive a required review of another fix, even at the pass limit. The review is the
 one of the pull request it merges, else the one still on the issue; a pull request never
 reviewed is merged, and `merge` says so. It refuses, before changing anything, a pull
 request whose branch lacks a commit of its base, as the host counts them for what it
 would merge (a fork's branch included): it says how many and that the `update` skill
-brings it up to date (`--force` to merge anyway; it says so). On GitHub and GitLab,
+brings it up to date (`--force` to merge anyway; it says so). On GitLab, a missing or invalid
+`diverged_commits_count` also stops the merge unless you pass `--force`. The command
+reports when you override an unknown count. On GitHub and GitLab,
 `merge` requires the original head commit when requesting the merge, even with
-`--force`. It rechecks a draft before marking it ready. That step is separate from
+`--force`. It rechecks a draft before marking it ready. If its target branch
+or the set of issues the host says it closes has changed, check the request and
+run `merge` again, even if someone else has already marked it ready. A change
+in issue order alone is harmless. Marking a draft ready is separate from
 the merge, so a later refusal can leave the request ready. If someone already
 marked it ready, the command skips that update. After a ready attempt, a lost
 response can mean the host accepted the operation. Check the linked request,
@@ -807,17 +860,35 @@ Where the host is set to
 write the description in the commit (GitLab: a commit template holding
 `%{description}`), `merge` gives it without its comments nor the sections left empty,
 and with the co-authors GitHub names.
+A GitLab squash can also produce a merge commit unless the project uses
+fast-forward merges. Pacenotes cleans each message whose template includes
+`%{description}` and leaves the other messages to GitLab.
 On GitLab, the methods are the project's (`merge`, semi-linear as `merge`, fast-forward
 as `rebase`) and `squash` unless it never squashes; a running pipeline has the merge
-request merge once it passes, and `merge` says it is not merged yet. It marks it ready,
-merges it with `merge.method` when the configuration sets one, else with the method the
+request merge once it passes, and `merge` says it is not merged yet.
+If the GitLab project disallows the method selected by `--method` or `merge.method`,
+the command stops before marking the request ready. An explicit `--method`
+overrides the configuration. With automatic selection, the command uses the method the
 repository offers first (on GitLab, `squash` when it squashes by default, else its merge
 method), else with the method it allows that the base branch's last 30 commits use most
 (merge commits, squashed `(#N)` or `(change request N)` subjects, or a linear history:
-rebase), and stops when a rule holds it.
-Then checks each issue it closes closed and removes its status, deletes the branch on origin
-(unless the host does, or it is a fork's) and pulls the main checkout when it is on the
-base branch. Run again on a merged pull request, it does the rest.
+rebase). It marks the request ready and merges it unless a rule holds it.
+It then checks that each issue it closes is closed and removes its status. Unless the
+host handles deletion or the branch belongs to a fork, Git deletes the source branch
+on origin only if it still points to the exact commit merged by this run. The single
+push URL must match the fetch URL. Cleanup uses a temporary remote name for
+the push so a concurrent change to origin cannot add another destination. Hooks
+that check the remote name see this temporary name. On GitHub and GitLab it must also identify the
+request's repository by its web URL or standard Git SSH address. SSH cleanup
+requires direct access to the expected server on port 22 without custom SSH commands.
+HTTP cleanup disables redirects. In file mode,
+the destination must match the one used by the worktree that pushed the merge.
+Local filesystem cleanup requires a stable handle to the repository through
+`/proc` and confirmation that the remote base received the merge.
+Otherwise cleanup leaves the branch in place and explains why. A refused
+deletion is reported without undoing the merge. On a retry of an already merged
+request, the branch is left alone. Cleanup still pulls the main checkout when it is
+on the base branch.
 
 ## Releasing
 
@@ -825,8 +896,8 @@ base branch. Run again on a merged pull request, it does the rest.
 pacenotes prerelease [--since REF] [--json]
 ```
 
-Reads what the next release ships, and changes nothing but what a fetch of origin
-brings, its tags and the default branch: the commits of that branch from the last
+Reads what the next release ships. It fetches origin’s tags and default branch
+and lists the commits of that branch from the last
 release to its head. The last release is the highest tag `vX.Y.Z` or `X.Y.Z` the branch
 holds, ordered as versions (`v1.10.0` above `v1.9.0`), a pre-release such as
 `v2.0.0-rc.1` left out, the local tags when origin's cannot be fetched (one of them
@@ -835,13 +906,39 @@ releases by merging into a branch (`--since origin/main`). With neither, the ran
 the whole history, and it says so; with no commit in it, it says there is nothing to
 review.
 
-It lists the pull requests merged into the default branch in the range (the commit the
-host gives of the merge is in it, or, with none this checkout has, they were merged
-after its start), the issues each closes with their acceptance criteria (how many are
+A shallow clone can hide the highest release tag. Automatic selection requires
+the complete history of the default branch. Fetch the full history or use
+`--since REF` for a complete range starting at a reachable commit.
+The reference and the default branch must share a common ancestor for the
+native review. An unrelated branch stops the command before it prints a report.
+
+On GitHub, a search that returns 1,000 merged pull requests may omit more matches.
+The command stops before printing a report, even when exactly 1,000 match. Use
+`--since REF` to review a shorter range and check earlier changes separately.
+
+With a release tag or an explicit baseline, the search for merged requests starts
+on the earliest date among the baseline and all shipped commits. After a merge
+back, either parent can contain older requests from the default branch. For
+divergent branches the search also covers the immediate parents of shipped
+commits. When the baseline is an ancestor, GitHub searches earlier days separately
+from the baseline day onwards. The 1,000-result limit applies to each search.
+Use a full checkout for divergent branches. A known merge commit must belong
+to the default branch and be absent from the release branch. When the merge
+commit is unavailable, as for requests tracked in files, the date remains an
+approximation. Only requests merged after the original start time qualify,
+even when the search starts earlier. On divergent branches, the command names
+each request included or excluded by date on standard error for manual review.
+
+It lists the pull requests merged into the default branch in the range,
+the issues each closes with their acceptance criteria (how many are
 verified, the deferred ones with where and when to check them, the pending ones), and
 the native review to run on the range: Claude Code's `code-review` skill with args
 `LEVEL START...END`, or `codex review --base START`, which reads the checkout, so it
-says when the checkout is not at the branch's head. `prerelease.native.level` and
+says when the checkout is not at the branch's head. For a first release without a
+baseline, the comparison is `EMPTY_TREE..END` for both assistants, including files
+unchanged since the initial commit. Codex takes this diff as its review target because
+`--base` needs a common ancestor. The comparison works with a read-only Git directory.
+`prerelease.native.level` and
 `prerelease.native.model` set its level and model ([configuration](configuration.md)).
 `--json` prints it for the `prerelease` skill.
 

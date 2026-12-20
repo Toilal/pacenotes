@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 WAITS_ON = "issues waiting on others"
 CHANGE_REQUESTS = "change requests"
+MERGE_METHOD_OVERRIDE = "per-request merge strategy override"
 DISCUSSIONS = "comments on issues"
 ORGANIZATIONS = "organizations"
 CHECKS = "checks"
@@ -301,13 +302,19 @@ class Host(Protocol):
         others too; a fork's branch of that name included, told apart."""
         ...
 
+    def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
+        """The repository of the source branch, empty when unknown."""
+        ...
+
     def change_request(self, number: int) -> ChangeRequest: ...
 
-    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+    def merged_into(
+        self, base: str, since: str, *, split: str | None = None
+    ) -> list[ChangeRequest]:
         """The change requests merged into `base` on that day (`YYYY-MM-DD`) or
         after, each with the issues it closes and `merge_commit`, the commit the host
         gives of its merge: a merge commit, a squash or the last of a rebase, "" when it
-        gives none."""
+        gives none. A host with capped searches can split the range at `split`."""
         ...
 
     def state(self, number: int) -> str:
@@ -335,20 +342,28 @@ class Host(Protocol):
         """The message the host would write in the commit of that merge."""
         ...
 
+    def merged_to(self, request: ChangeRequest, address: str) -> bool:
+        """Whether the push address identifies the repository that got the merge."""
+        ...
+
     def merge(
         self,
         number: int,
         method: str,
         message: str | None = None,
         *,
+        from_description: bool = False,
         expected_closes: tuple[int, ...] | None = None,
         expected_head: str = "",
-    ) -> None:
+    ) -> tuple[str, str] | None:
         """Merges it with the method; the message given is the body of its commit,
-        under the subject the host writes, else the host's whole. Hosts recording
+        under the subject the host writes, else the host's whole. With
+        from_description, supply that body to each generated commit whose
+        template copies the description instead. Hosts recording
         closure themselves must check expected_closes before merging and
         before recording. Remote hosts require expected_head and condition
-        the merge on that commit."""
+        the merge on that commit. Local Git returns the source branch and
+        commit it actually merged, or None when resuming an existing merge."""
         ...
 
     def comment(self, number: int, body: str) -> str:

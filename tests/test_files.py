@@ -30,6 +30,10 @@ from . import files_repo
 
 pytestmark = [pytest.mark.spawns, pytest.mark.real_host]
 
+FD_FOLDER = Path(f"/proc/{os.getpid()}/fd")
+HAS_HANDLES = FD_FOLDER.is_dir()
+needs_handles = pytest.mark.skipif(not HAS_HANDLES, reason="no stable directory handle")
+
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -950,6 +954,23 @@ def _built(
     return tree
 
 
+def test_a_files_review_refuses_another_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    git.run(["switch", "-c", "another"], tree)
+    report = tmp_path / "review.json"
+    report.write_text("[]")
+    for action in (
+        ["brief", str(report), "--commit", f"{git.head(root)}...{git.head(tree)}"],
+        ["pass", str(report)],
+    ):
+        assert main(["review", "1", *action]) == 1
+        assert "source branch `feat-1-trips`" in capsys.readouterr().err
+    assert not Files(root / files.FOLDER).change_request(2).comments
+
+
 def _reviewed_and_accepted(
     tree: Path,
     tmp_path: Path,
@@ -971,7 +992,8 @@ def _reviewed_and_accepted(
     assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
     native = tmp_path / "native.json"
     native.write_text("[]", encoding="utf-8")
-    assert main(["review", "1", "brief", str(native), "--commit", git.head(tree)]) == 0
+    span = f"{git.merge_base('main', tree)}...{git.head(tree)}"
+    assert main(["review", "1", "brief", str(native), "--commit", span]) == 0
     capsys.readouterr()
     assert main(["review", "1", "--json"]) == 0
     opened = json.loads(capsys.readouterr().out)["opened"]["id"]
@@ -1066,7 +1088,9 @@ def test_merge_with_the_files_keeps_its_gates(
     assert Files(root / files.FOLDER).issue(1).state == "open"
 
 
+@pytest.mark.parametrize("hide_handles", [False, True])
 def test_with_an_origin_the_branch_and_the_base_are_pushed(
+    hide_handles: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1079,16 +1103,25 @@ def test_with_an_origin_the_branch_and_the_base_are_pushed(
     )
     _reviewed_and_accepted(tree, tmp_path, capsys)
 
+    if hide_handles:
+        is_dir = Path.is_dir
+        monkeypatch.setattr(
+            Path, "is_dir", lambda path: path.parent != FD_FOLDER and is_dir(path)
+        )
     assert main(["merge", "1", "--method", "squash"]) == 0
 
     out = capsys.readouterr().out
-    assert "feat-1-trips deleted on origin" in out
     assert (
         git.run(["log", "-1", "--format=%s", "main"], bare).strip()
         == "feat: trips (change request 2)"
     )
-    with pytest.raises(git.GitError):
-        git.run(["rev-parse", "--verify", "refs/heads/feat-1-trips"], bare)
+    if hide_handles or not HAS_HANDLES:
+        assert "not deleted on origin: cannot verify push destination" in out
+        assert git.resolve("refs/heads/feat-1-trips", bare) == git.head(tree)
+    else:
+        assert "feat-1-trips deleted on origin" in out
+        with pytest.raises(git.GitError):
+            git.run(["rev-parse", "--verify", "refs/heads/feat-1-trips"], bare)
 
 
 @pytest.mark.parametrize("method", ["squash", "merge"])
@@ -1164,6 +1197,292 @@ def test_a_merge_with_the_base_checked_out_nowhere_uses_a_worktree_of_its_own(
     assert _worktrees(root) == listed
 
 
+@pytest.mark.parametrize("method", ["merge", "squash", "rebase"])
+@pytest.mark.parametrize(
+    "local", ["trips.txt", "trips.txt/local", "parent", "unrelated"]
+)
+def test_offline_merge_preserves_ignored_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+    local: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    host = Files.at(tree)
+    if local == "parent":
+        (tree / local).mkdir()
+        git.run(["mv", "trips.txt", "parent/file"], tree)
+        git.run(["commit", "-m", "move"], tree)
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\ntrips.txt\nunrelated\nparent\n")
+    path = root / local
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"private\x00content")
+    before = git.head(root)
+    index = git.run(["write-tree"], root)
+    if local == "unrelated":
+        host.merge(2, method)
+        assert host.state(2) == "merged"
+        assert (root / "trips.txt").read_text() == "trips\n"
+    else:
+        with pytest.raises(HostError, match="overwritten"):
+            host.merge(2, method)
+        assert git.head(root) == before
+        assert git.run(["write-tree"], root) == index
+        assert host.state(2) == "open"
+        assert host.issue(1).state == "open"
+    assert path.read_bytes() == b"private\x00content"
+
+
+@pytest.mark.parametrize("method", ["merge", "squash"])
+def test_offline_merge_checks_the_result_of_diverging_branches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "settings").write_text("incoming")
+    git.run(["add", "settings"], tree)
+    git.run(["commit", "-m", "settings"], tree)
+    git.run(["commit", "--allow-empty", "-m", "diverge"], root)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Settings", "")
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\nsettings\n")
+    (root / "settings").write_text("local")
+    before = git.head(root)
+    with pytest.raises(HostError, match="overwritten"):
+        host.merge(1, method)
+    assert git.head(root) == before
+    assert (root / "settings").read_text() == "local"
+    assert host.state(1) == "open"
+    (root / "settings").unlink()
+    host.merge(1, method)
+    assert (root / "settings").read_text() == "incoming"
+    assert host.state(1) == "merged"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX filenames")
+@pytest.mark.parametrize("filename", [b"local\rname", b"local\xffname"])
+def test_offline_merge_checks_literal_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, filename: bytes
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    name = os.fsdecode(filename)
+    (tree / name).write_text("incoming")
+    git.run(["add", name], tree)
+    git.run(["commit", "-m", "settings"], tree)
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\nlocal*\n")
+    (root / name).write_text("mine")
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Settings", "")
+    with pytest.raises(HostError, match="overwritten"):
+        host.merge(1, "merge")
+    assert (root / name).read_text() == "mine"
+
+
+@pytest.mark.parametrize("case", ["divergent", "ignored", "hook", "strategy"])
+def test_offline_merge_preserves_base_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "settings").write_text("incoming")
+    git.run(["add", "settings"], tree)
+    git.run(["commit", "-m", "settings"], tree)
+    if case not in ("ignored", "strategy"):
+        git.run(["commit", "--allow-empty", "-m", "diverge"], root)
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\nsettings\n.local-hooks\n")
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Settings", "")
+    if case == "hook":
+        git.run(["config", "core.hooksPath", ".local-hooks"], root)
+        hook = root / ".local-hooks/pre-merge-commit"
+        hook.parent.mkdir()
+        (root / ".merge-freeze").touch()
+        with (root / ".git/info/exclude").open("a") as out:
+            out.write(".merge-freeze\n")
+        hook.write_text(
+            "#!/bin/sh\ntest ! -f .merge-freeze || { echo blocked >&2; exit 1; }\n"
+        )
+        hook.chmod(0o755)
+        before = git.head(root)
+        with pytest.raises(HostError, match="blocked"):
+            host.merge(1, "merge")
+        assert git.head(root) == before
+        assert host.state(1) == "open"
+        return
+    if case == "strategy":
+        git.run(["config", "pull.twohead", "ours"], root)
+    else:
+        git.run(["config", "branch.main.mergeOptions", "-s ours"], root)
+    if case in ("ignored", "strategy"):
+        (root / "settings").write_text("mine")
+    host.merge(1, "merge")
+    assert git.holds(git.head(root), git.head(tree), root)
+    if case in ("ignored", "strategy"):
+        assert (root / "settings").read_text() == "mine"
+    else:
+        assert not (root / "settings").exists()
+
+
+@pytest.mark.parametrize("operation", ["merge", "cherry-pick", "revert", "none"])
+def test_offline_merge_preserves_base_recovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["commit", "--allow-empty", "-m", "incoming"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Other", "")
+    before = git.head(root)
+    if operation == "none":
+        git.run(["update-ref", "ORIG_HEAD", git.head(tree)], root)
+        host.merge(1, "merge")
+        assert git.resolve("ORIG_HEAD", root) == before
+        return
+    if operation == "merge":
+        git.run(["merge", "--no-commit", "--no-ff", "-s", "ours", "other"], root)
+        marker = "MERGE_HEAD"
+    else:
+        marker = "CHERRY_PICK_HEAD" if operation == "cherry-pick" else "REVERT_HEAD"
+        git.run(["update-ref", marker, git.head(tree)], root)
+    assert not git.dirty(root)
+    with pytest.raises(HostError, match=marker):
+        host.merge(1, "merge")
+    assert git.head(root) == before
+    assert git.resolve(marker, root) == git.head(tree)
+    assert host.state(1) == "open"
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["diverged", "linear", "policy", "empty", "alternate", "bare", "unset", "shared"],
+)
+def test_offline_merge_uses_base_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    git.run(["commit", "--allow-empty", "-m", "incoming"], tree)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    if case != "linear":
+        git.run(["commit", "--allow-empty", "-m", "diverge"], root)
+    git.run(["config", "user.useConfigOnly", "true"], root)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    git.run(["switch", "--detach"], root)
+    local = tmp_path / "local"
+    git.run(["worktree", "add", str(local), "main"], root)
+    identity = tmp_path / "identity"
+    if case in ("policy", "empty", "alternate"):
+        value = "" if case == "empty" else "false"
+        identity.write_text(f"[user]\n    useConfigOnly = {value}\n")
+        monkeypatch.setenv("EMAIL", "local@example.org")
+    elif case == "bare":
+        git.run(["config", "user.useConfigOnly", "false"], root)
+        identity.write_text("[user]\n    useConfigOnly\n")
+        monkeypatch.setenv("EMAIL", "local@example.org")
+    elif case == "unset":
+        git.run(["config", "--unset", "user.useConfigOnly"], root)
+        monkeypatch.setenv("EMAIL", "local@example.org")
+        only_preview = tmp_path / "policy"
+        only_preview.write_text("[user]\n    useConfigOnly = true\n")
+        git.run(
+            [
+                "config",
+                "includeIf.gitdir:**/worktrees/pacenotes-preview-*.path",
+                str(only_preview),
+            ],
+            root,
+        )
+    else:
+        if case == "shared":
+            git.run(["config", "user.email", "shared@example.org"], root)
+        identity.write_text("[user]\n    email = local@example.org\n")
+    git.run(
+        ["config", "--worktree", "includeIf.onbranch:main.path", str(identity)], local
+    )
+    monkeypatch.delenv("GIT_COMMITTER_EMAIL")
+    if case == "alternate":
+        alternate = tmp_path / "alternate"
+        alternate.write_text("[user]\n    useConfigOnly = true\n")
+        monkeypatch.setenv("GIT_CONFIG", str(alternate))
+    if case == "bare":
+        before = git.head(local)
+        with pytest.raises(git.GitError):
+            files._check_offline_merge(local, "main", before, git.head(tree), "merge")
+        assert git.head(local) == before
+        return
+    files._merged_by_git(tree, "main", git.head(tree), "merge", "Merge", "", 1)
+    assert git.run(["log", "-1", "--format=%ce"], local).strip() == "local@example.org"
+
+
+def test_offline_merge_previews_branch_rename_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    (root / "old").mkdir()
+    (root / "old/anchor").write_text("anchor")
+    git.run(["add", "old"], root)
+    git.run(["commit", "-m", "original directory"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "old/incoming").write_text("incoming")
+    git.run(["add", "old/incoming"], tree)
+    git.run(["commit", "-m", "incoming"], tree)
+    git.run(["mv", "old", "new"], root)
+    git.run(["commit", "-m", "rename directory"], root)
+    git.run(["config", "merge.directoryRenames", "false"], root)
+    settings = tmp_path / "main.conf"
+    settings.write_text("[merge]\n    directoryRenames = true\n")
+    git.run(["config", "includeIf.onbranch:main.path", str(settings)], root)
+    (root / "new/incoming").write_text("local")
+    with (root / ".git/info/exclude").open("a") as out:
+        out.write("\n/new/incoming\n")
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Other", "")
+    with pytest.raises(HostError, match="overwritten"):
+        host.merge(1, "merge")
+    assert (root / "new/incoming").read_text() == "local"
+    assert host.state(1) == "open"
+
+
+@pytest.mark.parametrize("method", ["merge", "squash", "rebase"])
+def test_remote_candidate_can_replace_its_own_generated_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    (root / ".gitignore").write_text("generated.txt\n")
+    git.run(["add", ".gitignore"], root)
+    git.run(["commit", "-m", "ignore generated"], root)
+    git.run(["push", "origin", "main"], root)
+    tree = tmp_path / "other"
+    git.run(["worktree", "add", "-b", "other", str(tree)], root)
+    (tree / "generated.txt").write_text("incoming")
+    git.run(["add", "-f", "generated.txt"], tree)
+    git.run(["commit", "-m", "incoming"], tree)
+    host = Files.at(tree)
+    host.open_change_request("main", "other", "Other", "")
+    hook = root / ".git/hooks/post-checkout"
+    hook.write_text(
+        "#!/bin/sh\ngit symbolic-ref -q HEAD || echo generated >generated.txt\n"
+    )
+    hook.chmod(0o755)
+    host.merge(1, method)
+    assert (root / "generated.txt").read_text() == "incoming"
+    assert host.state(1) == "merged"
+
+
 @pytest.mark.parametrize("trouble", ["dirty", "conflict"])
 def test_a_merge_git_cannot_make_changes_nothing(
     tmp_path: Path,
@@ -1227,6 +1546,54 @@ def _record_fails(monkeypatch: pytest.MonkeyPatch) -> None:
         saved(self, change, message, *rest)  # type: ignore[arg-type]
 
     monkeypatch.setattr(Files, "_save_change", failing)
+
+
+def test_files_merge_commits_even_with_no_commit_configured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    git.run(["config", "branch.main.mergeOptions", "--no-commit"], root)
+    before, source = git.head(root), git.head(tree)
+    host = Files.at(tree)
+
+    host.merge(2, "merge")
+
+    assert git.run(["show", "-s", "--format=%P"], root).strip() == f"{before} {source}"
+    assert not git.dirty(root)
+    assert host.state(2) == "merged"
+    assert host.issue(1).state == "closed"
+
+
+@pytest.mark.parametrize("method", ["merge", "rebase"])
+@pytest.mark.parametrize("origin", [False, True])
+def test_files_merge_rejects_success_without_the_source(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+    origin: bool,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=origin)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    before = git.head(root)
+    host = Files.at(tree)
+    run = git.run
+
+    def skipped(args: list[str], cwd: Path, **kwargs: bool) -> str:
+        if args[0] == "merge":
+            return ""
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", skipped)
+    with pytest.raises(HostError, match="does not contain"):
+        host.merge(2, method)
+
+    assert git.head(root) == before
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+    if origin:
+        assert git.resolve("refs/heads/main", tmp_path / "origin.git") == before
 
 
 @pytest.mark.parametrize(
@@ -3734,3 +4101,630 @@ def test_blocked_originals_survive_direct_checkout_type_changes(
             if item.name.isdigit() and item.read_text() == f"local:old {path}\n"
         ]
         assert f"{path}: original retained at {copy}" in str(error.value)
+
+
+@pytest.mark.parametrize("base", ["ahead", "diverged", "stale"])
+def test_merge_refuses_unpublished_base_commits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: str
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    bare = tmp_path / "origin.git"
+    tree = tmp_path / "topic"
+    git.run(["worktree", "add", "-b", "topic", str(tree)], root)
+    git.run(["commit", "--allow-empty", "-m", "topic"], tree)
+    host = Files.at(tree)
+    request = host.open_change_request("main", "topic", "Topic", "")
+    (root / "private").write_text("private")
+    git.run(["add", "private"], root)
+    git.run(["commit", "-m", "private"], root)
+    local = git.head(root)
+    if base == "diverged":
+        git.run(["push", "origin", "topic:main"], root)
+    if base == "stale":
+        git.run(["config", "--unset-all", "remote.origin.fetch"], root)
+        git.run(["update-ref", "refs/remotes/origin/main", local], root)
+    remote = git.resolve("main", bare)
+
+    with pytest.raises(HostError, match="reconcile main with origin/main"):
+        host.merge(request.number, "merge")
+
+    assert git.head(root) == local
+    assert git.resolve("main", bare) == remote
+    assert host.change_request(request.number).state == "open"
+    assert not git.dirty(root)
+
+
+def test_merge_uses_the_fetched_base_even_when_a_local_branch_shadows_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    bare = tmp_path / "origin.git"
+    tree = tmp_path / "topic"
+    git.run(["worktree", "add", "-b", "topic", str(tree)], root)
+    git.run(["commit", "--allow-empty", "-m", "remote update"], tree)
+    git.run(["push", "origin", "topic:main"], tree)
+    git.run(["commit", "--allow-empty", "-m", "private"], tree)
+    private = git.head(tree)
+    git.run(["branch", "origin/main", private], tree)
+    git.run(["reset", "--soft", "HEAD~"], tree)
+    git.run(["commit", "--allow-empty", "-m", "topic"], tree)
+    host = Files.at(tree)
+    request = host.open_change_request("main", "topic", "Topic", "")
+
+    host.merge(request.number, "merge")
+
+    assert git.head(root) == git.resolve("main", bare)
+    assert git.holds(git.head(root), git.head(tree), bare)
+    assert not git.holds(git.head(root), private, root)
+    assert host.change_request(request.number).state == "merged"
+
+
+@needs_handles
+def test_cleanup_preserves_new_remote_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare = tmp_path / "origin.git"
+    ref = "refs/heads/feat-1-trips"
+    run = git.run
+    newer = ""
+
+    def advance(args, cwd, **kwargs):
+        nonlocal newer
+        if "push" in args and "--delete" in args:
+            run(["commit", "--allow-empty", "-m", "new work"], tree)
+            newer = git.head(tree)
+            run(["push", "origin", ref], tree)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", advance)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert Files(root / files.FOLDER).state(2) == "merged"
+    assert newer
+    assert git.resolve(ref, bare) == newer
+    assert "not deleted" in capsys.readouterr().out
+
+
+def test_no_op_squash_keeps_the_source_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare = tmp_path / "origin.git"
+    ref = "refs/heads/feat-1-trips"
+    source = git.head(tree)
+    # The base acquired the same changes independently, without the source commit.
+    git.run(["merge", "--squash", source], root)
+    git.run(["commit", "-m", "Independent change"], root)
+    git.run(["push", "origin", "main"], root)
+    before = git.head(root)
+
+    assert main(["merge", "1", "--method", "squash", "--force"]) == 0
+
+    assert git.head(root) == before
+    assert git.resolve(ref, bare) == source
+    assert "not deleted" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("source", ["local", "remote", "missing"])
+def test_a_tag_cannot_stand_in_for_the_source_branch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=source == "remote")
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    tip = git.head(tree)
+    monkeypatch.chdir(root)
+    branch = "feat-1-trips"
+    if source != "local":
+        git.run(["worktree", "remove", str(tree)], root)
+        git.run(["branch", "-D", branch], root)
+    git.run(["tag", branch], root)
+    git.run(["tag", f"refs/heads/{branch}"], root)
+    host = Files.at(root)
+
+    if source == "missing":
+        with pytest.raises(HostError, match="no branch"):
+            host.merge(2, "merge")
+        assert host.state(2) == "open"
+        assert host.issue(1).state == "open"
+        assert not git.holds(git.head(root), tip, root)
+    else:
+        host.merge(2, "merge")
+        assert git.holds(git.head(root), tip, root)
+        assert host.state(2) == "merged"
+        assert host.issue(1).state == "closed"
+
+
+@pytest.mark.parametrize("source", ["advanced", "deleted", "local"])
+def test_a_files_merge_refreshes_only_a_remote_source(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    tip = git.head(tree)
+    monkeypatch.chdir(root)
+    branch = "feat-1-trips"
+    if source != "local":
+        git.run(["worktree", "remove", str(tree)], root)
+        git.run(["branch", "-D", branch], root)
+    other = tmp_path / "other"
+    bare = tmp_path / "origin.git"
+    git.run(["clone", "-b", branch, str(bare), str(other)], root)
+    git.run(["commit", "--allow-empty", "-m", "New work"], other)
+    newer = git.head(other)
+    git.run(["push", "origin", branch], other)
+    assert git.resolve(f"origin/{branch}", root) == tip
+    host = Files.at(root)
+    if source == "deleted":
+        git.run(["push", "origin", "--delete", branch], other)
+        with pytest.raises(HostError):
+            host.merge(2, "merge")
+        assert host.state(2) == "open"
+        assert host.issue(1).state == "open"
+        assert not git.holds(git.head(root), tip, root)
+    else:
+        merged = host.merge(2, "merge")
+        expected = tip if source == "local" else newer
+        assert merged == (branch, expected)
+        assert git.holds(git.resolve("main", bare), expected, bare)
+        assert host.state(2) == "merged"
+        assert host.issue(1).state == "closed"
+
+
+@pytest.mark.parametrize("source", ["local", "remote", "deleted"])
+def test_a_files_merge_rechecks_the_source_checked_by_behind(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    monkeypatch.chdir(root)
+    branch = "feat-1-trips"
+    bare = tmp_path / "origin.git"
+    if source != "local":
+        git.run(["worktree", "remove", str(tree)], root)
+        git.run(["branch", "-D", branch], root)
+        tree = tmp_path / "other"
+        git.run(["clone", "-b", branch, str(bare), str(tree)], root)
+    host = Files.at(root)
+    before = git.head(root)
+    assert host.behind(2) == 0
+    message = host.merge_message(2, "squash")
+    git.run(["commit", "--allow-empty", "-m", "New work"], tree)
+    if source == "remote":
+        git.run(["push", "origin", branch], tree)
+    elif source == "deleted":
+        git.run(["push", "origin", "--delete", branch], tree)
+    with pytest.raises(HostError):
+        host.merge(2, "squash", message)
+    assert git.resolve("main", bare) == before
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+    if source != "deleted":
+        assert host.behind(2) == 0
+        assert host.merge(2, "merge") == (branch, git.head(tree))
+
+
+@pytest.mark.parametrize("origin", [False, True])
+@pytest.mark.parametrize("method", ["merge", "squash"])
+def test_a_files_merge_rechecks_the_base_checked_by_behind(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    origin: bool,
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=origin)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    host = Files.at(tree)
+    before = git.head(root)
+    assert host.behind(2) == 0
+    message = host.merge_message(2, method)
+    other = root
+    bare = tmp_path / "origin.git"
+    if origin:
+        other = tmp_path / "other"
+        git.run(["clone", "-b", "main", str(bare), str(other)], tmp_path)
+    git.run(["commit", "--allow-empty", "-m", "New base"], other)
+    newer = git.head(other)
+    if origin:
+        git.run(["push", "origin", "main"], other)
+
+    with pytest.raises(HostError, match="base branch changed"):
+        host.merge(2, method, message)
+    assert git.head(root) == (before if origin else newer)
+    if origin:
+        assert git.resolve("main", bare) == newer
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+
+    # A fresh check sees the lag and the caller can explicitly accept it.
+    assert host.behind(2) == 1
+    assert main(["merge", "1", "--method", method, "--force"]) == 0
+    assert git.holds(git.head(root), newer, root)
+    assert host.state(2) == "merged"
+    assert host.issue(1).state == "closed"
+
+
+@pytest.mark.parametrize("method", ["merge", "squash"])
+def test_a_local_base_move_during_the_merge_is_preserved(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    host = Files.at(tree)
+    assert host.behind(2) == 0
+    original = files._merge_by
+    moved = ""
+
+    def advance(*args):
+        nonlocal moved
+        git.run(["commit", "--allow-empty", "-m", "New base"], root)
+        moved = git.head(root)
+        original(*args)
+
+    monkeypatch.setattr(files, "_merge_by", advance)
+    with pytest.raises(HostError, match="checkout changed"):
+        host.merge(2, method)
+    assert moved
+    assert git.head(root) == moved
+    assert not (root / "trips.txt").exists()
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+
+
+def test_an_offline_base_advance_cannot_skip_the_check_as_already_merged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    host = Files.at(tree)
+    assert host.behind(2) == 0
+    git.run(["merge", "--ff-only", git.head(tree)], root)
+    with pytest.raises(HostError, match="base branch changed"):
+        host.merge(2, "merge")
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+    assert host.behind(2) == 0
+    host.merge(2, "merge")
+    assert host.state(2) == "merged"
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_a_checkout_hook_cannot_change_the_candidate_base(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    held: bool,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    bare = tmp_path / "origin.git"
+    if held:
+        git.run(["push", "origin", "HEAD:main"], tree)
+    before = git.resolve("main", bare)
+    host = Files.at(tree)
+    assert host.behind(2) == 0
+    hook = root / ".git/hooks/post-checkout"
+    hook.write_text(
+        "#!/bin/sh\ngit symbolic-ref -q HEAD || git commit --allow-empty -m hook\n"
+    )
+    hook.chmod(0o755)
+    with pytest.raises(HostError, match="checkout changed"):
+        host.merge(2, "merge")
+    assert git.resolve("main", bare) == before
+    assert git.resolve("feat-1-trips", bare) == git.head(tree)
+    assert host.state(2) == "open"
+    assert host.issue(1).state == "open"
+
+
+@pytest.mark.parametrize("spelling", ["fork", "dot", "end-dot"])
+def test_cleanup_skips_a_worktree_specific_fork(
+    spelling: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, fork = tmp_path / "origin.git", tmp_path / "fork.git"
+    git.run(["clone", "--bare", str(bare), str(fork)], root)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    address = {
+        "fork": str(fork),
+        "dot": f"{tmp_path}/./origin.git",
+        "end-dot": f"{bare}/.",
+    }[spelling]
+    git.run(["config", "--worktree", f"url.{address}.insteadOf", str(bare)], tree)
+    assert git.run(["remote", "get-url", "--push", "origin"], tree).strip() == address
+    assert git.run(["remote", "get-url", "--push", "origin"], root).strip() == str(bare)
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, fork)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/main", bare) == git.head(root)
+    assert git.resolve(ref, fork) == tip
+    if spelling == "fork" or not HAS_HANDLES:
+        assert "not deleted on origin" in capsys.readouterr().out
+    else:
+        assert "feat-1-trips deleted on origin" in capsys.readouterr().out
+        with pytest.raises(git.GitError):
+            git.resolve(ref, bare)
+
+
+@pytest.mark.parametrize("redirect", [True, False])
+def test_cleanup_respects_git_suffix_fallbacks(
+    redirect: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, fork = tmp_path / "origin.git", tmp_path / "fork.git"
+    git.run(["clone", "--bare", str(bare), str(fork)], root)
+    shared, alias = tmp_path / "origin", tmp_path / "fork"
+    git.run(["remote", "set-url", "origin", str(shared)], root)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    if redirect:
+        shared.mkdir()
+        alias.symlink_to(shared, target_is_directory=True)
+        git.run(["config", "--worktree", f"url.{alias}.insteadOf", str(shared)], tree)
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, fork)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/main", bare) == git.head(root)
+    assert git.resolve(ref, fork) == tip
+    if redirect or not HAS_HANDLES:
+        assert "not deleted on origin" in capsys.readouterr().out
+    else:
+        assert "feat-1-trips deleted on origin" in capsys.readouterr().out
+        with pytest.raises(git.GitError):
+            git.resolve(ref, bare)
+
+
+@pytest.mark.parametrize("fallback", [True, False])
+def test_cleanup_preserves_a_replacement_repository(
+    fallback: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, fork = tmp_path / "origin.git", tmp_path / "fork.git"
+    git.run(["clone", "--bare", str(bare), str(fork)], root)
+    address = tmp_path / "origin" if fallback else bare
+    git.run(["remote", "set-url", "origin", str(address)], root)
+    if fallback:
+        git.run(["config", "extensions.worktreeConfig", "true"], root)
+        git.run(
+            ["config", "--worktree", f"url.{address}/..insteadOf", str(address)], tree
+        )
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, fork)
+    run = git.run
+
+    def replace_after_push(args, cwd, **kwargs):
+        result = run(args, cwd, **kwargs)
+        if args[0] == "push" and args[-1].endswith(":refs/heads/main"):
+            if not fallback:
+                bare.rename(tmp_path / "original.git")
+            fork.rename(address)
+        return result
+
+    monkeypatch.setattr(git, "run", replace_after_push)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert not fork.exists()
+    assert git.resolve(ref, address) == tip
+    assert "not deleted on origin" in capsys.readouterr().out
+
+
+def test_cleanup_rechecks_the_destination_across_publication(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, staged = tmp_path / "origin.git", tmp_path / "staged.git"
+    git.run(["clone", "--bare", str(bare), str(staged)], root)
+    shared = tmp_path / "origin"
+    git.run(["remote", "set-url", "origin", str(shared)], root)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    git.run(["config", "--worktree", f"url.{bare}.insteadOf", str(shared)], tree)
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, bare)
+    run = git.run
+
+    def install_before_push(args, cwd, **kwargs):
+        if args[0] == "push" and args[-1].endswith(":refs/heads/main"):
+            staged.rename(shared)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", install_before_push)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/main", shared) == git.head(root)
+    assert git.resolve(ref, bare) == tip
+    assert "not deleted on origin" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("during", ["publish", "delete"])
+def test_cleanup_stays_with_the_published_repo(
+    during: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, staged = tmp_path / "origin.git", tmp_path / "staged.git"
+    git.run(["clone", "--bare", str(bare), str(staged)], root)
+    original = tmp_path / "original.git"
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, bare)
+    run = git.run
+
+    def swap(args, cwd, **kwargs):
+        if "push" not in args or ("--delete" in args) != (during == "delete"):
+            return run(args, cwd, **kwargs)
+        bare.rename(original)
+        staged.rename(bare)
+        try:
+            return run(args, cwd, **kwargs)
+        finally:
+            bare.rename(staged)
+            original.rename(bare)
+
+    monkeypatch.setattr(git, "run", swap)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    untouched = bare if during == "publish" else staged
+    assert git.resolve(ref, untouched) == tip
+
+
+def test_cleanup_preserves_a_pinned_path_despite_rewrites(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files_repo.identity(monkeypatch)
+    root = tmp_path / "project"
+    bare = tmp_path / "origin.git"
+    git.run(["init", "--quiet", str(root)], tmp_path)
+    git.run(["init", "--quiet", "--bare", str(bare)], tmp_path)
+    git.run(["remote", "add", "origin", str(bare)], root)
+    git.run(["commit", "--allow-empty", "-m", "initial"], root)
+    git.run(["push", "origin", "HEAD:refs/heads/topic"], root)
+    git.run(["config", "url.other.insteadOf", "/proc/"], root)
+    with git.cleanup_destination(root) as address:
+        if not address:
+            pytest.skip("no stable directory handle")
+        git.delete_merged(root, "topic", git.head(root), address)
+    with pytest.raises(git.GitError):
+        git.resolve("refs/heads/topic", bare)
+
+
+@pytest.mark.parametrize("escape", ["%FF", "%FE", "%00"])
+def test_cleanup_skips_ambiguous_file_urls(tmp_path: Path, escape: str) -> None:
+    # Distinct filesystem bytes can collapse to one Unicode replacement.
+    # A NUL must never reach the subprocess argument list.
+    replacement = tmp_path / "\ufffd"
+    git.run(["init", "--bare", "--quiet", str(replacement)], tmp_path)
+    assert not files._destination(f"{tmp_path.as_uri()}/{escape}", tmp_path)
+    assert files._destination(replacement.as_uri(), tmp_path) == files._destination(
+        str(replacement), tmp_path
+    )
+
+
+@pytest.mark.parametrize("rewrite", [False, True])
+@needs_handles
+def test_local_cleanup_uses_origin_with_an_explicit_push_url(
+    rewrite: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    if rewrite:
+        git.run(["config", f"url.{tmp_path}/other/.pushInsteadOf", "/proc/"], root)
+        git.run(
+            ["remote", "set-url", "--push", "origin", str(tmp_path / "origin.git")],
+            root,
+        )
+    bare = tmp_path / "origin.git"
+    tracking = "refs/remotes/origin/feat-1-trips"
+    assert git.resolve(tracking, root) == git.head(tree)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    with pytest.raises(git.GitError):
+        git.resolve("refs/heads/feat-1-trips", bare)
+    with pytest.raises(git.GitError):
+        git.resolve(tracking, root)
+
+
+@needs_handles
+def test_cleanup_never_rereads_origins_push_urls_for_deletion(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, other = tmp_path / "origin.git", tmp_path / "other.git"
+    git.run(["clone", "--bare", str(bare), str(other)], root)
+    run = git.run
+
+    def change_origin(args, cwd, **kwargs):
+        if "push" in args and "--delete" in args:
+            run(["remote", "set-url", "--push", "origin", str(other)], tree)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", change_origin)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/feat-1-trips", other) == git.head(tree)
+    with pytest.raises(git.GitError):
+        git.resolve("refs/heads/feat-1-trips", bare)
+
+
+def test_cleanup_checks_the_published_base_for_network_remotes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, other = tmp_path / "origin.git", tmp_path / "other.git"
+    git.run(["clone", "--bare", str(bare), str(other)], root)
+    run = git.run
+    deletions = []
+    monkeypatch.setattr(
+        git, "origin_destination", lambda cwd: "https://git.example.test/team/r.git"
+    )
+
+    def publish_elsewhere(args, cwd, **kwargs):
+        if "push" in args and "--delete" in args:
+            deletions.append(args)
+            return ""
+        if args[0] == "push" and args[-1].endswith(":refs/heads/main"):
+            return run(["push", "--quiet", str(other), args[-1]], cwd)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", publish_elsewhere)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/main", other) == git.head(root)
+    assert git.resolve("refs/heads/main", bare) != git.head(root)
+    assert deletions == []
+    assert "cannot verify push destination" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("as_url", [False, True])
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\u0085", "\v", "\r"])
+def test_cleanup_keeps_unicode_separators_in_a_local_path(
+    tmp_path: Path, as_url: bool, separator: str
+) -> None:
+    root = tmp_path / "project"
+    bare = tmp_path / f"archive{separator}transit.git"
+    git.run(["init", "--quiet", str(root)], tmp_path)
+    git.run(["init", "--quiet", "--bare", str(bare)], tmp_path)
+    address = bare.as_uri() if as_url else str(bare)
+    git.run(["remote", "add", "origin", address], root)
+    assert git.origin_destination(root) == address
+    assert git.local_repository(address, root) == bare

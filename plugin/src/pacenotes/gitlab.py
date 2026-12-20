@@ -10,11 +10,12 @@ from functools import cached_property
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from pacenotes import glab
+from pacenotes import git, glab
 from pacenotes.host import (
     BLOCKED,
     CLOSED,
     FAILED,
+    MERGE_METHOD_OVERRIDE,
     MERGED,
     OPEN,
     PASSED,
@@ -154,7 +155,7 @@ class GitLab:
 
     name = "GitLab"
     comment_limit = 1_000_000
-    lacks = frozenset({WAITS_ON})
+    lacks = frozenset({WAITS_ON, MERGE_METHOD_OVERRIDE})
     words = Words("merge request", "MR", "!")
     layout = GITLAB_LAYOUT
 
@@ -642,6 +643,22 @@ class GitLab:
             return GitLabAddresses(str(self._project["web_url"]))
         return GitLabAddresses(home_of(issue_url))
 
+    def _description_commits(self, method: str) -> set[str]:
+        """A squash can also generate a merge commit, even for mandatory squashes."""
+        project = self._project
+        commits = set()
+        if method == "squash" and DESCRIPTION in str(
+            project.get("squash_commit_template")
+        ):
+            commits.add("squash")
+        if (
+            method in ("squash", "merge")
+            and project.get("merge_method") != "ff"
+            and DESCRIPTION in str(project.get("merge_commit_template"))
+        ):
+            commits.add("merge")
+        return commits
+
     def settings(self) -> Settings:
         item = self._project
         base = "rebase" if item.get("merge_method") == "ff" else "merge"
@@ -649,17 +666,11 @@ class GitLab:
         methods = {"squash"} if squash == "always" else {base}
         if squash not in ("always", "never"):
             methods.add("squash")
-        templates = {
-            "squash": item.get("squash_commit_template"),
-            "merge": item.get("merge_commit_template"),
-        }
         return Settings(
             default_branch=str(item.get("default_branch") or ""),
             methods=frozenset(methods),
             describing=frozenset(
-                name
-                for name, template in templates.items()
-                if name in methods and DESCRIPTION in str(template or "")
+                name for name in methods if self._description_commits(name)
             ),
             deletes_merged=bool(item.get("remove_source_branch_after_merge")),
             preferred="squash" if squash in ("always", "default_on") else base,
@@ -672,6 +683,18 @@ class GitLab:
         found = self._pages("merge_requests", source_branch=branch, state=state)
         return [change_request_of(item) for item in found]
 
+    def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
+        source = self
+        if request.from_fork:
+            item = self._get(f"merge_requests/{request.number}")
+            project = item.get("source_project_id")
+            if not project:
+                return ""
+            source = GitLab(str(project), self.hostname)
+        elif not ssh:
+            return home_of(request.url)
+        return str(source._project.get("ssh_url_to_repo" if ssh else "web_url") or "")
+
     def change_request(self, number: int) -> ChangeRequest:
         found = change_request_of(self._get(f"merge_requests/{number}"), number)
         within = f"{home_of(found.url)}/-/issues/"
@@ -679,7 +702,9 @@ class GitLab:
         notes = self._comments(f"merge_requests/{number}", found.url)
         return replace(found, closes=_numbers(closing, within), comments=notes)
 
-    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+    def merged_into(
+        self, base: str, since: str, *, split: str | None = None
+    ) -> list[ChangeRequest]:
         found = self._pages(
             "merge_requests",
             target_branch=base,
@@ -740,10 +765,18 @@ class GitLab:
     def behind(self, number: int) -> int:
         asked = {"include_diverged_commits_count": "true"}
         item = self._get(f"merge_requests/{number}", **asked)
-        return int(item.get("diverged_commits_count") or 0)
+        count = item.get("diverged_commits_count") if isinstance(item, dict) else None
+        if type(count) is not int or count < 0:
+            raise HostError(f"MR !{number}: missing or invalid diverged_commits_count")
+        return count
 
     def merge_message(self, number: int, method: str) -> str:
         return ""
+
+    def merged_to(self, request: ChangeRequest, address: str) -> bool:
+        return git.hosted_destination(
+            address, request.url, f"/-/merge_requests/{request.number}"
+        )
 
     def merge(
         self,
@@ -751,6 +784,7 @@ class GitLab:
         method: str,
         message: str | None = None,
         *,
+        from_description: bool = False,
         expected_closes: tuple[int, ...] | None = None,
         expected_head: str = "",
     ) -> None:
@@ -761,10 +795,13 @@ class GitLab:
             raise HostError("missing or unreadable merge request")
         fields: dict[str, Any] = {"squash": method == "squash", "sha": expected_head}
         if message is not None:
-            if method == "squash":
+            commits = (
+                self._description_commits(method) if from_description else {method}
+            )
+            if "squash" in commits:
                 subject = DRAFT.sub("", str(item.get("title") or ""))
                 fields["squash_commit_message"] = f"{subject}\n\n{message}"
-            else:
+            if "merge" in commits:
                 source, target = item.get("source_branch"), item.get("target_branch")
                 subject = f"Merge branch '{source}' into '{target}'"
                 fields["merge_commit_message"] = f"{subject}\n\n{message}"
@@ -818,16 +855,15 @@ class GitLab:
         pipeline = item.get("head_pipeline") or {}
         if not pipeline:
             return []
-        if not self._on_last_commit(number, item, pipeline):
+        project = pipeline.get("project_id")
+        owner = GitLab(str(project), self.hostname) if project else self
+        if not owner._on_last_commit(number, item, pipeline):
             return None
         held = pipeline.get("status") == "manual"
         path = f"pipelines/{pipeline['id']}"
-        jobs = self._pages(f"{path}/jobs")
-        bridges = self._pages(f"{path}/bridges")
-        if not jobs and not bridges:
-            url = str(pipeline.get("web_url") or "")
-            return [Check("pipeline", _state(pipeline, held=False), url)]
-        return [
+        jobs = owner._pages(f"{path}/jobs")
+        bridges = owner._pages(f"{path}/bridges")
+        checks = [
             Check(
                 str(job["name"]),
                 _state(_downstream(job), held and not job.get("downstream_pipeline")),
@@ -835,6 +871,11 @@ class GitLab:
             )
             for job in [*jobs, *bridges]
         ]
+        state = _state(pipeline, held=False)
+        if not checks or (state == FAILED and all(c.state != FAILED for c in checks)):
+            url = str(pipeline.get("web_url") or "")
+            checks.append(Check("pipeline", state, url))
+        return checks
 
 
 class GitLabGroup(GitLab):

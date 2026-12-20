@@ -6,18 +6,23 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import errno
+import getopt
+import getpass
 import hashlib
 import itertools
 import os
 import re
+import secrets
+import shlex
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
+from urllib.parse import unquote
 
 
 class GitError(Exception):
@@ -35,20 +40,36 @@ def run(
     args: Sequence[str],
     cwd: Path,
     *,
+    missing_ok: bool = False,
+    strict: bool = False,
     hooks: bool = True,
     index: Path | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> str:
     """Runs git; without `hooks`, none of the repository's hooks runs."""
+    if index:
+        env = {**(os.environ if env is None else env), "GIT_INDEX_FILE": str(index)}
     options = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
+    command = ["git", *options, *args]
+    if strict:
+        # Preserve CR and CRLF in paths. Text mode normalizes both to LF.
+        raw = subprocess.run(
+            command, cwd=cwd, env=env, capture_output=True, check=False
+        )
+        if raw.returncode:
+            raise GitError(raw.stderr.decode("utf-8", errors="replace").strip())
+        return raw.stdout.decode("utf-8")
     done = subprocess.run(
-        ["git", *options, *args],
+        command,
         cwd=cwd,
-        env={**os.environ, "GIT_INDEX_FILE": str(index)} if index else None,
+        env=env,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
         check=False,
     )
+    if missing_ok and done.returncode == 1 and not done.stderr and not done.stdout:
+        return ""
     if done.returncode != 0:
         raise GitError(done.stderr.strip() or f"`git {' '.join(args)}` failed")
     return done.stdout
@@ -72,6 +93,52 @@ def branch(cwd: Path) -> str:
     if not name:
         raise GitError("HEAD is detached: check a branch out first")
     return name
+
+
+def review_ssh_endpoint(root: Path, alias: str, port: str | None) -> dict[str, str]:
+    """Resolve the destination in one OpenSSH query, preserving option order.
+    Never execute the checkout's SSH command or read a file it specifies."""
+    command = os.environ.get("GIT_SSH_COMMAND")
+    if command is None:
+        command = run(
+            ["config", "--default", "", "--get", "core.sshCommand"], root
+        ).removesuffix("\n")
+        if not command and Path(os.environ.get("GIT_SSH", "ssh")).name != "ssh":
+            return {}
+    args: list[str] = []
+    if command:
+        try:
+            words = shlex.split(command)
+            if not words or Path(words[0]).name != "ssh":
+                return {}
+            options, rest = getopt.getopt(
+                words[1:],
+                "46AaCfGgKkMNnqsTtVvXxYyB:b:c:D:E:e:F:I:i:J:L:l:m:O:o:P:p:Q:R:S:W:w:",
+            )
+        except (ValueError, getopt.GetoptError):
+            return {}
+        if rest:
+            return {}
+        for option, value in options:
+            if option == "-F" and value not in ("none", "/dev/null"):
+                return {}
+            if option in ("-p", "-P", "-l", "-F") or (
+                option == "-o"
+                and re.match(r"\s*(hostname|port|tag|user)(?:[=\s]|$)", value, re.I)
+            ):
+                args.extend((option, value))
+    if port:
+        args.extend(("-p", port))
+    args.append(f"git@{alias}")
+    return ssh_config(*args, cwd=root)
+
+
+def first_merge_ref(branch: str, root: Path) -> str | None:
+    """Git tracks the first merge value, even if a later one is empty.
+    A missing key exits 1. A configured blank value still has a terminator."""
+    key = f"branch.{branch}.merge"
+    values = run(["config", "--null", "--get-all", key], root, missing_ok=True)
+    return values.partition("\0")[0] if values else None
 
 
 def main_checkout(cwd: Path) -> Path:
@@ -178,8 +245,12 @@ def indexed(path: str, cwd: Path) -> bytes:
 
 def blob_id(data: bytes, cwd: Path) -> str:
     """The id of the blob of these bytes, as they are."""
+    return _hash_object(data, cwd, "--no-filters")
+
+
+def _hash_object(data: bytes, cwd: Path, *options: str) -> str:
     done = subprocess.run(
-        ["git", "hash-object", "--no-filters", "--stdin"],
+        ["git", "hash-object", *options, "--stdin"],
         cwd=cwd,
         input=data,
         capture_output=True,
@@ -234,6 +305,245 @@ def staged_as(path: str, cwd: Path) -> tuple[str, str] | None:
         return entry(path, cwd, copy)
 
 
+def ssh_config(alias: str, *args: str, cwd: Path | None = None) -> dict[str, str]:
+    """The destination OpenSSH would use without connecting to it."""
+    try:
+        shown = subprocess.run(
+            ["ssh", "-G", alias, *args],
+            cwd=cwd,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return dict(
+        re.findall(
+            r"^(hostname|port|user|proxycommand|proxyjump|hostkeyalias|controlpath)"
+            r"[ \t]+([^\r\n]+)$",
+            shown,
+            re.M,
+        )
+    )
+
+
+def local_address(address: str) -> bool:
+    return Path(address).is_absolute() or address.startswith("file:///")
+
+
+def _address(output: str) -> str:
+    """Git separates URLs with LF. Other line separators are path characters."""
+    value = output.removesuffix("\n")
+    return "" if "\n" in value else value
+
+
+def local_repository(address: str, root: Path) -> Path | None:
+    """Resolve local worktrees and bare remotes, including Git's .git fallback."""
+    if address.startswith("file:///"):
+        # A lossy conversion can conflate distinct Git destinations.
+        try:
+            address = unquote(address.removeprefix("file://"), errors="strict")
+        except UnicodeDecodeError:
+            return None
+        if "\0" in address:
+            return None
+    for name in (address.rstrip("/"), address.rstrip("/") + ".git"):
+        for candidate in (Path(name) / ".git", Path(name)):
+            try:
+                directory = _address(
+                    run(
+                        ["rev-parse", "--resolve-git-dir", str(candidate)],
+                        root,
+                        strict=True,
+                    )
+                )
+            except UnicodeDecodeError:
+                return None
+            except GitError:
+                continue
+            return root / directory if directory else None
+    return None
+
+
+@contextlib.contextmanager
+def cleanup_destination(root: Path) -> Iterator[str]:
+    """Keep a local repository open from the identity check through deletion.
+    If no stable path to the descriptor exists, leave the branch alone."""
+    address = origin_destination(root)
+    if not local_address(address):
+        yield address
+        return
+    directory = local_repository(address, root)
+    if directory is None:
+        yield ""
+        return
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+    except OSError:
+        yield ""
+        return
+    try:
+        pinned = Path(f"/proc/{os.getpid()}/fd/{fd}")
+        yield str(pinned) if pinned.is_dir() else ""
+    finally:
+        os.close(fd)
+
+
+def _config_keys(root: Path) -> set[str]:
+    """Git section and variable names ignore case. Subsections preserve it."""
+    names = run(["config", "--name-only", "--list", "-z"], root)
+    keys = set()
+    for key in names.split("\0"):
+        section, _, rest = key.partition(".")
+        subsection, dot, variable = rest.rpartition(".")
+        keys.add(section.lower() + "." + subsection + dot + variable.lower())
+    return keys
+
+
+def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
+    """Use a per-command remote so a concurrent change to origin cannot
+    append a second destination. An explicit push URL bypasses pushInsteadOf.
+    Copy origin's fetch refspecs so Git updates the usual tracking ref."""
+    name = f"pacenotes-{secrets.token_hex(12)}"
+    # Git applies insteadOf once. Map a fresh, exact alias straight to
+    # the verified destination in the push process, even if a rule for
+    # origin or its resolved URL changes between checking and deleting.
+    alias = name + ":"
+    options = [
+        "-c",
+        f"remote.{name}.url={alias}",
+        "-c",
+        f"remote.{name}.pushurl={alias}",
+    ]
+    env = os.environ.copy()
+    # Ordinary addresses work with -c even before Git 2.31. Git splits
+    # -c at the first "=". Keep such keys and HTTP user info out of argv.
+    if "=" in address or (
+        address.startswith(("https://", "http://")) and "@" in address
+    ):
+        index = int(env.get("GIT_CONFIG_COUNT") or 0)
+        env["GIT_CONFIG_COUNT"] = str(index + 1)
+        env[f"GIT_CONFIG_KEY_{index}"] = f"url.{address}.insteadOf"
+        env[f"GIT_CONFIG_VALUE_{index}"] = alias
+    else:
+        options.extend(["-c", f"url.{address}.insteadOf={alias}"])
+    if (
+        _address(run([*options, "ls-remote", "--get-url", name], root, env=env))
+        != address
+    ):
+        raise GitError("cannot verify push destination")
+    if address.startswith(("http://", "https://")):
+        options.extend(["-c", "http.followRedirects=false"])
+        # An empty proxy explicitly disables a general proxy. Keep any
+        # credentials in the environment, out of the command line.
+        keys = _config_keys(root)
+        for key in ("proxy", "proxyauthmethod"):
+            if f"remote.origin.{key}" in keys:
+                variable = f"PACENOTES_ORIGIN_{key.upper()}"
+                value = run(["config", "--get", f"remote.origin.{key}"], root)
+                env[variable] = value.removesuffix("\n")
+                options.append(f"--config-env=remote.{name}.{key}={variable}")
+    try:
+        mappings = run(["config", "--get-all", "remote.origin.fetch"], root)
+    except GitError:
+        mappings = ""
+    for refspec in mappings.splitlines():
+        options.extend(["-c", f"remote.{name}.fetch={refspec}"])
+    ref = f"refs/heads/{head}"
+    lease = f"--force-with-lease={ref}:{commit}"
+    command = [*options, "push", "--quiet", lease, name, "--delete", ref]
+    run(command, root, env=env)
+
+
+def origin_destination(root: Path) -> str:
+    """The sole push address if shared with fetch. Git expands URL rewrites."""
+    try:
+        # A replacement character could name a different repository.
+        fetch = _address(run(["remote", "get-url", "origin"], root, strict=True))
+        address = _address(
+            run(["remote", "get-url", "--push", "--all", "origin"], root, strict=True)
+        )
+    except (GitError, UnicodeDecodeError):
+        return ""
+    if not address or address != fetch:
+        return ""
+    # Git config alone honors GIT_CONFIG. It might hide a worktree's overrides.
+    if "GIT_CONFIG" in os.environ:
+        return ""
+    try:
+        keys = _config_keys(root)
+    except GitError:
+        return ""
+    if keys & {"remote.origin.vcs", "remote.origin.receivepack"}:
+        return ""
+    if Path(address).is_absolute() or address.startswith("file:///"):
+        return address
+    if address.startswith(("https://", "http://")):
+        if any(
+            key.startswith("http.")
+            and key.endswith((".curloptresolve", ".followredirects"))
+            for key in keys
+        ):
+            return ""
+        return address
+    if (
+        "core.sshcommand" in keys
+        or "GIT_SSH" in os.environ
+        or "GIT_SSH_COMMAND" in os.environ
+    ):
+        return ""
+    return address if _direct_ssh(address, root) else ""
+
+
+def _direct_ssh(address: str, root: Path) -> bool:
+    # SSH rules can match the current directory and the remote command.
+    authority = r"(?:(?P<user>[\w.][\w.-]*)@)?(?P<host>[\w.][\w.-]*)"
+    found = re.fullmatch(
+        r"(?:ssh|git\+ssh|ssh\+git)://"
+        + authority
+        + r"(?P<port>:22)?(?P<path>/[\w./-]+)",
+        address,
+    ) or re.fullmatch(authority + r":(?P<path>[\w./-]+)", address)
+    if not found:
+        return False
+    host, user = found["host"], found["user"]
+    target = f"{user}@{host}" if user else host
+    command = f"git-receive-pack '{found['path']}'"
+    args = ["-p", "22", target] if found.groupdict().get("port") else [target]
+    effective = ssh_config(*args, command, cwd=root)
+    return effective == {
+        "hostname": host,
+        "port": "22",
+        "user": user or getpass.getuser(),
+    }
+
+
+def hosted_destination(address: str, url: str, suffix: str) -> bool:
+    """Match the full repository of a hosted request, including the server."""
+    if not url.endswith(suffix):
+        return False
+    repo = url.removesuffix(suffix)
+    match = re.fullmatch(
+        r"https?://([a-zA-Z0-9.-]+(:[0-9]+)?)/([\w.-]+(?:/[\w.-]+)+)", repo
+    )
+    if not match:
+        return False
+    server, port, path = match.groups()
+    address = address.removesuffix("/")
+    if address in (repo, repo + ".git"):
+        return True
+    return not port and any(
+        address in (url, url + ".git")
+        for url in (
+            f"git@{server}:{path}",
+            f"ssh://git@{server}/{path}",
+            f"ssh://git@{server}:22/{path}",
+        )
+    )
+
+
 def has_remote(cwd: Path) -> bool:
     """Whether the repository has any remote: one not named `origin` still has its
     fetches and pushes tried, and refused by name."""
@@ -241,12 +551,13 @@ def has_remote(cwd: Path) -> bool:
 
 
 def upstream(base: str, cwd: Path) -> str:
-    """Where `base` stands: `origin/<base>` freshly fetched, or the local branch in a
-    repository with no remote."""
+    """Pin the fetched commit even in a single-branch clone, where fetching by
+    name can leave origin/<base> missing or stale. Use the local base offline."""
     if not has_remote(cwd):
         return base
-    fetch(base, cwd)
-    return f"origin/{base}"
+    remote = f"refs/remotes/origin/{base}"
+    fetch(f"+refs/heads/{base}:{remote}", cwd)
+    return resolve(remote, cwd)
 
 
 def is_checkout_of(repo: str, root: Path) -> bool:
@@ -392,6 +703,25 @@ def _version(tag: str) -> tuple[int, ...]:
     return tuple(int(part) for part in tag.removeprefix("v").split("."))
 
 
+def empty_tree(cwd: Path) -> str:
+    """Git knows the empty tree without storing it. Ask for its id in this
+    repository's object format, which can be SHA-1 or SHA-256."""
+    return _hash_object(b"", cwd, "-t", "tree")
+
+
+def truncated(start: str | None, end: str, cwd: Path) -> bool:
+    """A shallow boundary is a visible root. At exactly the history's depth
+    it can be a genuine root, so check the parents in the commit itself."""
+    if run(["rev-parse", "--is-shallow-repository"], cwd).strip() != "true":
+        return False
+    reach = f"{start}..{end}" if start else end
+    for sha in run(["rev-list", "--max-parents=0", reach], cwd).split():
+        headers = run(["cat-file", "commit", sha], cwd).partition("\n\n")[0]
+        if "\nparent " in headers:
+            return True
+    return False
+
+
 def first_commit(ref: str, cwd: Path) -> str:
     return run(["rev-list", "--max-parents=0", ref], cwd).split()[-1]
 
@@ -406,6 +736,13 @@ def commits(start: str | None, end: str, cwd: Path) -> list[tuple[str, str]]:
         for line in listed.splitlines()
         for sha, _, told in [line.partition("\t")]
     ]
+
+
+def oldest_in_range(start: str, end: str, cwd: Path, *, divergent: bool) -> int:
+    """Earliest shipped date, or all paths and boundaries on divergence."""
+    options = ["--boundary"] if divergent else []
+    listed = run(["rev-list", "--timestamp", *options, f"{start}..{end}"], cwd)
+    return min(int(line.split()[0]) for line in listed.splitlines())
 
 
 def date_of(commit: str, cwd: Path) -> str:
@@ -433,7 +770,7 @@ def known(commit: str, cwd: Path) -> bool:
     return True
 
 
-def _parents_exist(root: Path, path: Path) -> bool:
+def _parents_exist(root: Path, path: Path, *, protect: bool = False) -> bool:
     """A tracked link or file can be replaced by a directory during checkout.
     Before that happens its descendants do not exist in this worktree."""
     current = root
@@ -441,6 +778,12 @@ def _parents_exist(root: Path, path: Path) -> bool:
         current /= part
         try:
             if not stat.S_ISDIR(current.lstat().st_mode) or current.is_junction():
+                if protect:
+                    name = current.relative_to(root).as_posix()
+                    if not run(
+                        ["--literal-pathspecs", "ls-files", "-z", "--", name], root
+                    ):
+                        raise GitError(f"{name} would be overwritten")
                 return False
         except FileNotFoundError:
             return False
@@ -455,21 +798,14 @@ def check_publication(
         raise GitError("the checkout changed before publication")
     # read-tree may overwrite ignored files. Refuse even a file
     # ignored by the repository when it would become tracked here.
-    added = run(
-        [
-            "diff",
-            "--no-renames",
-            "--name-only",
-            "--diff-filter=A",
-            "-z",
-            before,
-            commit,
-        ],
-        cwd,
-    )
-    for name in added.split("\0"):
+    with tempfile.TemporaryDirectory() as folder:
+        added = _diff_paths(
+            cwd, before, commit, Path(folder) / "names", "--diff-filter=A"
+        )
+    for relative in added:
+        name = relative.as_posix()
         path = cwd / name
-        if not name or not _parents_exist(cwd, Path(name)) or not os.path.lexists(path):
+        if not _parents_exist(cwd, relative, protect=True) or not os.path.lexists(path):
             continue
         if path.is_dir() and not path.is_symlink():
             # Without exclusions ls-files includes ignored files too.
@@ -579,22 +915,29 @@ def check_local_folder(root: Path, folder: Path) -> None:
             raise OSError(f"refusing to follow a link at {current}")
 
 
-def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]:
-    """Save actual checkout bytes: a failed filter cannot be used to recover them."""
-    names = backup / "names"
+def _diff_paths(
+    cwd: Path, before: str, commit: str, names: Path, *options: str
+) -> list[Path]:
+    """Keep arbitrary file names out of text decoding and newline conversion."""
     run(
         [
             "diff",
             "--no-renames",
             "--name-only",
             "-z",
+            *options,
             f"--output={names}",
             before,
             commit,
         ],
         cwd,
     )
-    paths = [Path(os.fsdecode(n)) for n in names.read_bytes().split(b"\0") if n]
+    return [Path(os.fsdecode(n)) for n in names.read_bytes().split(b"\0") if n]
+
+
+def _save_paths(cwd: Path, backup: Path, before: str, commit: str) -> list[Path]:
+    """Save actual checkout bytes: a failed filter cannot be used to recover them."""
+    paths = _diff_paths(cwd, before, commit, backup / "names")
     for i, path in enumerate(paths):
         source = cwd / path
         if not _parents_exist(cwd, path):

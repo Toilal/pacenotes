@@ -387,10 +387,35 @@ class GitHubWorld:
         self.fake.on("pr", "checks", str(number), fails="no checks reported")
         self.earlier_checks("SUCCESS", None)
 
-    def earlier_checks(self, *rollups: str | None) -> None:
-        nodes = [{"commit": {"statusCheckRollup": r and {"state": r}}} for r in rollups]
-        pull = {"commits": {"nodes": nodes}}
-        query = ("api", "graphql", "-f", f"query={github.EARLIER_CHECKS}")
+    def earlier_checks(
+        self,
+        *rollups: str | None,
+        before: str = "",
+        previous: str | None = None,
+        total: int | None = None,
+        tip: str = "tip",
+    ) -> None:
+        nodes = [
+            {
+                "commit": {
+                    "oid": f"{before}-{n}",
+                    "statusCheckRollup": r and {"state": r},
+                }
+            }
+            for n, r in enumerate(rollups)
+        ]
+        info = {"hasPreviousPage": previous is not None, "startCursor": previous}
+        pull = {
+            "headRefOid": tip,
+            "commits": {
+                "nodes": nodes,
+                "pageInfo": info,
+                "totalCount": len(nodes) if total is None else total,
+            },
+        }
+        query = ["api", "graphql", "-f", f"query={github.EARLIER_CHECKS}"]
+        if before:
+            query += ["-f", f"before={before}"]
         self.fake.on(*query, returns={"data": {"repository": {"pullRequest": pull}}})
 
     def written(self) -> list[tuple[Any, ...]]:
@@ -1189,6 +1214,25 @@ def test_a_link_into_the_code_reads_back_as_it_was_given(world: World) -> None:
     assert not addresses.is_run(addresses.commit(SHA))
 
 
+def test_review_source_of_a_fork_on_gitlab(fake_glab: FakeGlab) -> None:
+    project = gitlab.GitLab("o/r", "gitlab.example.org")
+    url = "https://gitlab.example.org/o/r/-/merge_requests/9"
+    request = host.ChangeRequest(9, url)
+    assert project.source_url(request) == "https://gitlab.example.org/o/r"
+    fake_glab.on(
+        "GET", "projects/o%2Fr/merge_requests/9", returns={"source_project_id": 12}
+    )
+    source = "https://gitlab.example.org/contributor/r"
+    fake_glab.on("GET", "projects/12", returns={"web_url": source})
+    assert project.source_url(replace(request, from_fork=True)) == source
+    clone = "ssh://git@gitlab.example.org:2222/o/r.git"
+    fake_glab.on("GET", "projects/o%2Fr", returns={"ssh_url_to_repo": clone})
+    assert project.source_url(request, ssh=True) == clone
+    fork = clone.replace("/o/", "/contributor/")
+    fake_glab.on("GET", "projects/12", returns={"ssh_url_to_repo": fork})
+    assert project.source_url(replace(request, from_fork=True), ssh=True) == fork
+
+
 def test_the_repositorys_settings_are_read(world: World) -> None:
     merging = Settings(
         "develop",
@@ -1511,6 +1555,55 @@ def test_a_ci_seen_on_the_change_request_but_not_on_its_last_commit_is_no_answer
 
 
 @pytest.mark.parametrize("world", ["github", "gitlab"], indirect=True)
+@pytest.mark.parametrize(
+    ("target", "closing", "error"),
+    [
+        ("develop", [5, 6, 7], "closing issues changed"),
+        ("develop", [5], "closing issues changed"),
+        ("release", [5, 6], "target changed"),
+        ("develop", [6, 5], ""),
+    ],
+)
+@pytest.mark.parametrize("draft", [True, False])
+def test_recheck_draft_scope(
+    world: World,
+    target: str,
+    closing: list[int],
+    error: str,
+    draft: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pacenotes.commands.merge import _submit
+
+    adapter = world.host()
+    world.change_request(9, head="trips", draft=True, closes=[5, 6])
+    checked = adapter.change_request(9)
+    world.change_request(9, head="trips", draft=draft, base=target, closes=closing)
+    monkeypatch.setattr(adapter, "state", lambda number: host.MERGED)
+    settings = Settings("develop", frozenset({"merge"}))
+    if error:
+        with pytest.raises(host.HostError, match=error):
+            _submit(adapter, checked, "merge", settings)
+    else:
+        _submit(adapter, checked, "merge", settings)
+
+    if isinstance(world, GitHubWorld):
+        writes = [
+            a[1]
+            for a in world.fake.calls
+            if a[:2] in (["pr", "ready"], ["pr", "merge"])
+        ]
+    else:
+        assert isinstance(world, GitLabWorld)
+        writes = [
+            "merge" if path.endswith("/merge") else "ready"
+            for verb, path, _ in world.fake.calls
+            if verb == "PUT"
+        ]
+    assert writes == ([] if error else (["ready"] if draft else []) + ["merge"])
+
+
+@pytest.mark.parametrize("world", ["github", "gitlab"], indirect=True)
 @pytest.mark.parametrize("missing", [False, True])
 @pytest.mark.parametrize("draft", [False, True])
 def test_merge_refuses_a_changed_or_missing_head(
@@ -1678,3 +1771,117 @@ def test_unreadable_draft_reply(
     assert [url for method, url, _ in fake_glab.calls if method == "PUT"] == (
         [path] if stage in ("ready", "empty_request") else [path, f"{path}/merge"]
     )
+
+
+@pytest.mark.parametrize("world", ["github", "gitlab"], indirect=True)
+@pytest.mark.parametrize("scenario", ["fork_first", "fork_only", "own_only"])
+def test_pr_selects_only_the_repository_branch(
+    world: World, scenario: str, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.issue(5, title="Trips")
+    world.settings(Settings("develop", frozenset({"merge"})))
+    if scenario != "own_only":
+        world.change_request(9, head="trips", from_fork=True, body="Fork", base="other")
+    if scenario != "fork_only":
+        world.change_request(10, head="trips", body="Own")
+    adapter = world.host()
+    monkeypatch.setattr(hosts, "find", lambda repo: adapter)
+    fake_git.on()
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    fake_git.on("rev-parse", "HEAD", returns=f"{SHA}\n")
+
+    assert main(["pr", "5", "--title", "Updated"]) == 0
+    [write] = world.written()
+    if scenario == "fork_only":
+        assert write[:-1] == ("open change", "develop", "trips", "Updated")
+    else:
+        assert write[:-1] == ("edit change", 10, "Updated")
+        assert "Own" in write[-1]
+    assert "Fork" not in write[-1]
+    assert write[-1].endswith("Closes #5\n")
+
+
+@pytest.mark.parametrize("closed", [False, True])
+@pytest.mark.parametrize(
+    ("forks", "local"), [(0, False), (1, True), (100, False), (200, True)]
+)
+def test_github_lists_every_branch_match(
+    fake_gh: FakeGh, closed: bool, forks: int, local: bool
+) -> None:
+    world = GitHubWorld(fake_gh)
+    fake_gh.on(
+        "pr",
+        "list",
+        "--head",
+        "trips",
+        "--state",
+        "all" if closed else "open",
+        returns=[],
+    )
+    for number in range(1, forks + 1):
+        world.change_request(number, head="trips", from_fork=True)
+    if local:
+        world.change_request(500, head="trips", state="closed" if closed else "open")
+
+    matches = world.host().change_requests("trips", closed=closed)
+
+    assert len(matches) == forks + int(local)
+    assert [p.number for p in matches if not p.from_fork] == ([500] if local else [])
+
+
+def test_cleanup_respects_the_web_port_of_nested_projects() -> None:
+    repo = "https://gitlab.example.org:8443/group/sub/project"
+    adapter = gitlab.GitLab("group/sub/project", "gitlab.example.org")
+    request = host.ChangeRequest(9, repo + "/-/merge_requests/9")
+
+    assert adapter.merged_to(request, repo + ".git")
+    assert not adapter.merged_to(request, repo.replace(":8443", ":9443"))
+    assert not adapter.merged_to(request, repo.replace(":8443", ""))
+
+
+@pytest.mark.parametrize(
+    ("target", "port", "user", "route", "safe"),
+    [
+        ("github.com", 22, "git", "", True),
+        ("elsewhere.example", 22, "git", "", False),
+        ("", 22, "git", "", False),
+        ("github.com", 2222, "git", "", False),
+        ("github.com", 22, "other", "", False),
+        ("github.com", 22, "git", "proxycommand nc mirror.example 22", False),
+        ("github.com", 22, "git", "proxyjump gateway", False),
+        ("github.com", 22, "git", "hostkeyalias mirror", False),
+        ("github.com", 22, "git", "controlpath /tmp/other-socket", False),
+    ],
+)
+def test_cleanup_checks_the_effective_ssh_server(
+    fake_git: FakeGit,
+    target: str,
+    port: int,
+    user: str,
+    route: str,
+    safe: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    def inspect_ssh(
+        args: list[str], **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        assert args == ["ssh", "-G", "git@github.com", "git-receive-pack 'o/r.git'"]
+        assert kwargs["cwd"] == Path.cwd()
+        shown = f"hostname {target}\nport {port}\nuser {user}\n{route}\n"
+        return subprocess.CompletedProcess(args, 0, shown, "")
+
+    monkeypatch.setattr(subprocess, "run", inspect_ssh)
+    for key in ("GIT_SSH", "GIT_SSH_COMMAND", "GIT_CONFIG"):
+        monkeypatch.delenv(key, raising=False)
+    fake_git.on("config", "--name-only", "--list", "-z")
+    fake_git.on(
+        "remote",
+        "get-url",
+        "--push",
+        "--all",
+        "origin",
+        returns="git@github.com:o/r.git",
+    )
+    assert bool(git.origin_destination(Path.cwd())) == safe

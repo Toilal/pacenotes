@@ -13,7 +13,9 @@ from pacenotes.sections import SEPARATOR, Section, SectionError, read
 
 CAUSE = "cause"
 CLOSES = "<!-- pacenotes:closes -->"
-WRITTEN = re.compile(r"\A<!-- pacenotes:written ([0-9a-f]{40}) -->[ \t]*\n?")
+WRITTEN = re.compile(
+    r"<!-- pacenotes:written ([0-9a-f]{40}|[0-9a-f]{64}) -->[ \t]*(?:\r?\n|\Z)"
+)
 KEYWORD = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
 LINK = r"https?://[^\s,]+/issues/\d+"
 ISSUE = rf"(?:(?:[\w.-]+/[\w.-]+)?#\d*|{LINK})"
@@ -114,7 +116,11 @@ def with_closes(body: str, number: int, address: str = "") -> str:
 
 def signed(body: str, commit: str) -> str:
     """The description, saying the commit it was written at."""
-    return f"<!-- pacenotes:written {commit} -->\n{WRITTEN.sub('', body)}"
+    # Earlier versions stacked markers in SHA-256 repositories.
+    start = 0
+    while found := WRITTEN.match(body, start):
+        start = found.end()
+    return f"<!-- pacenotes:written {commit} -->\n{body[start:]}"
 
 
 def written_at(body: str) -> str:

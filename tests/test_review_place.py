@@ -131,6 +131,7 @@ class Host:
             "isDraft": False,
             "isCrossRepository": number in self.forks,
             "headRefName": self._head(number),
+            "headRepository": {"nameWithOwner": "contributor/r"},
             "headRefOid": "a" * 40,
             "body": self.bodies.get(number, "Closes #7 and fixes #8"),
             "comments": self.comments.get(f"pull/{number}", []),
@@ -185,7 +186,7 @@ def test_a_pass_is_written_on_the_pull_request(host: Host, tmp_path: Path) -> No
     empty = _file(tmp_path, [])
 
     assert main(["review", "7", "pass", empty]) == 0
-    assert main(["review", "7", "brief", empty, "--commit", HEAD[:12]]) == 0
+    assert main(["review", "7", "brief", empty, "--commit", f"{BASE}...{HEAD}"]) == 0
 
     [review] = host.reviews("pull/9")
     assert len(review.passes) == 1
@@ -380,6 +381,174 @@ def test_a_release_open_from_the_default_branch_is_its_pull_request(
     assert found.number == 20
 
 
+@pytest.mark.parametrize("action", ["brief", "pass"])
+@pytest.mark.parametrize("source", ["another", "detached", "fork", "unrelated"])
+def test_a_link_to_the_issue_does_not_authorize_an_unrelated_checkout(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    action: str,
+    source: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if source == "fork":
+        host.forks = {9}
+    elif source != "unrelated":
+        fake_git.on(
+            "branch", "--show-current", returns="another" if source == "another" else ""
+        )
+    if source != "another":
+        host.pulls[9]["headRefOid"] = "b" * 40
+        fake_git.on("merge-base", "--is-ancestor", fails="not an ancestor")
+    args = ["--commit", f"{BASE}...{HEAD}"] if action == "brief" else []
+    assert main(["review", "7", action, _file(tmp_path, []), *args]) == 1
+    assert "trips" in capsys.readouterr().err
+    assert host.reviews("pull/9") == []
+
+
+@pytest.mark.parametrize("fork", [True, False])
+def test_a_pass_accepts_local_fixes_on_the_source_branch(
+    host: Host, tmp_path: Path, fork: bool
+) -> None:
+    if fork:
+        host.forks = {9}
+    host.pulls[9]["headRefOid"] = "c" * 40
+    empty = _file(tmp_path, [])
+    assert main(["review", "7", "pass", empty]) == 0
+    assert main(["review", "7", "brief", empty, "--commit", f"{BASE}...{HEAD}"]) == 0
+    [review] = host.reviews("pull/9")
+    assert review.passes[0].head == HEAD
+    assert review.opened
+    assert review.opened.head == HEAD
+
+
+def _merge_refs(fake_git: FakeGit, *refs: str) -> None:
+    key = "branch.trips.merge"
+    fake_git.on(
+        "config",
+        "--null",
+        "--get-all",
+        key,
+        returns="\0".join((*refs, "")),
+    )
+
+
+@pytest.mark.parametrize("fork", [True, False])
+@pytest.mark.parametrize("action", ["brief", "pass"])
+@pytest.mark.parametrize(
+    "tracking",
+    [
+        "amend",
+        "descendant",
+        "other",
+        "other-tip",
+        "other-ref",
+        "unknown",
+        "restricted",
+        "lookalike",
+        "port",
+        "missing",
+    ],
+)
+def test_a_tracked_review_uses_the_source_repository_and_ref(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    fork: bool,
+    action: str,
+    tracking: str,
+) -> None:
+    if fork:
+        host.forks = {9}
+    host.pulls[9]["headRefOid"] = "c" * 40
+    if tracking == "other-tip":
+        host.pulls[9]["headRefOid"] = HEAD
+    if tracking == "missing":
+        if not fork:
+            host.pulls[9]["url"] = ""
+        host.pulls[9]["headRepository"] = None
+    wrong = tracking in ("other", "other-tip", "restricted")
+    remote = "fork" if fork != wrong else "origin"
+    ref = "elsewhere" if tracking == "other-ref" else "trips"
+    config = ("config", "--default", "", "--get")
+    fake_git.on(*config, "branch.trips.remote", returns=remote)
+    _merge_refs(fake_git, f"refs/heads/{ref}")
+    if tracking == "restricted":
+        fake_git.on("for-each-ref", returns=" ")
+    repo = "contributor/r" if remote == "fork" else "o/r"
+    address = f"https://github.com/{repo}.git"
+    if tracking == "lookalike":
+        address = f"github.com/{repo}.git"
+    if tracking == "port":
+        address = f"https://github.com:1234/{repo}.git"
+    fake_git.on(
+        "remote",
+        "get-url",
+        remote,
+        returns=address,
+        fails="unknown" if tracking == "unknown" else None,
+    )
+    if tracking == "amend":
+        fake_git.on("merge-base", "--is-ancestor", fails="amended")
+    allowed = tracking in ("amend", "descendant")
+    args = ["--commit", f"{BASE}...{HEAD}"] if action == "brief" else []
+    result = main(["review", "7", action, _file(tmp_path, []), *args])
+    assert result == (0 if allowed else 1)
+    assert bool(host.reviews("pull/9")) == allowed
+
+
+@pytest.mark.parametrize("kind", ["tip", "descendant", "unrelated", "missing-remote"])
+def test_a_fetch_remote_alone_does_not_make_an_upstream(
+    host: Host, fake_git: FakeGit, tmp_path: Path, kind: str
+) -> None:
+    config = ("config", "--default", "", "--get")
+    if kind == "missing-remote":
+        _merge_refs(fake_git, "refs/heads/trips")
+    else:
+        fake_git.on(*config, "branch.trips.remote", returns="origin")
+    if kind in ("descendant", "unrelated"):
+        host.pulls[9]["headRefOid"] = "c" * 40
+    if kind == "unrelated":
+        fake_git.on("merge-base", "--is-ancestor", fails="unrelated")
+    expected = 0 if kind in ("tip", "descendant") else 1
+    assert main(["review", "7", "pass", _file(tmp_path, [])]) == expected
+
+
+@pytest.mark.parametrize("first", ["trips", "other", ""])
+@pytest.mark.parametrize("last", ["trips", "other", ""])
+def test_only_the_first_merge_ref_names_the_upstream(
+    host: Host, fake_git: FakeGit, tmp_path: Path, first: str, last: str
+) -> None:
+    config = ("config", "--default", "", "--get")
+    refs = [f"refs/heads/{name}" if name else "" for name in (first, last)]
+    fake_git.on(*config, "branch.trips.remote", returns="origin")
+    _merge_refs(fake_git, *refs)
+    fake_git.on("remote", "get-url", "origin", returns=REPO)
+    expected = 0 if first == "trips" else 1
+    assert main(["review", "7", "pass", _file(tmp_path, [])]) == expected
+
+
+def test_only_a_standalone_pass_accepts_a_detached_published_tip(
+    host: Host, fake_git: FakeGit, tmp_path: Path
+) -> None:
+    fake_git.on("branch", "--show-current", returns="")
+    report = _file(tmp_path, [])
+    assert main(["review", "7", "brief", report, "--commit", f"{BASE}...{HEAD}"]) == 1
+    assert host.reviews("pull/9") == []
+    assert main(["review", "7", "pass", report]) == 0
+
+
+def test_review_does_not_prescribe_a_pass_on_an_unrelated_branch(
+    host: Host, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="another")
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "source branch `trips`" in out
+    assert "code-review" not in out
+    assert "brief FILE" not in out
+
+
 def test_a_forks_branch_of_the_same_name_is_another_one(
     host: Host, tmp_path: Path
 ) -> None:
@@ -440,7 +609,7 @@ def test_without_a_pull_request_nothing_is_written(
     empty = _file(tmp_path, [])
 
     for action in (
-        ["brief", empty, "--commit", HEAD[:12]],
+        ["brief", empty, "--commit", f"{BASE}...{HEAD}"],
         ["pass", empty],
         ["skip", "F1"],
         ["move"],
@@ -730,7 +899,7 @@ def test_a_shared_review_is_made_against_every_issue(
 ) -> None:
     empty = _file(tmp_path, [])
 
-    assert main(["review", "8", "brief", empty, "--commit", HEAD[:12]]) == 0
+    assert main(["review", "8", "brief", empty, "--commit", f"{BASE}...{HEAD}"]) == 0
 
     out = capsys.readouterr().out
     assert "`trips` of issue #8 and issue #7, in the checkout" in out
@@ -847,6 +1016,19 @@ def test_show_ends_with_the_step_of_the_first_case_that_holds(
         "skill": skill or None,
         "why": why,
     }
+
+
+@pytest.mark.parametrize("other", [NIT, {**BUG, "pre_existing": True}])
+def test_show_settles_open_findings_before_reviewing_a_fix(
+    host: Host, capsys: pytest.CaptureFixture[str], other: dict[str, Any]
+) -> None:
+    host.status, host.acceptance = "doing", VERIFIED
+    host.put("pull/9", _fixed(_review([BUG, other])))
+
+    assert main(["show", "7"]) == 0
+    assert capsys.readouterr().out.endswith("\nnext: review, F2 to settle\n")
+    assert main(["show", "7", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["next"]["why"] == "F2 to settle"
 
 
 def test_show_cannot_tell_the_step_when_the_review_cannot_be_read(

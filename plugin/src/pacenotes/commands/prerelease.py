@@ -29,8 +29,7 @@ class Range:
     since: str
     commits: list[tuple[str, str]]
     first: str
-    """The commit the review's diff starts at: the root of the history when no release
-    came before."""
+    """The date anchor for finding merged requests."""
 
 
 @dataclass
@@ -55,8 +54,24 @@ def _range(host: Host, root: Path, since: str | None) -> Range:
                 file=sys.stderr,
             )
     end = git.resolve(git.upstream(base, root), root)
-    if since:
-        start, told = git.resolve(since, root), f"--since {since}"
+    start = git.resolve(since, root) if since else None
+    # Automatic selection needs all ancestors to find the highest release tag.
+    if git.truncated(start, end, root):
+        raise HostError(
+            "Cannot establish the release range from shallow history. "
+            "Fetch the full history or use --since with a reachable baseline."
+        )
+    if start:
+        # Unlike the commit list, both native reviews need a merge base.
+        try:
+            git.run(["merge-base", start, end], root)
+        except git.GitError as error:
+            raise HostError(
+                f"Cannot establish a common ancestor of {since} and {base}. "
+                "Use --since with a related commit or fetch the full history "
+                f"if the clone is shallow. {error}"
+            ) from None
+        told = f"--since {since}"
     elif tag := git.last_release(end, root):
         start, told = git.resolve(tag, root), f"the release {tag}"
     else:
@@ -68,7 +83,32 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
     """The change requests merged into the base in the range: by the commit of their
     merge when the host gives one this checkout has, else by when they were merged."""
     started = _when(git.date_of(shipped.first, root))
-    found = host.merged_into(shipped.base, started.astimezone(UTC).date().isoformat())
+    search_from = started
+    divergent = shipped.start is not None and not git.holds(
+        shipped.end, shipped.start, root
+    )
+    if shipped.start:
+        if (
+            divergent
+            and git.run(["rev-parse", "--is-shallow-repository"], root).strip()
+            == "true"
+        ):
+            raise HostError(
+                "Cannot compare divergent branches in a shallow checkout. "
+                "Fetch the full history and retry prerelease."
+            )
+        # A release commit can postdate shipped work even after the
+        # release branch has merged back. A fast-forward to a merge can
+        # bring in the old default branch through either parent.
+        oldest = git.oldest_in_range(
+            shipped.start, shipped.end, root, divergent=divergent
+        )
+        search_from = min(started, datetime.fromtimestamp(oldest, UTC))
+    found = host.merged_into(
+        shipped.base,
+        search_from.astimezone(UTC).date().isoformat(),
+        split=None if divergent else started.astimezone(UTC).date().isoformat(),
+    )
     kept = []
     for request in found:
         commit = request.merge_commit
@@ -76,7 +116,18 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
             if not (shipped.start and git.holds(shipped.start, commit, root)):
                 kept.append(request)
         elif not (commit and git.known(commit, root)):
-            if _when(request.merged_at) > started:
+            # Without a traceable merge (always the case for files), keep
+            # the explicit date fallback independent of the search window.
+            included = _when(request.merged_at) > started
+            if divergent:
+                verdict = "included" if included else "excluded"
+                print(
+                    f"pacenotes: {host.words.of(request.number)} {verdict} by date "
+                    f"({request.merged_at}). No known merge commit on divergent "
+                    "branches. Verify this request manually.",
+                    file=sys.stderr,
+                )
+            if included:
                 kept.append(request)
     return sorted(kept, key=lambda r: r.number)
 
@@ -132,8 +183,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
     lacks = CHANGE_REQUESTS in host.lacks
     requests = [] if lacks else _merged(host, shipped, root)
     issues = _shipped(host, requests)
+    span = (
+        f"{shipped.start}...{shipped.end}"
+        if shipped.start
+        else f"{git.empty_tree(root)}..{shipped.end}"
+    )
     native = native_review(
-        config, args.assistant, level, f"{shipped.first}...{shipped.end}", MODEL
+        config, args.assistant, level, span, MODEL, whole_tree=shipped.start is None
     )
     at_head = git.head(root) == shipped.end
     if args.json:
@@ -193,9 +249,10 @@ def _print(
     lacks: bool,
 ) -> None:
     whole = "" if shipped.start else ", the whole history"
+    span = f"{shipped.start}...{shipped.end}" if shipped.start else shipped.end
     print(
         f"The next release ships {len(shipped.commits)} commit(s) of {shipped.base}, "
-        f"since {shipped.since}{whole}: `{shipped.first}...{shipped.end}`"
+        f"since {shipped.since}{whole}: `{span}`"
     )
     for sha, told in shipped.commits:
         print(f"  {sha[:12]} {told}")

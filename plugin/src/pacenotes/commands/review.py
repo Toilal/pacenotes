@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
 
-from pacenotes import git, inputs, proof, review_place
+from pacenotes import git, hosts, inputs, proof, review_place
 from pacenotes.config import for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -136,13 +136,13 @@ def _language(item: Issue) -> str:
     return said(item.body, "the language the issue is in")
 
 
-def _range(host: Host, root: Path) -> tuple[str, str]:
-    default = host.settings().default_branch
-    return git.merge_base(default, root), git.head(root)
+def _range(host: Host, root: Path, pr: ChangeRequest | None) -> tuple[str, str]:
+    target = pr.base if pr and pr.base else host.settings().default_branch
+    return git.merge_base(target, root), git.head(root)
 
 
-def _to_review(host: Host, root: Path) -> tuple[str, str]:
-    base, head = _range(host, root)
+def _to_review(host: Host, root: Path, pr: ChangeRequest) -> tuple[str, str]:
+    base, head = _range(host, root, pr)
     if base == head:
         raise ReviewError(
             "this checkout has no commit to review: run it in the worktree of the "
@@ -224,11 +224,16 @@ def _steps(
     root = Path.cwd()
     if git.dirty(root):
         return " commit the changes of the checkout first: a pass reviews a commit"
-    base, head = _range(host, root)
+    base, head = _range(host, root, pr)
     if base == head:
         return (
             " run it in the worktree of the issue's branch, here is nothing to review"
         )
+    if pr:
+        try:
+            _source(host, pr, root, head, brief=True)
+        except ReviewError as error:
+            return f" {error}"
     start = _start(review, base, head, root)
     cli = f"pacenotes review {number}"
     level = _level(number, review, item, pr, repo, host)
@@ -241,8 +246,8 @@ def _steps(
     return f"""
   1. the native review: {native}
   2. its findings, all and as they are, as a JSON list to FILE, then \
-`{cli} brief FILE --commit {head[:12]}{extra}`: the task of a reviewer with a fresh \
-context{_agent(review, repo, assistant)}
+`{cli} brief FILE --commit {start}...{head}{extra}`: the task of a reviewer with \
+a fresh context{_agent(review, repo, assistant)}
   3. that reviewer records its answer, with the command its task ends with; \
 then `{cli}` says what comes next"""
 
@@ -590,6 +595,33 @@ def _check(
     )
 
 
+def _source(
+    host: Host, pr: ChangeRequest, root: Path, head: str, *, brief: bool = False
+) -> str:
+    """A tracking branch identifies the source even after a local rewrite.
+    Without tracking, rely on the published tip or the files' branch name."""
+    branch = git.run(["branch", "--show-current"], root).strip()
+    tip = pr.head_commit
+    if branch and branch == pr.head:
+        if tip is None:
+            return branch
+        # Git hides the upstream when its remote or fetch refspec is missing.
+        config = ["config", "--default", "", "--get"]
+        remote = git.run([*config, f"branch.{branch}.remote"], root).strip()
+        ref = git.first_merge_ref(branch, root)
+        if ref is not None:
+            if remote and ref == f"refs/heads/{branch}":
+                address = git.run(["remote", "get-url", remote], root).strip()
+                source = host.source_url(pr, ssh=address.startswith(("ssh://", "git@")))
+                if hosts.matches_remote(source, address):
+                    return branch
+        elif head == tip or (tip and git.is_ancestor(tip, root)):
+            return branch
+    elif not branch and not brief and head == tip:
+        return branch
+    raise ReviewError(f"run the review on the source branch `{pr.head}` of {pr.url}")
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, action = args.number, args.repo, args.action
     check(for_checkout(repo), args.assistant, *MODEL_KEYS)
@@ -618,13 +650,16 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 )
             if not args.commit:
                 raise ReviewError("give --commit, the one the native review read")
-            if not re.fullmatch(r"[0-9a-fA-F]{7,40}", args.commit):
+            oid = r"([0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?)"
+            span = re.fullmatch(rf"{oid}\.\.\.{oid}", args.commit)
+            if not span:
                 raise ReviewError(
-                    f"{args.commit!r} is no sha: give the one the native review read"
+                    f"{args.commit!r} is no review range: give --commit START...SHA "
+                    f"from `pacenotes review {number}` and rerun the native review"
                 )
             data = loads(text)
-            base, head = _to_review(host, root)
-            read = git.resolve(args.commit, root)
+            base, head = _to_review(host, root, pr)
+            read = span[2].lower()
             if read != head:
                 raise ReviewError(
                     f"the native review read `{read[:7]}`, and the branch is at "
@@ -632,7 +667,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
                     f"its args"
                 )
             start = _start(review, base, head, root)
-            branch = git.branch(root)
+            if span[1].lower() != start:
+                raise ReviewError(
+                    f"the review range changed: run the native review again, "
+                    f"`pacenotes review {number}` gives its args"
+                )
+            branch = _source(host, pr, root, head, brief=True)
             review.open_pass(head, base, start, data, branch=branch, extra=args.extra)
             print(_saved(number, review, item, pr, repo, host), file=sys.stderr)
         elif args.extra or args.commit:
@@ -676,8 +716,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
     root = Path.cwd()
     if action == "pass":
         data = loads(text)
-        base, head = ("", "") if review.opened else _to_review(host, root)
+        base, head = ("", "") if review.opened else _to_review(host, root, pr)
         at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
+        if not review.opened:
+            _source(host, pr, root, head)
         review.record(head, base, at, data)
     elif action == "fix":
         if args.same_as:

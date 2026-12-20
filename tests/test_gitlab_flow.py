@@ -176,6 +176,7 @@ class GitLabServer:
                     "source_project_id": 1,
                     "target_project_id": 1,
                     "merged_at": None,
+                    "diverged_commits_count": 0,
                     "sha": "a" * 40,
                     "head_pipeline": {"id": 7, "status": "success"},
                 }
@@ -246,6 +247,7 @@ def _git(fake_git: FakeGit, branch: str) -> None:
     fake_git.on("remote", "get-url", "origin", returns=f"{URL}.git\n")
     fake_git.on("remote", "-v", returns=f"origin\t{URL}.git (fetch)\n")
     fake_git.on("branch", "--show-current", returns=f"{branch}\n")
+    fake_git.on("merge-base", returns="b" * 40)
     fake_git.on("rev-parse", returns=f"{SHA}\n")
     fake_git.on("worktree", "list", returns=f"worktree {Path.cwd()}\0\0")
 
@@ -257,13 +259,19 @@ def _write(tmp_path: Path, name: str, text: str) -> str:
 
 
 @pytest.mark.real_host
+@pytest.mark.parametrize("configured", [False, True])
 def test_an_issue_goes_from_new_to_merge_on_gitlab(
+    configured: bool,
     server: GitLabServer,
     fake_git: FakeGit,
     fake_gh: FakeGh,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    if configured:
+        folder = tmp_path / ".pacenotes"
+        folder.mkdir(exist_ok=True)
+        _write(folder, "config.yaml", "merge: {method: rebase}\n")
     _git(fake_git, "main")
     server.labels.update(
         {x.name: {"name": x.name, "color": f"#{x.color}"} for x in LABELS}
@@ -288,7 +296,9 @@ def test_an_issue_goes_from_new_to_merge_on_gitlab(
     assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
 
     findings = _write(tmp_path, "native.json", "[]")
-    assert main(["review", "1", "brief", findings, "--commit", SHA]) == 0
+    assert (
+        main(["review", "1", "brief", findings, "--commit", f"{'b' * 40}...{SHA}"]) == 0
+    )
     capsys.readouterr()
     assert main(["review", "1", "--json"]) == 0
     opened = json.loads(capsys.readouterr().out)["opened"]["id"]
@@ -302,10 +312,18 @@ def test_an_issue_goes_from_new_to_merge_on_gitlab(
     [review] = server.notes["merge_requests/1"]
     assert "<!-- pacenotes:review -->" in review["body"]
 
-    assert main(["merge", "1"]) == 0
+    unsupported = [] if configured else ["--method", "rebase"]
+    assert main(["merge", "1", *unsupported]) == 1
+    assert "rebase is unavailable" in capsys.readouterr().err
+    assert server.requests[1]["draft"]
+    assert server.requests[1]["state"] == "opened"
+
+    allowed = ["--method", "merge"] if configured else []
+    assert main(["merge", "1", *allowed]) == 0
 
     out = capsys.readouterr().out
-    assert "MR !1 merged (squash)" in out
+    chosen = "merge" if configured else "squash"
+    assert f"MR !1 merged ({chosen})" in out
     assert "#1 closed, -status:doing" in out
     assert server.requests[1]["state"] == "merged"
     assert not server.requests[1]["draft"]
@@ -502,3 +520,38 @@ def test_setup_merges_a_project_s_label_in_another_case_into_its_group_s(
     assert "Type:Bug" not in server.labels
     assert bug.name not in server.labels
     assert server.issues[1]["labels"] == ["priority:high", "type:bug"]
+
+
+@pytest.mark.real_host
+@pytest.mark.parametrize("count", ["missing", None, False, -1, "bad", 2])
+def test_gitlab_merge_requires_a_known_zero_or_an_explicit_override(
+    server: GitLabServer,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    count: str | int | None,
+) -> None:
+    _git(fake_git, "feat-1-trips")
+    assert main(["new", "feature", "--title", "Trips", "--size", "S"]) == 0
+    acceptance = _write(tmp_path, "acceptance.md", "When x, then y.\n")
+    assert main(["section", "1", "--fill", f"acceptance={acceptance}"]) == 0
+    assert main(["check", "1", "--all", "--ready"]) == 0
+    assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
+    assert main(["pr", "1"]) == 0
+    request = server.requests[1]
+    if count == "missing":
+        del request["diverged_commits_count"]
+    else:
+        request["diverged_commits_count"] = count
+
+    assert main(["merge", "1"]) == 1
+    assert request["draft"]
+    assert request["state"] == "opened"
+    message = "lacks 2 commits" if count == 2 else "diverged_commits_count"
+    assert message in capsys.readouterr().err
+
+    assert main(["merge", "1", "--force"]) == 0
+    out = capsys.readouterr().out
+    assert ("lacks 2 commits" if count == 2 else "unknown") in out
+    assert "(forced)" in out
+    assert request["state"] == "merged"

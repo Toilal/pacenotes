@@ -462,7 +462,26 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
 
 
+@pytest.mark.parametrize(
+    ("fetch", "push", "safe"),
+    [
+        ("git@github.com:o/r.git", "git@github.com:o/r.git", True),
+        ("https://github.com/o/r", "https://github.com/o/r", True),
+        ("git@github.com:fork/r.git", "git@github.com:fork/r.git", False),
+        ("https://github.example/o/r", "https://github.example/o/r", False),
+        ("https://github.com/o/r", "https://github.com/fork/r", False),
+        (
+            "https://github.com/o/r",
+            "https://github.com/o/r\nhttps://github.com/fork/r",
+            False,
+        ),
+        ("https://github.com/o/r", "", False),
+    ],
+)
 def test_merge_merges_closes_and_cleans_up(
+    fetch: str,
+    push: str,
+    safe: bool,
     fake_gh: FakeGh,
     fake_git: FakeGit,
     capsys: pytest.CaptureFixture[str],
@@ -470,6 +489,29 @@ def test_merge_merges_closes_and_cleans_up(
 ) -> None:
     monkeypatch.setattr("time.sleep", lambda _: None)
     _merge_world(fake_gh, fake_git)
+    monkeypatch.delenv("GIT_SSH", raising=False)
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    monkeypatch.setattr(
+        "pacenotes.git.ssh_config",
+        lambda *args, **kwargs: {"hostname": "github.com", "port": "22", "user": "git"},
+    )
+    fake_git.on("config", "--name-only", "--list", "-z")
+    monkeypatch.setattr("pacenotes.git.secrets.token_hex", lambda _: "test")
+    options = [
+        "-c",
+        "remote.pacenotes-test.url=pacenotes-test:",
+        "-c",
+        "remote.pacenotes-test.pushurl=pacenotes-test:",
+        "-c",
+        f"url.{fetch}.insteadOf=pacenotes-test:",
+    ]
+    fake_git.on(*options, "ls-remote", "--get-url", "pacenotes-test", returns=fetch)
+    if fetch.startswith("https:"):
+        options.extend(["-c", "http.followRedirects=false"])
+    fake_git.on("config", "--get-all", "remote.origin.fetch")
+    fake_git.on(*options, "push")
+    fake_git.on("remote", "get-url", "origin", returns=fetch + "\n")
+    fake_git.on("remote", "get-url", "--push", "--all", "origin", returns=push + "\n")
     original = fake_gh.run
 
     def run(args: Any, repo: Any = None) -> str:
@@ -496,7 +538,19 @@ def test_merge_merges_closes_and_cleans_up(
     assert any(".behind_by" in call for call in fake_gh.calls)
     assert ["pr", "ready", "9"] in fake_gh.calls
     assert _merge_call("--rebase") in fake_gh.calls
-    assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
+    if not safe:
+        assert not any("--delete" in call for call in fake_git.calls)
+        assert "trips not deleted on origin: cannot verify" in capsys.readouterr().out
+        return
+    assert [
+        *options,
+        "push",
+        "--quiet",
+        "--force-with-lease=refs/heads/trips:" + "a" * 40,
+        "pacenotes-test",
+        "--delete",
+        "refs/heads/trips",
+    ] in fake_git.calls
     out = capsys.readouterr().out
     assert "PR #9 merged (rebase)" in out
     assert "#7 closed, -status:doing" in out
@@ -1017,7 +1071,8 @@ def test_merge_pulls_only_a_main_checkout_on_the_base_branch(
     assert main(["merge", "7"]) == 0
 
     assert not any(call[0] == "pull" for call in fake_git.calls)
-    assert "deleted on origin" not in capsys.readouterr().out
+    assert not any("--delete" in call for call in fake_git.calls)
+    assert "trips not deleted on origin: merged head unknown" in capsys.readouterr().out
 
 
 def test_pr_has_the_open_one_close_the_issue_when_it_does_not(
@@ -1200,7 +1255,7 @@ def test_merge_goes_on_with_its_cleanup_when_a_prototype_cannot_be_removed(
 
     out = capsys.readouterr().out
     assert "7: not removed (Permission denied)" in out
-    assert ["push", "--quiet", "origin", "--delete", "trips"] in fake_git.calls
+    assert not any("--delete" in call for call in fake_git.calls)
 
 
 @pytest.mark.parametrize("reply", ['{"state":', "{}", "null"])

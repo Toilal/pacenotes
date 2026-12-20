@@ -524,3 +524,231 @@ def test_an_unreadable_remote_does_not_hide_another(
     assert not git.is_checkout_of("other/o/r", checkout)
     with pytest.raises(git.GitError):
         hosts.refuse_other("o/r", checkout)
+
+
+@pytest.mark.parametrize(
+    ("address", "matches"),
+    [
+        ("https://alice@github.com/owner/repo.git", True),
+        ("https://GITHUB.COM/Owner/repo/", True),
+        ("git@github.com:owner/Repo.git", True),
+        ("ssh://git@github.com/owner/repo", True),
+        ("ssh://git@github.com:22/owner/repo", True),
+        ("ssh://git@github.com:2222/owner/repo", False),
+        ("https://github.com@other.org/Owner/Repo", False),
+        ("https://github.com:8443/Owner/Repo", False),
+        ("https://github.com/Fork/Repo", False),
+        ("https://other.org/path/@github.com/Owner/Repo", False),
+        ("github.com/Owner/Repo", False),
+    ],
+)
+def test_review_remote_identity(
+    address: str, matches: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        git,
+        "review_ssh_endpoint",
+        lambda root, alias, port: {
+            "hostname": alias,
+            "port": port or "22",
+            "user": "git",
+        },
+    )
+    assert hosts.matches_remote("https://github.com/Owner/Repo", address) is matches
+
+
+@pytest.mark.parametrize(
+    ("address", "matches"),
+    [
+        ("ssh://git@gitlab.example.org:2222/o/r.git", True),
+        ("ssh://git@alias:2222/o/r", True),
+        ("ssh://git@gitlab.example.org:2223/o/r.git", False),
+        ("ssh://git@gitlab.example.org:2222/fork/r.git", False),
+        ("ssh://git@other.example.org:2222/o/r.git", False),
+        ("git@gitlab.example.org:o/r", False),
+    ],
+)
+def test_review_uses_the_advertised_ssh_endpoint(
+    address: str, matches: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        git,
+        "review_ssh_endpoint",
+        lambda root, alias, port: {
+            "hostname": "gitlab.example.org" if alias == "alias" else alias,
+            "port": port or "22",
+            "user": "git",
+        },
+    )
+    source = "ssh://git@gitlab.example.org:2222/o/r.git"
+    assert hosts.matches_remote(source, address) is matches
+
+
+@pytest.mark.parametrize(("scheme", "default"), [("http", "80"), ("https", "443")])
+def test_review_compares_effective_web_ports(scheme: str, default: str) -> None:
+    plain = f"{scheme}://example.org/o/r"
+    explicit = f"{scheme}://example.org:{default}/o/r"
+    custom = f"{scheme}://example.org:8443/o/r"
+    assert hosts.matches_remote(plain, explicit + ".git")
+    assert hosts.matches_remote(explicit, plain + ".git")
+    assert hosts.matches_remote(custom, custom + ".git")
+    assert not hosts.matches_remote(custom, plain + ".git")
+    assert not hosts.matches_remote(plain, custom + ".git")
+    assert not hosts.matches_remote("http://example.org/o/r", "https://example.org/o/r")
+
+
+@pytest.mark.parametrize(
+    ("address", "configured", "expected"),
+    [
+        ("git@alias:o/r.git", "2222", True),
+        ("ssh://git@alias/o/r", "2222", True),
+        ("ssh://git@alias:2222/o/r", "22", True),
+        ("ssh://git@alias:22/o/r", "2222", False),
+        ("git@alias:o/r", "22", False),
+    ],
+)
+def test_review_uses_the_effective_ssh_port(
+    address: str,
+    configured: str,
+    expected: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_git: FakeGit,
+) -> None:
+    import subprocess
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        configured_port = args[args.index("-p") + 1] if "-p" in args else configured
+        shown = f"user git\nhostname gitlab.example.org\nport {configured_port}\n"
+        return subprocess.CompletedProcess(args, 0, shown, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(hosts, "ssh_host", SSH_HOST)
+    source = "ssh://git@gitlab.example.org:2222/o/r.git"
+    assert hosts.matches_remote(source, address) is expected
+
+
+@pytest.mark.parametrize(
+    ("command", "environment", "expected"),
+    [
+        ("ssh -p 22", None, True),
+        ("ssh -l other -p 22", None, False),
+        ("ssh -o User=other -p 22", None, False),
+        ("ssh -p22 -o Port", None, False),
+        ("ssh -P review", None, True),
+        ("ssh -P review -p 22", None, True),
+        ("ssh -o HostName=other.example.org -p 22", None, False),
+        ("ssh -p 022", None, True),
+        ("ssh -p ssh", None, True),
+        ("ssh -o Port=022", None, True),
+        ("ssh -o Port=ssh", None, True),
+        ("custom-ssh -p22", None, False),
+        ("ssh -F custom.conf -p22", None, False),
+        ("ssh -p22", None, True),
+        ("ssh -o Port=22", None, True),
+        ("ssh -oPort=22", None, True),
+        ("ssh -p 22", "ssh -p 2222", False),
+        ("ssh -p 2222", "ssh -p 22", True),
+        ("ssh -p 22 -p 2222", None, True),
+        ("ssh -i private-key", None, False),
+        ("ssh -i private-key -p22", None, True),
+        ("ssh -i '-p22'", None, False),
+    ],
+)
+@pytest.mark.spawns
+def test_review_checks_gits_ssh_port_override(
+    tmp_path: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+    environment: str | None,
+    expected: bool,
+) -> None:
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    if environment:
+        monkeypatch.setenv("GIT_SSH_COMMAND", environment)
+    fake_git.on("config", "--default", "", "--get", "core.sshCommand", returns=command)
+    import shutil
+
+    if not shutil.which("ssh"):
+        pytest.skip("OpenSSH is unavailable")
+    conf = tmp_path / "ssh_config"
+    tagged = "Match tagged review\n  Port 22\n" if "-P review" in command else ""
+    conf.write_text(tagged + "Host alias\n  HostName example.org\n  Port 2222\n")
+    resolve = git.ssh_config
+    if "-P review" in command and not resolve(
+        "-F", str(conf), "-P", "review", "git@alias"
+    ):
+        pytest.skip("OpenSSH lacks -P")
+    monkeypatch.setattr(
+        git,
+        "ssh_config",
+        lambda *args, **kwargs: resolve("-F", str(conf), *args, **kwargs),
+    )
+    source = "ssh://git@example.org/o/r.git"
+    assert hosts.matches_remote(source, "git@alias:o/r") is expected
+    if command != "ssh -P review":
+        assert hosts.matches_remote(source, "ssh://git@alias:2222/o/r") is expected
+    assert (
+        hosts.matches_remote("ssh://git@example.org:022/o/r.git", "git@alias:o/r")
+        is expected
+    )
+
+
+def test_a_custom_git_ssh_wrapper_cannot_identify_the_remote(
+    monkeypatch: pytest.MonkeyPatch, fake_git: FakeGit
+) -> None:
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    monkeypatch.setenv("GIT_SSH", "my-wrapper")
+    monkeypatch.setattr(
+        git,
+        "ssh_config",
+        lambda *args, **kwargs: {
+            "hostname": "example.org",
+            "port": "22",
+            "user": "git",
+        },
+    )
+    assert not hosts.matches_remote("https://example.org/o/r", "git@alias:o/r")
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("wrapper", [None, "ssh", "custom-wrapper"])
+def test_review_with_real_git_default_ssh_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wrapper: str | None
+) -> None:
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    monkeypatch.delenv("GIT_SSH", raising=False)
+    if wrapper:
+        monkeypatch.setenv("GIT_SSH", wrapper)
+    git.run(["init", "-q"], tmp_path)
+    monkeypatch.setattr(
+        git,
+        "ssh_config",
+        lambda *args, **kwargs: {
+            "hostname": "example.org",
+            "port": "22",
+            "user": "git",
+        },
+    )
+    source = "https://example.org/o/r"
+    assert hosts.matches_remote(source, "git@example.org:o/r") is (
+        wrapper != "custom-wrapper"
+    )
+    git.run(["config", "core.sshCommand", "ssh -p 22"], tmp_path)
+    assert hosts.matches_remote(source, "git@example.org:o/r")
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("value", ["none", "/dev/null"])
+def test_review_with_ssh_configuration_disabled(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    import shutil
+
+    if not shutil.which("ssh"):
+        pytest.skip("OpenSSH is unavailable")
+    source = "https://example.org/o/r"
+    monkeypatch.setenv("GIT_SSH_COMMAND", f"ssh -F {value}")
+    assert hosts.matches_remote(source, "git@example.org:o/r")
+    monkeypatch.setenv("GIT_SSH_COMMAND", f"ssh -F {value} -p 2222")
+    assert not hosts.matches_remote(source, "git@example.org:o/r")

@@ -4,14 +4,17 @@ templates, a merge a pipeline holds."""
 from __future__ import annotations
 
 import json
+from argparse import Namespace
 
 import pytest
 
+from pacenotes.commands import checks
+from pacenotes.commands.merge import _merge
 from pacenotes.gitlab import GitLab, GitLabAddresses
 from pacenotes.glab import GlabError
 from pacenotes.host import Check, Settings
 from pacenotes.schema import Label
-from tests.conftest import FakeGlab
+from tests.conftest import FakeGit, FakeGlab
 from tests.test_host import HEAD_SHA, SHA, GitLabWorld
 
 URL = "https://gitlab.com/o/r"
@@ -59,6 +62,67 @@ def test_the_method_offered_first_is_the_preferred_one(
     world.project.update(merge_method=merge_method, squash_option=squash_option)
 
     assert world.host().settings().preferred == preferred
+
+
+@pytest.mark.parametrize(
+    ("project_method", "chosen", "templates", "expected"),
+    [
+        ("merge", "squash", "both", "both"),
+        ("rebase_merge", "squash", "both", "both"),
+        ("merge", "squash", "merge", "merge"),
+        ("merge", "squash", "squash", "squash"),
+        ("merge", "squash", "none", "none"),
+        ("ff", "squash", "both", "squash"),
+        ("ff", "squash", "merge", "none"),
+        ("merge", "merge", "both", "merge"),
+        ("merge", "merge", "squash", "none"),
+        ("ff", "rebase", "both", "none"),
+    ],
+)
+def test_gitlab_cleans_only_generated_messages_that_copy_the_description(
+    fake_glab: FakeGlab, project_method: str, chosen: str, templates: str, expected: str
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.project.update(
+        merge_method=project_method,
+        squash_option="always" if chosen == "squash" else "default_off",
+        merge_commit_template="%{description}"
+        if templates in ("merge", "both")
+        else "%{title}",
+        squash_commit_template="%{description}"
+        if templates in ("squash", "both")
+        else "%{title}",
+    )
+    world.change_request(
+        9, head="trips", body="<!-- pacenotes:template pr -->\nA trip."
+    )
+    host = world.host()
+    _merge(host, host.change_request(9), chosen, host.settings())
+
+    payload = {"sha": HEAD_SHA, "squash": chosen == "squash"}
+    if expected in ("squash", "both"):
+        payload["squash_commit_message"] = "Trips\n\nA trip.\n"
+    if expected in ("merge", "both"):
+        payload["merge_commit_message"] = (
+            "Merge branch 'trips' into 'develop'\n\nA trip.\n"
+        )
+    assert [fields for verb, _, fields in fake_glab.calls if verb == "PUT"] == [payload]
+
+
+def test_an_explicit_squash_message_stays_on_the_squash_commit(
+    fake_glab: FakeGlab,
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.project.update(
+        merge_method="merge",
+        squash_commit_template="%{title}",
+        merge_commit_template="%{description}",
+    )
+    world.change_request(9, head="trips")
+    world.host().merge(9, "squash", "Summary", expected_head=HEAD_SHA)
+    assert [fields for verb, _, fields in fake_glab.calls if verb == "PUT"] == [
+        {"sha": HEAD_SHA, "squash": True, "squash_commit_message": "Trips\n\nSummary"}
+    ]
 
 
 def test_a_draft_keeps_its_mark_when_retitled(fake_glab: FakeGlab) -> None:
@@ -144,13 +208,96 @@ def test_another_refusal_of_a_label_is_said(fake_glab: FakeGlab) -> None:
         GitLab("o/r", "gitlab.com").put_label(Label("size:S", "c2e0c6", ""))
 
 
+@pytest.mark.parametrize("project", [1, 2])
+def test_checks_read_jobs_and_bridges_in_the_pipeline_project(
+    fake_glab: FakeGlab, project: int
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips", from_fork=True)
+    world.checks(9, Check("wrong project", "failed"))
+    world.requests[9]["head_pipeline"]["project_id"] = project
+    if project == 1:
+        world.requests[9]["head_pipeline"].update(
+            sha=MERGED, ref="refs/merge-requests/9/merge"
+        )
+        fake_glab.on(
+            "GET",
+            f"projects/1/repository/commits/{MERGED}",
+            returns={"parent_ids": [HEAD_SHA]},
+        )
+    path = f"projects/{project}/pipelines/90"
+    fake_glab.on(
+        "GET", f"{path}/jobs", returns=[{"name": "tests", "status": "success"}]
+    )
+    fake_glab.on(
+        "GET", f"{path}/bridges", returns=[{"name": "child", "status": "failed"}]
+    )
+
+    assert world.host().checks(9) == [
+        Check("tests", "passed"),
+        Check("child", "failed"),
+    ]
+    assert len(fake_glab.hostnames) == 1
+
+
+def test_watch_reports_a_canceled_pipeline_with_only_passed_and_skipped_jobs(
+    fake_glab: FakeGlab, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.issue(5, closed_by=[9])
+    world.change_request(9, head="trips", closes=[5])
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    world.checks(9, Check("tests", "passed"), Check("docs", "skipped"))
+    world.requests[9]["head_pipeline"].update(
+        status="canceled", web_url="https://h/p/90"
+    )
+
+    assert checks.run(Namespace(number=5, watch=True), world.host()) == 1
+    assert "failed   pipeline  https://h/p/90" in capsys.readouterr().out
+
+
+def test_a_failed_pipeline_with_only_a_successful_bridge_still_fails(
+    fake_glab: FakeGlab,
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", "passed"))
+    world.requests[9]["head_pipeline"]["status"] = "failed"
+    path = f"{world.BASE}/pipelines/90"
+    fake_glab.on("GET", f"{path}/jobs", returns=[])
+    fake_glab.on(
+        "GET", f"{path}/bridges", returns=[{"name": "child", "status": "success"}]
+    )
+
+    assert world.host().checks(9) == [
+        Check("child", "passed"),
+        Check("pipeline", "failed"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [("failed", "failed"), ("canceled", "failed"), ("success", "passed")],
+)
+def test_pipeline_adds_no_redundant_check(
+    fake_glab: FakeGlab, status: str, state: str
+) -> None:
+    world = GitLabWorld(fake_glab)
+    world.change_request(9, head="trips")
+    world.checks(9, Check("tests", state))
+    world.requests[9]["head_pipeline"]["status"] = status
+
+    assert world.host().checks(9) == [Check("tests", state), Check("lint", "skipped")]
+
+
 def test_a_pipeline_of_an_older_commit_is_no_check(fake_glab: FakeGlab) -> None:
     world = GitLabWorld(fake_glab)
     world.change_request(9, head="trips")
     world.checks(9, Check("tests", "passed"))
-    world.requests[9]["head_pipeline"]["sha"] = SHA
+    world.requests[9]["head_pipeline"].update(sha=SHA, project_id=2)
 
     assert world.host().checks(9) is None
+    assert all("/pipelines/" not in path for _, path, _ in fake_glab.calls)
 
 
 @pytest.mark.parametrize(

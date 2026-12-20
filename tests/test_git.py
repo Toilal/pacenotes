@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -16,6 +17,17 @@ RACES = [
     "fatal: update_ref failed: incorrect old value provided",
     "fatal: Unable to create '/repo/.git/packed-refs.lock': File exists.",
 ]
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("refs", [[], [""], ["refs/heads/another", ""]])
+def test_first_merge_ref_on_a_branch_with_an_equals_sign(
+    tmp_path: Path, refs: list[str]
+) -> None:
+    git.run(["init", "-q"], tmp_path)
+    for ref in refs:
+        git.run(["config", "--add", "branch.trips=v2.merge", ref], tmp_path)
+    assert git.first_merge_ref("trips=v2", tmp_path) == (refs[0] if refs else None)
 
 
 def _fetching(
@@ -241,3 +253,303 @@ def test_worktrees_git_cannot_list_at_all_raise_its_error(fake_git: FakeGit) -> 
 
     with pytest.raises(git.GitError, match="not a git repository"):
         git.worktrees(Path("/nowhere"))
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("case", ["missing", "stale", "tag", "concurrent"])
+def test_upstream_in_a_clone_tracking_only_the_feature(
+    tmp_path: Path, bare_clone: Path, case: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = git.head(bare_clone)
+    source = tmp_path / "source"
+    _real_git(
+        source,
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example.com",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "second",
+    )
+    _real_git(source, "push", str(bare_clone), "develop", "develop:feature")
+    clone = tmp_path / "clone"
+    _real_git(
+        tmp_path,
+        "clone",
+        "--single-branch",
+        "-b",
+        "feature",
+        str(bare_clone),
+        str(clone),
+    )
+    if case == "stale":
+        _real_git(clone, "update-ref", "refs/remotes/origin/develop", first)
+
+    elif case == "tag":
+        _real_git(bare_clone, "tag", "develop", first)
+    elif case == "concurrent":
+        _real_git(bare_clone, "branch", "other", first)
+        fetch = git.fetch
+
+        def raced(base: str, cwd: Path) -> None:
+            fetch(base, cwd)
+            fetch("other", cwd)
+
+        monkeypatch.setattr(git, "fetch", raced)
+
+    assert git.merge_base("develop", clone) == git.head(source)
+
+
+@pytest.mark.spawns
+def test_upstream_without_a_remote_uses_the_local_base(
+    tmp_path: Path, bare_clone: Path
+) -> None:
+    source = tmp_path / "source"
+    assert git.merge_base("develop", source) == git.head(source)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "git@host:team/repo",
+        "deploy@host:team/repo",
+        "host:team/repo",
+        "ssh://deploy@host/team/repo",
+        "ssh://git@host:22/team/repo",
+        "git+ssh://host/team/repo",
+        "ssh+git://host/team/repo",
+    ],
+)
+@pytest.mark.parametrize(
+    "custom", ["", "GIT_SSH", "GIT_SSH_COMMAND", "core.sshCommand"]
+)
+def test_origin_destination_only_trusts_standard_ssh(
+    fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch, address: str, custom: str
+) -> None:
+    monkeypatch.delenv("GIT_SSH", raising=False)
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    if custom.startswith("GIT_"):
+        monkeypatch.setenv(custom, "other")
+    fake_git.on("remote", "get-url", returns=address)
+    fake_git.on("remote", "get-url", "origin", returns=address)
+    fake_git.on("config", "--name-only", "--list", "-z", returns=custom)
+    monkeypatch.delenv("GIT_CONFIG", raising=False)
+    monkeypatch.setattr("getpass.getuser", lambda: "default")
+    user = address.split("://")[-1].split("@")[0] if "@" in address else "default"
+    monkeypatch.setattr(
+        git,
+        "ssh_config",
+        lambda *args, **kwargs: {"user": user, "hostname": "host", "port": "22"},
+    )
+    assert git.origin_destination(Path.cwd()) == ("" if custom else address)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        "GIT_CONFIG",
+        "remote.origin.receivepack",
+        "remote.origin.vcs",
+        "http.curloptresolve",
+        "http.https://host/.curloptresolve",
+    ],
+)
+def test_origin_destination_rejects_transport_overrides(
+    fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch, override: str
+) -> None:
+    fake_git.on("config", "--name-only", "--list", "-z", returns=override)
+    if override == "GIT_CONFIG":
+        monkeypatch.setenv("GIT_CONFIG", "/dev/null")
+    fake_git.on("remote", "get-url", returns="https://host/o/p")
+    fake_git.on("remote", "get-url", "origin", returns="https://host/o/p")
+    assert not git.origin_destination(Path.cwd())
+
+
+@pytest.mark.parametrize(
+    "address", ["http://host/o/p", "https://host/o/p", "/repo.git", "file:///repo.git"]
+)
+def test_non_ssh_destinations_ignore_ssh_commands(
+    fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch, address: str
+) -> None:
+    monkeypatch.setenv("GIT_SSH", "other")
+    fake_git.on("config", "--name-only", "--list", "-z", returns="core.sshcommand")
+    fake_git.on("remote", "get-url", returns=address)
+    fake_git.on("remote", "get-url", "origin", returns=address)
+    assert git.origin_destination(Path.cwd()) == address
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("proxy", ["", "http://proxy.example.test:8080"])
+def test_cleanup_respects_origin_proxy_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, proxy: str
+) -> None:
+    address = "https://git.example.test/team/project.git"
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["remote", "add", "origin", address], tmp_path)
+    git.run(["config", "remote.origin.proxy", proxy], tmp_path)
+    git.run(["config", "remote.origin.proxyAuthMethod", "anyauth"], tmp_path)
+    run = git.run
+
+    def inspect(args, cwd, **kwargs):
+        if "push" not in args:
+            return run(args, cwd, **kwargs)
+        opts, name = args[: args.index("push")], args[-3]
+        for key, value in [("proxy", proxy), ("proxyAuthMethod", "anyauth")]:
+            assert (
+                run([*opts, "config", "--get", f"remote.{name}.{key}"], cwd, **kwargs)
+                == value + "\n"
+            )
+        assert not proxy or proxy not in " ".join(args)
+        return ""
+
+    monkeypatch.setattr(git, "run", inspect)
+    git.delete_merged(tmp_path, "topic", "a" * 40, address)
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("case", ["ordinary", "multiple", "changed"])
+def test_cleanup_resolves_origin_once(
+    case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = "https://git.example.test/team/project.git"
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["remote", "add", "origin", "company:team/project.git"], tmp_path)
+    git.run(["config", "url.https://git.example.test/.insteadOf", "company:"], tmp_path)
+    git.run(
+        [
+            "config",
+            "url.https://mirror.example.test/.insteadOf",
+            "https://git.example.test/",
+        ],
+        tmp_path,
+    )
+    if case == "multiple":
+        git.run(
+            [
+                "remote",
+                "set-url",
+                "--add",
+                "origin",
+                "https://read.example.test/project.git",
+            ],
+            tmp_path,
+        )
+        git.run(
+            ["remote", "set-url", "--push", "origin", "company:team/project.git"],
+            tmp_path,
+        )
+    assert git.origin_destination(tmp_path) == address
+    run = git.run
+    checked = []
+
+    def inspect(args, cwd, **kwargs):
+        if "push" not in args:
+            return run(args, cwd, **kwargs)
+        opts, name = args[: args.index("push")], args[-3]
+        if case == "changed":
+            run(["config", "--unset", "url.https://git.example.test/.insteadOf"], cwd)
+            run(
+                ["config", "url.https://other.example.test/.insteadOf", "company:"], cwd
+            )
+        checked.append(
+            run([*opts, "ls-remote", "--get-url", name], cwd, **kwargs).strip()
+        )
+        return ""
+
+    monkeypatch.setattr(git, "run", inspect)
+    git.delete_merged(tmp_path, "topic", "a" * 40, address)
+    assert checked == [address]
+
+
+@pytest.mark.spawns
+def test_cleanup_ignores_proxy_of_another_remote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = "https://git.example.test/team/project.git"
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["remote", "add", "origin", address], tmp_path)
+    git.run(["config", "remote.Origin.proxy", "http://other.example.test"], tmp_path)
+    run = git.run
+
+    def inspect(args, cwd, **kwargs):
+        if "push" not in args:
+            return run(args, cwd, **kwargs)
+        assert not any(".proxy" in arg for arg in args)
+        return ""
+
+    monkeypatch.setattr(git, "run", inspect)
+    git.delete_merged(tmp_path, "topic", "a" * 40, address)
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("suffix", ["plain", "a=b", "a=b=c"])
+def test_cleanup_preserves_the_complete_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str
+) -> None:
+    address = f"https://git.example.test/team/{suffix}.git"
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["remote", "add", "origin", address], tmp_path)
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "test.existing")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "retained")
+    run = git.run
+
+    def inspect(args, cwd, **kwargs):
+        if "push" not in args:
+            return run(args, cwd, **kwargs)
+        opts, name = args[: args.index("push")], args[-3]
+        assert (
+            run([*opts, "ls-remote", "--get-url", name], cwd, **kwargs).strip()
+            == address
+        )
+        assert (
+            run([*opts, "config", "--get", "test.existing"], cwd, **kwargs).strip()
+            == "retained"
+        )
+        return ""
+
+    monkeypatch.setattr(git, "run", inspect)
+    git.delete_merged(tmp_path, "topic", "a" * 40, address)
+
+
+@pytest.mark.spawns
+def test_cleanup_on_git_without_indexed_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = "https://git.example.test/team/project.git"
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["remote", "add", "origin", address], tmp_path)
+    run = git.run
+
+    def legacy(args, cwd, **kwargs):
+        env = kwargs.get("env")
+        if env:
+            kwargs["env"] = {
+                k: v for k, v in env.items() if not k.startswith("GIT_CONFIG_")
+            }
+        if "push" not in args:
+            return run(args, cwd, **kwargs)
+        opts, name = args[: args.index("push")], args[-3]
+        assert (
+            run([*opts, "ls-remote", "--get-url", name], cwd, **kwargs).strip()
+            == address
+        )
+        return ""
+
+    monkeypatch.setattr(git, "run", legacy)
+    git.delete_merged(tmp_path, "topic", "a" * 40, address)
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(os.name != "posix", reason="raw filesystem bytes")
+@pytest.mark.parametrize("suffix", [b"\xff", b"\xfe", b"\xef\xbf\xbd"])
+def test_cleanup_never_replaces_destination_bytes(
+    tmp_path: Path, suffix: bytes
+) -> None:
+    git.run(["init", "--quiet"], tmp_path)
+    target = os.fsencode(tmp_path) + b"/repo-" + suffix
+    subprocess.run(["git", "remote", "add", "origin", target], cwd=tmp_path, check=True)
+    expected = os.fsdecode(target) if suffix == b"\xef\xbf\xbd" else ""
+    assert git.origin_destination(tmp_path) == expected

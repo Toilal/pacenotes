@@ -28,6 +28,7 @@ from pacenotes.description import closes, commit_message
 from pacenotes.host import (
     CHANGE_REQUESTS,
     CLOSED,
+    MERGE_METHOD_OVERRIDE,
     MERGED,
     ChangeRequest,
     Host,
@@ -170,19 +171,20 @@ def _credits(host: Host, number: int, chosen: str) -> str:
     return last if named else ""
 
 
-def _merge(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> None:
+def _merge(
+    host: Host, pr: ChangeRequest, chosen: str, settings: Settings
+) -> tuple[str, str] | None:
     """Merges it. When the repository has the host write the description in the
     commit, gives it without what only pacenotes reads, and with the co-authors the
     host adds."""
     number, body = pr.number, pr.body
     if chosen not in settings.describing:
-        host.merge(
+        return host.merge(
             number,
             chosen,
             expected_closes=pr.closes,
             expected_head=pr.head_commit or "",
         )
-        return
     blank = blank_description(Path.cwd(), host.layout, Inherits(host.inherited))
     message = commit_message(
         body.replace("\r\n", "\n"), blank, closing=settings.closing_in_commit
@@ -190,16 +192,19 @@ def _merge(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> No
     credits = _credits(host, number, chosen)
     if credits and not message.rstrip().endswith(credits):
         message = f"{message.rstrip()}\n\n{credits}\n"
-    host.merge(
+    return host.merge(
         number,
         chosen,
         message,
+        from_description=True,
         expected_closes=pr.closes,
         expected_head=pr.head_commit or "",
     )
 
 
-def _submit(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> None:
+def _submit(
+    host: Host, pr: ChangeRequest, chosen: str, settings: Settings
+) -> tuple[str, str] | None:
     number = pr.number
     mark_ready = pr.draft
     if mark_ready and pr.head_commit is not None:
@@ -210,6 +215,12 @@ def _submit(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> N
         current = host.change_request(number)
         if current.head_commit != pr.head_commit:
             raise HostError("head changed, check the branch and run merge again")
+        if current.base != pr.base:
+            raise HostError("target changed, check the base and run merge again")
+        if set(current.closes) != set(pr.closes):
+            raise HostError(
+                "closing issues changed, check the issues and run merge again"
+            )
         mark_ready = current.draft
 
     name = host.words.of(number)
@@ -226,7 +237,7 @@ def _submit(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> N
         if mark_ready:
             host.mark_ready(number)
         phase = "requesting merge"
-        _merge(host, pr, chosen, settings)
+        source = _merge(host, pr, chosen, settings)
         phase = "checking merge status"
         done = host.state(number)
     except (HostError, json.JSONDecodeError) as error:
@@ -244,6 +255,7 @@ def _submit(host: Host, pr: ChangeRequest, chosen: str, settings: Settings) -> N
             "the host controls how later pushes affect the merge"
             f"{recovery or ': ' + pr.url}"
         )
+    return (pr.head, pr.head_commit) if pr.head_commit else source
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
@@ -276,6 +288,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     gated = [issue, *(other for other in closing[1:] if other.state != "closed")]
     _accepted(gated, forced=args.force or state == MERGED)
     settings = host.settings()
+    source = None
     if state != MERGED:
         try:
             lacking = host.behind(number)
@@ -296,7 +309,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
         chosen = args.method or (
             method(settings, base, root) if configured == "auto" else configured
         )
-        _submit(host, pr, chosen, settings)
+        if MERGE_METHOD_OVERRIDE in host.lacks and chosen not in settings.methods:
+            allowed = ", ".join(sorted(settings.methods))
+            if not allowed:
+                raise HostError("the repository allows no merge method")
+            raise HostError(
+                f"merge method {chosen} is unavailable, choose --method from {allowed}"
+            )
+        source = _submit(host, pr, chosen, settings)
         print(f"{host.words.of(number)} merged ({chosen}): {url}")
     else:
         print(f"{host.words.of(number)} already merged: {url}")
@@ -313,11 +333,21 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"{base}: nothing pushed nor pulled, the repository has no remote")
         return 0
     if not (settings.deletes_merged or pr.from_fork):
-        try:
-            git.run(["push", "--quiet", "origin", "--delete", head], root)
-            print(f"{head} deleted on origin")
-        except git.GitError:
-            pass
+        # A retry cannot use the current branch tip as proof of what merged.
+        if source is None or source[0] != head:
+            print(f"{head} not deleted on origin: merged head unknown")
+        else:
+            with git.cleanup_destination(root) as address:
+                if not address or not host.merged_to(pr, address):
+                    print(
+                        f"{head} not deleted on origin: cannot verify push destination"
+                    )
+                else:
+                    try:
+                        git.delete_merged(root, head, source[1], address)
+                        print(f"{head} deleted on origin")
+                    except git.GitError as error:
+                        print(f"{head} not deleted on origin: {error}")
     try:
         if git.branch(main) == base:
             git.run(["pull", "--ff-only", "--quiet"], main)

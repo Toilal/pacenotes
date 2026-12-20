@@ -58,7 +58,7 @@ neither the proofs, the findings nor the test results.
      result, which comes in the background, and answers with all its findings.<!-- /assistant:claude --><!-- assistant:codex -->Run the `codex review` command `next:` gives, and read its findings.<!-- /assistant:codex --> Write all its
      findings verbatim to a scratchpad file, as a JSON list in their own fields
      (`severity`, `file`, `line`, `summary`, `failure_scenario`), `[]` for none.
-  2. `pacenotes review <N> brief FILE --commit SHA`, as `next:` gives it, opens the pass
+  2. `pacenotes review <N> brief FILE --commit START...SHA`, as `next:` gives it, opens the pass
      and prints the reviewer's task: give it, verbatim and alone, to a fresh
      <!-- assistant:claude -->general-purpose agent (`Agent` tool, never a fork)<!-- /assistant:claude --><!-- assistant:codex -->context: a subagent, else `codex exec --sandbox workspace-write` with the task as its only prompt, in the sandbox the skills run in (`<plugin>/README.md`), so that it can record its answer<!-- /assistant:codex -->, with the model and effort
      `next:` names. `pacenotes review <N> brief` prints it again.
@@ -97,13 +97,13 @@ neither the proofs, the findings nor the test results.
   `pacenotes review <N> fix F1 --commit SHA --test "tests/test_x.py::test_y"`. Only when
   one change cannot be split: `pacenotes review <N> fix F2 --same-as F1`.
 - **The user decides**, after the last pass allowed, on the fixes not reviewed again:
-  one more pass (`pacenotes review <N> brief FILE --commit SHA --extra`), dismiss them
+  one more pass (`pacenotes review <N> brief FILE --commit START...SHA --extra`), dismiss them
   with their reason, or merge with `--force`. `autonomy` takes none of the three: stop
   there.
 
 Code added after a clean review, such as a conflict solved at the merge, is a pass on the
 whole branch: its native review takes the args `medium BASE...HEAD`, as full shas, `BASE`
-the merge base with the default branch. After the last pass allowed, it is the user's call.
+the merge base with the target branch. After the last pass allowed, it is the user's call.
 
 Report the passes, the comment's link, and the findings fixed, dismissed (why) and filed
 (where).

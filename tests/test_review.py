@@ -45,7 +45,7 @@ FIX = "c" * 40
 NEXT = "d" * 40
 REPO = "https://github.com/o/r"
 ADDRESSES = GitHubAddresses(REPO)
-AT = ["--commit", HEAD[:12]]
+AT = ["--commit", f"{BASE}...{HEAD}"]
 TOLD = {"problem": "The last is skipped.", "scenario": "Three.", "consequence": "Two."}
 BUG = {
     "criticality": "major",
@@ -1035,6 +1035,8 @@ def _world(
     *comments: Any,
     size: str = "size:M",
     body: str = "",
+    target: str = "develop",
+    tip: str = HEAD,
 ) -> None:
     behind(fake_gh, 0)
     fake_gh.on(
@@ -1053,9 +1055,12 @@ def _world(
         "view",
         returns={
             "number": 9,
+            "baseRefName": target,
             "url": f"{REPO}/pull/9",
             "state": "OPEN",
             "mergedAt": None,
+            "headRefName": "trips",
+            "headRefOid": tip,
             "comments": list(comments),
         },
     )
@@ -1068,12 +1073,96 @@ def _world(
     fake_git.on("merge-base", returns=f"{BASE}\n")
     fake_git.on("rev-parse", "HEAD", returns=f"{HEAD}\n")
     fake_git.on("rev-parse", "--verify", returns=f"{FIX}\n")
-    reviewed = ("--verify", "--quiet", f"{AT[-1]}^{{commit}}")
-    fake_git.on("rev-parse", *reviewed, returns=f"{HEAD}\n")
     fake_git.on("status", returns="")
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("log", returns="Good signature for me@example.org\nfix: x\n")
     fake_git.on("log", "--no-show-signature", returns="fix: count the last\n")
+
+
+@pytest.mark.parametrize("action", ["brief", "pass"])
+def test_review_uses_the_request_target(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    action: str,
+) -> None:
+    _world(fake_gh, fake_git, target="release")
+    fake_git.on(
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/remotes/origin/release^{commit}",
+        returns=NEXT,
+    )
+    fake_git.on("merge-base", "HEAD", NEXT, returns=NEXT)
+    assert main(["--assistant", "codex", "review", "7"]) == 0
+    assert f"codex review --base {NEXT} " in capsys.readouterr().out
+
+    report = tmp_path / "report.json"
+    report.write_text("[]")
+    args = ["--commit", f"{NEXT}...{HEAD}"] if action == "brief" else []
+    assert main(["review", "7", action, str(report), *args]) == 0
+    saved = of_comment(fake_gh.body_files[0])
+    entry = saved.opened if action == "brief" else saved.passes[0]
+    assert entry is not None
+    assert entry.base == NEXT
+
+
+def test_retargeting_cannot_extend_the_native_review(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _world(fake_gh, fake_git)
+    assert main(["review", "7"]) == 0
+    assert f"--commit {BASE}...{HEAD}" in capsys.readouterr().out
+    _world(fake_gh, fake_git, target="release")
+    fake_git.on("merge-base", returns=NEXT)
+    report = tmp_path / "report.json"
+    report.write_text("[]")
+    cmd = ["review", "7", "brief", str(report), "--commit"]
+    assert main([*cmd, HEAD[:12]]) == 1
+    assert "START...SHA" in capsys.readouterr().err
+    assert main([*cmd, f"{BASE}...{HEAD}"]) == 1
+    assert "review range changed" in capsys.readouterr().err
+    assert fake_gh.body_files == []
+    fake_git.on("merge-base", returns=BASE)
+    assert main([*cmd, f"{BASE}...{HEAD}"]) == 0
+
+
+def test_a_sha256_brief_requires_both_full_commit_ids(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    start, head = "b" * 64, "a" * 64
+    _world(fake_gh, fake_git, tip=head)
+    fake_git.on("merge-base", returns=start)
+    fake_git.on("rev-parse", "HEAD", returns=head)
+    assert main(["review", "7"]) == 0
+    assert f"--commit {start}...{head}" in capsys.readouterr().out
+    report = tmp_path / "report.json"
+    report.write_text("[]")
+    cmd = ["review", "7", "brief", str(report), "--commit"]
+    for span in (f"{BASE}...{HEAD}", f"{start}...{start}", f"{head}...{head}"):
+        assert main([*cmd, span]) == 1
+        assert fake_gh.body_files == []
+    assert main([*cmd, f"{start}...{head}"]) == 0
+    opened = of_comment(fake_gh.body_files[0]).opened
+    assert opened is not None
+    assert (opened.start, opened.head) == (start, head)
+
+
+def test_review_without_a_request_uses_the_default_branch(
+    fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    _world(fake_gh, fake_git)
+    assert review_command._range(GitHub("o/r"), Path.cwd(), None) == (BASE, HEAD)
+    refspec = "+refs/heads/develop:refs/remotes/origin/develop"
+    assert ["fetch", "--quiet", "origin", refspec] in fake_git.calls
 
 
 @pytest.mark.parametrize(("size", "level"), [("size:S", "medium"), ("size:L", "high")])
@@ -1092,10 +1181,11 @@ def test_review_starts_with_the_native_review_of_the_branch(
     assert "#7 review: Not reviewed yet." in out
     options = "--include-nits --include-pre-existing"
     assert f'`code-review` skill, args "{level} {options} {BASE}...{HEAD}"\n' in out
-    brief = f"`pacenotes review 7 brief FILE --commit {HEAD[:12]}`"
+    brief = f"`pacenotes review 7 brief FILE --commit {BASE}...{HEAD}`"
     assert out.index("code-review") < out.index(brief)
     assert out.index("brief FILE") < out.index("that reviewer records its answer")
-    assert ["fetch", "--quiet", "origin", "develop"] in fake_git.calls
+    refspec = "+refs/heads/develop:refs/remotes/origin/develop"
+    assert ["fetch", "--quiet", "origin", refspec] in fake_git.calls
 
 
 def _fixed_once() -> Review:
@@ -1133,6 +1223,7 @@ def test_the_native_review_reads_what_the_last_pass_has_not(
     out = capsys.readouterr().out
     assert "next: pass 2 of 5 at most:\n" in out
     assert f'args "medium {start}...{HEAD}"\n' in out
+    assert f"--commit {start}...{HEAD}" in out
 
 
 def test_the_next_pass_waits_for_the_changes_to_be_committed(
@@ -1173,7 +1264,7 @@ def test_at_the_limit_the_user_is_given_the_ways_on(
     assert "**Stopped, the user decides: F1** ·" in render(review, ADDRESSES)
     assert "`pacenotes review 7 dismiss ID --reason WHY`" in out
     assert "`pacenotes merge 7 --force`" in out
-    brief = f"`pacenotes review 7 brief FILE --commit {HEAD[:12]} --extra`"
+    brief = f"`pacenotes review 7 brief FILE --commit {BASE}...{HEAD} --extra`"
     assert brief in out
     fake_git.on("status", returns=" M src/a.py\n")
     assert main(["review", "7"]) == 0
@@ -1342,7 +1433,8 @@ def test_the_brief_opens_the_pass_and_says_all_its_reviewer_needs(
     native = tmp_path / "native.json"
     native.write_text(json.dumps(FOUND[:2]))
 
-    assert main(["review", "7", "brief", str(native), *AT]) == 0
+    span = f"{review.passes[0].head}...{HEAD}"
+    assert main(["review", "7", "brief", str(native), "--commit", span]) == 0
 
     out, err = capsys.readouterr()
     assert "#7: review comment " in err
@@ -1521,7 +1613,9 @@ def test_a_pass_starts_over_with_a_native_review_of_the_new_commit(
 
     assert main(["review", "7", "brief", str(native)]) == 1
     assert "give --commit, the one the native review read" in capsys.readouterr().err
-    assert main(["review", "7", "brief", str(native), "--commit", FIX]) == 1
+    assert (
+        main(["review", "7", "brief", str(native), "--commit", f"{BASE}...{FIX}"]) == 1
+    )
     error = "read `ccccccc`, and the branch is at `aaaaaaa`: run it again"
     assert error in capsys.readouterr().err
     assert fake_gh.body_files == []
@@ -1687,7 +1781,20 @@ def test_at_the_limit_the_ways_on_need_no_git(
     assert "once this is solved: Permission denied" in out
 
 
-@pytest.mark.parametrize("name", ["HEAD", "trips", "@", "HEAD~0"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "HEAD",
+        "trips",
+        "@",
+        "HEAD~0",
+        f"{BASE}..{HEAD}",
+        f"{BASE[:12]}...{HEAD}",
+        f"{BASE}...HEAD",
+        f"main...{HEAD}",
+        f"{BASE}...{HEAD[:12]}",
+    ],
+)
 def test_the_commit_the_native_review_read_is_given_by_its_sha(
     fake_gh: FakeGh,
     fake_git: FakeGit,
@@ -1701,7 +1808,7 @@ def test_the_commit_the_native_review_read_is_given_by_its_sha(
     native.write_text("[]")
 
     assert main(["review", "7", "brief", str(native), "--commit", name]) == 1
-    assert f"{name!r} is no sha" in capsys.readouterr().err
+    assert f"{name!r} is no review range" in capsys.readouterr().err
     assert fake_gh.body_files == []
 
 
@@ -1740,6 +1847,54 @@ def test_the_brief_says_that_a_misuse_is_minor_and_the_scope_is_the_issues(
 
 
 # what it holds
+
+
+@pytest.mark.parametrize("other", [NIT, OLD], ids=["minor", "pre-existing"])
+@pytest.mark.parametrize("fixed", [True, False], ids=["awaiting-pass", "no-fix"])
+def test_merge_with_an_open_nonblocking_finding(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    other: dict[str, Any],
+    fixed: bool,
+) -> None:
+    from .test_flow import ACCEPTED, _merge_world
+
+    _merge_world(fake_gh, fake_git)
+    review = _reviewed([BUG, other] if fixed else [other])
+    if fixed:
+        review.fix("F1", FIX, test="t::a")
+    assert review.next_step() == SETTLE
+    fake_gh.on(
+        "issue", "view", returns={"body": ACCEPTED, "comments": [_comment(review)]}
+    )
+    fake_gh.on("pr", "merge", fails="reached the host")
+
+    assert main(["merge", "7"]) == 1
+    err = capsys.readouterr().err
+    if fixed:
+        assert "F1 fixed, not reviewed again" in err
+        assert not any(
+            c[:2] in (["pr", "ready"], ["pr", "merge"]) for c in fake_gh.calls
+        )
+    else:
+        assert "reached the host" in err
+
+
+@pytest.mark.parametrize("limit", [2, 5])
+def test_open_minor_cannot_hide_a_reopened_fix(limit: int) -> None:
+    review = _reviewed([NIT])
+    review.fix("F1", FIX)
+    review.record(HEAD, BASE, "now", {"findings": [NIT], "reopened": {"F1": "Empty."}})
+    review.fix("F1", NEXT)
+    review.max_passes = limit
+
+    assert review.next_step() == SETTLE
+    assert review.blocking() == (
+        "2 passes and fixes not reviewed again"
+        if limit == 2
+        else "F1 fixed, not reviewed again"
+    )
 
 
 def test_merge_waits_for_a_clean_review(
@@ -2109,7 +2264,8 @@ def test_the_reviewers_task_is_the_same_with_and_without_the_advisor(
     _world(fake_gh, fake_git, _comment(review))
     native = tmp_path / "native.json"
     native.write_text(json.dumps(FOUND[:2]))
-    assert main(["review", "7", "brief", str(native), *AT]) == 0
+    span = f"{review.passes[0].head}...{HEAD}"
+    assert main(["review", "7", "brief", str(native), "--commit", span]) == 0
     with_it = capsys.readouterr().out
 
     _world(fake_gh, fake_git, _comment(of_comment(fake_gh.body_files[0])))

@@ -458,8 +458,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     brief.add_argument(
         "--commit",
-        metavar="SHA",
-        help="the commit the native review read, with FILE",
+        metavar="START...SHA",
+        help="the range the native review read, with FILE",
     )
     brief.add_argument(
         "--extra",

@@ -165,6 +165,8 @@ class Files:
 
     def __init__(self, folder: Path, checkout: Path | None = None) -> None:
         self.folder = folder
+        self._published_to: str | tuple[int, int] = ""
+        self._checked_tips: dict[int, tuple[str, str]] = {}
         self.checkout = checkout or folder.parent.parent
 
     @classmethod
@@ -830,10 +832,15 @@ class Files:
             if c.branch == branch and (closed or c.state == OPEN)
         ]
 
+    def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
+        return ""
+
     def change_request(self, number: int) -> ChangeRequest:
         return self._request(self._one_change(number))
 
-    def merged_into(self, base: str, since: str) -> list[ChangeRequest]:
+    def merged_into(
+        self, base: str, since: str, *, split: str | None = None
+    ) -> list[ChangeRequest]:
         return [
             self._request(c)
             for c in self._changes().values()
@@ -900,16 +907,42 @@ class Files:
 
     def _head(self, change: _Change) -> str:
         root = self._root()
-        for ref in (change.branch, f"origin/{change.branch}"):
-            with contextlib.suppress(git.GitError):
-                return git.resolve(ref, root)
-        raise HostError(f"no branch {change.branch} here nor on origin")
+        local = f"refs/heads/{change.branch}"
+        lookup = ["show-ref", "--verify", "--hash"]
+        with contextlib.suppress(git.GitError):
+            return git.run([*lookup, local], root).strip()
+        if not git.has_remote(root):
+            raise HostError(f"no branch {change.branch} here nor on origin")
+        remote = f"refs/remotes/origin/{change.branch}"
+        try:
+            git.fetch(f"+{local}:{remote}", root)
+            return git.run([*lookup, remote], root).strip()
+        except git.GitError as error:
+            raise HostError(
+                f"cannot fetch source branch {change.branch}: {error}"
+            ) from None
+
+    def _checked_head(self, change: _Change) -> str:
+        head = self._head(change)
+        checked = self._checked_tips.get(change.number)
+        if checked and checked[1] != head:
+            raise HostError(
+                "source branch changed since the behind check, run merge again"
+            )
+        return head
 
     def behind(self, number: int) -> int:
+        self._checked_tips.pop(number, None)
         change = self._one_change(number)
         root = self._root()
         try:
-            base, head = git.upstream(change.base, root), self._head(change)
+            base = (
+                git.upstream(change.base, root)
+                if git.has_remote(root)
+                else git.resolve(f"refs/heads/{change.base}", root)
+            )
+            head = self._head(change)
+            self._checked_tips[number] = base, head
             if _holds(root, base, head, number):
                 return 0
             counted = git.run(["rev-list", "--count", f"{head}..{base}"], root)
@@ -917,7 +950,7 @@ class Files:
             raise HostError(f"how far behind cannot be told: {error}") from None
         return int(counted.strip())
 
-    def _subjects(self, change: _Change) -> list[str]:
+    def _subjects(self, change: _Change, head: str) -> list[str]:
         """The subjects of the branch's own commits, the oldest first."""
         root = self._root()
         try:
@@ -928,7 +961,7 @@ class Files:
                     "--no-show-signature",
                     "--reverse",
                     "--format=%s",
-                    f"{base}..{self._head(change)}",
+                    f"{base}..{head}",
                 ],
                 root,
             )
@@ -936,12 +969,14 @@ class Files:
             raise HostError(f"the commits of {change.branch}: {error}") from None
         return listed.splitlines()
 
-    def _subject(self, change: _Change, method: str) -> str:
+    def _subject(self, change: _Change, method: str, head: str) -> str:
         """The merge's subject. A squash takes the one the branch's first commit was
         written with, which the repository's commit hooks already passed. Neither says
         `#N`: the remote's host would read it as one of its own."""
         if method == "squash":
-            first = next(iter(self._subjects(change)), change.title or change.branch)
+            first = next(
+                iter(self._subjects(change, head)), change.title or change.branch
+            )
             return f"{first} {_squashed(change.number)}"
         return f"Merge branch '{change.branch}'"
 
@@ -949,10 +984,11 @@ class Files:
         change = self._one_change(number)
         if method == "rebase":
             return ""
+        head = self._checked_head(change)
         if method == "merge":
-            return f"{self._subject(change, method)}\n\n{change.title}\n"
-        listed = "".join(f"* {subject}\n" for subject in self._subjects(change))
-        return f"{self._subject(change, method)}\n\n{listed}"
+            return f"{self._subject(change, method, head)}\n\n{change.title}\n"
+        listed = "".join(f"* {subject}\n" for subject in self._subjects(change, head))
+        return f"{self._subject(change, method, head)}\n\n{listed}"
 
     def _open_change(self, number: int) -> _Change:
         change = self._one_change(number)
@@ -974,15 +1010,21 @@ class Files:
             return []
         return [issues[n] for n in change.closes if issues[n].state == OPEN]
 
+    def merged_to(self, request: ChangeRequest, address: str) -> bool:
+        return bool(self._published_to) and self._published_to == _destination(
+            address, self.checkout
+        )
+
     def merge(
         self,
         number: int,
         method: str,
         message: str | None = None,
         *,
+        from_description: bool = False,
         expected_closes: tuple[int, ...] | None = None,
         expected_head: str = "",
-    ) -> None:
+    ) -> tuple[str, str] | None:
         """Reads all the record needs, has git merge, then the base pushed, and only
         then records the merge: a merge stopped half way is finished by running it
         again, as the base holding the merge already is told by `_holds`."""
@@ -996,9 +1038,19 @@ class Files:
                 change = self._open_change(number)
                 self._ending(change, expected_closes)
                 expected_closes = tuple(change.closes)
-            head, subject = self._head(change), self._subject(change, method)
-            pushed = _merged_by_git(
-                self._root(), change.base, head, method, subject, message or "", number
+            head = self._checked_head(change)
+            subject = self._subject(change, method, head)
+            branch = change.branch
+            checked = self._checked_tips.get(number)
+            pushed, merged, self._published_to = _merged_by_git(
+                self._root(),
+                change.base,
+                head,
+                method,
+                subject,
+                message or "",
+                number,
+                checked[0] if checked else None,
             )
             if pushed:
                 raise HostError(
@@ -1021,6 +1073,7 @@ class Files:
                     f"but {self.words.of(number)} is not recorded merged: {error}. "
                     "The same `merge` run again records it, without merging again"
                 ) from None
+            return (branch, head) if merged else None
 
     def comment(self, number: int, body: str) -> str:
         if number not in self._change_paths():
@@ -1233,31 +1286,151 @@ def _tree(root: Path, commit: str) -> str:
     return git.run(["rev-parse", f"{commit}^{{tree}}"], root).strip()
 
 
-def _merge_by(method: str, head: str, message: Sequence[str], there: Path) -> None:
+def _check_offline_merge(
+    there: Path, base: str, before: str, head: str, method: str
+) -> None:
+    """Check incoming paths without touching the user's index or merge state.
+    Only the real merge runs hooks, in the checkout that owns the base."""
+    for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        path = git.run(["rev-parse", "--git-path", marker], there).removesuffix("\n")
+        if (there / path).exists():
+            raise HostError(f"{marker} exists in {there}, finish that operation first")
+
+    # GIT_CONFIG redirects only git config. Read the settings that git merge
+    # sees and let Git normalize boolean values, including an explicit empty.
+    env = os.environ.copy()
+    env.pop("GIT_CONFIG", None)
+
+    def setting(key: str, *, boolean: bool = False) -> str:
+        flags = ["--type=bool", "--default", "false"] if boolean else ["--default", ""]
+        return git.run(["config", *flags, "--get", key], there, env=env).removesuffix(
+            "\n"
+        )
+
+    options = setting(f"branch.{base}.mergeOptions")
+    strategy = setting("pull.twohead")
+    result = head
+    if options or strategy or not git.holds(head, before, there):
+        # A detached worktree does not read includeIf.onbranch for the
+        # base. Keep its path-selection settings and identity: even with
+        # --no-commit Git may require a configured committer.
+        policy = setting("user.useConfigOnly", boolean=True)
+        settings = ["-c", f"user.useConfigOnly={policy}"]
+        for key in (
+            "pull.twohead",
+            "merge.directoryRenames",
+            "merge.renames",
+            "merge.renameLimit",
+            "diff.renames",
+            "diff.renameLimit",
+            "user.name",
+            "user.email",
+            "committer.name",
+            "committer.email",
+        ):
+            if value := setting(key):
+                settings.extend(["-c", f"{key}={value}"])
+        # A strategy such as ours or a directory rename can change the
+        # resulting paths. Let Git parse its own merge options via an alias.
+        merge = (
+            ["-c", f"alias.pacenotes-preview=merge {options}", "pacenotes-preview"]
+            if options
+            else ["merge"]
+        )
+        flag = {"merge": "--no-ff", "squash": "--squash", "rebase": "--ff-only"}[method]
+        with tempfile.TemporaryDirectory(prefix="pacenotes-preview-") as directory:
+            preview = Path(directory)
+            try:
+                git.run(
+                    ["worktree", "add", "--quiet", "--detach", directory, before],
+                    there,
+                    hooks=False,
+                )
+                git.run(
+                    [*settings, *merge, flag, "--quiet", "--no-commit", head],
+                    preview,
+                    hooks=False,
+                )
+                result = git.run(["write-tree"], preview, hooks=False).strip()
+            finally:
+                with contextlib.suppress(git.GitError):
+                    git.run(
+                        ["worktree", "remove", "--force", directory], there, hooks=False
+                    )
+    git.check_publication(there, base, before, result)
+
+
+def _merge_by(
+    method: str,
+    head: str,
+    message: Sequence[str],
+    there: Path,
+    start: str,
+    local_base: str | None,
+) -> None:
     """Merges `head` into the base checked out at `there`; a squash that stages
     nothing, the base holding all the branch brings, commits nothing."""
+    # A checkout hook can generate ignored files in the temporary candidate.
+    # Only the actual checkout needs protection from overwrites.
+    merge = ["merge"] if local_base is None else ["merge", "--no-overwrite-ignore"]
+    # A failed check must never trigger reset --merge in another writer's checkout.
+    try:
+        if (local_base and git.branch(there) != local_base) or git.head(there) != start:
+            raise HostError("checkout changed before the merge, run merge again")
+    except git.GitError as error:
+        raise HostError(f"cannot confirm the merge checkout: {error}") from None
     if method == "rebase":
-        git.run(["merge", "--ff-only", "--quiet", head], there)
+        git.run([*merge, "--ff-only", "--quiet", head], there)
     elif method == "squash":
-        git.run(["merge", "--squash", "--quiet", head], there)
+        git.run([*merge, "--squash", "--quiet", head], there)
         try:
             git.run(["diff", "--cached", "--quiet"], there)
         except git.GitError:
             git.run(["commit", "--quiet", *message], there)
     else:
-        git.run(["merge", "--no-ff", "--quiet", *message, head], there)
+        git.run([*merge, "--no-ff", "--commit", "--quiet", *message, head], there)
+    if method != "squash" and not git.holds(git.head(there), head, there):
+        raise git.GitError(f"the resulting commit does not contain {head}")
+
+
+def _destination(address: str, root: Path) -> str | tuple[int, int]:
+    if not git.local_address(address):
+        return address if re.match(r"^[^/]+:", address) else ""
+    directory = git.local_repository(address, root)
+    if directory is not None:
+        try:
+            info = directory.stat()
+            return info.st_dev, info.st_ino
+        except OSError:
+            pass
+    return ""
 
 
 def _merged_by_git(
-    root: Path, base: str, head: str, method: str, subject: str, body: str, number: int
-) -> str:
+    root: Path,
+    base: str,
+    head: str,
+    method: str,
+    subject: str,
+    body: str,
+    number: int,
+    checked_base: str | None = None,
+) -> tuple[str, bool, str | tuple[int, int]]:
     """With a remote, merge in isolation so a failed push needs no rollback.
-    Publish first, then fast-forward the user's checkout to the exact commit."""
-    target = git.upstream(base, root)
+    Publish first, then fast-forward the user's checkout to the exact commit.
+    Return a push refusal if any and whether this call merged the head,
+    and the push destination seen by the worktree that published it."""
     there = _checkout_of(root, base)
     made = None
     candidate = None
+    target = None
     try:
+        if git.has_remote(root):
+            # An implicit fetch may leave the tracking ref stale in a
+            # single-branch clone. Pin the exact tip used for both operations.
+            remote = f"refs/remotes/origin/{base}"
+            git.fetch(f"+refs/heads/{base}:{remote}", root)
+            target = git.resolve(remote, root)
         if there is None:
             made = Path(tempfile.mkdtemp(prefix="pacenotes-merge-"))
             git.run(["worktree", "add", "--quiet", str(made), base], root)
@@ -1270,26 +1443,59 @@ def _merged_by_git(
         before = git.resolve(f"refs/heads/{base}", there)
         if git.branch(there) != base:
             raise HostError(f"{base} is no longer checked out at {there}")
-        if target != base:
+        start = target or before
+        if checked_base is not None and start != checked_base:
+            raise HostError(
+                "base branch changed since the behind check, run merge again"
+            )
+        if target is not None:
+            if not git.holds(target, before, root):
+                raise HostError(
+                    f"cannot confirm that origin/{base} contains the local base. "
+                    f"Save any unpublished commits and reconcile {base} with "
+                    f"origin/{base} before retrying"
+                )
             candidate = Path(tempfile.mkdtemp(prefix="pacenotes-candidate-"))
             git.run(
-                ["worktree", "add", "--quiet", "--detach", str(candidate), before], root
+                ["worktree", "add", "--quiet", "--detach", str(candidate), target], root
             )
+        elif _holds(there, before, head, number):
+            return "", False, ""
+        else:
+            try:
+                _check_offline_merge(there, base, before, head, method)
+            except git.GitError as error:
+                raise HostError(
+                    f"{head} cannot be merged into {base}: {error}"
+                ) from None
         working = candidate or there
         try:
-            if candidate:
-                git.run(["merge", "--ff-only", "--quiet", target], working)
-            if not _holds(working, "HEAD", head, number):
-                _merge_by(method, head, message, working)
+            # A squash can succeed without creating a commit. Neither that
+            # nor catching up with origin authorizes deleting a source branch.
+            if candidate and _holds(working, start, head, number):
+                # A checkout hook may have moved HEAD. A retry can only
+                # publish the fetched commit and never owns source cleanup.
+                if git.head(candidate) != start:
+                    raise HostError(
+                        "checkout changed before the merge, run merge again"
+                    )
+                attempted = start
+            else:
+                _merge_by(
+                    method, head, message, working, start, None if candidate else base
+                )
+                attempted = git.head(working)
+            merged = attempted != start
         except git.GitError as error:
             if not candidate:
                 with contextlib.suppress(git.GitError):
                     git.run(["reset", "--merge"], there)
             raise HostError(f"{head} cannot be merged into {base}: {error}") from None
         if not candidate:
-            return ""
-        attempted = git.head(candidate)
+            return "", merged, ""
         git.check_publication(there, base, before, attempted)
+        address = git.origin_destination(candidate)
+        destination = _destination(address, candidate)
         refused = ""
         try:
             git.run(
@@ -1302,7 +1508,27 @@ def _merged_by_git(
             if git.branch(there) != base or git.head(there) != before:
                 raise git.GitError("branch or commit changed")
             if refused:
-                return refused
+                return refused, False, ""
+            # Git resolves the remote when pushing. A replacement during
+            # publication makes the earlier identity unsafe for cleanup.
+            if destination and destination != _destination(
+                git.origin_destination(candidate), candidate
+            ):
+                destination = ""
+            if destination:
+                # If a replacement was present only during the push, the
+                # original destination may still have the same identity.
+                try:
+                    ref = f"refs/heads/{base}"
+                    if (
+                        git.run(
+                            ["ls-remote", "--refs", "origin", ref], candidate
+                        ).strip()
+                        != f"{attempted}\t{ref}"
+                    ):
+                        destination = ""
+                except git.GitError:
+                    destination = ""
             git.publish(there, base, before, attempted, candidate)
         except git.GitError as error:
             outcome = (
@@ -1314,7 +1540,7 @@ def _merged_by_git(
                 f"{outcome}, but the checkout changed during the push or cannot "
                 f"be updated: {error}. Inspect it before retrying. Nothing was recorded"
             ) from None
-        return ""
+        return "", merged, destination
     except git.GitError as error:
         raise HostError(f"{base} cannot be checked out to merge: {error}") from None
     finally:

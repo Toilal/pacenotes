@@ -136,6 +136,8 @@ class FakeGh:
                 if isinstance(answer, list) and "--limit" in args:
                     limit = int(args[list(args).index("--limit") + 1])
                     answer = answer[:limit]
+                elif isinstance(answer, list) and args[:3] == ["pr", "list", "--head"]:
+                    answer = answer[:30]
                 return answer if isinstance(answer, str) else json.dumps(answer)
         raise AssertionError(f"unexpected gh call: {call}")
 
@@ -166,7 +168,16 @@ class FakeGit:
     def on(self, *prefix: str, returns: str = "", fails: str | None = None) -> None:
         self.answers[prefix] = git.GitError(fails) if fails is not None else returns
 
-    def run(self, args: Sequence[str], cwd: Path, *, hooks: bool = True) -> str:
+    def run(
+        self,
+        args: Sequence[str],
+        cwd: Path,
+        *,
+        hooks: bool = True,
+        missing_ok: bool = False,
+        strict: bool = False,
+        env: dict[str, str] | None = None,
+    ) -> str:
         self.calls.append(list(args))
         for prefix in sorted(self.answers, key=len, reverse=True):
             if tuple(args[: len(prefix)]) == prefix:
@@ -198,9 +209,18 @@ def gitignore_as_committed(monkeypatch: pytest.MonkeyPatch) -> None:
 def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     """A checkout of o/r, its only remote `origin`."""
     fake = FakeGit()
+    fake.on("config", "--default", "", "--get")
+    fake.on("config", "--null", "--get-all")
     fake.on("remote", returns="origin\n")
     fake.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
     fake.on("remote", "get-url", "origin", returns="git@github.com:o/r.git\n")
+    fake.on(
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/remotes/origin/develop^{commit}",
+        returns="f" * 40,
+    )
     monkeypatch.setattr(git, "run", fake.run)
     gitignore_as_committed(monkeypatch)
     return fake

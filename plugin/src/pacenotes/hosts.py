@@ -5,7 +5,6 @@ checkout's remote, else that key, else the CLI logged in to it."""
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 from typing import Any, cast
 
@@ -30,19 +29,7 @@ def where(address: str) -> tuple[str, str] | None:
 def ssh_host(alias: str) -> str:
     """The host an SSH alias stands for, as `ssh -G` reads `~/.ssh/config`, else the
     alias."""
-    try:
-        shown = subprocess.run(
-            ["ssh", "-G", alias],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=10,
-            check=True,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return alias
-    found = re.search(r"^hostname\s+(\S+)\s*$", shown, re.M)
-    return found[1].lower() if found else alias
+    return git.ssh_config(alias).get("hostname", alias).lower()
 
 
 def _reached(address: str) -> tuple[tuple[str, ...], str] | None:
@@ -96,6 +83,47 @@ def _names(repo: str, remote: tuple[tuple[str, ...], str] | None) -> bool:
     if given is not None:
         return given[0] in names and given[1].lower() == path
     return repo.strip("/").removesuffix(".git").lower() == path
+
+
+def matches_remote(repo: str, address: str) -> bool:
+    """Whether this particular remote points at the named repository."""
+    web = re.compile(r"(https?://)(?:[^/@?#\s]*@)?([a-z0-9.-]+)(:[0-9]+)?/(.+)", re.I)
+    ssh = re.compile(r"(?:git@([^/:]+):|ssh://git@([^/:]+)(?::([0-9]+))?/)(.+)")
+    address = address.removesuffix("/")
+    target = web.fullmatch(repo)
+    url = web.fullmatch(address)
+    if url:
+        if not target:
+            return False
+        scheme, server, port, path = target.groups()
+        default = ":443" if scheme.lower() == "https://" else ":80"
+        if url[1].lower() != scheme.lower() or (url[3] or default) != (port or default):
+            return False
+        name, project = url[2], url[4]
+    else:
+        clone = ssh.fullmatch(address)
+        if not clone:
+            return False
+        advertised = ssh.fullmatch(repo)
+        if advertised:
+            server = advertised[1] or advertised[2]
+            expected = advertised[3] or "22"
+            path = advertised[4].removesuffix(".git")
+        elif target:
+            server, expected, path = target[2], "22", target[4]
+        else:
+            return False
+        alias = clone[1] or clone[2]
+        effective = git.review_ssh_endpoint(Path.cwd(), alias, clone[3])
+        if effective.get("user") != "git" or effective.get("port") != expected.lstrip(
+            "0"
+        ):
+            return False
+        name, project = effective.get("hostname", ""), clone[4]
+    return name.lower() == server.lower() and project.lower() in (
+        path.lower(),
+        path.lower() + ".git",
+    )
 
 
 def is_remote(repo: str, cwd: Path) -> bool:
