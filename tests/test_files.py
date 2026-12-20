@@ -30,6 +30,10 @@ from . import files_repo
 
 pytestmark = [pytest.mark.spawns, pytest.mark.real_host]
 
+FD_FOLDER = Path(f"/proc/{os.getpid()}/fd")
+HAS_HANDLES = FD_FOLDER.is_dir()
+needs_handles = pytest.mark.skipif(not HAS_HANDLES, reason="no stable directory handle")
+
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -1084,7 +1088,9 @@ def test_merge_with_the_files_keeps_its_gates(
     assert Files(root / files.FOLDER).issue(1).state == "open"
 
 
+@pytest.mark.parametrize("hide_handles", [False, True])
 def test_with_an_origin_the_branch_and_the_base_are_pushed(
+    hide_handles: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1097,16 +1103,25 @@ def test_with_an_origin_the_branch_and_the_base_are_pushed(
     )
     _reviewed_and_accepted(tree, tmp_path, capsys)
 
+    if hide_handles:
+        is_dir = Path.is_dir
+        monkeypatch.setattr(
+            Path, "is_dir", lambda path: path.parent != FD_FOLDER and is_dir(path)
+        )
     assert main(["merge", "1", "--method", "squash"]) == 0
 
     out = capsys.readouterr().out
-    assert "feat-1-trips deleted on origin" in out
     assert (
         git.run(["log", "-1", "--format=%s", "main"], bare).strip()
         == "feat: trips (change request 2)"
     )
-    with pytest.raises(git.GitError):
-        git.run(["rev-parse", "--verify", "refs/heads/feat-1-trips"], bare)
+    if hide_handles or not HAS_HANDLES:
+        assert "not deleted on origin: cannot verify push destination" in out
+        assert git.resolve("refs/heads/feat-1-trips", bare) == git.head(tree)
+    else:
+        assert "feat-1-trips deleted on origin" in out
+        with pytest.raises(git.GitError):
+            git.run(["rev-parse", "--verify", "refs/heads/feat-1-trips"], bare)
 
 
 @pytest.mark.parametrize("method", ["squash", "merge"])
@@ -4144,6 +4159,7 @@ def test_merge_uses_the_fetched_base_even_when_a_local_branch_shadows_it(
     assert host.change_request(request.number).state == "merged"
 
 
+@needs_handles
 def test_cleanup_preserves_new_remote_work(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -4443,7 +4459,7 @@ def test_cleanup_skips_a_worktree_specific_fork(
     assert main(["merge", "1", "--method", "squash"]) == 0
     assert git.resolve("refs/heads/main", bare) == git.head(root)
     assert git.resolve(ref, fork) == tip
-    if spelling == "fork":
+    if spelling == "fork" or not HAS_HANDLES:
         assert "not deleted on origin" in capsys.readouterr().out
     else:
         assert "feat-1-trips deleted on origin" in capsys.readouterr().out
@@ -4475,7 +4491,7 @@ def test_cleanup_respects_git_suffix_fallbacks(
     assert main(["merge", "1", "--method", "squash"]) == 0
     assert git.resolve("refs/heads/main", bare) == git.head(root)
     assert git.resolve(ref, fork) == tip
-    if redirect:
+    if redirect or not HAS_HANDLES:
         assert "not deleted on origin" in capsys.readouterr().out
     else:
         assert "feat-1-trips deleted on origin" in capsys.readouterr().out
@@ -4618,6 +4634,7 @@ def test_cleanup_skips_ambiguous_file_urls(tmp_path: Path, escape: str) -> None:
 
 
 @pytest.mark.parametrize("rewrite", [False, True])
+@needs_handles
 def test_local_cleanup_uses_origin_with_an_explicit_push_url(
     rewrite: bool,
     tmp_path: Path,
@@ -4643,6 +4660,7 @@ def test_local_cleanup_uses_origin_with_an_explicit_push_url(
         git.resolve(tracking, root)
 
 
+@needs_handles
 def test_cleanup_never_rereads_origins_push_urls_for_deletion(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
