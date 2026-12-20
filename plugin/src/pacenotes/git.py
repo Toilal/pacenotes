@@ -327,6 +327,13 @@ def origin_destination(root: Path) -> str:
         return ""
     if len(push) != 1 or not push[0] or push != fetch:
         return ""
+    if push[0].startswith(("git@", "ssh://")):
+        try:
+            custom = run(["config", "--default", "", "--get", "core.sshCommand"], root)
+        except GitError:
+            return ""
+        if custom.strip() or "GIT_SSH" in os.environ or "GIT_SSH_COMMAND" in os.environ:
+            return ""
     return push[0]
 
 
@@ -344,10 +351,13 @@ def hosted_destination(address: str, url: str, suffix: str) -> bool:
     address = address.removesuffix("/")
     if address in (repo, repo + ".git"):
         return True
-    return not port and any(
+    if port or not any(
         address in (url, url + ".git")
         for url in (f"git@{server}:{path}", f"ssh://git@{server}/{path}")
-    )
+    ):
+        return False
+    effective = ssh_config(f"git@{server}")
+    return effective.get("hostname") == server and effective.get("port") == "22"
 
 
 def has_remote(cwd: Path) -> bool:

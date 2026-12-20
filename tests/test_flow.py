@@ -489,6 +489,12 @@ def test_merge_merges_closes_and_cleans_up(
 ) -> None:
     monkeypatch.setattr("time.sleep", lambda _: None)
     _merge_world(fake_gh, fake_git)
+    monkeypatch.delenv("GIT_SSH", raising=False)
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    monkeypatch.setattr(
+        "pacenotes.git.ssh_config", lambda _: {"hostname": "github.com", "port": "22"}
+    )
+    fake_git.on("config", "--default", "", "--get", "core.sshCommand")
     fake_git.on("remote", "get-url", "origin", returns=fetch + "\n")
     fake_git.on("remote", "get-url", "--push", "--all", "origin", returns=push + "\n")
     original = fake_gh.run
