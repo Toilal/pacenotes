@@ -4445,3 +4445,35 @@ def test_cleanup_skips_a_worktree_specific_fork(
         assert "feat-1-trips deleted on origin" in capsys.readouterr().out
         with pytest.raises(git.GitError):
             git.resolve(ref, bare)
+
+
+@pytest.mark.parametrize("redirect", [True, False])
+def test_cleanup_respects_git_suffix_fallbacks(
+    redirect: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, fork = tmp_path / "origin.git", tmp_path / "fork.git"
+    git.run(["clone", "--bare", str(bare), str(fork)], root)
+    shared, alias = tmp_path / "origin", tmp_path / "fork"
+    git.run(["remote", "set-url", "origin", str(shared)], root)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    if redirect:
+        shared.mkdir()
+        alias.symlink_to(shared, target_is_directory=True)
+        git.run(["config", "--worktree", f"url.{alias}.insteadOf", str(shared)], tree)
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, fork)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/main", bare) == git.head(root)
+    assert git.resolve(ref, fork) == tip
+    if redirect:
+        assert "not deleted on origin" in capsys.readouterr().out
+    else:
+        assert "feat-1-trips deleted on origin" in capsys.readouterr().out
+        with pytest.raises(git.GitError):
+            git.resolve(ref, bare)
