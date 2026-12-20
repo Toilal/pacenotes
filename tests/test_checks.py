@@ -182,9 +182,12 @@ def test_watch_reads_checks_beyond_the_latest_hundred_commits(
     ran: bool,
 ) -> None:
     world.checks(9)
-    world.earlier_checks(*([None] * 100), previous="older")
+    world.earlier_checks(*([None] * 100), previous="older", total=102 if ran else 101)
     world.earlier_checks(
-        "SUCCESS" if ran else None, before="older", previous="oldest" if ran else None
+        "SUCCESS" if ran else None,
+        before="older",
+        previous="oldest" if ran else None,
+        total=102 if ran else 101,
     )
     monkeypatch.setattr("time.sleep", lambda _: None)
 
@@ -204,8 +207,8 @@ def test_watch_refuses_incomplete_check_history(
     cursor: str,
 ) -> None:
     world.checks(9)
-    world.earlier_checks(None, previous="older")
-    world.earlier_checks(None, before="older", previous=cursor)
+    world.earlier_checks(None, previous="older", total=3)
+    world.earlier_checks(None, before="older", previous=cursor, total=3)
     monkeypatch.setattr("time.sleep", lambda _: pytest.fail("unexpected wait"))
 
     assert main(["checks", "5", "--watch"]) == 1
@@ -217,6 +220,26 @@ def test_unreadable_history_is_no_proof_that_ci_is_absent(
 ) -> None:
     world.fake.on("pr", "checks", "9", fails="no checks reported")
     world.fake.on("api", "graphql", returns="{")
+
+    assert main(["checks", "5", "--watch"]) == 1
+    assert "check history" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("total", "tip"), [(1325, "tip"), (250, "changed")])
+def test_watch_requires_the_full_commit_count(
+    world: GitHubWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    total: int,
+    tip: str,
+) -> None:
+    world.checks(9)
+    world.earlier_checks(*([None] * 100), previous="older", total=total)
+    world.earlier_checks(
+        *([None] * 100), before="older", previous="oldest", total=total
+    )
+    world.earlier_checks(*([None] * 50), before="oldest", total=total, tip=tip)
+    monkeypatch.setattr("time.sleep", lambda _: None)
 
     assert main(["checks", "5", "--watch"]) == 1
     assert "check history" in capsys.readouterr().err
