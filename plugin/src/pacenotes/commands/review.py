@@ -591,17 +591,18 @@ def _check(
 
 
 def _source(pr: ChangeRequest, root: Path, head: str, *, brief: bool = False) -> str:
-    """A linked request can belong to a different checkout. Only a local
-    source branch identifies the request even before fixes are pushed."""
+    """A branch name alone cannot distinguish two remotes. Files have no
+    published tip. A detached standalone pass needs the exact commit."""
     branch = git.run(["branch", "--show-current"], root).strip()
+    tip = pr.head_commit
     if branch and branch == pr.head:
-        if not pr.from_fork or head == pr.head_commit:
+        if tip is None or head == tip or (tip and git.is_ancestor(tip, root)):
             return branch
-    elif not branch and not brief and head == pr.head_commit:
+    elif not branch and not brief and head == tip:
         return branch
     raise ReviewError(
         f"run the review on the source branch `{pr.head}` of {pr.url}"
-        + (" at the fork's published commit" if pr.from_fork else "")
+        + (f" with its published commit `{tip[:7]}`" if tip else "")
     )
 
 
