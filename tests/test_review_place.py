@@ -400,7 +400,7 @@ def test_a_link_to_the_issue_does_not_authorize_an_unrelated_checkout(
     if source != "another":
         host.pulls[9]["headRefOid"] = "b" * 40
         fake_git.on("merge-base", "--is-ancestor", fails="not an ancestor")
-    args = ["--commit", HEAD] if action == "brief" else []
+    args = ["--commit", f"{BASE}...{HEAD}"] if action == "brief" else []
     assert main(["review", "7", action, _file(tmp_path, []), *args]) == 1
     assert "trips" in capsys.readouterr().err
     assert host.reviews("pull/9") == []
@@ -415,7 +415,7 @@ def test_a_pass_accepts_local_fixes_on_the_source_branch(
     host.pulls[9]["headRefOid"] = "c" * 40
     empty = _file(tmp_path, [])
     assert main(["review", "7", "pass", empty]) == 0
-    assert main(["review", "7", "brief", empty, "--commit", HEAD]) == 0
+    assert main(["review", "7", "brief", empty, "--commit", f"{BASE}...{HEAD}"]) == 0
     [review] = host.reviews("pull/9")
     assert review.passes[0].head == HEAD
     assert review.opened
@@ -491,7 +491,7 @@ def test_a_tracked_review_uses_the_source_repository_and_ref(
     if tracking == "amend":
         fake_git.on("merge-base", "--is-ancestor", fails="amended")
     allowed = tracking in ("amend", "descendant")
-    args = ["--commit", HEAD] if action == "brief" else []
+    args = ["--commit", f"{BASE}...{HEAD}"] if action == "brief" else []
     result = main(["review", "7", action, _file(tmp_path, []), *args])
     assert result == (0 if allowed else 1)
     assert bool(host.reviews("pull/9")) == allowed
@@ -533,7 +533,7 @@ def test_only_a_standalone_pass_accepts_a_detached_published_tip(
 ) -> None:
     fake_git.on("branch", "--show-current", returns="")
     report = _file(tmp_path, [])
-    assert main(["review", "7", "brief", report, "--commit", HEAD]) == 1
+    assert main(["review", "7", "brief", report, "--commit", f"{BASE}...{HEAD}"]) == 1
     assert host.reviews("pull/9") == []
     assert main(["review", "7", "pass", report]) == 0
 
