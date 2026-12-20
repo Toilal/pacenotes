@@ -185,7 +185,7 @@ def test_a_pass_is_written_on_the_pull_request(host: Host, tmp_path: Path) -> No
     empty = _file(tmp_path, [])
 
     assert main(["review", "7", "pass", empty]) == 0
-    assert main(["review", "7", "brief", empty, "--commit", HEAD[:12]]) == 0
+    assert main(["review", "7", "brief", empty, "--commit", f"{BASE}...{HEAD}"]) == 0
 
     [review] = host.reviews("pull/9")
     assert len(review.passes) == 1
@@ -440,7 +440,7 @@ def test_without_a_pull_request_nothing_is_written(
     empty = _file(tmp_path, [])
 
     for action in (
-        ["brief", empty, "--commit", HEAD[:12]],
+        ["brief", empty, "--commit", f"{BASE}...{HEAD}"],
         ["pass", empty],
         ["skip", "F1"],
         ["move"],
@@ -730,7 +730,7 @@ def test_a_shared_review_is_made_against_every_issue(
 ) -> None:
     empty = _file(tmp_path, [])
 
-    assert main(["review", "8", "brief", empty, "--commit", HEAD[:12]]) == 0
+    assert main(["review", "8", "brief", empty, "--commit", f"{BASE}...{HEAD}"]) == 0
 
     out = capsys.readouterr().out
     assert "`trips` of issue #8 and issue #7, in the checkout" in out

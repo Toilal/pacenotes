@@ -247,6 +247,7 @@ def _git(fake_git: FakeGit, branch: str) -> None:
     fake_git.on("remote", "get-url", "origin", returns=f"{URL}.git\n")
     fake_git.on("remote", "-v", returns=f"origin\t{URL}.git (fetch)\n")
     fake_git.on("branch", "--show-current", returns=f"{branch}\n")
+    fake_git.on("merge-base", returns="b" * 40)
     fake_git.on("rev-parse", returns=f"{SHA}\n")
     fake_git.on("worktree", "list", returns=f"worktree {Path.cwd()}\0\0")
 
@@ -295,7 +296,9 @@ def test_an_issue_goes_from_new_to_merge_on_gitlab(
     assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
 
     findings = _write(tmp_path, "native.json", "[]")
-    assert main(["review", "1", "brief", findings, "--commit", SHA]) == 0
+    assert (
+        main(["review", "1", "brief", findings, "--commit", f"{'b' * 40}...{SHA}"]) == 0
+    )
     capsys.readouterr()
     assert main(["review", "1", "--json"]) == 0
     opened = json.loads(capsys.readouterr().out)["opened"]["id"]
