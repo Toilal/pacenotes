@@ -971,7 +971,8 @@ def _reviewed_and_accepted(
     assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
     native = tmp_path / "native.json"
     native.write_text("[]", encoding="utf-8")
-    assert main(["review", "1", "brief", str(native), "--commit", git.head(tree)]) == 0
+    span = f"{git.merge_base('main', tree)}...{git.head(tree)}"
+    assert main(["review", "1", "brief", str(native), "--commit", span]) == 0
     capsys.readouterr()
     assert main(["review", "1", "--json"]) == 0
     opened = json.loads(capsys.readouterr().out)["opened"]["id"]

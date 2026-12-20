@@ -736,9 +736,10 @@ Other details of the actions:
   command that records it, `pass` with the CLI as it was started (`uv run -q --script`
   and the script's path from the plugin). `FILE` is
   what the native review found, as it gave it: a JSON list, `[]` for none; `SHA` is the
-  commit it read, which must be the one the branch is at. `START` is the full SHA
+  full SHA of the commit it read, which must be the one the branch is at. `START` is the full SHA
   the native diff started from. If retargeting the request changes that start, run
-  the review again. Older callers giving only `SHA` check the head alone.
+  the review again. Older callers giving only `SHA` must rerun `review NUMBER` and use the
+  range it prints.
   The pass is saved in the
   comment first: the native findings, numbered `N1`…, the commit and the fixes to check.
   Until its answer is recorded, `review` gives it as the next step, the merge waits,
