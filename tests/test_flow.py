@@ -502,6 +502,8 @@ def test_merge_merges_closes_and_cleans_up(
         "remote.pacenotes-test.url=pacenotes-test:",
         "-c",
         "remote.pacenotes-test.pushurl=pacenotes-test:",
+        "-c",
+        f"url.{fetch}.insteadOf=pacenotes-test:",
     ]
     fake_git.on(*options, "ls-remote", "--get-url", "pacenotes-test", returns=fetch)
     if fetch.startswith("https:"):
