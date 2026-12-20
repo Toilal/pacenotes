@@ -462,7 +462,26 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
 
 
+@pytest.mark.parametrize(
+    ("fetch", "push", "safe"),
+    [
+        ("git@github.com:o/r.git", "git@github.com:o/r.git", True),
+        ("https://github.com/o/r", "https://github.com/o/r", True),
+        ("git@github.com:fork/r.git", "git@github.com:fork/r.git", False),
+        ("https://github.example/o/r", "https://github.example/o/r", False),
+        ("https://github.com/o/r", "https://github.com/fork/r", False),
+        (
+            "https://github.com/o/r",
+            "https://github.com/o/r\nhttps://github.com/fork/r",
+            False,
+        ),
+        ("https://github.com/o/r", "", False),
+    ],
+)
 def test_merge_merges_closes_and_cleans_up(
+    fetch: str,
+    push: str,
+    safe: bool,
     fake_gh: FakeGh,
     fake_git: FakeGit,
     capsys: pytest.CaptureFixture[str],
@@ -470,6 +489,8 @@ def test_merge_merges_closes_and_cleans_up(
 ) -> None:
     monkeypatch.setattr("time.sleep", lambda _: None)
     _merge_world(fake_gh, fake_git)
+    fake_git.on("remote", "get-url", "origin", returns=fetch + "\n")
+    fake_git.on("remote", "get-url", "--push", "--all", "origin", returns=push + "\n")
     original = fake_gh.run
 
     def run(args: Any, repo: Any = None) -> str:
@@ -496,6 +517,10 @@ def test_merge_merges_closes_and_cleans_up(
     assert any(".behind_by" in call for call in fake_gh.calls)
     assert ["pr", "ready", "9"] in fake_gh.calls
     assert _merge_call("--rebase") in fake_gh.calls
+    if not safe:
+        assert not any("--delete" in call for call in fake_git.calls)
+        assert "trips not deleted on origin: cannot verify" in capsys.readouterr().out
+        return
     assert [
         "push",
         "--quiet",

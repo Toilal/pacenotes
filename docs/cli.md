@@ -875,7 +875,10 @@ method), else with the method it allows that the base branch's last 30 commits u
 rebase). It marks the request ready and merges it unless a rule holds it.
 It then checks that each issue it closes is closed and removes its status. Unless the
 host handles deletion or the branch belongs to a fork, Git deletes the source branch
-on origin only if it still points to the exact commit merged by this run. A refused
+on origin only if it still points to the exact commit merged by this run. The single
+push URL must match the fetch URL. On GitHub and GitLab it must also identify the
+request's repository by its web URL or standard Git SSH address. Otherwise cleanup
+leaves the branch in place and explains why. A refused
 deletion is reported without undoing the merge. On a retry of an already merged
 request, the branch is left alone. Cleanup still pulls the main checkout when it is
 on the base branch.
