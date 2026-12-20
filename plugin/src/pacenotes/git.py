@@ -19,8 +19,9 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
+from urllib.parse import unquote
 
 
 class GitError(Exception):
@@ -315,6 +316,58 @@ def ssh_config(alias: str, *args: str, cwd: Path | None = None) -> dict[str, str
             re.M,
         )
     )
+
+
+def local_address(address: str) -> bool:
+    return Path(address).is_absolute() or address.startswith("file:///")
+
+
+def local_repository(address: str, root: Path) -> Path | None:
+    """Resolve local worktrees and bare remotes, including Git's .git fallback."""
+    if address.startswith("file:///"):
+        address = unquote(address.removeprefix("file://"))
+    for name in (address.rstrip("/"), address.rstrip("/") + ".git"):
+        for candidate in (Path(name) / ".git", Path(name)):
+            try:
+                directory = run(
+                    ["rev-parse", "--resolve-git-dir", str(candidate)], root
+                ).rstrip("\n")
+            except GitError:
+                continue
+            return root / directory
+    return None
+
+
+@contextlib.contextmanager
+def cleanup_destination(root: Path) -> Iterator[tuple[str, str]]:
+    """Keep a local repository open from the identity check through deletion.
+    If no stable path to the descriptor exists, leave the branch alone."""
+    address = origin_destination(root)
+    if not local_address(address):
+        yield address, "origin"
+        return
+    directory = local_repository(address, root)
+    if directory is None:
+        yield "", ""
+        return
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+    except OSError:
+        yield "", ""
+        return
+    try:
+        pinned = Path(f"/proc/{os.getpid()}/fd/{fd}")
+        # A local path passed to push can itself be rewritten by Git.
+        try:
+            actual = run(["ls-remote", "--get-url", str(pinned)], root)
+        except GitError:
+            actual = ""
+        if pinned.is_dir() and actual.rstrip("\n") == str(pinned):
+            yield str(pinned), str(pinned)
+        else:
+            yield "", ""
+    finally:
+        os.close(fd)
 
 
 def origin_destination(root: Path) -> str:
