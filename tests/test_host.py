@@ -1225,6 +1225,12 @@ def test_review_source_of_a_fork_on_gitlab(fake_glab: FakeGlab) -> None:
     source = "https://gitlab.example.org/contributor/r"
     fake_glab.on("GET", "projects/12", returns={"web_url": source})
     assert project.source_url(replace(request, from_fork=True)) == source
+    clone = "ssh://git@gitlab.example.org:2222/o/r.git"
+    fake_glab.on("GET", "projects/o%2Fr", returns={"ssh_url_to_repo": clone})
+    assert project.source_url(request, ssh=True) == clone
+    fork = clone.replace("/o/", "/contributor/")
+    fake_glab.on("GET", "projects/12", returns={"ssh_url_to_repo": fork})
+    assert project.source_url(replace(request, from_fork=True), ssh=True) == fork
 
 
 def test_the_repositorys_settings_are_read(world: World) -> None:
