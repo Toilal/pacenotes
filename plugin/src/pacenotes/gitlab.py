@@ -846,10 +846,7 @@ class GitLab:
         path = f"pipelines/{pipeline['id']}"
         jobs = owner._pages(f"{path}/jobs")
         bridges = owner._pages(f"{path}/bridges")
-        if not jobs and not bridges:
-            url = str(pipeline.get("web_url") or "")
-            return [Check("pipeline", _state(pipeline, held=False), url)]
-        return [
+        checks = [
             Check(
                 str(job["name"]),
                 _state(_downstream(job), held and not job.get("downstream_pipeline")),
@@ -857,6 +854,11 @@ class GitLab:
             )
             for job in [*jobs, *bridges]
         ]
+        state = _state(pipeline, held=False)
+        if not checks or (state == FAILED and all(c.state != FAILED for c in checks)):
+            url = str(pipeline.get("web_url") or "")
+            checks.append(Check("pipeline", state, url))
+        return checks
 
 
 class GitLabGroup(GitLab):
