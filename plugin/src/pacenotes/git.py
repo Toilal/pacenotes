@@ -316,6 +316,36 @@ def ssh_config(alias: str, *args: str, cwd: Path | None = None) -> dict[str, str
     )
 
 
+def origin_destination(root: Path) -> str:
+    """The sole push address if shared with fetch. Git expands URL rewrites."""
+    try:
+        fetch = run(["remote", "get-url", "origin"], root).splitlines()
+        push = run(
+            ["remote", "get-url", "--push", "--all", "origin"], root
+        ).splitlines()
+    except GitError:
+        return ""
+    if len(push) != 1 or not push[0] or push != fetch:
+        return ""
+    return push[0]
+
+
+def hosted_destination(address: str, url: str, suffix: str) -> bool:
+    """Match the full repository of a hosted request, including the server."""
+    if not url.endswith(suffix):
+        return False
+    repo = url.removesuffix(suffix)
+    match = re.fullmatch(r"https?://([a-zA-Z0-9.-]+)/([\w.-]+(?:/[\w.-]+)+)", repo)
+    if not match:
+        return False
+    server, path = match.groups()
+    address = address.removesuffix("/")
+    return any(
+        address in (url, url + ".git")
+        for url in (repo, f"git@{server}:{path}", f"ssh://git@{server}/{path}")
+    )
+
+
 def has_remote(cwd: Path) -> bool:
     """Whether the repository has any remote: one not named `origin` still has its
     fetches and pushes tried, and refused by name."""

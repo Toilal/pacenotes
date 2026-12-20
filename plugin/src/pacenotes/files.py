@@ -165,6 +165,7 @@ class Files:
 
     def __init__(self, folder: Path, checkout: Path | None = None) -> None:
         self.folder = folder
+        self._published_to = ""
         self._checked_tips: dict[int, tuple[str, str]] = {}
         self.checkout = checkout or folder.parent.parent
 
@@ -1009,6 +1010,12 @@ class Files:
             return []
         return [issues[n] for n in change.closes if issues[n].state == OPEN]
 
+    def merged_to(self, request: ChangeRequest, address: str) -> bool:
+        # A relative path in the temporary worktree can name a different repo.
+        return address == self._published_to and (
+            Path(address).is_absolute() or bool(re.match(r"^[^/]+:", address))
+        )
+
     def merge(
         self,
         number: int,
@@ -1036,7 +1043,7 @@ class Files:
             subject = self._subject(change, method, head)
             branch = change.branch
             checked = self._checked_tips.get(number)
-            pushed, merged = _merged_by_git(
+            pushed, merged, self._published_to = _merged_by_git(
                 self._root(),
                 change.base,
                 head,
@@ -1396,10 +1403,11 @@ def _merged_by_git(
     body: str,
     number: int,
     checked_base: str | None = None,
-) -> tuple[str, bool]:
+) -> tuple[str, bool, str]:
     """With a remote, merge in isolation so a failed push needs no rollback.
     Publish first, then fast-forward the user's checkout to the exact commit.
-    Return a push refusal if any and whether this call merged the head."""
+    Return a push refusal if any and whether this call merged the head,
+    and the push destination seen by the worktree that published it."""
     there = _checkout_of(root, base)
     made = None
     candidate = None
@@ -1440,7 +1448,7 @@ def _merged_by_git(
                 ["worktree", "add", "--quiet", "--detach", str(candidate), target], root
             )
         elif _holds(there, before, head, number):
-            return "", False
+            return "", False, ""
         else:
             try:
                 _check_offline_merge(there, base, before, head, method)
@@ -1472,8 +1480,9 @@ def _merged_by_git(
                     git.run(["reset", "--merge"], there)
             raise HostError(f"{head} cannot be merged into {base}: {error}") from None
         if not candidate:
-            return "", merged
+            return "", merged, ""
         git.check_publication(there, base, before, attempted)
+        destination = git.origin_destination(candidate)
         refused = ""
         try:
             git.run(
@@ -1486,7 +1495,7 @@ def _merged_by_git(
             if git.branch(there) != base or git.head(there) != before:
                 raise git.GitError("branch or commit changed")
             if refused:
-                return refused, False
+                return refused, False, ""
             git.publish(there, base, before, attempted, candidate)
         except git.GitError as error:
             outcome = (
@@ -1498,7 +1507,7 @@ def _merged_by_git(
                 f"{outcome}, but the checkout changed during the push or cannot "
                 f"be updated: {error}. Inspect it before retrying. Nothing was recorded"
             ) from None
-        return "", merged
+        return "", merged, destination
     except git.GitError as error:
         raise HostError(f"{base} cannot be checked out to merge: {error}") from None
     finally:

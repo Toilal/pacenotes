@@ -258,40 +258,6 @@ def _submit(
     return (pr.head, pr.head_commit) if pr.head_commit else source
 
 
-def _same_origin(host: Host, pr: ChangeRequest, root: Path) -> bool:
-    """Only delete via a single push URL shared with fetch. A lease identifies
-    a commit, which forks share, so also check the request's own repository."""
-    try:
-        fetch = git.run(["remote", "get-url", "origin"], root).splitlines()
-        push = git.run(
-            ["remote", "get-url", "--push", "--all", "origin"], root
-        ).splitlines()
-    except git.GitError:
-        return False
-    if len(push) != 1 or not push[0] or push != fetch:
-        return False
-    # In file mode the merge itself uses origin, including local paths.
-    if host.name == "Files":
-        return True
-    suffix = (
-        f"/pull/{pr.number}"
-        if host.name == "GitHub"
-        else f"/-/merge_requests/{pr.number}"
-    )
-    if not pr.url.endswith(suffix):
-        return False
-    repo = pr.url.removesuffix(suffix)
-    match = re.fullmatch(r"https?://([a-zA-Z0-9.-]+)/([\w.-]+(?:/[\w.-]+)+)", repo)
-    if not match:
-        return False
-    server, path = match.groups()
-    address = push[0].removesuffix("/")
-    return any(
-        address in (url, url + ".git")
-        for url in (repo, f"git@{server}:{path}", f"ssh://git@{server}/{path}")
-    )
-
-
 def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "merge")
     root = Path.cwd()
@@ -370,7 +336,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
         # A retry cannot use the current branch tip as proof of what merged.
         if source is None or source[0] != head:
             print(f"{head} not deleted on origin: merged head unknown")
-        elif not _same_origin(host, pr, root):
+        elif not (address := git.origin_destination(root)) or not host.merged_to(
+            pr, address
+        ):
             print(f"{head} not deleted on origin: cannot verify push destination")
         else:
             ref = f"refs/heads/{head}"
