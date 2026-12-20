@@ -107,9 +107,9 @@ def review_ssh_endpoint(root: Path, alias: str, port: str | None) -> dict[str, s
         if rest:
             return {}
         for option, value in options:
-            if option == "-F":
+            if option == "-F" and value not in ("none", "/dev/null"):
                 return {}
-            if option in ("-p", "-P", "-l") or (
+            if option in ("-p", "-P", "-l", "-F") or (
                 option == "-o"
                 and re.match(r"\s*(hostname|port|tag|user)(?:[=\s]|$)", value, re.I)
             ):
