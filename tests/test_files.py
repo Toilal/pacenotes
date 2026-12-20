@@ -4519,3 +4519,78 @@ def test_cleanup_preserves_a_replacement_repository(
     assert not fork.exists()
     assert git.resolve(ref, address) == tip
     assert "not deleted on origin" in capsys.readouterr().out
+
+
+def test_cleanup_rechecks_the_destination_across_publication(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, staged = tmp_path / "origin.git", tmp_path / "staged.git"
+    git.run(["clone", "--bare", str(bare), str(staged)], root)
+    shared = tmp_path / "origin"
+    git.run(["remote", "set-url", "origin", str(shared)], root)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    git.run(["config", "--worktree", f"url.{bare}.insteadOf", str(shared)], tree)
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, bare)
+    run = git.run
+
+    def install_before_push(args, cwd, **kwargs):
+        if args[0] == "push" and args[-1].endswith(":refs/heads/main"):
+            staged.rename(shared)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", install_before_push)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/main", shared) == git.head(root)
+    assert git.resolve(ref, bare) == tip
+    assert "not deleted on origin" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("during", ["publish", "delete"])
+def test_cleanup_stays_with_the_published_repo(
+    during: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, staged = tmp_path / "origin.git", tmp_path / "staged.git"
+    git.run(["clone", "--bare", str(bare), str(staged)], root)
+    original = tmp_path / "original.git"
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, bare)
+    run = git.run
+
+    def swap(args, cwd, **kwargs):
+        if args[0] != "push" or ("--delete" in args) != (during == "delete"):
+            return run(args, cwd, **kwargs)
+        bare.rename(original)
+        staged.rename(bare)
+        try:
+            return run(args, cwd, **kwargs)
+        finally:
+            bare.rename(staged)
+            original.rename(bare)
+
+    monkeypatch.setattr(git, "run", swap)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    untouched = bare if during == "publish" else staged
+    assert git.resolve(ref, untouched) == tip
+
+
+def test_cleanup_rejects_rewrites_of_a_pinned_path(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    bare = tmp_path / "origin.git"
+    git.run(["init", "--quiet", str(root)], tmp_path)
+    git.run(["init", "--quiet", "--bare", str(bare)], tmp_path)
+    git.run(["remote", "add", "origin", str(bare)], root)
+    git.run(["config", "url.other.insteadOf", "/proc/"], root)
+    with git.cleanup_destination(root) as (address, _):
+        assert not address

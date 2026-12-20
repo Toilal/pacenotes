@@ -26,7 +26,6 @@ from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
 
 from ruamel.yaml import YAML
 
@@ -1395,28 +1394,15 @@ def _merge_by(
 
 
 def _destination(address: str, root: Path) -> str | tuple[int, int]:
-    """Capture the local Git directory identity at publication and again at
-    cleanup. An identical URL can reach a new repository after a rename."""
-    if address.startswith("file:///"):
-        address = unquote(address.removeprefix("file://"))
-    if not Path(address).is_absolute():
-        # A relative path can resolve differently in the temporary checkout.
+    if not git.local_address(address):
         return address if re.match(r"^[^/]+:", address) else ""
-    # Git accepts worktrees and bare repositories and can append .git.
-    # An empty directory matching the URL is not the repository's identity.
-    for name in (address.rstrip("/"), address.rstrip("/") + ".git"):
-        for candidate in (Path(name) / ".git", Path(name)):
-            try:
-                directory = git.run(
-                    ["rev-parse", "--resolve-git-dir", str(candidate)], root
-                ).rstrip("\n")
-            except git.GitError:
-                continue
-            try:
-                info = (root / directory).stat()
-            except OSError:
-                return ""
+    directory = git.local_repository(address, root)
+    if directory is not None:
+        try:
+            info = directory.stat()
             return info.st_dev, info.st_ino
+        except OSError:
+            pass
     return ""
 
 
@@ -1508,7 +1494,8 @@ def _merged_by_git(
         if not candidate:
             return "", merged, ""
         git.check_publication(there, base, before, attempted)
-        destination = _destination(git.origin_destination(candidate), candidate)
+        address = git.origin_destination(candidate)
+        destination = _destination(address, candidate)
         refused = ""
         try:
             git.run(
@@ -1522,6 +1509,26 @@ def _merged_by_git(
                 raise git.GitError("branch or commit changed")
             if refused:
                 return refused, False, ""
+            # Git resolves the remote when pushing. A replacement during
+            # publication makes the earlier identity unsafe for cleanup.
+            if destination and destination != _destination(
+                git.origin_destination(candidate), candidate
+            ):
+                destination = ""
+            if destination and git.local_address(address):
+                # If a replacement was present only during the push, the
+                # original directory may still have the same identity.
+                try:
+                    ref = f"refs/heads/{base}"
+                    if (
+                        git.run(
+                            ["ls-remote", "--refs", "origin", ref], candidate
+                        ).strip()
+                        != f"{attempted}\t{ref}"
+                    ):
+                        destination = ""
+                except git.GitError:
+                    destination = ""
             git.publish(there, base, before, attempted, candidate)
         except git.GitError as error:
             outcome = (
