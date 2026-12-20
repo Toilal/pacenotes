@@ -1058,6 +1058,8 @@ def _world(
             "url": f"{REPO}/pull/9",
             "state": "OPEN",
             "mergedAt": None,
+            "headRefName": "trips",
+            "headRefOid": HEAD,
             "comments": list(comments),
         },
     )

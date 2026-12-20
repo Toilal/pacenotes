@@ -590,6 +590,21 @@ def _check(
     )
 
 
+def _source(pr: ChangeRequest, root: Path, head: str, *, brief: bool = False) -> str:
+    """A linked request can belong to a different checkout. Only a local
+    source branch identifies the request even before fixes are pushed."""
+    branch = git.run(["branch", "--show-current"], root).strip()
+    if branch and branch == pr.head:
+        if not pr.from_fork or head == pr.head_commit:
+            return branch
+    elif not branch and not brief and head == pr.head_commit:
+        return branch
+    raise ReviewError(
+        f"run the review on the source branch `{pr.head}` of {pr.url}"
+        + (" at the fork's published commit" if pr.from_fork else "")
+    )
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, action = args.number, args.repo, args.action
     check(for_checkout(repo), args.assistant, *MODEL_KEYS)
@@ -640,7 +655,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
                     f"the review range changed: run the native review again, "
                     f"`pacenotes review {number}` gives its args"
                 )
-            branch = git.branch(root)
+            branch = _source(pr, root, head, brief=True)
             review.open_pass(head, base, start, data, branch=branch, extra=args.extra)
             print(_saved(number, review, item, pr, repo, host), file=sys.stderr)
         elif args.extra or args.commit:
@@ -686,6 +701,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         data = loads(text)
         base, head = ("", "") if review.opened else _to_review(host, root, pr)
         at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
+        if not review.opened:
+            _source(pr, root, head)
         review.record(head, base, at, data)
     elif action == "fix":
         if args.same_as:
