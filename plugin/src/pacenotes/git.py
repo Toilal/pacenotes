@@ -41,6 +41,7 @@ def run(
     cwd: Path,
     *,
     missing_ok: bool = False,
+    strict: bool = False,
     hooks: bool = True,
     index: Path | None = None,
     env: Mapping[str, str] | None = None,
@@ -55,7 +56,7 @@ def run(
         env=env,
         capture_output=True,
         encoding="utf-8",
-        errors="replace",
+        errors="strict" if strict else "replace",
         check=False,
     )
     if missing_ok and done.returncode == 1 and not done.stderr and not done.stdout:
@@ -337,11 +338,15 @@ def local_repository(address: str, root: Path) -> Path | None:
         for candidate in (Path(name) / ".git", Path(name)):
             try:
                 directory = run(
-                    ["rev-parse", "--resolve-git-dir", str(candidate)], root
-                ).rstrip("\n")
+                    ["rev-parse", "--resolve-git-dir", str(candidate)],
+                    root,
+                    strict=True,
+                ).splitlines()
+            except UnicodeDecodeError:
+                return None
             except GitError:
                 continue
-            return root / directory
+            return root / directory[0] if len(directory) == 1 and directory[0] else None
     return None
 
 
@@ -437,11 +442,12 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
 def origin_destination(root: Path) -> str:
     """The sole push address if shared with fetch. Git expands URL rewrites."""
     try:
-        fetch = run(["remote", "get-url", "origin"], root).splitlines()
+        # A replacement character could name a different repository.
+        fetch = run(["remote", "get-url", "origin"], root, strict=True).splitlines()
         push = run(
-            ["remote", "get-url", "--push", "--all", "origin"], root
+            ["remote", "get-url", "--push", "--all", "origin"], root, strict=True
         ).splitlines()
-    except GitError:
+    except (GitError, UnicodeDecodeError):
         return ""
     if len(push) != 1 or not push[0] or push != fetch:
         return ""
