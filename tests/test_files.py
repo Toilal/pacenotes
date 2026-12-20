@@ -4713,3 +4713,18 @@ def test_cleanup_checks_the_published_base_for_network_remotes(
     assert git.resolve("refs/heads/main", bare) != git.head(root)
     assert deletions == []
     assert "cannot verify push destination" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("as_url", [False, True])
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\u0085", "\v", "\r"])
+def test_cleanup_keeps_unicode_separators_in_a_local_path(
+    tmp_path: Path, as_url: bool, separator: str
+) -> None:
+    root = tmp_path / "project"
+    bare = tmp_path / f"archive{separator}transit.git"
+    git.run(["init", "--quiet", str(root)], tmp_path)
+    git.run(["init", "--quiet", "--bare", str(bare)], tmp_path)
+    address = bare.as_uri() if as_url else str(bare)
+    git.run(["remote", "add", "origin", address], root)
+    assert git.origin_destination(root) == address
+    assert git.local_repository(address, root) == bare

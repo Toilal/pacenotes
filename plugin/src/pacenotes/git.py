@@ -50,13 +50,22 @@ def run(
     if index:
         env = {**(os.environ if env is None else env), "GIT_INDEX_FILE": str(index)}
     options = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
+    command = ["git", *options, *args]
+    if strict:
+        # Preserve CR and CRLF in paths. Text mode normalizes both to LF.
+        raw = subprocess.run(
+            command, cwd=cwd, env=env, capture_output=True, check=False
+        )
+        if raw.returncode:
+            raise GitError(raw.stderr.decode("utf-8", errors="replace").strip())
+        return raw.stdout.decode("utf-8")
     done = subprocess.run(
-        ["git", *options, *args],
+        command,
         cwd=cwd,
         env=env,
         capture_output=True,
         encoding="utf-8",
-        errors="strict" if strict else "replace",
+        errors="replace",
         check=False,
     )
     if missing_ok and done.returncode == 1 and not done.stderr and not done.stdout:
@@ -324,6 +333,12 @@ def local_address(address: str) -> bool:
     return Path(address).is_absolute() or address.startswith("file:///")
 
 
+def _address(output: str) -> str:
+    """Git separates URLs with LF. Other line separators are path characters."""
+    value = output.removesuffix("\n")
+    return "" if "\n" in value else value
+
+
 def local_repository(address: str, root: Path) -> Path | None:
     """Resolve local worktrees and bare remotes, including Git's .git fallback."""
     if address.startswith("file:///"):
@@ -337,16 +352,18 @@ def local_repository(address: str, root: Path) -> Path | None:
     for name in (address.rstrip("/"), address.rstrip("/") + ".git"):
         for candidate in (Path(name) / ".git", Path(name)):
             try:
-                directory = run(
-                    ["rev-parse", "--resolve-git-dir", str(candidate)],
-                    root,
-                    strict=True,
-                ).splitlines()
+                directory = _address(
+                    run(
+                        ["rev-parse", "--resolve-git-dir", str(candidate)],
+                        root,
+                        strict=True,
+                    )
+                )
             except UnicodeDecodeError:
                 return None
             except GitError:
                 continue
-            return root / directory[0] if len(directory) == 1 and directory[0] else None
+            return root / directory if directory else None
     return None
 
 
@@ -412,9 +429,10 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
         env[f"GIT_CONFIG_VALUE_{index}"] = alias
     else:
         options.extend(["-c", f"url.{address}.insteadOf={alias}"])
-    if run([*options, "ls-remote", "--get-url", name], root, env=env).splitlines() != [
-        address
-    ]:
+    if (
+        _address(run([*options, "ls-remote", "--get-url", name], root, env=env))
+        != address
+    ):
         raise GitError("cannot verify push destination")
     if address.startswith(("http://", "https://")):
         options.extend(["-c", "http.followRedirects=false"])
@@ -443,13 +461,13 @@ def origin_destination(root: Path) -> str:
     """The sole push address if shared with fetch. Git expands URL rewrites."""
     try:
         # A replacement character could name a different repository.
-        fetch = run(["remote", "get-url", "origin"], root, strict=True).splitlines()
-        push = run(
-            ["remote", "get-url", "--push", "--all", "origin"], root, strict=True
-        ).splitlines()
+        fetch = _address(run(["remote", "get-url", "origin"], root, strict=True))
+        address = _address(
+            run(["remote", "get-url", "--push", "--all", "origin"], root, strict=True)
+        )
     except (GitError, UnicodeDecodeError):
         return ""
-    if len(push) != 1 or not push[0] or push != fetch:
+    if not address or address != fetch:
         return ""
     # Git config alone honors GIT_CONFIG. It might hide a worktree's overrides.
     if "GIT_CONFIG" in os.environ:
@@ -460,7 +478,6 @@ def origin_destination(root: Path) -> str:
         return ""
     if keys & {"remote.origin.vcs", "remote.origin.receivepack"}:
         return ""
-    address = push[0]
     if Path(address).is_absolute() or address.startswith("file:///"):
         return address
     if address.startswith(("https://", "http://")):
