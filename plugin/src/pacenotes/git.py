@@ -345,33 +345,40 @@ def local_repository(address: str, root: Path) -> Path | None:
 
 
 @contextlib.contextmanager
-def cleanup_destination(root: Path) -> Iterator[tuple[str, str]]:
+def cleanup_destination(root: Path) -> Iterator[tuple[str, list[str]]]:
     """Keep a local repository open from the identity check through deletion.
     If no stable path to the descriptor exists, leave the branch alone."""
     address = origin_destination(root)
     if not local_address(address):
-        yield address, "origin"
+        yield address, []
         return
     directory = local_repository(address, root)
     if directory is None:
-        yield "", ""
+        yield "", []
         return
     try:
         fd = os.open(directory, os.O_RDONLY)
     except OSError:
-        yield "", ""
+        yield "", []
         return
     try:
         pinned = Path(f"/proc/{os.getpid()}/fd/{fd}")
-        # A local path passed to push can itself be rewritten by Git.
+        # Keep origin's fetch refspecs so Git updates the tracking ref.
+        # An explicit push URL also prevents pushInsteadOf rewrites.
+        options = ["-c", f"remote.origin.pushurl={pinned}"]
+        query = ["remote", "get-url", "--push", "--all", "origin"]
         try:
-            actual = run(["ls-remote", "--get-url", str(pinned)], root)
+            actual = run([*options, *query], root).splitlines()
+            if len(actual) > 1:
+                # Reset an existing push URL only if Git supports the reset.
+                options = ["-c", "remote.origin.pushurl=", *options]
+                actual = run([*options, *query], root).splitlines()
         except GitError:
-            actual = ""
-        if pinned.is_dir() and actual.rstrip("\n") == str(pinned):
-            yield str(pinned), str(pinned)
+            actual = []
+        if pinned.is_dir() and actual == [str(pinned)]:
+            yield str(pinned), options
         else:
-            yield "", ""
+            yield "", []
     finally:
         os.close(fd)
 

@@ -4157,7 +4157,7 @@ def test_cleanup_preserves_new_remote_work(
 
     def advance(args, cwd, **kwargs):
         nonlocal newer
-        if args[0] == "push" and "--delete" in args:
+        if "push" in args and "--delete" in args:
             run(["commit", "--allow-empty", "-m", "new work"], tree)
             newer = git.head(tree)
             run(["push", "origin", ref], tree)
@@ -4569,7 +4569,7 @@ def test_cleanup_stays_with_the_published_repo(
     run = git.run
 
     def swap(args, cwd, **kwargs):
-        if args[0] != "push" or ("--delete" in args) != (during == "delete"):
+        if "push" not in args or ("--delete" in args) != (during == "delete"):
             return run(args, cwd, **kwargs)
         bare.rename(original)
         staged.rename(bare)
@@ -4606,3 +4606,25 @@ def test_cleanup_skips_ambiguous_file_urls(tmp_path: Path, escape: str) -> None:
     assert files._destination(replacement.as_uri(), tmp_path) == files._destination(
         str(replacement), tmp_path
     )
+
+
+@pytest.mark.parametrize("rewrite", [False, True])
+def test_local_cleanup_uses_origin_with_an_explicit_push_url(
+    rewrite: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    if rewrite:
+        git.run(["config", f"url.{tmp_path}/other/.pushInsteadOf", "/proc/"], root)
+    bare = tmp_path / "origin.git"
+    tracking = "refs/remotes/origin/feat-1-trips"
+    assert git.resolve(tracking, root) == git.head(tree)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    with pytest.raises(git.GitError):
+        git.resolve("refs/heads/feat-1-trips", bare)
+    with pytest.raises(git.GitError):
+        git.resolve(tracking, root)
