@@ -1100,12 +1100,31 @@ def test_review_uses_the_request_target(
 
     report = tmp_path / "report.json"
     report.write_text("[]")
-    args = AT if action == "brief" else []
+    args = ["--commit", f"{NEXT}...{HEAD[:12]}"] if action == "brief" else []
     assert main(["review", "7", action, str(report), *args]) == 0
     saved = of_comment(fake_gh.body_files[0])
     entry = saved.opened if action == "brief" else saved.passes[0]
     assert entry is not None
     assert entry.base == NEXT
+
+
+def test_retargeting_cannot_extend_the_native_review(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _world(fake_gh, fake_git)
+    assert main(["review", "7"]) == 0
+    assert f"--commit {BASE}...{HEAD[:12]}" in capsys.readouterr().out
+    _world(fake_gh, fake_git, target="release")
+    fake_git.on("merge-base", returns=NEXT)
+    report = tmp_path / "report.json"
+    report.write_text("[]")
+    cmd = ["review", "7", "brief", str(report), "--commit"]
+    assert main([*cmd, f"{BASE}...{HEAD[:12]}"]) == 1
+    assert "review range changed" in capsys.readouterr().err
+    assert fake_gh.body_files == []
 
 
 def test_review_without_a_request_uses_the_default_branch(
@@ -1133,7 +1152,7 @@ def test_review_starts_with_the_native_review_of_the_branch(
     assert "#7 review: Not reviewed yet." in out
     options = "--include-nits --include-pre-existing"
     assert f'`code-review` skill, args "{level} {options} {BASE}...{HEAD}"\n' in out
-    brief = f"`pacenotes review 7 brief FILE --commit {HEAD[:12]}`"
+    brief = f"`pacenotes review 7 brief FILE --commit {BASE}...{HEAD[:12]}`"
     assert out.index("code-review") < out.index(brief)
     assert out.index("brief FILE") < out.index("that reviewer records its answer")
     refspec = "+refs/heads/develop:refs/remotes/origin/develop"
@@ -1175,6 +1194,7 @@ def test_the_native_review_reads_what_the_last_pass_has_not(
     out = capsys.readouterr().out
     assert "next: pass 2 of 5 at most:\n" in out
     assert f'args "medium {start}...{HEAD}"\n' in out
+    assert f"--commit {start}...{HEAD[:12]}" in out
 
 
 def test_the_next_pass_waits_for_the_changes_to_be_committed(
@@ -1215,7 +1235,7 @@ def test_at_the_limit_the_user_is_given_the_ways_on(
     assert "**Stopped, the user decides: F1** ·" in render(review, ADDRESSES)
     assert "`pacenotes review 7 dismiss ID --reason WHY`" in out
     assert "`pacenotes merge 7 --force`" in out
-    brief = f"`pacenotes review 7 brief FILE --commit {HEAD[:12]} --extra`"
+    brief = f"`pacenotes review 7 brief FILE --commit {BASE}...{HEAD[:12]} --extra`"
     assert brief in out
     fake_git.on("status", returns=" M src/a.py\n")
     assert main(["review", "7"]) == 0
