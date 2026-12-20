@@ -422,6 +422,17 @@ def test_a_pass_accepts_local_fixes_on_the_source_branch(
     assert review.opened.head == HEAD
 
 
+def _merge_refs(fake_git: FakeGit, *refs: str) -> None:
+    key = "branch.trips.merge"
+    fake_git.on(
+        "config",
+        "--null",
+        "--get-all",
+        key,
+        returns="\0".join((*refs, "")),
+    )
+
+
 @pytest.mark.parametrize("fork", [True, False])
 @pytest.mark.parametrize("action", ["brief", "pass"])
 @pytest.mark.parametrize(
@@ -461,10 +472,7 @@ def test_a_tracked_review_uses_the_source_repository_and_ref(
     ref = "elsewhere" if tracking == "other-ref" else "trips"
     config = ("config", "--default", "", "--get")
     fake_git.on(*config, "branch.trips.remote", returns=remote)
-    fake_git.on(*config, "branch.trips.merge", returns=f"refs/heads/{ref}")
-    fake_git.on(
-        "config", "--get-all", "branch.trips.merge", returns=f"refs/heads/{ref}"
-    )
+    _merge_refs(fake_git, f"refs/heads/{ref}")
     if tracking == "restricted":
         fake_git.on("for-each-ref", returns=" ")
     repo = "contributor/r" if remote == "fork" else "o/r"
@@ -495,7 +503,7 @@ def test_a_fetch_remote_alone_does_not_make_an_upstream(
 ) -> None:
     config = ("config", "--default", "", "--get")
     if kind == "missing-remote":
-        fake_git.on(*config, "branch.trips.merge", returns="refs/heads/trips")
+        _merge_refs(fake_git, "refs/heads/trips")
     else:
         fake_git.on(*config, "branch.trips.remote", returns="origin")
     if kind in ("descendant", "unrelated"):
@@ -506,20 +514,15 @@ def test_a_fetch_remote_alone_does_not_make_an_upstream(
     assert main(["review", "7", "pass", _file(tmp_path, [])]) == expected
 
 
-@pytest.mark.parametrize("first", ["trips", "other"])
+@pytest.mark.parametrize("first", ["trips", "other", ""])
+@pytest.mark.parametrize("last", ["trips", "other", ""])
 def test_only_the_first_merge_ref_names_the_upstream(
-    host: Host, fake_git: FakeGit, tmp_path: Path, first: str
+    host: Host, fake_git: FakeGit, tmp_path: Path, first: str, last: str
 ) -> None:
     config = ("config", "--default", "", "--get")
-    last = "other" if first == "trips" else "trips"
+    refs = [f"refs/heads/{name}" if name else "" for name in (first, last)]
     fake_git.on(*config, "branch.trips.remote", returns="origin")
-    fake_git.on(*config, "branch.trips.merge", returns=f"refs/heads/{last}")
-    fake_git.on(
-        "config",
-        "--get-all",
-        "branch.trips.merge",
-        returns=f"refs/heads/{first}\nrefs/heads/{last}\n",
-    )
+    _merge_refs(fake_git, *refs)
     fake_git.on("remote", "get-url", "origin", returns=REPO)
     expected = 0 if first == "trips" else 1
     assert main(["review", "7", "pass", _file(tmp_path, [])]) == expected
