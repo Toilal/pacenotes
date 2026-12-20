@@ -1036,6 +1036,7 @@ def _world(
     size: str = "size:M",
     body: str = "",
     target: str = "develop",
+    tip: str = HEAD,
 ) -> None:
     behind(fake_gh, 0)
     fake_gh.on(
@@ -1059,7 +1060,7 @@ def _world(
             "state": "OPEN",
             "mergedAt": None,
             "headRefName": "trips",
-            "headRefOid": HEAD,
+            "headRefOid": tip,
             "comments": list(comments),
         },
     )
@@ -1137,8 +1138,8 @@ def test_a_sha256_brief_requires_both_full_commit_ids(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _world(fake_gh, fake_git)
     start, head = "b" * 64, "a" * 64
+    _world(fake_gh, fake_git, tip=head)
     fake_git.on("merge-base", returns=start)
     fake_git.on("rev-parse", "HEAD", returns=head)
     assert main(["review", "7"]) == 0

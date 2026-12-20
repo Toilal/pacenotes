@@ -959,7 +959,7 @@ def test_a_files_review_refuses_another_branch(
     report = tmp_path / "review.json"
     report.write_text("[]")
     for action in (
-        ["brief", str(report), "--commit", git.head(tree)],
+        ["brief", str(report), "--commit", f"{git.head(root)}...{git.head(tree)}"],
         ["pass", str(report)],
     ):
         assert main(["review", "1", *action]) == 1
