@@ -172,3 +172,51 @@ def test_a_ci_that_never_reports_on_the_last_commit_is_not_green(
 
     assert len(waited) == checks.FIRST_TRIES - 1
     assert capsys.readouterr().out == "PR #9: no check on its last commit yet\n"
+
+
+@pytest.mark.parametrize("ran", [True, False])
+def test_watch_reads_checks_beyond_the_latest_hundred_commits(
+    world: GitHubWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    ran: bool,
+) -> None:
+    world.checks(9)
+    world.earlier_checks(*([None] * 100), previous="older")
+    world.earlier_checks(
+        "SUCCESS" if ran else None, before="older", previous="oldest" if ran else None
+    )
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    assert main(["checks", "5", "--watch"]) == int(ran)
+    assert ("runs none" in capsys.readouterr().out) is not ran
+    pages = [call for call in world.fake.calls if call[:2] == ["api", "graphql"]]
+    assert len(pages) == 2 * checks.FIRST_TRIES
+    assert "before=older" in pages[1]
+    assert "before:$before" in pages[0][3]
+
+
+@pytest.mark.parametrize("cursor", ["", "older"])
+def test_watch_refuses_incomplete_check_history(
+    world: GitHubWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    cursor: str,
+) -> None:
+    world.checks(9)
+    world.earlier_checks(None, previous="older")
+    world.earlier_checks(None, before="older", previous=cursor)
+    monkeypatch.setattr("time.sleep", lambda _: pytest.fail("unexpected wait"))
+
+    assert main(["checks", "5", "--watch"]) == 1
+    assert "check history" in capsys.readouterr().err
+
+
+def test_unreadable_history_is_no_proof_that_ci_is_absent(
+    world: GitHubWorld, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.fake.on("pr", "checks", "9", fails="no checks reported")
+    world.fake.on("api", "graphql", returns="{")
+
+    assert main(["checks", "5", "--watch"]) == 1
+    assert "check history" in capsys.readouterr().err
