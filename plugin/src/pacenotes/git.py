@@ -435,9 +435,10 @@ def commits(start: str | None, end: str, cwd: Path) -> list[tuple[str, str]]:
     ]
 
 
-def oldest_including_boundary(start: str, end: str, cwd: Path) -> int:
-    """Earliest commit time in a nonempty range or among its excluded parents."""
-    listed = run(["rev-list", "--timestamp", "--boundary", f"{start}..{end}"], cwd)
+def oldest_in_range(start: str, end: str, cwd: Path, *, boundary: bool) -> int:
+    """Earliest commit time in the range, optionally including excluded parents."""
+    options = ["--boundary"] if boundary else []
+    listed = run(["rev-list", "--timestamp", *options, f"{start}..{end}"], cwd)
     return min(int(line.split()[0]) for line in listed.splitlines())
 
 

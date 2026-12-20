@@ -87,16 +87,22 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
     divergent = shipped.start is not None and not git.holds(
         shipped.end, shipped.start, root
     )
-    if divergent and shipped.start:
-        if git.run(["rev-parse", "--is-shallow-repository"], root).strip() == "true":
+    if shipped.start:
+        if (
+            divergent
+            and git.run(["rev-parse", "--is-shallow-repository"], root).strip()
+            == "true"
+        ):
             raise HostError(
                 "Cannot compare divergent branches in a shallow checkout. "
                 "Fetch the full history and retry prerelease."
             )
-        # Even the merge base can be newer than an unreleased request when
-        # both branches picked up a later hotfix. Cover every path into the
-        # range and never narrow the original search on skewed clocks.
-        oldest = git.oldest_including_boundary(shipped.start, shipped.end, root)
+        # A release commit can postdate shipped work even after the
+        # release branch has merged back. For divergent branches keep
+        # the wider search across every shared boundary, as before.
+        oldest = git.oldest_in_range(
+            shipped.start, shipped.end, root, boundary=divergent
+        )
         search_from = min(started, datetime.fromtimestamp(oldest, UTC))
     found = host.merged_into(
         shipped.base, search_from.astimezone(UTC).date().isoformat()

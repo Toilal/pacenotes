@@ -535,11 +535,13 @@ def test_github_search_limit_prevents_a_partial_report(
         )
 
 
+@pytest.mark.parametrize("merged_back", [False, True])
 def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     fake_gh: FakeGh,
     capsys: pytest.CaptureFixture[str],
+    merged_back: bool,
 ) -> None:
     root = _repository(tmp_path, monkeypatch, fake_gh)
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T12:00:00Z")
@@ -549,6 +551,10 @@ def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
     git.run(["switch", "-c", "main", shared], root)
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-03T12:00:00Z")
     released = _commit(root, "release only")
+    if merged_back:
+        git.run(["switch", "develop"], root)
+        monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-04T12:00:00Z")
+        git.run([*AUTHOR, "merge", "-s", "ours", "-m", "back", "main"], root)
     fake_gh.on(
         "pr",
         "list",
@@ -557,25 +563,30 @@ def test_a_release_only_commit_does_not_hide_earlier_merges_on_develop(
         "--state",
         "merged",
         "--search",
-        "merged:>=2026-01-01",
+        "merged:>=2026-01-02" if merged_back else "merged:>=2026-01-01",
         returns=[
             _pull(8, shared, [6], "2026-01-01T12:01:00Z"),
             _pull(9, inside, [7], "2026-01-02T12:00:00Z"),
             _pull(11, released, [], "2026-01-03T12:00:00Z"),
+            _pull(12, "", [], "2026-01-02T18:00:00Z"),
         ],
     )
-    _issue(fake_gh, 7)
+    _issue(fake_gh, 7, Criterion("AC-1", "When a, then b.", DEFERRED, "after release"))
 
     found = _shipped(capsys, "--since", "main")
 
     assert found["start"] == released
-    assert f"{released}...{inside}" in str(found["native_review"])
-    assert _subjects(found) == ["on develop"]
+    end = git.head(root) if merged_back else inside
+    assert f"{released}...{end}" in str(found["native_review"])
+    assert _subjects(found) == (
+        ["back", "on develop"] if merged_back else ["on develop"]
+    )
     requests, issues = found["change_requests"], found["issues"]
     assert isinstance(requests, list)
     assert isinstance(issues, list)
     assert [r["number"] for r in requests] == [9]
     assert [i["number"] for i in issues] == [7]
+    assert issues[0]["criteria"][0]["status"] == DEFERRED
 
 
 def _shared_hotfix(
