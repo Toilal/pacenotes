@@ -388,11 +388,31 @@ class GitHubWorld:
         self.earlier_checks("SUCCESS", None)
 
     def earlier_checks(
-        self, *rollups: str | None, before: str = "", previous: str | None = None
+        self,
+        *rollups: str | None,
+        before: str = "",
+        previous: str | None = None,
+        total: int | None = None,
+        tip: str = "tip",
     ) -> None:
-        nodes = [{"commit": {"statusCheckRollup": r and {"state": r}}} for r in rollups]
+        nodes = [
+            {
+                "commit": {
+                    "oid": f"{before}-{n}",
+                    "statusCheckRollup": r and {"state": r},
+                }
+            }
+            for n, r in enumerate(rollups)
+        ]
         info = {"hasPreviousPage": previous is not None, "startCursor": previous}
-        pull = {"commits": {"nodes": nodes, "pageInfo": info}}
+        pull = {
+            "headRefOid": tip,
+            "commits": {
+                "nodes": nodes,
+                "pageInfo": info,
+                "totalCount": len(nodes) if total is None else total,
+            },
+        }
         query = ["api", "graphql", "-f", f"query={github.EARLIER_CHECKS}"]
         if before:
             query += ["-f", f"before={before}"]

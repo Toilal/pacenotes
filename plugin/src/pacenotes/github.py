@@ -81,8 +81,9 @@ MERGE_TEXT = (
 )
 EARLIER_CHECKS = (
     "query($owner:String!,$name:String!,$number:Int!,$before:String){repository(owner:$owner,"
-    "name:$name){pullRequest(number:$number){commits(last:100,before:$before){"
-    "pageInfo{hasPreviousPage startCursor} nodes{commit{"
+    "name:$name){pullRequest(number:$number){headRefOid "
+    "commits(last:100,before:$before){"
+    "totalCount pageInfo{hasPreviousPage startCursor} nodes{commit{oid "
     "statusCheckRollup{state}}}}}}}"
 )
 CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
@@ -780,13 +781,16 @@ class GitHub:
         ]
         before: list[str] = []
         seen: set[str] = set()
+        commits: set[str] = set()
+        snapshot: tuple[str, int] | None = None
         incomplete = f"cannot read the full check history of PR #{number}"
         while True:
             try:
                 answer = gh.run_json([*args, *before, *fields])
                 if answer.get("errors"):
                     raise HostError(incomplete)
-                page = answer["data"]["repository"]["pullRequest"]["commits"]
+                pull = answer["data"]["repository"]["pullRequest"]
+                page = pull["commits"]
                 nodes = page["nodes"]
                 if not isinstance(nodes, list) or not nodes:
                     raise HostError(incomplete)
@@ -794,8 +798,24 @@ class GitHub:
                     node["commit"]["statusCheckRollup"] is not None for node in nodes
                 ):
                     return True
+                # GitHub can end the connection before totalCount commits.
+                # Only a complete snapshot proves the absence of earlier CI.
+                tip, total = pull["headRefOid"], page["totalCount"]
+                if not isinstance(tip, str) or not tip or type(total) is not int:
+                    raise HostError(incomplete)
+                if snapshot is None:
+                    snapshot = tip, total
+                elif snapshot != (tip, total):
+                    raise HostError(incomplete)
+                for node in nodes:
+                    oid = node["commit"]["oid"]
+                    if not isinstance(oid, str) or not oid or oid in commits:
+                        raise HostError(incomplete)
+                    commits.add(oid)
                 info = page["pageInfo"]
                 if info["hasPreviousPage"] is False:
+                    if len(commits) != total:
+                        raise HostError(incomplete)
                     return False
                 cursor = info["startCursor"]
                 if (
