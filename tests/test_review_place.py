@@ -486,6 +486,23 @@ def test_a_tracked_review_uses_the_source_repository_and_ref(
     assert bool(host.reviews("pull/9")) == allowed
 
 
+@pytest.mark.parametrize("kind", ["tip", "descendant", "unrelated", "missing-remote"])
+def test_a_fetch_remote_alone_does_not_make_an_upstream(
+    host: Host, fake_git: FakeGit, tmp_path: Path, kind: str
+) -> None:
+    config = ("config", "--default", "", "--get")
+    if kind == "missing-remote":
+        fake_git.on(*config, "branch.trips.merge", returns="refs/heads/trips")
+    else:
+        fake_git.on(*config, "branch.trips.remote", returns="origin")
+    if kind in ("descendant", "unrelated"):
+        host.pulls[9]["headRefOid"] = "c" * 40
+    if kind == "unrelated":
+        fake_git.on("merge-base", "--is-ancestor", fails="unrelated")
+    expected = 0 if kind in ("tip", "descendant") else 1
+    assert main(["review", "7", "pass", _file(tmp_path, [])]) == expected
+
+
 def test_only_a_standalone_pass_accepts_a_detached_published_tip(
     host: Host, fake_git: FakeGit, tmp_path: Path
 ) -> None:
