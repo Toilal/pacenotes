@@ -421,6 +421,17 @@ def test_a_pass_accepts_local_fixes_on_the_source_branch(
     assert review.opened.head == HEAD
 
 
+def test_review_does_not_prescribe_a_pass_on_an_unrelated_branch(
+    host: Host, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.on("branch", "--show-current", returns="another")
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "source branch `trips`" in out
+    assert "code-review" not in out
+    assert "brief FILE" not in out
+
+
 def test_a_forks_branch_of_the_same_name_is_another_one(
     host: Host, tmp_path: Path
 ) -> None:
