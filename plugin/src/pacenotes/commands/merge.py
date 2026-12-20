@@ -215,6 +215,12 @@ def _submit(
         current = host.change_request(number)
         if current.head_commit != pr.head_commit:
             raise HostError("head changed, check the branch and run merge again")
+        if current.base != pr.base:
+            raise HostError("target changed, check the base and run merge again")
+        if set(current.closes) != set(pr.closes):
+            raise HostError(
+                "closing issues changed, check the issues and run merge again"
+            )
         mark_ready = current.draft
 
     name = host.words.of(number)
