@@ -1515,9 +1515,9 @@ def _merged_by_git(
                 git.origin_destination(candidate), candidate
             ):
                 destination = ""
-            if destination and git.local_address(address):
+            if destination:
                 # If a replacement was present only during the push, the
-                # original directory may still have the same identity.
+                # original destination may still have the same identity.
                 try:
                     ref = f"refs/heads/{base}"
                     if (

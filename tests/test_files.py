@@ -4665,3 +4665,33 @@ def test_cleanup_never_rereads_origins_push_urls_for_deletion(
     assert git.resolve("refs/heads/feat-1-trips", other) == git.head(tree)
     with pytest.raises(git.GitError):
         git.resolve("refs/heads/feat-1-trips", bare)
+
+
+def test_cleanup_checks_the_published_base_for_network_remotes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, other = tmp_path / "origin.git", tmp_path / "other.git"
+    git.run(["clone", "--bare", str(bare), str(other)], root)
+    run = git.run
+    deletions = []
+    monkeypatch.setattr(
+        git, "origin_destination", lambda cwd: "https://git.example.test/team/r.git"
+    )
+
+    def publish_elsewhere(args, cwd, **kwargs):
+        if "push" in args and "--delete" in args:
+            deletions.append(args)
+            return ""
+        if args[0] == "push" and args[-1].endswith(":refs/heads/main"):
+            return run(["push", "--quiet", str(other), args[-1]], cwd)
+        return run(args, cwd, **kwargs)
+
+    monkeypatch.setattr(git, "run", publish_elsewhere)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/main", other) == git.head(root)
+    assert git.resolve("refs/heads/main", bare) != git.head(root)
+    assert deletions == []
+    assert "cannot verify push destination" in capsys.readouterr().out
