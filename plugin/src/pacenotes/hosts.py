@@ -114,12 +114,12 @@ def matches_remote(repo: str, address: str) -> bool:
         else:
             return False
         alias = clone[1] or clone[2]
-        effective = git.ssh_config(f"git@{alias}")
-        if (
-            git.ssh_port(Path.cwd()) or clone[3] or effective.get("port", "22")
-        ) != expected:
+        effective = git.review_ssh_endpoint(Path.cwd(), alias, clone[3])
+        if effective.get("user") != "git" or effective.get("port") != expected.lstrip(
+            "0"
+        ):
             return False
-        name, project = effective.get("hostname", alias), clone[4]
+        name, project = effective.get("hostname", ""), clone[4]
     return name.lower() == server.lower() and project.lower() in (
         path.lower(),
         path.lower() + ".git",

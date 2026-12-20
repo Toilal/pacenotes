@@ -545,8 +545,15 @@ def test_an_unreadable_remote_does_not_hide_another(
 def test_review_remote_identity(
     address: str, matches: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(git, "ssh_port", lambda root: "")
-    monkeypatch.setattr(git, "ssh_config", lambda alias: {})
+    monkeypatch.setattr(
+        git,
+        "review_ssh_endpoint",
+        lambda root, alias, port: {
+            "hostname": alias,
+            "port": port or "22",
+            "user": "git",
+        },
+    )
     assert hosts.matches_remote("https://github.com/Owner/Repo", address) is matches
 
 
@@ -566,12 +573,13 @@ def test_review_uses_the_advertised_ssh_endpoint(
 ) -> None:
     monkeypatch.setattr(
         git,
-        "ssh_config",
-        lambda alias: (
-            {"hostname": "gitlab.example.org"} if alias == "git@alias" else {}
-        ),
+        "review_ssh_endpoint",
+        lambda root, alias, port: {
+            "hostname": "gitlab.example.org" if alias == "alias" else alias,
+            "port": port or "22",
+            "user": "git",
+        },
     )
-    monkeypatch.setattr(git, "ssh_port", lambda root: "")
     source = "ssh://git@gitlab.example.org:2222/o/r.git"
     assert hosts.matches_remote(source, address) is matches
 
@@ -600,17 +608,21 @@ def test_review_compares_effective_web_ports(scheme: str, default: str) -> None:
     ],
 )
 def test_review_uses_the_effective_ssh_port(
-    address: str, configured: str, expected: bool, monkeypatch: pytest.MonkeyPatch
+    address: str,
+    configured: str,
+    expected: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_git: FakeGit,
 ) -> None:
     import subprocess
 
     def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        shown = f"hostname gitlab.example.org\nport {configured}\n"
+        configured_port = args[args.index("-p") + 1] if "-p" in args else configured
+        shown = f"user git\nhostname gitlab.example.org\nport {configured_port}\n"
         return subprocess.CompletedProcess(args, 0, shown, "")
 
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(hosts, "ssh_host", SSH_HOST)
-    monkeypatch.setattr(git, "ssh_port", lambda root: "")
     source = "ssh://git@gitlab.example.org:2222/o/r.git"
     assert hosts.matches_remote(source, address) is expected
 
@@ -619,6 +631,18 @@ def test_review_uses_the_effective_ssh_port(
     ("command", "environment", "expected"),
     [
         ("ssh -p 22", None, True),
+        ("ssh -l other -p 22", None, False),
+        ("ssh -o User=other -p 22", None, False),
+        ("ssh -p22 -o Port", None, False),
+        ("ssh -P review", None, True),
+        ("ssh -P review -p 22", None, True),
+        ("ssh -o HostName=other.example.org -p 22", None, False),
+        ("ssh -p 022", None, True),
+        ("ssh -p ssh", None, True),
+        ("ssh -o Port=022", None, True),
+        ("ssh -o Port=ssh", None, True),
+        ("custom-ssh -p22", None, False),
+        ("ssh -F custom.conf -p22", None, False),
         ("ssh -p22", None, True),
         ("ssh -o Port=22", None, True),
         ("ssh -oPort=22", None, True),
@@ -630,7 +654,9 @@ def test_review_uses_the_effective_ssh_port(
         ("ssh -i '-p22'", None, False),
     ],
 )
+@pytest.mark.spawns
 def test_review_checks_gits_ssh_port_override(
+    tmp_path: Path,
     fake_git: FakeGit,
     monkeypatch: pytest.MonkeyPatch,
     command: str,
@@ -641,9 +667,45 @@ def test_review_checks_gits_ssh_port_override(
     if environment:
         monkeypatch.setenv("GIT_SSH_COMMAND", environment)
     fake_git.on("config", "--default", "", "--get", "core.sshCommand", returns=command)
+    import shutil
+
+    if not shutil.which("ssh"):
+        pytest.skip("OpenSSH is unavailable")
+    conf = tmp_path / "ssh_config"
+    tagged = "Match tagged review\n  Port 22\n" if "-P review" in command else ""
+    conf.write_text(tagged + "Host alias\n  HostName example.org\n  Port 2222\n")
+    resolve = git.ssh_config
+    if "-P review" in command and not resolve(
+        "-F", str(conf), "-P", "review", "git@alias"
+    ):
+        pytest.skip("OpenSSH lacks -P")
     monkeypatch.setattr(
-        git, "ssh_config", lambda alias: {"hostname": "example.org", "port": "2222"}
+        git,
+        "ssh_config",
+        lambda *args, **kwargs: resolve("-F", str(conf), *args, **kwargs),
     )
     source = "ssh://git@example.org/o/r.git"
     assert hosts.matches_remote(source, "git@alias:o/r") is expected
-    assert hosts.matches_remote(source, "ssh://git@alias:2222/o/r") is expected
+    if command != "ssh -P review":
+        assert hosts.matches_remote(source, "ssh://git@alias:2222/o/r") is expected
+    assert (
+        hosts.matches_remote("ssh://git@example.org:022/o/r.git", "git@alias:o/r")
+        is expected
+    )
+
+
+def test_a_custom_git_ssh_wrapper_cannot_identify_the_remote(
+    monkeypatch: pytest.MonkeyPatch, fake_git: FakeGit
+) -> None:
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    monkeypatch.setenv("GIT_SSH", "my-wrapper")
+    monkeypatch.setattr(
+        git,
+        "ssh_config",
+        lambda *args, **kwargs: {
+            "hostname": "example.org",
+            "port": "22",
+            "user": "git",
+        },
+    )
+    assert not hosts.matches_remote("https://example.org/o/r", "git@alias:o/r")
