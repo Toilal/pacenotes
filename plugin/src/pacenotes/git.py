@@ -369,6 +369,18 @@ def cleanup_destination(root: Path) -> Iterator[str]:
         os.close(fd)
 
 
+def _config_keys(root: Path) -> set[str]:
+    """Git section and variable names ignore case. Subsections preserve it."""
+    names = run(["config", "--name-only", "--list", "-z"], root)
+    return {
+        section.lower() + "." + subsection + dot + variable.lower()
+        for key in names.split("\0")
+        if key
+        for section, _, rest in [key.partition(".")]
+        for subsection, dot, variable in [rest.rpartition(".")]
+    }
+
+
 def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
     """Use a per-command remote so a concurrent change to origin cannot
     append a second destination. An explicit push URL bypasses pushInsteadOf.
@@ -401,7 +413,7 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
         options.extend(["-c", "http.followRedirects=false"])
         # An empty proxy explicitly disables a general proxy. Keep any
         # credentials in the environment, out of the command line.
-        keys = run(["config", "--name-only", "--list", "-z"], root).split("\0")
+        keys = _config_keys(root)
         for key in ("proxy", "proxyauthmethod"):
             if f"remote.origin.{key}" in keys:
                 if env is None:
@@ -440,7 +452,7 @@ def origin_destination(root: Path) -> str:
     if "GIT_CONFIG" in os.environ:
         return ""
     try:
-        keys = set(run(["config", "--name-only", "--list", "-z"], root).split("\0"))
+        keys = _config_keys(root)
     except GitError:
         return ""
     if keys & {"remote.origin.vcs", "remote.origin.receivepack"}:
