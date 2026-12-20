@@ -380,6 +380,43 @@ def test_a_release_open_from_the_default_branch_is_its_pull_request(
     assert found.number == 20
 
 
+@pytest.mark.parametrize("action", ["brief", "pass"])
+@pytest.mark.parametrize("source", ["another", "detached", "fork"])
+def test_a_link_to_the_issue_does_not_authorize_an_unrelated_checkout(
+    host: Host,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    action: str,
+    source: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if source == "fork":
+        host.forks = {9}
+    else:
+        fake_git.on(
+            "branch", "--show-current", returns="another" if source == "another" else ""
+        )
+    if source != "another":
+        host.pulls[9]["headRefOid"] = "b" * 40
+    args = ["--commit", HEAD] if action == "brief" else []
+    assert main(["review", "7", action, _file(tmp_path, []), *args]) == 1
+    assert "trips" in capsys.readouterr().err
+    assert host.reviews("pull/9") == []
+
+
+def test_a_pass_accepts_local_fixes_on_the_source_branch(
+    host: Host, tmp_path: Path
+) -> None:
+    host.pulls[9]["headRefOid"] = "c" * 40
+    empty = _file(tmp_path, [])
+    assert main(["review", "7", "pass", empty]) == 0
+    assert main(["review", "7", "brief", empty, "--commit", HEAD]) == 0
+    [review] = host.reviews("pull/9")
+    assert review.passes[0].head == HEAD
+    assert review.opened
+    assert review.opened.head == HEAD
+
+
 def test_a_forks_branch_of_the_same_name_is_another_one(
     host: Host, tmp_path: Path
 ) -> None:
