@@ -1,6 +1,6 @@
 {
   "name": "pacenotes",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A repository's GitHub or GitLab issues as the database of its development: open an issue, refine it with you, pick the next one, and ship it from spec to merge in a worktree, with tests and a review.",
   "author": {
     "name": "Toilal",
