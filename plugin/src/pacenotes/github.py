@@ -12,7 +12,7 @@ from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from pacenotes import gh
+from pacenotes import gh, git
 from pacenotes.host import (
     FAILED,
     PASSED,
@@ -746,6 +746,9 @@ class GitHub:
         answer = json.loads(gh.run(["api", "graphql", *fields]))
         text = str(answer["data"]["node"]["viewerMergeBodyText"])
         return text.replace("\r\n", "\n")
+
+    def merged_to(self, request: ChangeRequest, address: str) -> bool:
+        return git.hosted_destination(address, request.url, f"/pull/{request.number}")
 
     def merge(
         self,

@@ -10,7 +10,7 @@ from functools import cached_property
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from pacenotes import glab
+from pacenotes import git, glab
 from pacenotes.host import (
     BLOCKED,
     CLOSED,
@@ -772,6 +772,11 @@ class GitLab:
 
     def merge_message(self, number: int, method: str) -> str:
         return ""
+
+    def merged_to(self, request: ChangeRequest, address: str) -> bool:
+        return git.hosted_destination(
+            address, request.url, f"/-/merge_requests/{request.number}"
+        )
 
     def merge(
         self,

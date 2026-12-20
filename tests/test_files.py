@@ -4415,3 +4415,23 @@ def test_a_checkout_hook_cannot_change_the_candidate_base(
     assert git.resolve("feat-1-trips", bare) == git.head(tree)
     assert host.state(2) == "open"
     assert host.issue(1).state == "open"
+
+
+def test_cleanup_skips_a_worktree_specific_fork(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=True)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    bare, fork = tmp_path / "origin.git", tmp_path / "fork.git"
+    git.run(["clone", "--bare", str(bare), str(fork)], root)
+    git.run(["config", "extensions.worktreeConfig", "true"], root)
+    git.run(["config", "--worktree", f"url.{fork}.insteadOf", str(bare)], tree)
+    assert git.run(["remote", "get-url", "--push", "origin"], tree).strip() == str(fork)
+    assert git.run(["remote", "get-url", "--push", "origin"], root).strip() == str(bare)
+    ref = "refs/heads/feat-1-trips"
+    tip = git.resolve(ref, fork)
+    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert git.resolve("refs/heads/main", bare) == git.head(root)
+    assert git.resolve(ref, fork) == tip
+    assert "not deleted on origin" in capsys.readouterr().out

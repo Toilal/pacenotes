@@ -342,6 +342,10 @@ class Host(Protocol):
         """The message the host would write in the commit of that merge."""
         ...
 
+    def merged_to(self, request: ChangeRequest, address: str) -> bool:
+        """Whether the push address identifies the repository that got the merge."""
+        ...
+
     def merge(
         self,
         number: int,
