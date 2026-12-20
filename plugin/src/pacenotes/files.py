@@ -1012,9 +1012,12 @@ class Files:
 
     def merged_to(self, request: ChangeRequest, address: str) -> bool:
         # A relative path in the temporary worktree can name a different repo.
-        return address == self._published_to and (
-            Path(address).is_absolute() or bool(re.match(r"^[^/]+:", address))
-        )
+        if Path(address).is_absolute() and Path(self._published_to).is_absolute():
+            try:
+                return Path(address).samefile(self._published_to)
+            except OSError:
+                return False
+        return address == self._published_to and bool(re.match(r"^[^/]+:", address))
 
     def merge(
         self,
