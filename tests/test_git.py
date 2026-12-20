@@ -480,3 +480,34 @@ def test_cleanup_ignores_proxy_of_another_remote(
 
     monkeypatch.setattr(git, "run", inspect)
     git.delete_merged(tmp_path, "topic", "a" * 40, address)
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("suffix", ["plain", "a=b", "a=b=c"])
+def test_cleanup_preserves_the_complete_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str
+) -> None:
+    address = f"https://git.example.test/team/{suffix}.git"
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["remote", "add", "origin", address], tmp_path)
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "test.existing")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "retained")
+    run = git.run
+
+    def inspect(args, cwd, **kwargs):
+        if "push" not in args:
+            return run(args, cwd, **kwargs)
+        opts, name = args[: args.index("push")], args[-3]
+        assert (
+            run([*opts, "ls-remote", "--get-url", name], cwd, **kwargs).strip()
+            == address
+        )
+        assert (
+            run([*opts, "config", "--get", "test.existing"], cwd, **kwargs).strip()
+            == "retained"
+        )
+        return ""
+
+    monkeypatch.setattr(git, "run", inspect)
+    git.delete_merged(tmp_path, "topic", "a" * 40, address)

@@ -175,6 +175,7 @@ class FakeGit:
         *,
         hooks: bool = True,
         missing_ok: bool = False,
+        env: dict[str, str] | None = None,
     ) -> str:
         self.calls.append(list(args))
         for prefix in sorted(self.answers, key=len, reverse=True):
