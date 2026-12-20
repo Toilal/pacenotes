@@ -833,7 +833,10 @@ brings it up to date (`--force` to merge anyway; it says so). On GitLab, a missi
 `diverged_commits_count` also stops the merge unless you pass `--force`. The command
 reports when you override an unknown count. On GitHub and GitLab,
 `merge` requires the original head commit when requesting the merge, even with
-`--force`. It rechecks a draft before marking it ready. That step is separate from
+`--force`. It rechecks a draft before marking it ready. If its target branch
+or the set of issues the host says it closes has changed, check the request and
+run `merge` again, even if someone else has already marked it ready. A change
+in issue order alone is harmless. Marking a draft ready is separate from
 the merge, so a later refusal can leave the request ready. If someone already
 marked it ready, the command skips that update. After a ready attempt, a lost
 response can mean the host accepted the operation. Check the linked request,

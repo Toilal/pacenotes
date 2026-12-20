@@ -1536,6 +1536,55 @@ def test_a_ci_seen_on_the_change_request_but_not_on_its_last_commit_is_no_answer
 
 
 @pytest.mark.parametrize("world", ["github", "gitlab"], indirect=True)
+@pytest.mark.parametrize(
+    ("target", "closing", "error"),
+    [
+        ("develop", [5, 6, 7], "closing issues changed"),
+        ("develop", [5], "closing issues changed"),
+        ("release", [5, 6], "target changed"),
+        ("develop", [6, 5], ""),
+    ],
+)
+@pytest.mark.parametrize("draft", [True, False])
+def test_recheck_draft_scope(
+    world: World,
+    target: str,
+    closing: list[int],
+    error: str,
+    draft: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pacenotes.commands.merge import _submit
+
+    adapter = world.host()
+    world.change_request(9, head="trips", draft=True, closes=[5, 6])
+    checked = adapter.change_request(9)
+    world.change_request(9, head="trips", draft=draft, base=target, closes=closing)
+    monkeypatch.setattr(adapter, "state", lambda number: host.MERGED)
+    settings = Settings("develop", frozenset({"merge"}))
+    if error:
+        with pytest.raises(host.HostError, match=error):
+            _submit(adapter, checked, "merge", settings)
+    else:
+        _submit(adapter, checked, "merge", settings)
+
+    if isinstance(world, GitHubWorld):
+        writes = [
+            a[1]
+            for a in world.fake.calls
+            if a[:2] in (["pr", "ready"], ["pr", "merge"])
+        ]
+    else:
+        assert isinstance(world, GitLabWorld)
+        writes = [
+            "merge" if path.endswith("/merge") else "ready"
+            for verb, path, _ in world.fake.calls
+            if verb == "PUT"
+        ]
+    assert writes == ([] if error else (["ready"] if draft else []) + ["merge"])
+
+
+@pytest.mark.parametrize("world", ["github", "gitlab"], indirect=True)
 @pytest.mark.parametrize("missing", [False, True])
 @pytest.mark.parametrize("draft", [False, True])
 def test_merge_refuses_a_changed_or_missing_head(
