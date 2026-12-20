@@ -6,10 +6,12 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import errno
+import getopt
 import hashlib
 import itertools
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -78,6 +80,32 @@ def branch(cwd: Path) -> str:
     if not name:
         raise GitError("HEAD is detached: check a branch out first")
     return name
+
+
+def ssh_port(root: Path) -> str:
+    """OpenSSH takes its first port option, before any Git adds from the URL.
+    Inspect options only. Never run a checkout's configured shell command."""
+    command = os.environ.get("GIT_SSH_COMMAND")
+    if command is None:
+        command = run(["config", "--default", "", "--get", "core.sshCommand"], root)
+    try:
+        args = shlex.split(command)
+        if not args or Path(args[0]).name != "ssh":
+            return ""
+        options, _ = getopt.getopt(
+            args[1:],
+            "46AaCfGgKkMNnqsTtVvXxYyB:b:c:D:E:e:F:I:i:J:L:l:m:O:o:p:Q:R:S:W:w:",
+        )
+    except (ValueError, getopt.GetoptError):
+        return ""
+    for option, value in options:
+        if option == "-p":
+            return value
+        if option == "-o":
+            port = re.fullmatch(r"port(?:\s*=\s*|\s+)([0-9]+)", value, re.I)
+            if port:
+                return port[1]
+    return ""
 
 
 def first_merge_ref(branch: str, root: Path) -> str | None:
