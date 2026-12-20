@@ -389,19 +389,24 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
     # the verified destination in the push process, even if a rule for
     # origin or its resolved URL changes between checking and deleting.
     alias = name + ":"
-    # The address is part of the key. Git splits -c at the first "=",
-    # even inside a URL. Supply the key and value separately.
-    env = os.environ.copy()
-    index = int(env.get("GIT_CONFIG_COUNT") or 0)
-    env["GIT_CONFIG_COUNT"] = str(index + 1)
-    env[f"GIT_CONFIG_KEY_{index}"] = f"url.{address}.insteadOf"
-    env[f"GIT_CONFIG_VALUE_{index}"] = alias
     options = [
         "-c",
         f"remote.{name}.url={alias}",
         "-c",
         f"remote.{name}.pushurl={alias}",
     ]
+    env = os.environ.copy()
+    # Ordinary addresses work with -c even before Git 2.31. Git splits
+    # -c at the first "=". Keep such keys and HTTP user info out of argv.
+    if "=" in address or (
+        address.startswith(("https://", "http://")) and "@" in address
+    ):
+        index = int(env.get("GIT_CONFIG_COUNT") or 0)
+        env["GIT_CONFIG_COUNT"] = str(index + 1)
+        env[f"GIT_CONFIG_KEY_{index}"] = f"url.{address}.insteadOf"
+        env[f"GIT_CONFIG_VALUE_{index}"] = alias
+    else:
+        options.extend(["-c", f"url.{address}.insteadOf={alias}"])
     if run([*options, "ls-remote", "--get-url", name], root, env=env).splitlines() != [
         address
     ]:

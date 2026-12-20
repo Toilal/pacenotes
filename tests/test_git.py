@@ -511,3 +511,31 @@ def test_cleanup_preserves_the_complete_address(
 
     monkeypatch.setattr(git, "run", inspect)
     git.delete_merged(tmp_path, "topic", "a" * 40, address)
+
+
+@pytest.mark.spawns
+def test_cleanup_on_git_without_indexed_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = "https://git.example.test/team/project.git"
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["remote", "add", "origin", address], tmp_path)
+    run = git.run
+
+    def legacy(args, cwd, **kwargs):
+        env = kwargs.get("env")
+        if env:
+            kwargs["env"] = {
+                k: v for k, v in env.items() if not k.startswith("GIT_CONFIG_")
+            }
+        if "push" not in args:
+            return run(args, cwd, **kwargs)
+        opts, name = args[: args.index("push")], args[-3]
+        assert (
+            run([*opts, "ls-remote", "--get-url", name], cwd, **kwargs).strip()
+            == address
+        )
+        return ""
+
+    monkeypatch.setattr(git, "run", legacy)
+    git.delete_merged(tmp_path, "topic", "a" * 40, address)
