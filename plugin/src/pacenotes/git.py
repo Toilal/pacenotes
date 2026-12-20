@@ -401,7 +401,7 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
         options.extend(["-c", "http.followRedirects=false"])
         # An empty proxy explicitly disables a general proxy. Keep any
         # credentials in the environment, out of the command line.
-        keys = run(["config", "--name-only", "--list", "-z"], root).lower().split("\0")
+        keys = run(["config", "--name-only", "--list", "-z"], root).split("\0")
         for key in ("proxy", "proxyauthmethod"):
             if f"remote.origin.{key}" in keys:
                 if env is None:
@@ -440,9 +440,7 @@ def origin_destination(root: Path) -> str:
     if "GIT_CONFIG" in os.environ:
         return ""
     try:
-        keys = set(
-            run(["config", "--name-only", "--list", "-z"], root).lower().split("\0")
-        )
+        keys = set(run(["config", "--name-only", "--list", "-z"], root).split("\0"))
     except GitError:
         return ""
     if keys & {"remote.origin.vcs", "remote.origin.receivepack"}:

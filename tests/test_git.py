@@ -439,3 +439,23 @@ def test_cleanup_resolves_origin_once(
     monkeypatch.setattr(git, "run", inspect)
     git.delete_merged(tmp_path, "topic", "a" * 40, address)
     assert checked == [address]
+
+
+@pytest.mark.spawns
+def test_cleanup_ignores_proxy_of_another_remote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = "https://git.example.test/team/project.git"
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["remote", "add", "origin", address], tmp_path)
+    git.run(["config", "remote.Origin.proxy", "http://other.example.test"], tmp_path)
+    run = git.run
+
+    def inspect(args, cwd, **kwargs):
+        if "push" not in args:
+            return run(args, cwd, **kwargs)
+        assert not any(".proxy" in arg for arg in args)
+        return ""
+
+    monkeypatch.setattr(git, "run", inspect)
+    git.delete_merged(tmp_path, "topic", "a" * 40, address)
