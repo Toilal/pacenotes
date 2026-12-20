@@ -380,10 +380,22 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
         "-c",
         f"remote.{name}.pushurl={address}",
     ]
-    if address.startswith(("http://", "https://")):
-        options.extend(["-c", "http.followRedirects=false"])
     if run([*options, "ls-remote", "--get-url", name], root).splitlines() != [address]:
         raise GitError("cannot verify push destination")
+    env = None
+    if address.startswith(("http://", "https://")):
+        options.extend(["-c", "http.followRedirects=false"])
+        # An empty proxy explicitly disables a general proxy. Keep any
+        # credentials in the environment, out of the command line.
+        keys = run(["config", "--name-only", "--list", "-z"], root).lower().split("\0")
+        for key in ("proxy", "proxyauthmethod"):
+            if f"remote.origin.{key}" in keys:
+                if env is None:
+                    env = os.environ.copy()
+                variable = f"PACENOTES_ORIGIN_{key.upper()}"
+                value = run(["config", "--get", f"remote.origin.{key}"], root)
+                env[variable] = value.removesuffix("\n")
+                options.append(f"--config-env=remote.{name}.{key}={variable}")
     try:
         mappings = run(["config", "--get-all", "remote.origin.fetch"], root)
     except GitError:
@@ -392,7 +404,11 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
         options.extend(["-c", f"remote.{name}.fetch={refspec}"])
     ref = f"refs/heads/{head}"
     lease = f"--force-with-lease={ref}:{commit}"
-    run([*options, "push", "--quiet", lease, name, "--delete", ref], root)
+    command = [*options, "push", "--quiet", lease, name, "--delete", ref]
+    if env is None:
+        run(command, root)
+    else:
+        run(command, root, env=env)
 
 
 def origin_destination(root: Path) -> str:

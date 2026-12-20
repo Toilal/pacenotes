@@ -377,3 +377,31 @@ def test_non_ssh_destinations_ignore_ssh_commands(
     fake_git.on("remote", "get-url", returns=address)
     fake_git.on("remote", "get-url", "origin", returns=address)
     assert git.origin_destination(Path.cwd()) == address
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("proxy", ["", "http://proxy.example.test:8080"])
+def test_cleanup_respects_origin_proxy_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, proxy: str
+) -> None:
+    address = "https://git.example.test/team/project.git"
+    git.run(["init", "--quiet"], tmp_path)
+    git.run(["remote", "add", "origin", address], tmp_path)
+    git.run(["config", "remote.origin.proxy", proxy], tmp_path)
+    git.run(["config", "remote.origin.proxyAuthMethod", "anyauth"], tmp_path)
+    run = git.run
+
+    def inspect(args, cwd, **kwargs):
+        if "push" not in args:
+            return run(args, cwd, **kwargs)
+        opts, name = args[: args.index("push")], args[-3]
+        for key, value in [("proxy", proxy), ("proxyAuthMethod", "anyauth")]:
+            assert (
+                run([*opts, "config", "--get", f"remote.{name}.{key}"], cwd, **kwargs)
+                == value + "\n"
+            )
+        assert not proxy or proxy not in " ".join(args)
+        return ""
+
+    monkeypatch.setattr(git, "run", inspect)
+    git.delete_merged(tmp_path, "topic", "a" * 40, address)
