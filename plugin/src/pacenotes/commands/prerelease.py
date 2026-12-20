@@ -98,10 +98,10 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
                 "Fetch the full history and retry prerelease."
             )
         # A release commit can postdate shipped work even after the
-        # release branch has merged back. For divergent branches keep
-        # the wider search across every shared boundary, as before.
+        # release branch has merged back. Follow the default branch so
+        # old topic commits do not exhaust the host search limit.
         oldest = git.oldest_in_range(
-            shipped.start, shipped.end, root, boundary=divergent
+            shipped.start, shipped.end, root, divergent=divergent
         )
         search_from = min(started, datetime.fromtimestamp(oldest, UTC))
     found = host.merged_into(
