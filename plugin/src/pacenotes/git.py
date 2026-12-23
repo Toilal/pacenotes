@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import errno
+import fnmatch
 import getopt
 import getpass
 import hashlib
@@ -604,6 +605,34 @@ def upstream(base: str, cwd: Path) -> str:
     remote = f"refs/remotes/origin/{base}"
     fetch(f"+refs/heads/{base}:{remote}", cwd)
     return resolve(remote, cwd)
+
+
+def push(branch: str, cwd: Path) -> None:
+    """Pushes the branch to origin, over its history there only when origin still has
+    what this clone last knew of it. A clone that fetches other branches alone keeps
+    no such record: git is told where to write it for this push, and the lease is
+    taken once there is one. Until then the push can only add commits."""
+    options: list[str] = []
+    lease = ["--force-with-lease"]
+    if not _fetches(branch, cwd):
+        ref = f"refs/remotes/origin/{branch}"
+        options = ["-c", f"remote.origin.fetch=+refs/heads/{branch}:{ref}"]
+        try:
+            resolve(ref, cwd)
+        except GitError:
+            lease = []
+    run([*options, "push", *lease, "-u", "origin", branch], cwd)
+
+
+def _fetches(branch: str, cwd: Path) -> bool:
+    """Whether the clone's own refspecs keep a ref for that branch of origin."""
+    asked = ["config", "--get-all", "remote.origin.fetch"]
+    for refspec in run(asked, cwd, missing_ok=True).splitlines():
+        source, _, kept = refspec.removeprefix("+").partition(":")
+        # A ref's name holds none of the other wildcards `fnmatch` reads.
+        if kept and fnmatch.fnmatchcase(f"refs/heads/{branch}", source):
+            return True
+    return False
 
 
 def is_checkout_of(repo: str, root: Path) -> bool:

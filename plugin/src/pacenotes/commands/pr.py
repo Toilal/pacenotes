@@ -172,7 +172,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     body = written(found[0].body if found else "")
     pushed = git.has_remote(root)
     if pushed:
-        git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
+        git.push(branch, root)
     if found:
         pull = found[0]
         current = host.change_request(pull.number).body

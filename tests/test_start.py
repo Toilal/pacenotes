@@ -278,6 +278,129 @@ def test_a_branch_resumed_then_rewritten_is_still_the_pull_request_s(
     assert found == BRANCH
 
 
+def _pushing(checkout: Path, fake_gh: FakeGh, *, narrow: bool) -> list[str]:
+    """The checkout on the issue's branch, its pull request open, in a clone of
+    `develop` alone or in a full one: the refspecs it was given."""
+    if narrow:
+        refspec = "+refs/heads/develop:refs/remotes/origin/develop"
+        git.run(["config", "remote.origin.fetch", refspec], checkout)
+    git.run(["switch", "--quiet", "-c", BRANCH], checkout)
+    pull = {"number": 9, "url": "u", "baseRefName": "develop", "body": "Closes #7"}
+    fake_gh.on("pr", "list", returns=[pull])
+    fake_gh.on("pr", "view", returns=pull)
+    return _refspecs(checkout)
+
+
+def _refspecs(root: Path) -> list[str]:
+    return git.run(["config", "--get-all", "remote.origin.fetch"], root).splitlines()
+
+
+def _on_origin(checkout: Path) -> str:
+    return git.resolve(BRANCH, checkout.parent / "origin.git")
+
+
+def _moved_by_someone_else(other: Path) -> str:
+    git.run(["fetch", "--quiet"], other)
+    git.run(["switch", "--quiet", BRANCH], other)
+    theirs = _commit(other, "theirs.txt")
+    git.run(["push", "--quiet", "origin", BRANCH], other)
+    return theirs
+
+
+@pytest.mark.parametrize("narrow", [False, True])
+def test_pr_pushes_again_then_after_a_rewrite(
+    checkout: Path, fake_gh: FakeGh, narrow: bool
+) -> None:
+    refspecs = _pushing(checkout, fake_gh, narrow=narrow)
+
+    for name in ("one.txt", "two.txt", "three.txt"):
+        made = _commit(checkout, name)
+        assert main(["pr", "7"]) == 0
+        assert _on_origin(checkout) == made
+
+    git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], checkout)
+    assert main(["pr", "7"]) == 0
+    assert _on_origin(checkout) == git.head(checkout)
+    assert _refspecs(checkout) == refspecs
+
+
+@pytest.mark.parametrize("rewritten", [False, True])
+@pytest.mark.parametrize(
+    ("narrow", "known", "said"),
+    [
+        (False, True, "stale info"),
+        (False, False, "stale info"),
+        (True, True, "stale info"),
+        (True, False, "fetch first"),
+    ],
+)
+def test_pr_never_pushes_over_a_commit_the_clone_lacks(
+    checkout: Path,
+    other: Path,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    narrow: bool,
+    known: bool,
+    said: str,
+    rewritten: bool,
+) -> None:
+    monkeypatch.setenv("LC_ALL", "C")
+    _pushing(checkout, fake_gh, narrow=narrow)
+    _commit(checkout, "one.txt")
+    assert main(["pr", "7"]) == 0
+    theirs = _moved_by_someone_else(other)
+    if not known:
+        git.run(["update-ref", "-d", f"refs/remotes/origin/{BRANCH}"], checkout)
+    if rewritten:
+        git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], checkout)
+    else:
+        _commit(checkout, "two.txt")
+
+    assert main(["pr", "7"]) == 1
+
+    assert said in capsys.readouterr().err
+    assert _on_origin(checkout) == theirs
+
+
+@pytest.mark.parametrize(
+    "refspec",
+    ["+refs/heads/develop:refs/remotes/origin/develop", f"refs/heads/{BRANCH}", None],
+)
+def test_pr_updates_a_branch_the_clone_has_no_ref_for(
+    checkout: Path, fake_gh: FakeGh, refspec: str | None
+) -> None:
+    _pushing(checkout, fake_gh, narrow=False)
+    git.run(["config", "--unset-all", "remote.origin.fetch"], checkout)
+    if refspec:
+        git.run(["config", "remote.origin.fetch", refspec], checkout)
+    _commit(checkout, "one.txt")
+    git.run(["push", "--quiet", "origin", BRANCH], checkout)
+    assert _tip(f"refs/remotes/origin/{BRANCH}", checkout) is None
+
+    for name in ("two.txt", "three.txt"):
+        made = _commit(checkout, name)
+        assert main(["pr", "7"]) == 0
+        assert _on_origin(checkout) == made
+
+
+def test_pr_reads_the_lease_where_the_clone_keeps_origin_s_branches(
+    checkout: Path, fake_gh: FakeGh
+) -> None:
+    refspec = "+refs/heads/*:refs/remotes/up/*"
+    git.run(["config", "remote.origin.fetch", refspec], checkout)
+    _pushing(checkout, fake_gh, narrow=False)
+    made = _commit(checkout, "one.txt")
+    assert main(["pr", "7"]) == 0
+    assert _tip(f"refs/remotes/up/{BRANCH}", checkout) == made
+    git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], checkout)
+
+    assert main(["pr", "7"]) == 0
+
+    assert _on_origin(checkout) == git.head(checkout)
+    assert _tip(f"refs/remotes/origin/{BRANCH}", checkout) is None
+
+
 def test_start_resumes_no_branch_that_is_nowhere(
     checkout: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

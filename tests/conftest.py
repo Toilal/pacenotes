@@ -224,6 +224,10 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     fake.on("config", "--default", "", "--get")
     fake.on("config", "--null", "--get-all")
     fake.on("remote", returns="origin\n")
+    fake.on(
+        *("config", "--get-all", "remote.origin.fetch"),
+        returns="+refs/heads/*:refs/remotes/origin/*\n",
+    )
     fake.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
     fake.on("remote", "get-url", "origin", returns="git@github.com:o/r.git\n")
     fake.on(
