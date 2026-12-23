@@ -153,8 +153,11 @@ def _reviewing(number: int, review: Review, pr: ChangeRequest) -> str:
     """What lets the merge through, for a review that holds it."""
     unread = review.lacks_reviewer() or not review.passes
     if unread and not (review.open() or review.opened):
+        capped = len(review.passes) >= review.max_passes
+        extra = " --extra" if capped else ""
         return (
-            f"`pacenotes review {number} brief FILE --commit START...SHA` opens a pass "
+            f"`pacenotes review {number} brief FILE --commit START...SHA{extra}` opens "
+            f"{'one more pass, if the user wants it,' if capped else 'a pass'} "
             f"with one, whatever {REVIEW_MODE} says on {pr.head}"
         )
     return f"pacenotes review {number}, run on its branch {pr.head}"
