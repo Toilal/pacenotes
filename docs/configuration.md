@@ -131,8 +131,9 @@ review:
 - `decisions` is whether the repository keeps the [decisions](cli.md#decisions) taken on
   its issues in `.pacenotes/decisions/`. With `false`, for a team that keeps them
   elsewhere or wants none, the skills neither read nor add any, a pass's reviewer is
-  given none, and `setup` adds no line on them to `CLAUDE.md`; the files already there,
-  and a line `setup` added earlier, are left as they are. Only the repository's file
+  given none, and `setup` adds no line on them to `CLAUDE.md`; the files already there
+  are left as they are, and so is a line `setup` added earlier: delete it, as an
+  assistant still reads it in `CLAUDE.md`. Only the repository's file
   sets it: in a personal file, the command stops and says where to set it.
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever

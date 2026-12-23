@@ -260,5 +260,6 @@ def test_turned_off_a_line_there_is_left_and_said_of_no_use(
     assert (labelled / "CLAUDE.md").read_text() == text
     assert (
         "= CLAUDE.md (where the decisions are: of no use any more, they are turned "
-        "off by the configuration; left as it is)\n"
+        "off by the configuration; left as it is, yours to delete: an assistant still "
+        "reads it)\n"
     ) in capsys.readouterr().out
