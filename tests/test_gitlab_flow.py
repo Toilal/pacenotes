@@ -352,6 +352,7 @@ def test_the_gates_a_gitlab_project_turned_off_on_its_target_branch_hold_nothing
     folder = tmp_path / ".pacenotes"
     folder.mkdir()
     _write(folder, "config.yaml", GATES_OFF)
+    server.files["a" * 40, ".pacenotes/config.yaml"] = GATES_OFF
     if target:
         server.files["main", ".pacenotes/config.yaml"] = target
     _git(fake_git, "main")
@@ -376,7 +377,7 @@ def test_the_gates_a_gitlab_project_turned_off_on_its_target_branch_hold_nothing
         assert "#1 acceptance: turned off by the configuration" in said.out
         assert server.requests[1]["state"] == "merged"
     else:
-        assert "#1 is not accepted: no acceptance section" in said.err
+        assert "turns off the review main asks for" in said.err
         assert server.requests[1]["state"] == "opened"
 
 
