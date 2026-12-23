@@ -346,6 +346,9 @@ def _merge(
         if key.personal and not file.personal:
             config.ignored[name] = file.shown
             continue
+        given = config.values.get(name) if name in config.of_repository else None
+        if key.refused_to_a_person(given) and not file.of_repository:
+            continue
         if value is None:
             config.values.pop(name, None)
             config.sources.pop(name, None)

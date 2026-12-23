@@ -570,6 +570,22 @@ def test_a_checkout_at_home_is_known_through_a_link(
     assert load(home).get("acceptance") is False
 
 
+def test_no_personal_file_changes_what_a_checkout_at_home_alone_may_say(
+    home: Path,
+) -> None:
+    _personal(home, "acceptance: false\nreview: {mode: none, passes: 2}\nhost: files\n")
+    _claudes(home, "acceptance: null\nreview: null\nhost: null\n")
+
+    found = load(home)
+
+    assert (found.get("acceptance"), found.get("review.mode")) == (False, "none")
+    assert found.get("host") == "files"
+    assert found.get("review.passes") == 5
+
+    _claudes(home, "host: github\n")
+    assert load(home).get("host") == "files"
+
+
 def test_a_checkout_at_home_leaves_claude_codes_file_personal(home: Path) -> None:
     _claudes(home, "acceptance: false\n")
 
