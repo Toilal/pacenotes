@@ -76,7 +76,8 @@ def _show_decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
         if told_in_claude_md(root):
             print(
                 f"= {shown} (where the decisions are: of no use any more, they are "
-                f"{config.TURNED_OFF}; left as it is)"
+                f"{config.TURNED_OFF}; left as it is, yours to delete: an assistant "
+                f"still reads it)"
             )
         return None
     try:

@@ -91,7 +91,7 @@ all:
   after a blank line, the rest of the file unchanged, and never commits it: the file is
   yours, and may hold work of yours not committed. A `CLAUDE.md` not in UTF-8 is left as
   it is. With [`decisions: false`](configuration.md#keys), none is added, and one there
-  already is left, said to be of no use any more;
+  already is left, said to be of no use any more and yours to delete;
 - pacenotes' [labels](labels.md), as `labels` lists them;
 - with `--map OLD=NEW` (repeatable), pacenotes' label `NEW` given to the open issues
   that carry the repository's `OLD` (its case aside), pull requests aside. They keep
