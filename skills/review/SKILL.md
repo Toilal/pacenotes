@@ -102,7 +102,7 @@ neither the proofs, the findings nor the test results.
   `pacenotes review <N> fix F1 --commit SHA --test "tests/test_x.py::test_y"`. Only when
   one change cannot be split: `pacenotes review <N> fix F2 --same-as F1`.
 - **The user decides**, after the last pass allowed, on the fixes not reviewed again:
-  one more pass (`pacenotes review <N> brief FILE --commit START...SHA --extra`), dismiss them
+  one more pass (the command `next:` gives, with its `--extra`), dismiss them
   with their reason, or merge with `--force`. `autonomy` takes none of the three: stop
   there.
 
