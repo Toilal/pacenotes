@@ -185,6 +185,12 @@ def pull(cwd: Path) -> None:
     """Fast-forwards the branch checked out to the one it follows, writing over no
     ignored file, which `git pull` would."""
     run(["fetch", "--quiet"], cwd)
+    asked = ["rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"]
+    file = Path(run(asked, cwd).removesuffix("\n"))
+    fetched = file.read_text(encoding="utf-8", errors="replace")
+    # With nothing to merge in FETCH_HEAD, `git merge` says it is up to date.
+    if all("\tnot-for-merge\t" in line for line in fetched.splitlines()):
+        raise GitError(f"{branch(cwd)} follows no branch origin has")
     run(["merge", "--quiet", "--ff-only", "--no-overwrite-ignore", "FETCH_HEAD"], cwd)
 
 

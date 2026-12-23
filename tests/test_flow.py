@@ -451,6 +451,12 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_git.on("log", returns="a\tfeat: x\n")
     fake_git.on("push")
     fake_git.on("worktree", "list", returns="worktree /repo\0HEAD abc\0\0")
+    fetched = Path.cwd() / "FETCH_HEAD"
+    fetched.write_text("abc\t\tbranch 'develop' of o/r\n", encoding="utf-8")
+    fake_git.on(
+        *("rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"),
+        returns=f"{fetched}\n",
+    )
     fake_git.on("merge", "--quiet", "--ff-only")
     fake_gh.on("api", returns=REPO)
     fake_gh.on("repo", "view", returns=VIEW)
