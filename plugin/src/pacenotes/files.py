@@ -1373,13 +1373,11 @@ def _check_offline_merge(
                 )
                 result = git.run(["write-tree"], preview, hooks=False).strip()
             except git.GitError as error:
-                raise _unmerged(
-                    preview,
-                    before,
-                    head,
-                    method,
-                    f"{head} cannot be merged into {base}: {error}",
-                ) from None
+                if _outdated(preview, before, head, method):
+                    raise OutdatedBranch(
+                        f"{head} cannot be merged into {base}: {error}"
+                    ) from None
+                raise
             finally:
                 with contextlib.suppress(git.GitError):
                     git.run(
@@ -1388,21 +1386,18 @@ def _check_offline_merge(
     git.check_publication(there, base, before, result)
 
 
-def _unmerged(
-    there: Path, start: str, head: str, method: str, message: str
-) -> HostError:
-    """The refusal of a merge git could not make in `there`, told apart when `head`
-    has to be brought up to date with `start`."""
+def _outdated(there: Path, start: str, head: str, method: str) -> bool:
+    """Whether git could not merge `head` onto `start` in `there` because `head` has to
+    be brought up to date with it."""
     asked = (
         ["rev-list", "--max-count=1", f"{head}..{start}"]
         if method == "rebase"
         else ["ls-files", "--unmerged"]
     )
     try:
-        outdated = bool(git.run(asked, there).strip())
+        return bool(git.run(asked, there).strip())
     except git.GitError:
-        outdated = False
-    return OutdatedBranch(message) if outdated else HostError(message)
+        return False
 
 
 def _merge_by(
@@ -1532,17 +1527,12 @@ def _merged_by_git(
                 attempted = git.head(working)
             merged = attempted != start
         except git.GitError as error:
-            refusal = _unmerged(
-                working,
-                start,
-                head,
-                method,
-                f"{head} cannot be merged into {base}: {error}",
-            )
+            outdated = _outdated(working, start, head, method)
             if not candidate:
                 with contextlib.suppress(git.GitError):
                     git.run(["reset", "--merge"], there)
-            raise refusal from None
+            refused_as = OutdatedBranch if outdated else HostError
+            raise refused_as(f"{head} cannot be merged into {base}: {error}") from None
         if not candidate:
             return "", merged, ""
         git.check_publication(there, base, before, attempted)
