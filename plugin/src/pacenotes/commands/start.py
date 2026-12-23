@@ -39,7 +39,7 @@ def _resume(name: str, here: Path, on: str, default: str) -> str:
     if not _exists(own, here):
         if not published:
             raise git.GitError(f"no branch is named {name}, here or on origin")
-        git.switch(name, here, "--track", "-c", name, f"origin/{name}")
+        git.switch(name, here, "--no-track", "-c", name, theirs)
         return f"on {name}"
     if published and not git.holds(own, theirs, here):
         if not git.holds(theirs, own, here):

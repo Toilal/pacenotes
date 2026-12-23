@@ -220,6 +220,28 @@ def test_start_goes_on_with_a_branch_only_when_told_to(
     assert (checkout / "notes.txt").exists()
 
 
+@pytest.mark.parametrize("where", ["here", "origin"])
+@pytest.mark.parametrize("narrow", [False, True])
+def test_start_resumes_a_branch_in_a_clone_of_a_single_one(
+    checkout: Path, other: Path, narrow: bool, where: str
+) -> None:
+    built = _published(checkout, other)
+    git.run(["switch", "--quiet", "develop"], checkout)
+    if where == "origin":
+        git.run(["branch", "-D", BRANCH], checkout)
+    if narrow:
+        refspec = "+refs/heads/develop:refs/remotes/origin/develop"
+        git.run(["config", "remote.origin.fetch", refspec], checkout)
+        git.run(["update-ref", "-d", f"refs/remotes/origin/{BRANCH}"], checkout)
+
+    assert main(["start", BRANCH, "--resume"]) == 0
+
+    assert (git.branch(checkout), git.head(checkout)) == (BRANCH, built)
+    more = _commit(checkout, "more.txt")
+    git.run(["push", "--force-with-lease", "-u", "origin", BRANCH], checkout)
+    assert _tip(f"refs/heads/{BRANCH}", checkout.parent / "origin.git") == more
+
+
 def test_start_resumes_no_branch_that_is_nowhere(
     checkout: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
