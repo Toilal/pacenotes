@@ -58,6 +58,7 @@ review:
 | `audit.findings` | a number | all of them |
 | `prerelease.native.level` | `low` to `max` | `medium` |
 | `prerelease.native.model` | a model, or one for each assistant (below) | the session's |
+| `decisions` | `true`, `false` | `true` |
 | `autonomy` | `true`, `false` | `false` |
 | `status_block` | `true`, `false` | `true` |
 | `advisor` | `true`, `false` | `true` |
@@ -127,6 +128,12 @@ review:
   and merged into when the remote names no default branch, as with no remote at all;
   `setup --files` writes the branch checked out then, and the remote's default branch
   wins over it.
+- `decisions` is whether the repository keeps the [decisions](cli.md#decisions) taken on
+  its issues in `.pacenotes/decisions/`. With `false`, for a team that keeps them
+  elsewhere or wants none, the skills neither read nor add any, a pass's reviewer is
+  given none, and `setup` adds no line on them to `CLAUDE.md`; the files already there,
+  and a line `setup` added earlier, are left as they are. Only the repository's file
+  sets it: in a personal file, the command stops and says where to set it.
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever
   clones it that they are no longer asked. It goes further in the `refine` skill: given

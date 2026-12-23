@@ -486,7 +486,9 @@ def _decisions(base: str, head: str, root: Path) -> str:
     from pacenotes.templates import repo_root
 
     top = repo_root(root)
-    kept = decisions.in_force(decisions.read(top)[0]) if top else []
+    if top is None or not decisions.turned_on(top):
+        return ""
+    kept = decisions.in_force(decisions.read(top)[0])
     touched = git.changed_between(base, head, root) if kept else []
     found = [d for d in kept if any(d.covers(path) for path in touched)]
     if not found:

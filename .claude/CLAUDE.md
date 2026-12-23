@@ -126,7 +126,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `issues.py` — an issue and its comments as pacenotes reads them, its labels
       decoded, and the order to take them in.
     - `decisions.py` — the decisions taken on the issues, one file each in
-      `.pacenotes/decisions/`: read, written, those in force, those about a file.
+      `.pacenotes/decisions/`: read, written, those in force, those about a file;
+      whether the repository keeps any (`decisions` in its configuration).
     - `host.py` — the port to the git host: what pacenotes asks of it about issues,
       change requests, the repository's settings and what it inherits of its owner,
       in its own words; what a host

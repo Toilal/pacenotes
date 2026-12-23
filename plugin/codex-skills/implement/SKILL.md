@@ -66,7 +66,8 @@ it; under `autonomy`, it is kept.
      code does not explain, gets its file, committed with its code:
      `pacenotes decisions add --issue <N> --title TITLE --why FILE --ruled-out FILE --path PATH`,
      `--replaces NAME` when it goes back on one. Most issues have none; never an
-     implementation detail nor an open question.
+     implementation detail nor an open question. Add none when `pacenotes decisions`
+     says they are turned off.
    - A decision the issue leaves open, or a scope it contradicts: ask.
 
 Report the PR, what was built and what the tests cover.

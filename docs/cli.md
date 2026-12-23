@@ -90,7 +90,8 @@ all:
   invisible marker `<!-- pacenotes:decisions -->`, even reworded. `--apply` appends it
   after a blank line, the rest of the file unchanged, and never commits it: the file is
   yours, and may hold work of yours not committed. A `CLAUDE.md` not in UTF-8 is left as
-  it is;
+  it is. With [`decisions: false`](configuration.md#keys), none is added, and one there
+  already is left, said to be of no use any more;
 - pacenotes' [labels](labels.md), as `labels` lists them;
 - with `--map OLD=NEW` (repeatable), pacenotes' label `NEW` given to the open issues
   that carry the repository's `OLD` (its case aside), pull requests aside. They keep
@@ -568,6 +569,10 @@ runs, at the top of its repository: a worktree reads those of its branch. A file
 cannot be read is named on stderr, and the rest listed; without the folder, it says
 there is none.
 
+With [`decisions: false`](configuration.md#keys) in the repository's configuration,
+`decisions` lists none, whatever the folder holds, and says they are turned off (on
+stderr with `--json`, which gives `[]`); `decisions add` refuses.
+
 `decisions add` writes one and commits nothing: `<issue>-` then the title's words, cut
 to 64 characters, refused when taken. It refuses links in the folder path and
 creates a new file only, even when a dangling link takes its name.
@@ -593,6 +598,7 @@ language. A path is given from the current folder and must exist in the checkout
 
 A pass's reviewer is given the decisions in force on the files the branch changes: one
 the change goes against, with no decision of the branch that replaces it, is a finding.
+With `decisions: false`, it is given none.
 
 ### Prototypes
 

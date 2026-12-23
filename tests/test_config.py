@@ -510,12 +510,18 @@ def test_merge_uses_the_configured_method_unless_told(
     assert merged[3] == used
 
 
-REPOSITORYS = ["acceptance: false", "acceptance: true", "review: {mode: native}"]
+REPOSITORYS = [
+    "acceptance: false",
+    "acceptance: true",
+    "review: {mode: native}",
+    "decisions: false",
+    "decisions: true",
+]
 
 
 @pytest.mark.parametrize("text", REPOSITORYS)
 @pytest.mark.parametrize("write", [_personal, _claudes])
-def test_a_personal_file_never_sets_which_gates_a_repository_has(
+def test_a_personal_file_never_sets_what_is_the_repository_s_to_choose(
     home: Path,
     write: Callable[[Path, str], Path],
     text: str,

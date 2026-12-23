@@ -9,7 +9,13 @@ from ruamel.yaml.comments import CommentedMap
 from pacenotes import config, files, git, hosts, label_map
 from pacenotes.acceptance import ACCEPTANCE
 from pacenotes.commands import adopt, labels, prototype
-from pacenotes.decisions import CLAUDE_MD_LINE, CLAUDE_MD_MARKER, claude_md
+from pacenotes.decisions import (
+    CLAUDE_MD_LINE,
+    CLAUDE_MD_MARKER,
+    claude_md,
+    told_in_claude_md,
+    turned_on,
+)
 from pacenotes.host import CHANGE_REQUESTS, Host
 from pacenotes.sections import parse
 from pacenotes.templates import (
@@ -60,6 +66,26 @@ def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
     line = f"{locale(locale_for(lang))['decisions']['claude_md']} {CLAUDE_MD_MARKER}"
     before = text.rstrip("\r\n") + newline * 2 if text.strip() else ""
     return path, before + line + newline
+
+
+def _show_decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
+    """Shows what becomes of the line on the decisions in `CLAUDE.md`; what
+    `_decisions_line` has to write, None when there is nothing to."""
+    shown = claude_md(root).relative_to(root)
+    if not turned_on(root):
+        if told_in_claude_md(root):
+            print(
+                f"= {shown} (where the decisions are: of no use any more, they are "
+                f"{config.TURNED_OFF}; left as it is)"
+            )
+        return None
+    try:
+        told = _decisions_line(root, lang)
+    except TemplateError as error:
+        print(f"~ {shown} (where the decisions are: {error}, left as it is)")
+        return None
+    print(f"{'+' if told else '='} {shown} (where the decisions are)")
+    return told
 
 
 def _checkout(repo: str | None) -> Path:
@@ -222,13 +248,7 @@ def _templates(
         print(
             f"Pull request template kept: {foreign.relative_to(root)} (not pacenotes')"
         )
-    shown = claude_md(root).relative_to(root)
-    try:
-        told = _decisions_line(root, lang)
-        print(f"{'+' if told else '='} {shown} (where the decisions are)")
-    except TemplateError as error:
-        told = None
-        print(f"~ {shown} (where the decisions are: {error}, left as it is)")
+    told = _show_decisions_line(root, lang)
     to_commit = [path for path in wanted if path in to_write or path in left]
     committed = [p for p in to_commit if (left[p] if p in left else p.exists())]
     message = UPDATED if committed else ADDED
@@ -251,6 +271,7 @@ def _templates(
     if told and apply:
         told[0].parent.mkdir(parents=True, exist_ok=True)
         told[0].write_text(told[1], encoding="utf-8", newline="")
+        shown = told[0].relative_to(root)
         print(f"Wrote where the decisions are in {shown}, not committed.")
     hidden = {kinds[path] for path in hiding}
     return len(to_write) + len(left) + (1 if told else 0) + ignore_commits, hidden

@@ -2331,6 +2331,23 @@ def test_the_brief_names_the_decisions_in_force_on_the_files_changed(
         assert "with no decision of the branch that replaces it, is a finding" in out
 
 
+def test_the_brief_names_no_decision_once_they_are_turned_off(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    _decided(tmp_path)
+    (tmp_path / ".pacenotes" / "config.yaml").write_text("decisions: false\n")
+    changed = "src/labels/find.py\0docs/cli.md\0"
+    fake_git.on("diff", "--name-only", "--no-renames", "-z", returns=changed)
+    fake_git.on("show", fails="fatal: path does not exist")
+
+    out, _ = _briefed(fake_gh, fake_git, capsys, tmp_path)
+
+    assert "decision" not in out.lower()
+
+
 def test_the_review_names_the_native_review_after_no_assistant() -> None:
     root = Path(__file__).parent.parent / "plugin" / "src" / "pacenotes"
     texts = [
