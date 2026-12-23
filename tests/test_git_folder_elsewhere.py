@@ -169,8 +169,8 @@ def test_the_command_a_refusal_names_lets_the_worktree_through(
     assert (repo / ".pacenotes" / "prototype" / "12").is_dir()
 
 
-@pytest.mark.parametrize("named", ["gone", "elsewhere"])
-def test_a_core_worktree_that_is_no_checkout_of_the_repository_is_refused(
+@pytest.mark.parametrize("named", ["gone", "elsewhere", "tree"])
+def test_a_core_worktree_that_is_no_main_checkout_of_the_repository_is_refused(
     repo: Path, tree: Path, tmp_path: Path, named: str
 ) -> None:
     (tmp_path / "elsewhere").mkdir()
