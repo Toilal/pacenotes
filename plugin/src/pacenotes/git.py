@@ -181,6 +181,13 @@ def switch(name: str, cwd: Path, *options: str) -> None:
             raise
 
 
+def pull(cwd: Path) -> None:
+    """Fast-forwards the branch checked out to the one it follows, writing over no
+    ignored file, which `git pull` would."""
+    run(["fetch", "--quiet"], cwd)
+    run(["merge", "--quiet", "--ff-only", "--no-overwrite-ignore", "FETCH_HEAD"], cwd)
+
+
 def default_branch(cwd: Path) -> str:
     """The branch the checkout plays as the default one: a bare clone's `HEAD` branch,
     else the main checkout's, wherever `cwd` is."""
