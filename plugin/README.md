@@ -41,10 +41,12 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   criteria (`ac`), keeps the review in a comment of its pull request, taking there one
   still on the issue (`review`), rewrites issues on their
   template (`adopt`), writes a decision's file in `.pacenotes/decisions/`, committing
-  nothing (`decisions add`),
+  nothing (`decisions add`), puts the main checkout on an issue's branch when
+  `implement.worktree` is `false` (`start`),
   pushes the current branch and opens or updates its pull request, whose description
   says in a hidden comment the commit it was written at (`pr`), merges it,
-  deletes its branch on origin and pulls the main checkout (`merge`), and reads its
+  deletes its branch on origin and pulls the main checkout, taken back to the default
+  branch and its merged branch deleted when it was on it (`merge`), and reads its
   checks (`checks`).
 - The skills also have Claude run `git` directly, for the commits, as each skill says. When Claude Code's advisor is on, the `refine`,
   `implement` and `review` skills consult it once at the decision each names (unless
@@ -64,7 +66,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   the main checkout, adding it to the repository's `info/exclude` when `.gitignore`
   lacks it; `set`, `check`, `section`, `ac`, `seal` and `review`, which change one
   issue's labels, readiness boxes, sections, acceptance criteria and their seal, or the
-  review comment of its pull request. `pr` and `merge` always ask. Any command reads a file it is given only in
+  review comment of its pull request. `start`, `pr` and `merge` always ask. Any command reads a file it is given only in
   the checkout or the temporary folder, and writes to no other repository than the
   checkout's, but `new`, which always asks.
 - **Needs** [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17 or newer (`uv self update`): at the first
