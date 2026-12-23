@@ -535,6 +535,36 @@ def test_a_pull_request_merged_without_a_review_is_cleaned_up(
     assert not _merged(fake_gh)
 
 
+@pytest.mark.parametrize("state", ["OPEN", "MERGED"])
+@pytest.mark.parametrize("args", [[], ["--force"]])
+def test_a_review_that_cannot_be_read_holds_only_what_is_neither_forced_nor_merged(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    state: str,
+    args: list[str],
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    damaged = {**clean_review(), "body": "<!-- pacenotes:review -->\nlost"}
+    fake_gh.on("pr", "view", returns={**_PR, "state": state, "comments": [damaged]})
+    fake_gh.on("pr", "merge", fails="reached the host")
+
+    code = main(["merge", "7", *args])
+
+    said = capsys.readouterr()
+    lost = "the review comment has lost its state"
+    if state == "OPEN" and not args:
+        assert (code, _changed(fake_gh)) == (1, [])
+        assert lost in said.err
+        return
+    forced = " (forced)" if state == "OPEN" else ""
+    assert f"#7 review: cannot be read, {lost}{forced}\n" in said.out
+    assert _merged(fake_gh) == (state == "OPEN")
+    assert code == (1 if state == "OPEN" else 0)
+
+
 @pytest.mark.parametrize("own", ["", NO_REVIEW], ids=["asked", "turned off"])
 def test_the_review_of_someone_else_is_said_not_to_be_read(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], own: str
