@@ -13,6 +13,8 @@ import pytest
 import pacenotes.gh
 from pacenotes import config, files, git
 from pacenotes.cli import main
+from pacenotes.commands.review import _source
+from pacenotes.github import GitHub
 
 from . import files_repo
 from .conftest import FakeGh, behind
@@ -237,6 +239,43 @@ def test_start_resumes_a_branch_in_a_clone_of_a_single_one(
     assert main(["start", BRANCH, "--resume"]) == 0
 
     assert (git.branch(checkout), git.head(checkout)) == (BRANCH, built)
+
+
+@pytest.mark.parametrize("where", ["here", "origin"])
+@pytest.mark.parametrize("narrow", [False, True])
+def test_a_branch_resumed_then_rewritten_is_still_the_pull_request_s(
+    checkout: Path, other: Path, fake_gh: FakeGh, narrow: bool, where: str
+) -> None:
+    built = _published(checkout, other)
+    git.run(["push", "--quiet", "-u", "origin", BRANCH], checkout)
+    git.run(["switch", "--quiet", "develop"], checkout)
+    if where == "origin":
+        git.run(["branch", "-D", BRANCH], checkout)
+    if narrow:
+        refspec = "+refs/heads/develop:refs/remotes/origin/develop"
+        git.run(["config", "remote.origin.fetch", refspec], checkout)
+        git.run(["update-ref", "-d", f"refs/remotes/origin/{BRANCH}"], checkout)
+    assert main(["start", BRANCH, "--resume"]) == 0
+    git.run(["commit", "--quiet", "--amend", "-m", "feat: rebased"], checkout)
+    git.run(["remote", "set-url", "origin", "git@github.com:o/r.git"], checkout)
+    pr = {
+        "number": 9,
+        "url": "https://github.com/o/r/pull/9",
+        "state": "OPEN",
+        "isCrossRepository": False,
+        "baseRefName": "develop",
+        "headRefName": BRANCH,
+        "headRefOid": built,
+        "headRepository": {"name": "r"},
+        "headRepositoryOwner": {"login": "o"},
+        "body": "Closes #7",
+    }
+    fake_gh.on("pr", "view", returns=pr)
+    host = GitHub(None)
+
+    found = _source(host, host.change_request(9), checkout, git.head(checkout))
+
+    assert found == BRANCH
 
 
 def test_start_resumes_no_branch_that_is_nowhere(

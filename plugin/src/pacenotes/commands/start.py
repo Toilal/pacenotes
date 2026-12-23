@@ -40,6 +40,9 @@ def _resume(name: str, here: Path, on: str, default: str) -> str:
         if not published:
             raise git.GitError(f"no branch is named {name}, here or on origin")
         git.switch(name, here, "--no-track", "-c", name, theirs)
+        # `--track` refuses a branch a single-branch clone does not fetch by itself.
+        git.run(["config", f"branch.{name}.remote", "origin"], here)
+        git.run(["config", f"branch.{name}.merge", own], here)
         return f"on {name}"
     if published and not git.holds(own, theirs, here):
         if not git.holds(theirs, own, here):
