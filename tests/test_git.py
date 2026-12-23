@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes import files, git, sessions
+from pacenotes import config, files, git, sessions
 
 from .conftest import FakeGit
 
@@ -553,3 +553,81 @@ def test_cleanup_never_replaces_destination_bytes(
     subprocess.run(["git", "remote", "add", "origin", target], cwd=tmp_path, check=True)
     expected = os.fsdecode(target) if suffix == b"\xef\xbf\xbd" else ""
     assert git.origin_destination(tmp_path) == expected
+
+
+@pytest.fixture
+def git_before_2_31(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A git that echoes `--path-format`, which it does not know, back as a line."""
+    known = shutil.which("git")
+    old = tmp_path / "old" / "git"
+    old.parent.mkdir()
+    old.write_text(
+        "#!/bin/sh\n"
+        "for arg do\n"
+        "  shift\n"
+        '  case "$arg" in\n'
+        '    --path-format=*) echo "$arg" ;;\n'
+        '    *) set -- "$@" "$arg" ;;\n'
+        "  esac\n"
+        "done\n"
+        f'exec "{known}" "$@"\n',
+        encoding="utf-8",
+    )
+    old.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{old.parent}{os.pathsep}{os.environ['PATH']}")
+
+
+def _linked_worktree(root: Path) -> Path:
+    """A repository at `root`, with a folder in it; the worktree added to it."""
+    (root / "folder").mkdir(parents=True)
+    git.run(["init", "--quiet"], root)
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    git.run([*who, "commit", "--quiet", "--allow-empty", "-m", "init"], root)
+    tree = root.with_name(f"{root.name}-tree")
+    git.run(["worktree", "add", "--quiet", "-b", "side", str(tree)], root)
+    (tree / "folder").mkdir()
+    return tree
+
+
+def _tells_worktrees_apart(root: Path) -> None:
+    tree = _linked_worktree(root)
+    assert [git.linked(at) for at in (root, root / "folder")] == [False, False]
+    assert [git.linked(at) for at in (tree, tree / "folder")] == [True, True]
+    shared = (root / ".git").resolve()
+    assert {git.common(at) for at in (root, root / "folder", tree)} == {shared}
+
+
+@pytest.mark.spawns
+def test_a_worktree_is_told_from_the_main_checkout(tmp_path: Path) -> None:
+    _tells_worktrees_apart(tmp_path / "repo")
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(os.name == "nt", reason="the older git is a shell script")
+@pytest.mark.usefixtures("git_before_2_31")
+def test_a_worktree_is_told_from_the_main_checkout_by_an_older_git(
+    tmp_path: Path,
+) -> None:
+    _tells_worktrees_apart(tmp_path / "repo")
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(os.name == "nt", reason="no newline in a path there")
+def test_a_worktree_is_told_from_the_main_checkout_in_a_path_with_a_newline(
+    tmp_path: Path,
+) -> None:
+    _tells_worktrees_apart(tmp_path / "re\npo")
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(os.name == "nt", reason="the older git is a shell script")
+@pytest.mark.usefixtures("git_before_2_31")
+def test_the_configuration_of_a_worktree_is_read_with_an_older_git(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    tree = _linked_worktree(root)
+    file = root / ".pacenotes" / "config.yaml"
+    file.parent.mkdir()
+    file.write_text("host: files\n", encoding="utf-8")
+    assert config.deciding_checkout(tree) == root

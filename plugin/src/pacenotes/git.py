@@ -162,18 +162,21 @@ def top(cwd: Path) -> Path:
     return Path(run(["rev-parse", "--show-toplevel"], cwd).removesuffix("\n"))
 
 
+def _git_folder(option: str, cwd: Path) -> Path:
+    """The folder that option of `git rev-parse` asks for. Git before 2.31 gives it
+    from `cwd`, and has no option for an absolute one."""
+    return Path(cwd, run(["rev-parse", option], cwd).removesuffix("\n")).resolve()
+
+
 def common(cwd: Path) -> Path:
     """The git folder every worktree of the repository shares."""
-    asked = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
-    return Path(run(asked, cwd).removesuffix("\n")).resolve()
+    return _git_folder("--git-common-dir", cwd)
 
 
 def linked(cwd: Path) -> bool:
     """Whether `cwd` is in a worktree added to the repository, not in its main
     checkout."""
-    asked = ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"]
-    own, common = run(asked, cwd).splitlines()
-    return Path(own).resolve() != Path(common).resolve()
+    return _git_folder("--git-dir", cwd) != common(cwd)
 
 
 def switch(name: str, cwd: Path, *options: str) -> None:
