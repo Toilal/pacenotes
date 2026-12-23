@@ -191,12 +191,15 @@ def _lacks_its_files(listed: Path, shared: Path) -> bool:
 
 
 def _named_working_tree(shared: Path) -> Path | None:
-    """The checkout `core.worktree` names in that git folder, None without one. Git,
-    given the folder from inside it, answers the folder itself when the key is unset."""
+    """The main checkout `core.worktree` names in that git folder, None without one.
+    Git, given the folder from inside it, answers the folder itself when the key is
+    unset."""
     try:
         asked = [f"--git-dir={shared}", "rev-parse", "--show-toplevel"]
         named = Path(run(asked, shared).removesuffix("\n"))
-        if named.resolve() != shared and named.is_dir() and common(named) == shared:
+        if named.resolve() == shared or not named.is_dir():
+            return None
+        if common(named) == shared and not linked(named):
             return named
     except GitError:
         pass
