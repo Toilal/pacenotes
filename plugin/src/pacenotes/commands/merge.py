@@ -471,7 +471,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     pulled, branch = (here, default) if here and back else (main, base)
     try:
         if git.branch(pulled) == branch:
-            git.run(["pull", "--ff-only", "--quiet"], pulled)
+            git.pull(pulled)
             print(f"{pulled}: {branch} pulled")
     except git.GitError as error:
         print(f"{pulled}: not pulled ({error})")

@@ -424,6 +424,42 @@ def test_a_merge_leaves_a_default_branch_that_cannot_be_fast_forwarded(
     assert f"{merging}: not pulled (" in out
 
 
+@pytest.mark.parametrize("from_worktree", [False, True])
+@pytest.mark.parametrize("tracked", [False, True])
+def test_the_pull_after_a_merge_never_writes_over_an_ignored_file(
+    merging: Path,
+    other: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tracked: bool,
+    from_worktree: bool,
+) -> None:
+    git.exclude_file(merging).write_text(".env\n", encoding="utf-8")
+    if from_worktree:
+        git.run(["switch", "--quiet", "develop"], merging)
+        tree = tmp_path / "tree"
+        git.run(["worktree", "add", "--quiet", str(tree), BRANCH], merging)
+        monkeypatch.chdir(tree)
+    (merging / ".env").write_text("mine\n", encoding="utf-8")
+    behind_origin = _tip("refs/heads/develop", merging)
+    _commit(other, ".env" if tracked else "later.txt", "theirs\n")
+    git.run(["push", "--quiet"], other)
+
+    assert main(MERGE) == 0
+
+    assert (merging / ".env").read_text(encoding="utf-8") == "mine\n"
+    assert git.branch(merging) == "develop"
+    out = capsys.readouterr().out
+    if tracked:
+        assert git.head(merging) == behind_origin
+        assert f"{merging}: not pulled (" in out
+        assert ".env" in out
+    else:
+        assert git.head(merging) == git.head(other)
+        assert f"{merging}: develop pulled" in out
+
+
 def test_a_merge_leaves_the_checkout_when_the_default_branch_is_elsewhere(
     merging: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -451,7 +451,7 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_git.on("log", returns="a\tfeat: x\n")
     fake_git.on("push")
     fake_git.on("worktree", "list", returns="worktree /repo\0HEAD abc\0\0")
-    fake_git.on("pull")
+    fake_git.on("merge", "--quiet", "--ff-only")
     fake_gh.on("api", returns=REPO)
     fake_gh.on("repo", "view", returns=VIEW)
     listed = {"number": 9, "state": "OPEN", "isCrossRepository": False}
@@ -576,7 +576,7 @@ def test_merge_refuses_a_branch_behind_its_base_and_names_the_update_skill(
     )
     written = {("pr", "ready"), ("pr", "merge"), ("issue", "edit")}
     assert not any(tuple(call[:2]) in written for call in fake_gh.calls)
-    assert not any(call[0] in {"push", "pull"} for call in fake_git.calls)
+    assert not any(call[0] in {"push", "merge"} for call in fake_git.calls)
 
 
 def test_merge_force_merges_a_branch_behind_its_base_and_says_so(
@@ -1030,7 +1030,7 @@ def test_merge_leaves_the_branch_to_github_and_reports_a_failed_pull(
     fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
     fake_gh.on("issue", "view", returns={"state": "CLOSED", "labels": [], "body": ""})
     fake_git.on("branch", "--show-current", returns="develop\n")
-    fake_git.on("pull", fails="Not possible to fast-forward")
+    fake_git.on("merge", "--quiet", "--ff-only", fails="Not possible to fast-forward")
 
     assert main(["merge", "7", "--pr", "9"]) == 0
 
@@ -1070,7 +1070,7 @@ def test_merge_pulls_only_a_main_checkout_on_the_base_branch(
 
     assert main(["merge", "7"]) == 0
 
-    assert not any(call[0] == "pull" for call in fake_git.calls)
+    assert not any(call[0] == "merge" for call in fake_git.calls)
     assert not any("--delete" in call for call in fake_git.calls)
     assert "trips not deleted on origin: merged head unknown" in capsys.readouterr().out
 
