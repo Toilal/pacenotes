@@ -363,6 +363,83 @@ def test_pr_never_pushes_over_a_commit_the_clone_lacks(
     assert _on_origin(checkout) == theirs
 
 
+@pytest.mark.parametrize("narrow", [False, True])
+@pytest.mark.parametrize("dropping", [False, True])
+def test_pr_goes_on_once_someone_else_s_commit_is_taken(
+    checkout: Path, other: Path, fake_gh: FakeGh, narrow: bool, dropping: bool
+) -> None:
+    _pushing(checkout, fake_gh, narrow=narrow)
+    _commit(checkout, "one.txt")
+    assert main(["pr", "7"]) == 0
+    theirs = _moved_by_someone_else(other)
+    if dropping:
+        git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], other)
+        git.run(["reset", "--quiet", "--soft", "develop"], other)
+        git.run(["commit", "--quiet", "-m", "feat: theirs alone"], other)
+        git.run(["push", "--quiet", "--force", "origin", BRANCH], other)
+        theirs = git.head(other)
+    git.run(["fetch", "--quiet", "origin", BRANCH], checkout)
+    git.run(["reset", "--quiet", "--hard", "FETCH_HEAD"], checkout)
+    assert git.head(checkout) == theirs
+    made = _commit(checkout, "two.txt")
+
+    assert main(["pr", "7"]) == 0
+    assert _on_origin(checkout) == made
+
+    git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], checkout)
+    assert main(["pr", "7"]) == 0
+    assert _on_origin(checkout) == git.head(checkout)
+
+
+@pytest.mark.parametrize("known", [False, True])
+def test_pr_refused_in_a_single_branch_clone_says_how_to_follow_the_branch(
+    checkout: Path,
+    other: Path,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    known: bool,
+) -> None:
+    _pushing(checkout, fake_gh, narrow=True)
+    _commit(checkout, "one.txt")
+    assert main(["pr", "7"]) == 0
+    _moved_by_someone_else(other)
+    ref = f"refs/remotes/origin/{BRANCH}"
+    if not known:
+        git.run(["update-ref", "-d", ref], checkout)
+    git.run(["fetch", "--quiet", "origin", BRANCH], checkout)
+    git.run(["reset", "--quiet", "--hard", "FETCH_HEAD"], checkout)
+    git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], checkout)
+    capsys.readouterr()
+
+    assert main(["pr", "7"]) == 1
+
+    way = f"git fetch origin +refs/heads/{BRANCH}:{ref}"
+    assert f"`{way}`" in capsys.readouterr().err
+    git.run(way.split()[1:], checkout)
+    assert main(["pr", "7"]) == 0
+    assert _on_origin(checkout) == git.head(checkout)
+
+
+def test_pr_pushes_once_when_origin_cannot_be_reached(
+    checkout: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _pushing(checkout, fake_gh, narrow=True)
+    _commit(checkout, "one.txt")
+    assert main(["pr", "7"]) == 0
+    (checkout.parent / "origin.git").rename(checkout.parent / "gone.git")
+    pushes = []
+    run = git.run
+
+    def recorded(args: Any, *rest: Any, **options: Any) -> str:
+        pushes.extend(["push"] if "push" in args else [])
+        return run(args, *rest, **options)
+
+    monkeypatch.setattr(git, "run", recorded)
+
+    assert main(["pr", "7"]) == 1
+    assert pushes == ["push"]
+
+
 @pytest.mark.parametrize(
     "refspec",
     ["+refs/heads/develop:refs/remotes/origin/develop", f"refs/heads/{BRANCH}", None],
