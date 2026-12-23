@@ -320,12 +320,17 @@ def _built_in(root: Path, head: str) -> Path | None:
         return None
 
 
+def _dropping(head: str) -> str:
+    return f"`git branch -D {shlex.quote(head)}` once nothing on it is left to keep"
+
+
 def _go_back(here: Path, head: str, default: str) -> bool:
     """Takes the checkout from the merged branch back to the default one, unless
     something there is not committed."""
     way = f"`git switch {shlex.quote(default)}`"
     if git.has_remote(here):
         way += ", then `git pull --ff-only`"
+    way += f", then {_dropping(head)}"
     try:
         if git.holds_changes(here):
             print(
@@ -355,10 +360,7 @@ def _delete_local(here: Path, head: str, merged: str | None) -> None:
             return
     except git.GitError as error:
         why = str(error)
-    print(
-        f"{head} kept here: {why}; `git branch -D {shlex.quote(head)}` once nothing on "
-        "it is left to keep"
-    )
+    print(f"{head} kept here: {why}; {_dropping(head)}")
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
