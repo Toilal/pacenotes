@@ -35,6 +35,7 @@ REF_RACE = re.compile(
 )
 RELEASE = re.compile(r"v?\d+\.\d+\.\d+")
 FETCH_WAIT = (0.5, 1, 2)
+UNKNOWN = "unknown"
 
 
 def run(
@@ -289,12 +290,15 @@ def default_branch(cwd: Path) -> str:
 
 def worktrees(cwd: Path) -> list[list[str]]:
     """The repository's worktrees, each the lines git lists it with, the main checkout
-    by its own path wherever its git folder is, unless nothing names it."""
+    by its own path wherever its git folder is; when nothing names it, by what git
+    gives, with the line `UNKNOWN`."""
     first, *others = _listed(cwd)
     if "bare" not in first:
-        with contextlib.suppress(GitError):
+        try:
             main = _main_working_tree(first, cwd)
             first = [f"worktree {main}", *first[1:]]
+        except GitError:
+            first = [*first, UNKNOWN]
     return [first, *others]
 
 
