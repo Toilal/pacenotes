@@ -701,10 +701,10 @@ def holds_changes(cwd: Path) -> bool:
     )
 
 
-def is_ancestor(commit: str, cwd: Path) -> bool:
-    """Whether HEAD's history has that commit."""
+def is_ancestor(commit: str, cwd: Path, of: str = "HEAD") -> bool:
+    """Whether the history of `of` has that commit."""
     try:
-        run(["merge-base", "--is-ancestor", commit, "HEAD"], cwd)
+        run(["merge-base", "--is-ancestor", commit, of], cwd)
     except GitError:
         return False
     return True

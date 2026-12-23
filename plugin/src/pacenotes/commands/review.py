@@ -295,6 +295,27 @@ def _steps_if_told(
         return f" `pacenotes review {number}` gives it once this is solved: {error}"
 
 
+def _added(review: Review, pr: ChangeRequest | None, host: Host) -> bool:
+    """Whether the branch under review is the one here, with commits its last pass has
+    not read."""
+    root, last = Path.cwd(), review.passes[-1].head
+    try:
+        if pr is None or git.branch(root) != pr.head:
+            return False
+        if git.is_ancestor("HEAD", root, of=last):
+            return False
+        head = git.head(root)
+    except git.GitError:
+        return False
+    try:
+        _source(host, pr, root, head, brief=True)
+    except ReviewError:
+        return False
+    except (HostError, git.GitError):
+        pass
+    return True
+
+
 def _next(
     number: int,
     review: Review,
@@ -309,7 +330,26 @@ def _next(
     if step == OFF:
         return f"none, the review is {TURNED_OFF}"
     if step == CLEAN:
-        return "none, the review is clean"
+        if not _added(review, pr, host):
+            return "none, the review is clean"
+        passes = len(review.passes)
+        extra = passes >= review.max_passes
+        call = f", the user's call after {passes} passes" if extra else ""
+        steps = _steps_if_told(
+            number,
+            review,
+            item,
+            pr,
+            repo,
+            host,
+            assistant,
+            " --extra" if extra else "",
+        )
+        return (
+            f"none, the review is clean at `{review.passes[-1].head[:7]}`. Commits "
+            f"were made since: a rebase without conflict and the fixes recorded need "
+            f"no pass; for other code among them, one more pass{call}:{steps}"
+        )
     if step == SETTLE:
         return "; ".join(map(_settle_hint, review.open()))
     if step == REVIEWING:

@@ -1150,6 +1150,20 @@ def test_preview_starts_containers_under_a_compose_project_of_its_own(
     assert "how it stops, a compose project under the variable above" in text
 
 
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_code_added_after_a_clean_review_takes_the_pass_the_cli_gives(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "review" / "SKILL.md").split())
+
+    assert (
+        "Code added after a clean review, such as a conflict solved at the merge, is "
+        "one more pass: commit it, then make the pass `pacenotes review <N>` gives for "
+        "the commits made since, with its args, its range and its commands."
+    ) in body
+    assert "BASE" not in body
+
+
 def test_a_native_review_on_a_model_is_run_by_an_agent_on_it_that_waits() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "review" / "SKILL.md").split())
 

@@ -733,7 +733,10 @@ Without an action, `review` says where the review stands and what comes next:
    base with the target branch has changed.
 4. Clean. Fixes recorded after the last pass, minor or pre-existing ones no pass
    reopened, are named in the verdict as fixed without a pass, after the commit that
-   pass reviewed.
+   pass reviewed. On the issue's branch, when commits were made since that commit, it
+   says so and gives the pass to make for the code among them that a review must read, on
+   the same range as any later pass. A rebase without conflict needs none, and the merge
+   does not wait for it.
 
 With [`review.mode`](configuration.md#the-gates) `native` in the checkout's
 configuration, a pass is the native review alone, and `review` gives the `native` action

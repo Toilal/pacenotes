@@ -85,9 +85,9 @@ neither the proofs, the findings nor the test results.
   with their reason, or merge with `--force`. `autonomy` takes none of the three: stop
   there.
 
-Code added after a clean review, such as a conflict solved at the merge, is a pass on the
-whole branch: its native review takes the args `medium BASE...HEAD`, as full shas, `BASE`
-the merge base with the target branch. After the last pass allowed, it is the user's call.
+Code added after a clean review, such as a conflict solved at the merge, is one more pass:
+commit it, then make the pass `pacenotes review <N>` gives for the commits made since, with
+its args, its range and its commands. After the last pass allowed, it is the user's call.
 
 Report the passes, the comment's link, and the findings fixed, dismissed (why) and filed
 (where).
