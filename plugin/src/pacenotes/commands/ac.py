@@ -93,10 +93,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
     present, criteria, malformed = of_issue(body)
     seal = seal_of(body)
     needed = bool(for_checkout(args.repo).get(GATE))
-    if not (present or needed or given or args.format or args.json):
+    without = not (present or needed or given or args.format)
+    if without and not args.json:
         print(f"#{args.number}: no criteria, acceptance is {TURNED_OFF}")
         return 0
-    if not present:
+    if not (present or without):
         way = adding_it(args.number, body, issue.labels)
         raise AcceptanceError(f"#{args.number} has no acceptance section: {way}")
     if args.format and (malformed or any(c.note and not c.shown for c in criteria)):

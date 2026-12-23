@@ -330,6 +330,11 @@ def test_ac_shows_the_criteria_and_says_they_hold_nothing(
     assert main(["ac", "7"]) == 0
     out = capsys.readouterr().out
     assert out == "#7: no criteria, acceptance is turned off by the configuration\n"
+    assert main(["ac", "7", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert (found["criteria"], found["blocking"]) == ([], "")
+    assert main(["ac", "7", "AC-1", "--proof", "t::a"]) == 1
+    assert "no acceptance section" in capsys.readouterr().err
 
 
 # the merge
