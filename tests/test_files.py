@@ -534,6 +534,8 @@ def test_the_host_a_checkout_at_home_says_decides_for_its_worktrees_once_overrid
     claude = repo / ".claude" / "pacenotes.yaml"
     claude.parent.mkdir()
     claude.write_text("host: github\n", encoding="utf-8")
+    (repo / config.REPO_FILE).write_text("host: gitlab\n", encoding="utf-8")
+    git.run(["remote", "set-url", "origin", "git@code.example.org:o/r.git"], repo)
     assert isinstance(hosts.find(None), GitHub)
 
     monkeypatch.chdir(_tree(repo, "host: files\n"))

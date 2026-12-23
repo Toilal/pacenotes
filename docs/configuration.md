@@ -17,8 +17,8 @@ naming another repository, only the personal files count.
 
 In a repository rooted at the home folder (dotfiles), `~/.pacenotes/config.yaml` is both
 yours and the repository's: it may also set the keys only a repository's file sets, and
-`pacenotes.yaml` of Claude Code's folder still wins over it. In a worktree of that
-repository, those keys come from the worktree's own copy, `host` aside (below). In any
+`pacenotes.yaml` of Claude Code's folder still wins over it on every other key. In a
+worktree of that repository, those keys come from the worktree's own copy, `host` aside (below). In any
 other repository, the file is personal and those keys are refused.
 
 The files are YAML 1.2, read in its safe mode: `language: no` is Norwegian, not `false`.
