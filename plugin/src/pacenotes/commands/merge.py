@@ -482,6 +482,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         if here and _go_back(here, head, default):
             _delete_local(here, head, merged)
         return 0
+    gone = settings.deletes_merged and not pr.from_fork and head != default
     if not (settings.deletes_merged or pr.from_fork):
         # A retry cannot use the current branch tip as proof of what merged.
         if source is None or source[0] != head:
@@ -496,8 +497,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
                     try:
                         git.delete_merged(root, head, source[1], address)
                         print(f"{head} deleted on origin")
+                        gone = True
                     except git.GitError as error:
                         print(f"{head} not deleted on origin: {error}")
+    if gone:
+        try:
+            git.forget(head, root)
+        except git.GitError as error:
+            print(f"origin's {head} still known here: {error}")
     back = here is not None and _go_back(here, head, default)
     pulled, branch = (here, default) if here and back else (main, base)
     try:
