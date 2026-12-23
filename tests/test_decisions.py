@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes import decisions, git
+from pacenotes import config, decisions, git
 from pacenotes.cli import main
 
 pytestmark = pytest.mark.spawns
@@ -424,3 +424,69 @@ def test_decision_reports_a_conflicting_parent(
     assert str(parent) in error
     assert "reword" not in error
     assert parent.read_text() == "keep"
+
+
+OFF = "they are turned off by the configuration"
+
+
+def _turned_off(repo: Path) -> None:
+    (repo / ".pacenotes").mkdir(exist_ok=True)
+    (repo / ".pacenotes" / "config.yaml").write_text("decisions: false\n")
+    config._loaded.clear()
+
+
+@pytest.mark.parametrize("more", [[], ["--all"], ["label"], ["--path", "src"]])
+def test_turned_off_it_lists_none_says_so_and_leaves_the_files(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], more: list[str]
+) -> None:
+    assert _add(tmp_path) == 0
+    folder = repo / ".pacenotes" / "decisions"
+    (folder / "9-broken.md").write_text("# no front matter")
+    before = {path.name: path.read_text() for path in folder.iterdir()}
+    _turned_off(repo)
+    capsys.readouterr()
+
+    assert main(["decisions", *more]) == 0
+
+    assert capsys.readouterr() == (f"no decisions: {OFF}\n", "")
+    assert {path.name: path.read_text() for path in folder.iterdir()} == before
+
+
+def test_turned_off_its_json_is_an_empty_list(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _add(tmp_path) == 0
+    _turned_off(repo)
+    capsys.readouterr()
+
+    assert main(["decisions", "--json"]) == 0
+
+    out, err = capsys.readouterr()
+    assert (json.loads(out), err) == ([], f"no decisions: {OFF}\n")
+
+
+def test_turned_off_add_refuses_and_writes_nothing(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _turned_off(repo)
+
+    assert _add(tmp_path) == 1
+
+    err = capsys.readouterr().err
+    assert "decisions are turned off by the configuration, none is added" in err
+    assert ".pacenotes/config.yaml" in err
+    assert not (repo / ".pacenotes" / "decisions").exists()
+
+
+def test_a_personal_file_never_turns_them_off(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    personal = Path.home() / ".pacenotes" / "config.yaml"
+    personal.parent.mkdir(parents=True)
+    personal.write_text("decisions: false\n")
+
+    assert main(["decisions"]) == 1
+    assert _add(tmp_path) == 1
+
+    told = "decisions: false is the repository's to choose: set it in its "
+    assert capsys.readouterr().err.count(f"{told}.pacenotes/config.yaml") == 2

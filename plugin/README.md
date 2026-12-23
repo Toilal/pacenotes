@@ -34,7 +34,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   to their issues and pull requests, then deletes the old one), writes and commits the
   templates of the issues and of the pull requests into `.github/` (`.gitlab/` on
   GitLab), writes one line in
-  the repository's `CLAUDE.md` saying where the decisions are, committing it never, and,
+  the repository's `CLAUDE.md` saying where the decisions are (unless
+  `decisions: false`), committing it never, and,
   when asked, gives pacenotes' labels to the open issues carrying one of the repository's own (`setup`), opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
   boxes of its description (`section --fill`, `check`) and the marks on its acceptance
   criteria (`ac`), keeps the review in a comment of its pull request, taking there one

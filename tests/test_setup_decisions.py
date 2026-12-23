@@ -226,3 +226,39 @@ def test_a_claude_md_not_in_utf_8_is_left_and_setup_goes_on(
     assert "CLAUDE.md is not UTF-8: convert it first, left as it is" in out
     assert (labelled / "CLAUDE.md").read_bytes() == "# Règles\n".encode("latin-1")
     assert any(c[:2] == ["label", "create"] for c in fake_gh.calls)
+
+
+def _turned_off(root: Path) -> None:
+    (root / ".pacenotes").mkdir()
+    (root / ".pacenotes" / "config.yaml").write_text("decisions: false\n")
+
+
+@pytest.mark.parametrize("text", [None, "# Rules\n"])
+def test_turned_off_no_line_is_added(
+    labelled: Path, capsys: pytest.CaptureFixture[str], text: str | None
+) -> None:
+    _turned_off(labelled)
+    claude = labelled / "CLAUDE.md"
+    if text is not None:
+        claude.write_text(text)
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert (claude.read_text() if claude.exists() else None) == text
+    assert "where the decisions are" not in capsys.readouterr().out
+
+
+def test_turned_off_a_line_there_is_left_and_said_of_no_use(
+    labelled: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _turned_off(labelled)
+    text = f"# Rules\n\n{_line()}\n"
+    (labelled / "CLAUDE.md").write_text(text)
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert (labelled / "CLAUDE.md").read_text() == text
+    assert (
+        "= CLAUDE.md (where the decisions are: of no use any more, they are turned "
+        "off by the configuration; left as it is)\n"
+    ) in capsys.readouterr().out

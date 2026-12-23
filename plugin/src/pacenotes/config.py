@@ -1,6 +1,6 @@
 """What pacenotes does by default, set in up to three YAML files, from the most general
-to the closest: the closest wins, key by key. Which gates a repository has is in its own
-file alone; no key opens a gate it kept."""
+to the closest: the closest wins, key by key. Which gates a repository has, and whether
+it keeps decisions, is in its own file alone; no key opens a gate it kept."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ HOSTS = ("github", "gitlab", "files")
 FULL, NATIVE, NONE = "full", "native", "none"
 REVIEW_MODES = (FULL, NATIVE, NONE)
 ACCEPTANCE, REVIEW_MODE = "acceptance", "review.mode"
+DECISIONS = "decisions"
 TURNED_OFF = "turned off by the configuration"
 REPO_FILE = Path(".pacenotes") / "config.yaml"
 DEFAULT = "default"
@@ -142,6 +143,7 @@ KEYS: tuple[Key, ...] = (
     Key("audit.findings", None, "a number from 1", _number(1)),
     Key("prerelease.native.level", "medium", LEVELS_ALLOWED, _one_of(*LEVELS)),
     *_models("prerelease.native.model"),
+    Key(DECISIONS, True, "true, false", _one_of(True, False), of_repository=True),
     Key("autonomy", False, "true, false", _one_of(True, False), personal=True),
     Key("status_block", True, "true, false", _one_of(True, False)),
     Key("advisor", True, "true, false", _one_of(True, False)),

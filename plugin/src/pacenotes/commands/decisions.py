@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from pacenotes import decisions, inputs
+from pacenotes.config import REPO_FILE, TURNED_OFF
 from pacenotes.decisions import FOLDER, DecisionError
 from pacenotes.host import Host
 from pacenotes.templates import repo_language
@@ -24,6 +25,11 @@ def _add(args: argparse.Namespace) -> int:
     if args.issue is None or args.title is None or args.why is None:
         raise DecisionError("add needs --issue, --title and --why")
     cwd = Path.cwd()
+    if not decisions.turned_on(decisions.top(cwd)):
+        raise DecisionError(
+            f"decisions are {TURNED_OFF}, none is added: see `decisions` in "
+            f"{REPO_FILE.as_posix()}"
+        )
     path = decisions.add(
         cwd,
         args.issue,
@@ -48,6 +54,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
         raise DecisionError(f"--{option} is add's: pacenotes decisions add …")
     cwd = Path.cwd()
     root = decisions.top(cwd)
+    if not decisions.turned_on(root):
+        said = f"no decisions: they are {TURNED_OFF}"
+        print(said, file=sys.stderr if args.json else sys.stdout)
+        if args.json:
+            print("[]")
+        return 0
     every, wrong = decisions.read(root)
     for line in wrong:
         print(f"pacenotes: {line}", file=sys.stderr)

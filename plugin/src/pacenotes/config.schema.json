@@ -337,6 +337,14 @@
       },
       "additionalProperties": false
     },
+    "decisions": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": true,
+      "description": "Whether the skills read the decisions kept in .pacenotes/decisions/ and add new ones. Only the repository's file sets it."
+    },
     "autonomy": {
       "type": [
         "boolean",
