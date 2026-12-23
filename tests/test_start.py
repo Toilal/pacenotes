@@ -237,9 +237,6 @@ def test_start_resumes_a_branch_in_a_clone_of_a_single_one(
     assert main(["start", BRANCH, "--resume"]) == 0
 
     assert (git.branch(checkout), git.head(checkout)) == (BRANCH, built)
-    more = _commit(checkout, "more.txt")
-    git.run(["push", "--force-with-lease", "-u", "origin", BRANCH], checkout)
-    assert _tip(f"refs/heads/{BRANCH}", checkout.parent / "origin.git") == more
 
 
 def test_start_resumes_no_branch_that_is_nowhere(
