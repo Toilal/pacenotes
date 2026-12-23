@@ -38,8 +38,9 @@ def told_in_claude_md(root: Path) -> bool:
     return path.is_file() and bool(CLAUDE_MD_LINE.search(glance(path)))
 
 
-def turned_on(root: Path) -> bool:
-    """Whether the repository of the checkout at `root` keeps its decisions here."""
+def turned_on(root: Path | None) -> bool:
+    """Whether the repository of the checkout at `root`, or none, keeps its decisions
+    here."""
     from pacenotes import config
 
     return bool(config.at(root).get(config.DECISIONS))
