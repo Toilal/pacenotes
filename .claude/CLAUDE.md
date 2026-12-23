@@ -14,8 +14,8 @@ ships as a Claude Code plugin named `pacenotes` (seventeen skills, also slash co
 - `ideate`: find ideas with the user, sort them and dig into the ones kept, then open
   them through `new`;
 - `audit`: read the project for what is fragile or wrong, technically and
-  functionally, one agent per axis on the model `audit.model` names, sort the findings
-  with the user, open the ones kept through `new`;
+  functionally, one agent per axis on the model `audit.model` names, group the
+  findings that make one issue, open the groups the user keeps through `new`;
 - `prerelease`: before a release, review what it ships since the last one: the
   production risks the native review finds, the criteria to check once deployed, the
   changelog; open the findings kept through `new`;
