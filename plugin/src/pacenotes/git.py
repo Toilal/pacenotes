@@ -162,6 +162,12 @@ def top(cwd: Path) -> Path:
     return Path(run(["rev-parse", "--show-toplevel"], cwd).removesuffix("\n"))
 
 
+def common(cwd: Path) -> Path:
+    """The git folder every worktree of the repository shares."""
+    asked = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+    return Path(run(asked, cwd).removesuffix("\n")).resolve()
+
+
 def linked(cwd: Path) -> bool:
     """Whether `cwd` is in a worktree added to the repository, not in its main
     checkout."""
