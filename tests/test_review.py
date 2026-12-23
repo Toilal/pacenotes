@@ -1737,7 +1737,7 @@ def test_a_checkout_without_the_change_has_nothing_to_review(
 
     assert main(["review", "7"]) == 0
     out = capsys.readouterr().out
-    assert "at most: run it in the worktree of the issue's branch" in out
+    assert "at most: run it in the checkout on the issue's branch" in out
     assert "code-review" not in out
     for action in (["brief", str(report), *AT], ["pass", str(report)]):
         assert main(["review", "7", *action]) == 1
