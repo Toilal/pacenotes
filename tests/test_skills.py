@@ -324,6 +324,20 @@ def test_a_skill_writes_the_cli_as_its_rules_do(path: Path) -> None:
     assert f"The CLI is `{CLI}` (written `pacenotes` below)." in _body(path)
 
 
+def test_the_plugin_says_what_it_does_to_the_main_checkout() -> None:
+    told = " ".join((PLUGIN / "README.md").read_text(encoding="utf-8").split())
+
+    assert (
+        "puts the main checkout on an issue's branch when `implement.worktree` is "
+        "`false` (`start`)" in told
+    )
+    assert (
+        "pulls the main checkout, taken back to the default branch and its merged "
+        "branch deleted when it was on it (`merge`)" in told
+    )
+    assert "`start`, `pr` and `merge` always ask." in told
+
+
 def test_the_skills_show_command_lines_to_check() -> None:
     assert sum(len(_shown(path)) for path in SKILLS) >= 8
 
