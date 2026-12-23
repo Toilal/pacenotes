@@ -13,7 +13,7 @@ from string import Template
 
 from pacenotes import git, hosts, inputs, proof, review_place
 from pacenotes.config import FULL, NATIVE, REVIEW_MODE, TURNED_OFF, for_checkout
-from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
+from pacenotes.host import CHANGE_REQUESTS, MERGED, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
 from pacenotes.links import review_links
 from pacenotes.models import CLAUDE, check, model, native_review, unresolved
@@ -310,7 +310,7 @@ def _added(review: Review, pr: ChangeRequest | None, host: Host) -> bool:
     not read."""
     root, last = Path.cwd(), review.passes[-1].head
     try:
-        if pr is None or git.branch(root) != pr.head:
+        if pr is None or pr.state == MERGED or git.branch(root) != pr.head:
             return False
         if git.is_ancestor("HEAD", root, of=last) or _behind(last, pr, root):
             return False

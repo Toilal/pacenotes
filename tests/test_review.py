@@ -1037,6 +1037,7 @@ def _world(
     body: str = "",
     target: str = "develop",
     tip: str = HEAD,
+    state: str = "OPEN",
 ) -> None:
     behind(fake_gh, 0)
     fake_gh.on(
@@ -1057,14 +1058,14 @@ def _world(
             "number": 9,
             "baseRefName": target,
             "url": f"{REPO}/pull/9",
-            "state": "OPEN",
-            "mergedAt": None,
+            "state": state,
+            "mergedAt": "2026-12-10T10:00:00Z" if state == "MERGED" else None,
             "headRefName": "trips",
             "headRefOid": tip,
             "comments": list(comments),
         },
     )
-    listed = {"number": 9, "state": "OPEN", "isCrossRepository": False}
+    listed = {"number": 9, "state": state, "isCrossRepository": False}
     fake_gh.on("pr", "list", returns=[listed])
     fake_gh.on("pr", "comment", returns=f"{REPO}/pull/9#issuecomment-1\n")
     fake_gh.on("api", returns={"default_branch": "develop"})
@@ -1661,7 +1662,7 @@ def test_past_the_last_pass_the_commits_since_a_clean_review_are_the_users_call(
     assert main([*cmd, "--extra"]) == 0
 
 
-@pytest.mark.parametrize("case", ["reviewed", "elsewhere", "fork", "stale"])
+@pytest.mark.parametrize("case", ["reviewed", "elsewhere", "fork", "stale", "merged"])
 def test_a_clean_review_with_no_commit_to_review_here_gives_no_pass(
     fake_gh: FakeGh,
     fake_git: FakeGit,
@@ -1670,7 +1671,8 @@ def test_a_clean_review_with_no_commit_to_review_here_gives_no_pass(
 ) -> None:
     last = HEAD if case == "reviewed" else FIX
     tip = NEXT if case == "fork" else HEAD
-    _world(fake_gh, fake_git, _comment(_clean_at(last)), tip=tip)
+    state = "MERGED" if case == "merged" else "OPEN"
+    _world(fake_gh, fake_git, _comment(_clean_at(last)), tip=tip, state=state)
     _ahead_of(fake_git, FIX)
     if case == "elsewhere":
         fake_git.on("branch", "--show-current", returns="develop\n")
