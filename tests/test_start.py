@@ -463,6 +463,50 @@ def test_the_pull_after_a_merge_never_writes_over_an_ignored_file(
         assert f"{merging}: develop pulled" in out
 
 
+@pytest.mark.parametrize("following", ["origin's", "nothing", "one gone"])
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_merge_says_pulled_only_of_a_branch_that_follows_one(
+    merging: Path,
+    other: Path,
+    capsys: pytest.CaptureFixture[str],
+    moved: bool,
+    following: str,
+) -> None:
+    if moved:
+        _commit(other, "later.txt")
+        git.run(["push", "--quiet"], other)
+    if following == "nothing":
+        git.run(["branch", "--unset-upstream", "develop"], merging)
+    if following == "one gone":
+        git.run(["config", "branch.develop.merge", "refs/heads/gone"], merging)
+    before = _tip("refs/heads/develop", merging)
+
+    assert main(MERGE) == 0
+
+    assert git.branch(merging) == "develop"
+    out = capsys.readouterr().out
+    if following == "origin's":
+        assert git.head(merging) == git.head(other)
+        assert f"{merging}: develop pulled" in out
+    else:
+        assert git.head(merging) == before
+        assert "develop pulled" not in out
+        assert f"{merging}: not pulled (develop follows no branch origin has)" in out
+
+
+def test_a_merge_pulls_a_branch_a_narrow_clone_does_not_fetch_by_itself(
+    merging: Path, other: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    narrow = "+refs/heads/main:refs/remotes/origin/main"
+    git.run(["push", "--quiet", "origin", "develop:main"], other)
+    git.run(["config", "remote.origin.fetch", narrow], merging)
+
+    assert main(MERGE) == 0
+
+    assert git.head(merging) == git.head(other)
+    assert f"{merging}: develop pulled" in capsys.readouterr().out
+
+
 def test_a_merge_leaves_the_checkout_when_the_default_branch_is_elsewhere(
     merging: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
