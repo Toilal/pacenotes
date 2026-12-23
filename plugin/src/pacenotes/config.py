@@ -169,6 +169,8 @@ class Config:
     values: dict[str, Any] = field(default_factory=dict)
     sources: dict[str, str] = field(default_factory=dict)
     ignored: dict[str, str] = field(default_factory=dict)
+    of_repository: set[str] = field(default_factory=set)
+    """The keys the repository's file gives, even when another file wins."""
     warnings: list[str] = field(default_factory=list)
 
     def get(self, name: str) -> Any:
@@ -185,19 +187,41 @@ class Config:
         return str(self.get(f"review.native.{when}.{largest}"))
 
 
-def files(root: Path | None) -> list[tuple[Path, str, bool]]:
-    """The files that may set it, the most general first: each with how it is shown
-    and whether it is the repository's."""
+@dataclass(frozen=True)
+class File:
+    """A file that may set it, and how it is shown. That of a checkout rooted at the
+    home folder is both personal and the repository's."""
+
+    path: Path
+    shown: str
+    personal: bool = False
+    of_repository: bool = False
+
+
+def files(root: Path | None) -> list[File]:
+    """The files that may set it for a checkout at `root`, or for none, the most
+    general first."""
     home = Path.home()
     claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
     found = [
-        (home / ".pacenotes" / "config.yaml", "~/.pacenotes/config.yaml", False),
-        (claude / "pacenotes.yaml", str(_shown(claude / "pacenotes.yaml")), False),
+        File(
+            home / REPO_FILE,
+            f"~/{REPO_FILE.as_posix()}",
+            personal=True,
+            of_repository=_is_home(root),
+        ),
+        File(
+            claude / "pacenotes.yaml", _shown(claude / "pacenotes.yaml"), personal=True
+        ),
     ]
-    personal = {path.resolve() for path, _, _ in found}
+    personal = {file.path.resolve() for file in found}
     if root is not None and (root / REPO_FILE).resolve() not in personal:
-        found.append((root / REPO_FILE, str(REPO_FILE), True))
+        found.append(File(root / REPO_FILE, str(REPO_FILE), of_repository=True))
     return found
+
+
+def _is_home(root: Path | None) -> bool:
+    return root is not None and root.resolve() == Path.home().resolve()
 
 
 def _shown(path: Path) -> str:
@@ -289,32 +313,53 @@ def _check(key: Key, value: Any, shown: str) -> None:
 
 def load(root: Path | None) -> Config:
     """The configuration in force for a checkout at `root`, or for none."""
+    return _merged(files(root), root)
+
+
+def personal(root: Path | None) -> Config:
+    """What the personal files alone say, for a checkout at `root`, or for none."""
+    return _merged([file for file in files(root) if file.personal], root)
+
+
+def _merged(found: list[File], root: Path | None) -> Config:
     config = Config()
-    for path, shown, of_repo in files(root):
-        data = _read(path, shown)
-        if data is None:
-            continue
-        _merge(config, data, shown, of_repo)
+    for file in found:
+        data = _read(file.path, file.shown)
+        if data is not None:
+            _merge(config, data, file, root)
     return config
 
 
-def _merge(config: Config, data: dict[str, Any], shown: str, of_repo: bool) -> None:
-    for name, value in _leaves(data, shown, config.warnings):
+def _merge(
+    config: Config, data: dict[str, Any], file: File, root: Path | None = None
+) -> None:
+    for name, value in _leaves(data, file.shown, config.warnings):
         key = BY_NAME[name]
-        _check(key, value, shown)
-        if key.refused_to_a_person(value) and not of_repo:
+        _check(key, value, file.shown)
+        if key.refused_to_a_person(value) and not file.of_repository:
+            if _of_main_checkout(file, root):
+                continue
             raise ConfigError(
-                f"{shown}: {key.name}: {_written(value)} is the repository's to "
+                f"{file.shown}: {key.name}: {_written(value)} is the repository's to "
                 f"choose: set it in its {REPO_FILE.as_posix()}"
             )
-        if key.personal and of_repo:
-            config.ignored[name] = shown
-        elif value is None:
+        if key.personal and not file.personal:
+            config.ignored[name] = file.shown
+            continue
+        if value is None:
             config.values.pop(name, None)
             config.sources.pop(name, None)
         else:
             config.values[name] = value
-            config.sources[name] = shown
+            config.sources[name] = file.shown
+        if file.of_repository and value is not None:
+            config.of_repository.add(name)
+
+
+def _of_main_checkout(file: File, root: Path | None) -> bool:
+    """Whether the file is the one of the main checkout, rooted at the home folder, of
+    the worktree at `root`: the worktree's own copy gives the repository's keys."""
+    return file.path == Path.home() / REPO_FILE and _is_home(_main_checkout(root))
 
 
 def _written(value: Any) -> str:
@@ -332,7 +377,8 @@ def at_branch(host: Host, branch: str) -> tuple[Config, str]:
     try:
         text = host.file(REPO_FILE.as_posix(), branch)
         if text is not None:
-            _merge(config, _parse(text, shown), shown, True)
+            file = File(REPO_FILE, shown, of_repository=True)
+            _merge(config, _parse(text, shown), file)
     except HostError as error:
         return Config(), f"{shown} cannot be read: {error}"
     except ConfigError as error:
@@ -391,7 +437,7 @@ def deciding_checkout(root: Path | None) -> Path | None:
         said = at(main)
     except ConfigError as error:
         raise ConfigError(f"the main checkout {main}: {error}") from None
-    return main if said.sources.get("host") == str(REPO_FILE) else None
+    return main if "host" in said.of_repository else None
 
 
 def has_repository_file(root: Path | None) -> bool:
