@@ -516,6 +516,8 @@ REPOSITORYS = [
     "review: {mode: native}",
     "decisions: false",
     "decisions: true",
+    "merge: {up_to_date: false}",
+    "merge: {up_to_date: true}",
 ]
 
 
@@ -533,7 +535,7 @@ def test_a_personal_file_never_sets_what_is_the_repository_s_to_choose(
 
     err = capsys.readouterr().err
     assert "is the repository's to choose: set it in its .pacenotes/config.yaml" in err
-    assert ("review.mode: native" if "mode" in text else text) in err
+    assert re.sub(r"(\w+): \{(.*)\}", r"\1.\2", text) in err
 
 
 @pytest.mark.parametrize("text", ["acceptance: null", "review: null"])
@@ -590,6 +592,8 @@ def test_the_schema_allows_what_the_code_does() -> None:
         )
     assert props["acceptance"]["default"] is BY_NAME["acceptance"].default
     mode = props["review"]["properties"]["mode"]
+    up_to_date = props["merge"]["properties"]["up_to_date"]
+    assert up_to_date["default"] is BY_NAME["merge.up_to_date"].default
     assert mode["enum"] == [*config.REVIEW_MODES, None]
     assert mode["default"] == BY_NAME["review.mode"].default
     audit = props["audit"]["properties"]

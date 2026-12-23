@@ -28,6 +28,11 @@ class HostError(Exception):
     pass
 
 
+class OutdatedBranch(HostError):
+    """The merge was refused for what bringing the branch up to date settles: it
+    conflicts with its base, or the host requires the commits it lacks."""
+
+
 class IncompleteRead(HostError):
     """Reading the issues stopped at a page that could not be read: `issues` are
     those read before it."""
@@ -370,7 +375,8 @@ class Host(Protocol):
         closure themselves must check expected_closes before merging and
         before recording. Remote hosts require expected_head and condition
         the merge on that commit. Local Git returns the source branch and
-        commit it actually merged, or None when resuming an existing merge."""
+        commit it actually merged, or None when resuming an existing merge.
+        Raises OutdatedBranch when refused for a branch to bring up to date."""
         ...
 
     def comment(self, number: int, body: str) -> str:

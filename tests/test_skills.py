@@ -875,10 +875,15 @@ def test_merge_brings_the_branch_up_to_date_through_update_first(
         "with args `<N>`, plus `autonomy` when given, brings the branch up to date"
         in body
     )
+    assert (
+        "`pacenotes config merge.up_to_date` printing `false`: only its push and its "
+        "checks, the branch being brought up to date once `pacenotes merge <N>` names "
+        "that skill, not before." in body
+    )
     assert "It refuses a branch behind its base" in body
     assert (
-        "back to step 1, once. Refused again: stop, and say the base keeps moving."
-        in body
+        "back to step 1, that skill whole whatever the key says, once. Refused again: "
+        "stop, and say the base keeps moving." in body
     )
     assert "pacenotes checks" not in body
 

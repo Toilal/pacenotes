@@ -1,6 +1,6 @@
-"""The gates a repository turns off in its configuration, `acceptance` and
-`review.mode`: what each command says and asks for then, and where the merge reads
-them."""
+"""The gates a repository turns off in its configuration, `acceptance`,
+`review.mode` and `merge.up_to_date`: what each command says and asks for then,
+and where the merge reads them."""
 
 from __future__ import annotations
 
@@ -20,8 +20,9 @@ from pacenotes.sections import parse
 from pacenotes.templates import GITHUB_LAYOUT, Inherits, languages
 from pacenotes.templates import render as template
 
-from .conftest import FakeGh, FakeGit, on_base
+from .conftest import FakeGh, FakeGit, behind, on_base
 from .test_flow import (
+    _PR,
     ACCEPTED,
     NO_ACCEPTANCE,
     PENDING,
@@ -45,6 +46,7 @@ from .test_review import (
 NO_CRITERIA = "acceptance: false\n"
 NO_REVIEW = "review: {mode: none}\n"
 NATIVE_ALONE = "review: {mode: native}\n"
+BEHIND_ALLOWED = "merge: {up_to_date: false}\n"
 FOUND = [
     {"severity": "important", "file": "a.py", "line": 3, "summary": "Skips one."},
     {"severity": "pre_existing", "file": "b.py", "line": "4-6", "summary": "Leaks."},
@@ -594,17 +596,107 @@ def test_merge_says_nothing_of_a_target_branch_without_configuration(
     )
 
 
+@pytest.mark.parametrize(
+    ("lacking", "said"), [(0, "no commit"), (1, "1 commit"), (3, "3 commits")]
+)
+@pytest.mark.parametrize("args", [[], ["--force"]])
+def test_merge_takes_a_branch_behind_once_the_target_branch_allows_it(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    lacking: int,
+    said: str,
+    args: list[str],
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git)
+    behind(fake_gh, lacking)
+    fake_gh.on("pr", "view", "9", "--json", "state", returns={"state": "MERGED"})
+    on_base(fake_gh, BEHIND_ALLOWED)
+
+    assert main(["merge", "7", *args]) == 0
+
+    out = capsys.readouterr().out
+    assert (
+        "PR #9 up-to-date check: turned off by the configuration "
+        f"(it lacks {said} of develop)\n" in out
+    )
+    assert "PR #9 merged" in out
+
+
+def test_merge_takes_a_branch_the_host_cannot_count_once_the_target_allows_it(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    _issue_is(fake_gh, ACCEPTED)
+    compared = "repos/o/r/compare/develop..." + "e" * 40
+    fake_gh.on("api", compared, "--jq", ".behind_by", fails="too long")
+    on_base(fake_gh, BEHIND_ALLOWED)
+
+    assert main(["merge", "7"]) == 1
+
+    said = "turned off by the configuration (behind develop: unknown, too long)"
+    assert f"PR #9 up-to-date check: {said}\n" in capsys.readouterr().out
+    assert _merged(fake_gh)
+
+
+def test_a_branch_never_allows_itself_to_be_behind(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(checkout, BEHIND_ALLOWED)
+    _merge_world(fake_gh, fake_git)
+    _on_head(fake_gh, BEHIND_ALLOWED)
+    behind(fake_gh, 2)
+
+    assert main(["merge", "7"]) == 1
+
+    said = capsys.readouterr()
+    assert "PR #9 lacks 2 commits of develop: the `pacenotes:update` skill" in said.err
+    assert "turned off" not in said.out
+    assert not _merged(fake_gh)
+
+
+@pytest.mark.parametrize("draft", [False, True])
+@pytest.mark.parametrize("outdated", [True, False])
+def test_merge_names_the_update_skill_for_a_conflict_the_host_refuses(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    draft: bool,
+    outdated: bool,
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    fake_gh.on("pr", "view", returns={**_PR, "isDraft": draft})
+    behind(fake_gh, 2)
+    fake_gh.on("pr", "merge", fails="PR #9 is not mergeable")
+    fake_gh.on("api", "repos/o/r/pulls/9", returns={"mergeable": not outdated})
+    on_base(fake_gh, BEHIND_ALLOWED)
+
+    assert main(["merge", "7"]) == 1
+
+    err = capsys.readouterr().err
+    assert "PR #9 is not mergeable" in err
+    named = "The `pacenotes:update` skill brings it up to date with develop"
+    assert (named in err) == outdated
+
+
+@pytest.mark.parametrize("text", [NO_REVIEW, BEHIND_ALLOWED])
 def test_merge_with_a_personal_file_that_turns_a_gate_off_stops(
     tmp_path: Path,
     fake_gh: FakeGh,
     fake_git: FakeGit,
     capsys: pytest.CaptureFixture[str],
+    text: str,
 ) -> None:
     _merge_world(fake_gh, fake_git)
     _issue_is(fake_gh, ACCEPTED)
     personal = tmp_path / "home" / ".pacenotes" / "config.yaml"
     personal.parent.mkdir(parents=True)
-    personal.write_text(NO_REVIEW, encoding="utf-8")
+    personal.write_text(text, encoding="utf-8")
 
     assert main(["merge", "7"]) == 1
 

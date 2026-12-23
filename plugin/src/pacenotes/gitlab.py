@@ -3,7 +3,10 @@ its links. It goes through `glab api`, with the user's login and host."""
 
 from __future__ import annotations
 
+import contextlib
+import json
 import re
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import cached_property
@@ -29,6 +32,7 @@ from pacenotes.host import (
     Inheritance,
     InheritedTemplate,
     Organization,
+    OutdatedBranch,
     Repository,
     Settings,
     Shared,
@@ -46,6 +50,9 @@ JOBS = {
     "skipped": SKIPPED,
 }
 RUNNING = {"created", "pending", "running", "preparing", "waiting_for_resource"}
+COMPUTING = {"unchecked", "checking", "preparing"}
+OUTDATED = {"conflict", "need_rebase"}
+MERGEABLE_WAIT = (1, 2, 3)
 DRAFT = re.compile(r"^\s*(?:\[draft\]|\(draft\)|draft:)\s*", re.I)
 NOTE = re.compile(r"/-/(issues|merge_requests)/(\d+)#note_(\d+)$")
 RUN = re.compile(r"https://\S+/-/(?:pipelines|jobs)/\d+")
@@ -817,7 +824,28 @@ class GitLab:
         pipeline = item.get("head_pipeline") or {}
         if pipeline.get("status") in RUNNING:
             fields["merge_when_pipeline_succeeds"] = True
-        self._send("PUT", f"merge_requests/{number}/merge", fields)
+        try:
+            self._send("PUT", f"merge_requests/{number}/merge", fields)
+        except glab.GlabError as error:
+            if self._outdated(number):
+                raise OutdatedBranch(str(error)) from None
+            raise
+
+    def _outdated(self, number: int) -> bool:
+        """Whether bringing its branch up to date is what a refused merge waits for,
+        asked again while GitLab computes whether the merge request can be merged."""
+        item: Any = None
+        with contextlib.suppress(HostError, json.JSONDecodeError):
+            for delay in (0, *MERGEABLE_WAIT):
+                time.sleep(delay)
+                item = self._get(f"merge_requests/{number}")
+                status = isinstance(item, dict) and item.get("detailed_merge_status")
+                if status not in COMPUTING:
+                    break
+        return isinstance(item, dict) and (
+            item.get("has_conflicts") is True
+            or item.get("detailed_merge_status") in OUTDATED
+        )
 
     def comment(self, number: int, body: str) -> str:
         url = f"{self._project['web_url']}/-/merge_requests/{number}"

@@ -47,6 +47,7 @@ review:
 | `review.passes` | 1 to 10 | 5 |
 | `implement.worktree` | `true`, `false` | `true` |
 | `merge.method` | `auto`, `squash`, `rebase`, `merge` | `auto`: the allowed one the history uses most |
+| `merge.up_to_date` | `true`, `false` | `true` |
 | `merge.worktree` | `ask`, `remove`, `keep` | `ask` |
 | `language` | a language pacenotes has words for | the one of the repository's templates, else `en` |
 | `host` | `github`, `gitlab`, `files` | the one the remote's name says |
@@ -68,8 +69,8 @@ review:
 | `codex.models.sonnet` | the same | `sol` |
 | `codex.models.haiku` | the same | `luna` |
 
-- `acceptance` and `review.mode` are [the gates](#the-gates) a repository can turn off:
-  only its own file sets them.
+- `acceptance`, `review.mode` and `merge.up_to_date` are [the gates](#the-gates) a
+  repository can turn off: only its own file sets them.
 - `review.native.first` is the level of the assistant's native review at pass 1, taken
   for the largest issue the branch closes (one with no size counts as `M`);
   `review.native.next` at the passes after it. `ultra` is refused: it is billed apart,
@@ -167,7 +168,7 @@ Nothing sets the anchors and the names of the labels, the format of the issues.
 ## The gates
 
 A repository chooses which gates it has; no key opens a gate it kept: none skips a
-proof, lets an open finding through, or turns `--force` on. Two can be turned off:
+proof, lets an open finding through, or turns `--force` on. Three can be turned off:
 
 - `acceptance: false`: the issues need no acceptance criteria. pacenotes' templates have
   neither their section nor its readiness box, an issue goes `status:ready` without any
@@ -190,6 +191,13 @@ proof, lets an open finding through, or turns `--force` on. Two can be turned of
     review made already stays on its pull request, and its open findings hold nothing:
     `merge` says how many there are. `none`, not `off`, which some YAML readers take for
     `false`.
+- `merge.up_to_date: false`: the merge no longer refuses a branch behind its base, so
+  that a merge does not send every other pull request back to an update and a whole run
+  of checks. `merge` says how many commits the branch lacks, and merges it: what lands
+  is then a combination no check ran on. The `merge` skill brings the branch up to date
+  only when `merge` names the `update` skill: the host cannot merge the branch as it
+  is, because it conflicts with its base or because the host itself requires it up to
+  date (a protected branch, a fast-forward), which no key changes.
 
 What keeps them the team's choice:
 
@@ -206,8 +214,8 @@ What keeps them the team's choice:
 - **Turned off is not passed**: `show`, `merge` and the review's comment say "turned off
   by the configuration", never "clean" nor "accepted".
 
-The issue, its status and its pull request, `refine`, green checks and a branch up to
-date cannot be turned off.
+The issue, its status and its pull request, `refine` and green checks cannot be turned
+off.
 
 ## Mistakes
 

@@ -74,7 +74,8 @@ the series starts after it; the others go on.
   that cannot be resumed stops there, and the report says why.
 - **The merges**, here, one at a time, as each is ready: the `pacenotes:merge` skill
   with args `<N> autonomy`, in the issue's worktree.
-  Its first step brings the branch up to date with what merged before it.
+  Its first step brings the branch up to date with what merged before it, unless
+  `merge.up_to_date` is `false`: then only when the merge asks for it.
 
 Report one table, a row per issue: its PR, the review (passes, findings fixed), the
 criteria (proved, deferred), "turned off" for the one the configuration turns off, the

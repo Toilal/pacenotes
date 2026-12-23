@@ -1572,6 +1572,115 @@ def test_a_merge_with_an_issue_file_unreadable_refuses_before_git_merges(
     assert Files(folder)._one_change(2).state == "open"
 
 
+def _behind(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    origin: bool,
+    conflict: bool = False,
+) -> tuple[Path, Path]:
+    """The base, which allows a branch behind it, and that branch, a commit behind."""
+    root = _code(tmp_path / "repo", monkeypatch, origin=origin)
+    (root / ".pacenotes/config.yaml").write_text(
+        "host: files\nbase_branch: main\nmerge: {up_to_date: false}\n",
+        encoding="utf-8",
+    )
+    git.run(["commit", "--quiet", "-am", "allow a branch behind"], root)
+    if origin:
+        git.run(["push", "--quiet", "origin", "main"], root)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    _reviewed_and_accepted(tree, tmp_path, capsys)
+    name = "trips.txt" if conflict else "other.txt"
+    (root / name).write_text("other\n", encoding="utf-8")
+    git.run(["add", name], root)
+    git.run(["commit", "--quiet", "-m", "other"], root)
+    if origin:
+        git.run(["push", "--quiet", "origin", "main"], root)
+    capsys.readouterr()
+    return root, tree
+
+
+@pytest.mark.parametrize("origin", [False, True])
+@pytest.mark.parametrize("method", ["squash", "merge"])
+def test_files_merge_a_branch_behind_its_base_once_it_allows_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+    origin: bool,
+) -> None:
+    root, _ = _behind(tmp_path, monkeypatch, capsys, origin=origin)
+
+    assert main(["merge", "1", "--method", method]) == 0
+
+    assert (
+        "change request #2 up-to-date check: turned off by the configuration "
+        "(it lacks 1 commit of main)" in capsys.readouterr().out
+    )
+    assert (root / "trips.txt").is_file()
+    assert (root / "other.txt").is_file()
+    assert Files(root / files.FOLDER)._one_change(2).state == "merged"
+
+
+@pytest.mark.parametrize("origin", [False, True])
+@pytest.mark.parametrize(
+    ("method", "conflict"), [("squash", True), ("merge", True), ("rebase", False)]
+)
+def test_files_name_the_update_skill_for_a_branch_git_cannot_merge_as_it_is(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+    conflict: bool,
+    origin: bool,
+) -> None:
+    root, _ = _behind(tmp_path, monkeypatch, capsys, origin=origin, conflict=conflict)
+    before = git.head(root)
+
+    assert main(["merge", "1", "--method", method]) == 1
+
+    err = capsys.readouterr().err
+    assert "cannot be merged into main" in err
+    assert "The `pacenotes:update` skill brings it up to date with main" in err
+    assert git.head(root) == before
+    assert not git.dirty(root)
+
+
+def test_files_name_no_update_for_a_merge_a_hook_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, _ = _behind(tmp_path, monkeypatch, capsys, origin=False)
+    hook = root / ".git/hooks/pre-merge-commit"
+    hook.write_text("#!/bin/sh\necho no >&2\nexit 1\n")
+    hook.chmod(0o755)
+
+    assert main(["merge", "1", "--method", "merge"]) == 1
+
+    err = capsys.readouterr().err
+    assert "cannot be merged into main" in err
+    assert "pacenotes:update" not in err
+
+
+def test_a_squash_of_a_branch_behind_is_finished_by_running_it_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, tree = _behind(tmp_path, monkeypatch, capsys, origin=False)
+    with monkeypatch.context() as failed:
+        _record_fails(failed)
+        assert main(["merge", "1", "--method", "squash"]) == 1
+    assert "disk full" in capsys.readouterr().err
+    (root / "trips.txt").write_text("changed since\n", encoding="utf-8")
+    git.run(["commit", "--quiet", "-am", "trips changed"], root)
+    merged = git.head(root)
+
+    assert Files.at(tree).behind(2) == 0
+    assert main(["merge", "1", "--method", "squash"]) == 0
+
+    assert git.head(root) == merged
+    assert Files(root / files.FOLDER)._one_change(2).state == "merged"
+
+
 def _record_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     """The change request cannot be recorded merged, once git has merged it."""
     saved = Files._save_change

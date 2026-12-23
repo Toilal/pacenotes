@@ -182,6 +182,14 @@
           "default": "auto",
           "description": "How pull requests are merged; auto: the one the history uses most."
         },
+        "up_to_date": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": true,
+          "description": "Whether the merge refuses a branch behind its base. Only the repository's file sets it; the merge reads it on the branch the pull request targets."
+        },
         "worktree": {
           "enum": [
             "ask",
