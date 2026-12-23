@@ -53,7 +53,7 @@ review:
 | `ideate.ideas` | a number | 7 |
 | `audit.model` | a model, or one for each assistant (below) | `fable` |
 | `audit.effort` | `low` to `max` | the session's |
-| `audit.findings` | a number | 10 |
+| `audit.findings` | a number | all of them |
 | `prerelease.native.level` | `low` to `max` | `medium` |
 | `prerelease.native.model` | a model, or one for each assistant (below) | the session's |
 | `autonomy` | `true`, `false` | `false` |
@@ -109,8 +109,8 @@ review:
   a worktree of its own; `1` builds them one after another.
 - `audit` is how the `audit` skill reads the project: the model and effort of its
   agents, one per axis, and how many findings it shows at most, the most critical
-  first. A model the session cannot run falls back to the session's, and the skill
-  says so.
+  first (all of them unless set). A model the session cannot run falls back to the
+  session's, and the skill says so.
 - `host: files` keeps the issues as Markdown files, with no issue tracker, whatever the
   remote ([docs/cli.md](cli.md#issues-in-files)); `setup --files` writes it. Only the
   repository's file chooses it: it changes where everyone's issues are.

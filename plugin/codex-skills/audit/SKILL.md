@@ -28,7 +28,8 @@ nor its files. Nothing is written to the host before the user has chosen, and no
    Screens and a CLI (its output, messages and options) are an interface: a project with
    neither has no `ux` axis to audit.
 2. **Read**: `pacenotes config audit` gives the model, the effort and how many findings
-   to show. Launch, together, one general-purpose agent per axis to audit (a subagent each, else `codex exec` with its brief alone), every axis or only the one given, with that model and that effort,
+   to show at most (`null`: all of them).
+   Launch, together, one general-purpose agent per axis to audit (a subagent each, else `codex exec` with its brief alone), every axis or only the one given, with that model and that effort,
    each unless it is `null`:
    - architecture: how the parts depend on each other, what one cannot change without
      another;
@@ -48,8 +49,9 @@ nor its files. Nothing is written to the host before the user has chosen, and no
 
    Each agent gets the frame, its axis, the folder when one is given, and this task: read
    the code, the docs and the templates, run nothing of the application, change nothing,
-   and return each finding with what is fragile or wrong, where (file and line), what it
-   costs or when it fails, the remedy in a sentence, and its criticality:
+   and return every finding, minor ones included, each with what is fragile or wrong,
+   where (file and line), what it costs or when it fails, the remedy in a sentence, and
+   its criticality:
    - `critical`: data can be lost or damaged, a security hole, the main use can break;
    - `major`: a failure or a wrong result waiting for an ordinary use, a user misled
      into a wrong action, or a part that cannot change without breaking another;
@@ -61,14 +63,21 @@ nor its files. Nothing is written to the host before the user has chosen, and no
 3. **Sort**: merge what several axes found twice, and drop what the code does not show.
    `pacenotes search WORDS` on each: drop it if an issue covers it or turned it down, and
    say so.
-4. **Show** at most as many as `pacenotes config audit.findings` prints, the most
-   critical first, one short block each: what is fragile or wrong and where, what it
-   costs, the remedy, its criticality. Count the others in one line. Say which you would
+4. **Group** the findings left, whatever their axis, so that each group makes one issue:
+   those with one cause, one remedy, or the same part of the code to change for one
+   purpose. An axis, a criticality or a file in common is not enough: a group is built
+   and reviewed in one pull request. A finding close to no other is a group alone. A
+   group is as critical as its most critical finding.
+5. **Show** every group, minor ones included, numbered, the most critical first, one
+   short block each: the issue it would make, its criticality, and each of its findings:
+   what is fragile or wrong and where, what it costs, the remedy. Only when
+   `pacenotes config audit.findings` prints a number, stop once that many findings are
+   shown, never cutting a group, and count the others in one line. Say which you would
    open first, and why.
-5. **Choose**: ask which to open; the user keeps, drops or merges them, or asks for the
-   others.
-6. **Open** each one kept with the `pacenotes:new` skill and `autonomy`: the finding,
-   where it is, what it costs, the remedy. Findings with one remedy go into one issue.
+6. **Choose**: ask which groups to open: all of them, or those the user names; the user
+   keeps, drops, merges or splits them, or drops one finding of a group.
+7. **Open** one issue for each group kept, with the `pacenotes:new` skill and
+   `autonomy`: every finding of the group, where it is, what it costs, its remedy.
 
 Give the axes audited, and the `ux` axis left out when the project has no interface; the
 issues opened and the findings set aside, each with its reason. Then offer the
