@@ -6,6 +6,7 @@ import json
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -920,10 +921,10 @@ def test_an_edit_made_during_the_push_is_kept(
 ) -> None:
     assert host.pr(brief="Trips.", changes="- A list.") == 0
 
-    def run(args: Sequence[str], cwd: Path) -> str:
+    def run(args: Sequence[str], cwd: Path, **options: Any) -> str:
         if args[0] == "push" and host.body:
             host.body = host.body.replace("- A list.", "- A list, by hand.")
-        return fake_git.run(args, cwd)
+        return fake_git.run(args, cwd, **options)
 
     monkeypatch.setattr(git, "run", run)
 
