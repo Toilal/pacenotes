@@ -146,7 +146,7 @@ def _to_review(host: Host, root: Path, pr: ChangeRequest) -> tuple[str, str]:
     base, head = _range(host, root, pr)
     if base == head:
         raise ReviewError(
-            "this checkout has no commit to review: run it in the worktree of the "
+            "this checkout has no commit to review: run it in the checkout on the "
             "issue's branch"
         )
     return base, head
@@ -236,7 +236,7 @@ def _steps(
     base, head = _range(host, root, pr)
     if base == head:
         return (
-            " run it in the worktree of the issue's branch, here is nothing to review"
+            " run it in the checkout on the issue's branch, here is nothing to review"
         )
     if pr:
         try:
@@ -598,7 +598,7 @@ def _check(
     if not git.is_ancestor(last.head, root):
         raise ReviewError(
             f"this checkout does not hold `{last.head[:7]}`, which pass {last.number} "
-            f"read: run it in the worktree of the issue's branch"
+            f"read: run it in the checkout on the issue's branch"
         )
     if not git.changed(root, leaving=rule_file):
         raise ReviewError(
@@ -741,7 +741,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         if here != review.opened.branch:
             raise ReviewError(
                 f"the pass under way is on `{review.opened.branch}`, and this checkout "
-                f"on `{here}`: run it in the worktree of that branch"
+                f"on `{here}`: run it in the checkout on that branch"
             )
         numbers = review_place.issues(number, found)
         print(_brief(numbers, review, item, review.opened, args.assistant))
