@@ -2054,6 +2054,8 @@ def test_merge_waits_for_a_clean_review(
 
     fake_gh.on("pr", "merge", fails="stop here")
     assert main(["merge", "7", "--force", "--repo", "o/r"]) == 1
+    said = "#7 review: In progress, pass 1: F1 to settle. (forced)\n"
+    assert said in capsys.readouterr().out
     assert any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
 
 
