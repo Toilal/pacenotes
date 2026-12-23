@@ -469,7 +469,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"#{args.number} is not reviewed clean: {unclean}, "
             f"on {host.words.of(number)} ({way}; --force to merge anyway)"
         )
-    forced = args.force and state != MERGED and reviewed.never_run()
+    holding = bool(unclean) or reviewed.never_run()
+    forced = args.force and state != MERGED and holding
     print(
         f"#{args.number} review: {stands.replace('**', '')}"
         f"{' (forced)' if forced else ''}"
