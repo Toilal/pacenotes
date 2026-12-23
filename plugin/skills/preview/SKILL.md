@@ -25,7 +25,7 @@ code, commands and names stay as they are.
 
 Arguments: `$ARGUMENTS`: the issue number. The checks are the person's: `autonomy`
 changes nothing here, and nothing is checked for them.
-Run in the worktree of the issue's branch.
+Run in the checkout on the issue's branch: its worktree, or this one.
 
 1. **Read** `pacenotes show <N> --comments none`, `pacenotes ac <N>` and the branch's
    diff against the default branch.
@@ -55,7 +55,8 @@ Run in the worktree of the issue's branch.
    other of `.claude/skills/` and `.agents/skills/` too when the repository has it: the
    next start is then the same. It is the project's, not the issue's: written in the
    main checkout (the first of `git worktree list`), never in the issue's worktree, for
-   the person to commit on the default branch. Never against real data or services: what needs
+   the person to commit on the default branch, once back on it when the issue is built in
+   that checkout. Never against real data or services: what needs
    them is said, and the person decides.
 3. **Land on the change**: from the issue's `screens` section and the routes and files
    the diff touches, the exact entry point. A web application's page opens in the

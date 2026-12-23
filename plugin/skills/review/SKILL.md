@@ -23,7 +23,7 @@ code, commands and names stay as they are.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-Run in the worktree of the issue's branch.
+Run in the checkout on the issue's branch: its worktree, or this one.
 When Claude Code's advisor is available and `pacenotes config advisor` prints `true`,
 consult it at each moment named below, once each time: write in a few lines what you
 submit, call it, then say in one line what its advice changed, or that it changed

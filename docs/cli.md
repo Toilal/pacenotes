@@ -415,6 +415,17 @@ new one when it is over, unless a branch has that name already. An issue with no
 kind label is refused, with the command that gives it one.
 
 ```
+pacenotes start NAME [--resume]
+```
+
+Puts the main checkout on the branch `NAME`, for an issue built without a worktree
+(`implement.worktree: false`): created from the default branch as origin has it now, or
+the local one with no remote. `--resume` goes on with a branch of that name, here or on
+origin as last fetched. It refuses, and changes nothing, in a worktree, on another branch
+than the default one, with anything not committed (an untracked file included), or when
+an ignored file would be written over. A new `NAME` already taken is refused too.
+
+```
 pacenotes issues [--limit N] [--json]
 ```
 
@@ -621,7 +632,7 @@ continues. It reaches no host.
 
 ## Shipping
 
-They run in the checkout of the work's branch (a worktree).
+They run in the checkout of the work's branch (its worktree, or the main checkout).
 
 ```
 pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
@@ -921,6 +932,12 @@ deletion is reported without undoing the merge. On a retry of an already merged
 request, the branch is left alone. Cleanup still pulls the main checkout when it is
 on the base branch.
 
+Run from the main checkout on the merged branch, as `start` leaves it, `merge` then
+switches it back to the default branch, pulls it (`--ff-only`), and deletes the branch
+there when its last commit is the one merged by this run; otherwise it keeps the branch
+and says why. With anything not committed, it leaves the checkout as it is and says what
+to run. A worktree is left on its branch, for the `merge` skill to remove.
+
 ## Releasing
 
 ```
@@ -1031,7 +1048,7 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
 | `autopilot` | `next`, `show`, `branch` | `new`, `refine`, `deliver`, `merge` |
 | `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
-| `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |
+| `implement` | `show`, `set`, `branch`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
 | `preview` | `show`, `ac` | `review` |

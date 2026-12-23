@@ -22,7 +22,7 @@ code, commands and names stay as they are.
 Arguments: what it was given: the args of the skill that runs it, else the user's request: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-Run in the worktree of the issue's branch.
+Run in the checkout on the issue's branch: its worktree, or this one.
 
 `pacenotes ac <N>` lists the criteria and where each stands; lines it reports out of
 format: `pacenotes ac <N> --format`. When it says that acceptance is turned off by the

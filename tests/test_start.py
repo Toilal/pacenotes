@@ -1,0 +1,448 @@
+"""An issue built in the checkout, without a worktree: `start` puts its branch there,
+`merge` takes the checkout back, and neither loses what the checkout holds."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import pacenotes.gh
+from pacenotes import config, files, git
+from pacenotes.cli import main
+
+from . import files_repo
+from .conftest import FakeGh, behind
+from .test_files import _code, _reviewed_and_accepted
+from .test_flow import ACCEPTED, REPO, VIEW
+
+pytestmark = pytest.mark.spawns
+
+BRANCH = "feat-7-trips"
+
+
+def _commit(root: Path, name: str, text: str = "x\n") -> str:
+    (root / name).write_text(text, encoding="utf-8")
+    git.run(["add", "--force", name], root)
+    git.run(["commit", "--quiet", "-m", f"feat: {name}"], root)
+    return git.head(root)
+
+
+def _tip(ref: str, root: Path) -> str | None:
+    try:
+        return git.resolve(ref, root)
+    except git.GitError:
+        return None
+
+
+def _state(root: Path) -> tuple[str, str, str, str]:
+    """All that a refused command leaves as it was."""
+    return (
+        git.run(["symbolic-ref", "--quiet", "HEAD"], root),
+        git.run(["for-each-ref", "refs/heads"], root),
+        git.run(["status", "--porcelain", "--untracked-files=all"], root),
+        git.run(["worktree", "list"], root),
+    )
+
+
+@pytest.fixture
+def other(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Someone else's clone, which moves origin."""
+    files_repo.identity(monkeypatch)
+    bare = tmp_path / "origin.git"
+    git.run(["init", "--quiet", "--bare", "-b", "develop", str(bare)], tmp_path)
+    clone = tmp_path / "other"
+    git.run(["clone", "--quiet", str(bare), str(clone)], tmp_path)
+    git.run(["switch", "--quiet", "-C", "develop"], clone)
+    _commit(clone, "code.txt")
+    git.run(["push", "--quiet", "-u", "origin", "develop"], clone)
+    return clone
+
+
+@pytest.fixture
+def checkout(
+    tmp_path: Path, other: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    root = tmp_path / "repo"
+    git.run(["clone", "--quiet", str(tmp_path / "origin.git"), str(root)], tmp_path)
+    fake_gh.on("api", returns={**REPO, "delete_branch_on_merge": True})
+    fake_gh.on("repo", "view", returns=VIEW)
+    monkeypatch.chdir(root)
+    return root
+
+
+def test_start_puts_the_branch_in_a_clean_checkout_from_the_up_to_date_default(
+    checkout: Path, other: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    latest = _commit(other, "later.txt")
+    git.run(["push", "--quiet"], other)
+
+    assert main(["start", BRANCH]) == 0
+
+    assert git.branch(checkout) == BRANCH
+    assert git.head(checkout) == latest
+    assert len(git.worktrees(checkout)) == 1
+    assert f"on {BRANCH}, created from the up-to-date develop" in (
+        capsys.readouterr().out
+    )
+    assert not git.run(["config", "--get-regexp", "^branch"], checkout).count(BRANCH)
+
+
+def test_start_keeps_the_default_branch_s_own_commits_on_it(
+    checkout: Path, other: Path
+) -> None:
+    mine = _commit(checkout, "mine.txt")
+
+    assert main(["start", BRANCH]) == 0
+
+    assert git.head(checkout) == git.head(other)
+    assert _tip("develop", checkout) == mine
+
+
+def _tracked(root: Path) -> None:
+    (root / "code.txt").write_text("edited\n", encoding="utf-8")
+
+
+def _staged(root: Path) -> None:
+    _tracked(root)
+    git.run(["add", "code.txt"], root)
+
+
+def _untracked(root: Path) -> None:
+    (root / "notes.txt").write_text("mine\n", encoding="utf-8")
+
+
+def _another_branch(root: Path) -> None:
+    git.run(["switch", "--quiet", "-c", "feat-8-other"], root)
+
+
+def _detached(root: Path) -> None:
+    git.run(["switch", "--quiet", "--detach"], root)
+
+
+@pytest.mark.parametrize("resume", [False, True])
+@pytest.mark.parametrize(
+    ("holding", "said"),
+    [
+        (_tracked, "has changes pending: left as it is"),
+        (_staged, "has changes pending: left as it is"),
+        (_untracked, "has changes pending: left as it is"),
+        (_another_branch, "is on feat-8-other, not on develop: left as it is"),
+    ],
+)
+def test_start_leaves_a_checkout_that_holds_something_as_it_is(
+    checkout: Path,
+    capsys: pytest.CaptureFixture[str],
+    holding: Callable[[Path], None],
+    said: str,
+    resume: bool,
+) -> None:
+    if resume:
+        git.run(["branch", BRANCH], checkout)
+    holding(checkout)
+    before = _state(checkout)
+
+    assert main(["start", BRANCH, *(["--resume"] if resume else [])]) == 1
+
+    assert said in capsys.readouterr().err
+    assert _state(checkout) == before
+
+
+def test_start_leaves_a_detached_checkout_as_it_is(
+    checkout: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _detached(checkout)
+
+    assert main(["start", BRANCH]) == 1
+
+    assert "HEAD is detached" in capsys.readouterr().err
+    assert _tip(BRANCH, checkout) is None
+
+
+def test_start_leaves_a_worktree_to_its_own_issue(
+    checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    tree = tmp_path / "tree"
+    git.run(["worktree", "add", "--quiet", "--detach", str(tree)], checkout)
+    monkeypatch.chdir(tree)
+
+    assert main(["start", BRANCH]) == 1
+
+    assert "this is a worktree, not the main checkout" in capsys.readouterr().err
+    assert _tip(BRANCH, checkout) is None
+
+
+def test_start_never_writes_over_an_ignored_file(
+    checkout: Path, other: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git.exclude_file(checkout).write_text(".env\n", encoding="utf-8")
+    (checkout / ".env").write_text("mine\n", encoding="utf-8")
+    _commit(other, ".env", "theirs\n")
+    git.run(["push", "--quiet"], other)
+
+    assert main(["start", BRANCH]) == 1
+
+    assert ".env" in capsys.readouterr().err
+    assert (checkout / ".env").read_text(encoding="utf-8") == "mine\n"
+    assert git.branch(checkout) == "develop"
+
+
+@pytest.mark.parametrize("where", ["here", "origin"])
+def test_start_goes_on_with_a_branch_only_when_told_to(
+    checkout: Path, other: Path, capsys: pytest.CaptureFixture[str], where: str
+) -> None:
+    place = checkout if where == "here" else other
+    git.run(["switch", "--quiet", "-c", BRANCH], place)
+    built = _commit(place, "trips.txt")
+    if where == "here":
+        git.run(["switch", "--quiet", "develop"], checkout)
+    else:
+        git.run(["push", "--quiet", "origin", BRANCH], other)
+        git.run(["fetch", "--quiet"], checkout)
+
+    assert main(["start", BRANCH]) == 1
+    assert f"a branch is named {BRANCH} already" in capsys.readouterr().err
+    assert git.branch(checkout) == "develop"
+
+    assert main(["start", BRANCH, "--resume"]) == 0
+    assert (git.branch(checkout), git.head(checkout)) == (BRANCH, built)
+
+    _untracked(checkout)
+    capsys.readouterr()
+    assert main(["start", BRANCH, "--resume"]) == 0
+    assert f"on {BRANCH} already" in capsys.readouterr().out
+    assert (checkout / "notes.txt").exists()
+
+
+def test_start_resumes_no_branch_that_is_nowhere(
+    checkout: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["start", BRANCH, "--resume"]) == 1
+
+    assert f"no branch is named {BRANCH}, here or on origin" in capsys.readouterr().err
+    assert git.branch(checkout) == "develop"
+
+
+@pytest.fixture
+def merging(
+    checkout: Path,
+    other: Path,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Path:
+    """The checkout on the issue's branch, its pull request ready: the host squashes it
+    into develop when asked to merge."""
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    assert main(["start", BRANCH]) == 0
+    head = _commit(checkout, "trips.txt")
+    git.run(["push", "--quiet", "origin", BRANCH], checkout)
+    behind(fake_gh, 0)
+    pr: dict[str, Any] = {
+        "number": 9,
+        "url": "https://github.com/o/r/pull/9",
+        "state": "OPEN",
+        "isDraft": False,
+        "isCrossRepository": False,
+        "baseRefName": "develop",
+        "headRefName": BRANCH,
+        "headRefOid": head,
+        "body": "Closes #7",
+    }
+    fake_gh.on("pr", "list", returns=[pr])
+    fake_gh.on("pr", "view", returns=pr)
+    fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
+    asked = fake_gh.run
+
+    def run(args: Any, repo: Any = None, accept: Any = ()) -> str:
+        if list(args[:2]) == ["pr", "merge"]:
+            git.run(["fetch", "--quiet"], other)
+            git.run(["merge", "--quiet", "--squash", head], other)
+            git.run(["commit", "--quiet", "-m", "feat: trips (#9)"], other)
+            git.run(["push", "--quiet"], other)
+            fake_gh.on("pr", "view", returns={**pr, "state": "MERGED"})
+            fake_gh.on("issue", "view", returns={"state": "CLOSED", "body": ""})
+            return ""
+        return asked(args, repo, accept)
+
+    monkeypatch.setattr(pacenotes.gh, "run", run)
+    return checkout
+
+
+MERGE = ["merge", "7", "--pr", "9", "--method", "squash"]
+
+
+def test_a_merge_takes_the_checkout_back_to_the_up_to_date_default_branch(
+    merging: Path, other: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(MERGE) == 0
+
+    assert git.branch(merging) == "develop"
+    assert git.head(merging) == git.head(other)
+    assert (merging / "trips.txt").exists()
+    assert _tip(f"refs/heads/{BRANCH}", merging) is None
+    out = capsys.readouterr().out
+    assert f"{merging}: back on develop" in out
+    assert f"{merging}: develop pulled" in out
+    assert f"{BRANCH} deleted here" in out
+
+
+@pytest.mark.parametrize("holding", [_tracked, _staged, _untracked])
+def test_a_merge_leaves_a_checkout_with_changes_pending_and_says_what_to_run(
+    merging: Path,
+    capsys: pytest.CaptureFixture[str],
+    holding: Callable[[Path], None],
+) -> None:
+    holding(merging)
+    before = _state(merging)
+
+    assert main(MERGE) == 0
+
+    assert _state(merging) == before
+    out = capsys.readouterr().out
+    assert f"{merging}: left on {BRANCH}, changes are pending" in out
+    assert "`git switch develop`, then `git pull --ff-only`" in out
+
+
+def test_a_merge_keeps_a_branch_with_a_commit_it_did_not_merge(
+    merging: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unmerged = _commit(merging, "more.txt")
+
+    assert main(MERGE) == 0
+
+    assert git.branch(merging) == "develop"
+    assert _tip(f"refs/heads/{BRANCH}", merging) == unmerged
+    out = capsys.readouterr().out
+    assert f"{BRANCH} kept here: its last commit is not the one merged" in out
+    assert f"`git branch -D {BRANCH}`" in out
+
+
+def test_a_merge_leaves_a_default_branch_that_cannot_be_fast_forwarded(
+    merging: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git.run(["switch", "--quiet", "develop"], merging)
+    mine = _commit(merging, "mine.txt")
+    git.run(["switch", "--quiet", BRANCH], merging)
+
+    assert main(MERGE) == 0
+
+    assert (git.branch(merging), git.head(merging)) == ("develop", mine)
+    out = capsys.readouterr().out
+    assert f"{merging}: back on develop" in out
+    assert f"{merging}: not pulled (" in out
+
+
+def test_a_merge_leaves_the_checkout_when_the_default_branch_is_elsewhere(
+    merging: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree = str(tmp_path / "tree")
+    git.run(["worktree", "add", "--quiet", tree, "develop"], merging)
+    before = _state(merging)
+
+    assert main(MERGE) == 0
+
+    assert _state(merging) == before
+    assert f"{merging}: left on {BRANCH} (" in capsys.readouterr().out
+
+
+def test_a_merge_run_again_keeps_the_branch_it_cannot_tell_merged(
+    merging: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _untracked(merging)
+    assert main(MERGE) == 0
+    (merging / "notes.txt").unlink()
+    capsys.readouterr()
+
+    assert main(MERGE) == 0
+
+    assert git.branch(merging) == "develop"
+    assert _tip(f"refs/heads/{BRANCH}", merging) is not None
+    assert "kept here: the commit merged is unknown" in capsys.readouterr().out
+
+
+def test_a_merge_goes_back_although_a_hook_fails_after_the_switch(
+    merging: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hook = merging / ".git" / "hooks" / "post-checkout"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+
+    assert main(MERGE) == 0
+
+    assert git.branch(merging) == "develop"
+    assert f"{BRANCH} deleted here" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("main_on", ["develop", "feat-8-other"])
+def test_a_merge_from_a_worktree_leaves_it_on_its_branch(
+    merging: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    main_on: str,
+) -> None:
+    git.run(["switch", "--quiet", "-C", main_on, "origin/develop"], merging)
+    tree = tmp_path / "tree"
+    git.run(["worktree", "add", "--quiet", str(tree), BRANCH], merging)
+    monkeypatch.chdir(tree)
+
+    assert main(MERGE) == 0
+
+    assert git.branch(tree) == BRANCH
+    assert _tip(f"refs/heads/{BRANCH}", merging) == git.head(tree)
+    assert git.branch(merging) == main_on
+    out = capsys.readouterr().out
+    assert (f"{merging}: develop pulled" in out) == (main_on == "develop")
+    assert "back on" not in out
+
+
+@pytest.mark.real_host
+def test_an_issue_in_files_is_built_and_merged_in_the_checkout_with_no_remote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+    _commit(root, "code.txt")
+    git.run(["add", "--all"], root)
+    git.run(["commit", "--quiet", "-m", "chore: set up"], root)
+    acceptance = tmp_path / "acceptance.md"
+    acceptance.write_text("When x, then y.\n", encoding="utf-8")
+    assert main(["new", "feature", "--title", "Trips", "--size", "S"]) == 0
+    assert main(["section", "1", "--fill", f"acceptance={acceptance}"]) == 0
+    assert main(["check", "1", "--all", "--ready"]) == 0
+    assert main(["start", "feat-1-trips"]) == 0
+    _commit(root, "trips.txt")
+    assert main(["pr", "1"]) == 0
+    _reviewed_and_accepted(root, tmp_path, capsys)
+
+    assert main(["merge", "1", "--method", "squash"]) == 0
+
+    assert git.branch(root) == "main"
+    assert (root / "trips.txt").exists()
+    assert _tip("refs/heads/feat-1-trips", root) is None
+    assert files.Files(root / files.FOLDER).issue(1).state == "closed"
+    assert f"{root}: back on main" in capsys.readouterr().out
+
+
+def test_config_gives_a_worktree_unless_a_file_says_otherwise(
+    checkout: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def said() -> Any:
+        config._loaded.clear()
+        capsys.readouterr()
+        assert main(["config", "implement.worktree", "--json"]) == 0
+        return json.loads(capsys.readouterr().out)["implement.worktree"]
+
+    default = said()
+    personal = tmp_path / "home" / ".pacenotes" / "config.yaml"
+    personal.parent.mkdir(parents=True)
+    personal.write_text("implement: {worktree: false}\n", encoding="utf-8")
+
+    assert default == {"value": True, "source": "default"}
+    assert said() == {"value": False, "source": "~/.pacenotes/config.yaml"}

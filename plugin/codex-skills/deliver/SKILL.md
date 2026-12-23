@@ -1,6 +1,6 @@
 ---
 name: deliver
-description: "Deliver a ready issue to its merge: implement it in a worktree, review and fix it in a loop, prove its acceptance criteria, merge it. 'deliver #12', 'do ticket #12 and merge it', 'resume #12'."
+description: "Deliver a ready issue to its merge: implement it, review and fix it in a loop, prove its acceptance criteria, merge it. 'deliver #12', 'do ticket #12 and merge it', 'resume #12'."
 ---
 
 # Deliver a ready issue
@@ -25,7 +25,7 @@ which, and ask whether to go on, the recommended answer being to leave it; under
 
 The `next:` line of `pacenotes show <N> --comments none` says where to start:
 
-- one of the four steps below: at that step, in the issue's worktree once started;
+- one of the four steps below: at that step, in the checkout on the issue's branch once started;
 - `refine`: stop, and offer the `pacenotes:refine` skill, or `pacenotes:autopilot` to go
   all the way;
 - no skill: stop, and say why it gives.
@@ -37,7 +37,7 @@ the work is finished: check its branch against the issue first, and go on with
 Run each step by its skill, `pacenotes:<name>` (its `SKILL.md` in `<plugin>/codex-skills/<name>/`), with args `<N>`, plus
 `autonomy` when given. Its rules are in it, not here.
 
-1. `pacenotes:implement`: the worktree, the change and its tests, the draft PR.
+1. `pacenotes:implement`: the branch, the change and its tests, the draft PR.
 2. `pacenotes:review`: the review and its fixes, until it is clean.
 3. `pacenotes:verify`: the proof of each acceptance criterion.
 4. `pacenotes:merge`: the checks, the merge, the cleanup.

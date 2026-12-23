@@ -367,6 +367,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="a new name although branches are named for the issue, their work over",
     )
 
+    start = _add_command(
+        sub,
+        "start",
+        "Put the checkout on an issue's branch, created from the up-to-date default "
+        "branch, for work without a worktree; refused, nothing changed, when it is "
+        "not on the default branch with nothing pending.",
+        repo,
+    )
+    start.add_argument("name", metavar="NAME", help="the branch, as `branch` names it")
+    start.add_argument(
+        "--resume",
+        action="store_true",
+        help="go on with the branch of that name, here or on origin",
+    )
+
     config = _add_command(
         sub,
         "config",
@@ -616,7 +631,7 @@ def _writes(args: argparse.Namespace) -> bool:
     """Whether the command, with these arguments, writes to the host or the checkout:
     `new` aside, it meets the permission rules."""
     return (
-        args.command in ("set", "check", "seal", "pr", "merge", "link")
+        args.command in ("set", "check", "seal", "start", "pr", "merge", "link")
         or (args.command == "section" and bool(args.fill))
         or (args.command == "ac" and bool(args.ids or args.format))
         or (args.command == "review" and args.action is not None)

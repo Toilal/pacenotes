@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import time
 from collections import Counter
 from pathlib import Path
@@ -309,6 +310,59 @@ def _submit(
     return (pr.head, pr.head_commit) if pr.head_commit else source
 
 
+def _built_in(root: Path, head: str) -> Path | None:
+    """The checkout `root` is in, when the work was done there without a worktree."""
+    try:
+        if git.branch(root) != head or git.linked(root):
+            return None
+        return git.top(root)
+    except git.GitError:
+        return None
+
+
+def _go_back(here: Path, head: str, default: str) -> bool:
+    """Takes the checkout from the merged branch back to the default one, unless
+    something there is not committed."""
+    way = f"`git switch {shlex.quote(default)}`"
+    if git.has_remote(here):
+        way += ", then `git pull --ff-only`"
+    try:
+        if git.changed(here):
+            print(
+                f"{here}: left on {head}, changes are pending; once they are committed "
+                f"or set aside: {way}"
+            )
+            return False
+        git.run(["switch", "--quiet", "--no-overwrite-ignore", default], here)
+    except git.GitError as error:
+        # A post-checkout hook that fails does so once the branch is switched.
+        if git.run(["branch", "--show-current"], here).strip() != default:
+            print(f"{here}: left on {head} ({error}); once settled: {way}")
+            return False
+    print(f"{here}: back on {default}")
+    return True
+
+
+def _delete_local(here: Path, head: str, merged: str | None) -> None:
+    """Deletes the branch when its last commit is the one merged: any other may be
+    nowhere else."""
+    try:
+        if merged is None:
+            why = "the commit merged is unknown"
+        elif git.resolve(f"refs/heads/{head}", here) != merged:
+            why = "its last commit is not the one merged"
+        else:
+            git.run(["branch", "--quiet", "-D", "--", head], here)
+            print(f"{head} deleted here")
+            return
+    except git.GitError as error:
+        why = str(error)
+    print(
+        f"{head} kept here: {why}; `git branch -D {shlex.quote(head)}` once nothing on "
+        "it is left to keep"
+    )
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "merge")
     root = Path.cwd()
@@ -391,8 +445,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 print(f"{found}: removed")
         except OSError as error:
             print(f"{found}: not removed ({error.strerror or error})")
+    merged = source[1] if source is not None and source[0] == head else None
+    default = settings.default_branch
+    here = None if pr.from_fork or head == default else _built_in(root, head)
     if not git.has_remote(root):
         print(f"{base}: nothing pushed nor pulled, the repository has no remote")
+        if here and _go_back(here, head, default):
+            _delete_local(here, head, merged)
         return 0
     if not (settings.deletes_merged or pr.from_fork):
         # A retry cannot use the current branch tip as proof of what merged.
@@ -410,10 +469,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
                         print(f"{head} deleted on origin")
                     except git.GitError as error:
                         print(f"{head} not deleted on origin: {error}")
+    back = here is not None and _go_back(here, head, default)
+    pulled, branch = (here, default) if here and back else (main, base)
     try:
-        if git.branch(main) == base:
-            git.run(["pull", "--ff-only", "--quiet"], main)
-            print(f"{main}: {base} pulled")
+        if git.branch(pulled) == branch:
+            git.run(["pull", "--ff-only", "--quiet"], pulled)
+            print(f"{pulled}: {branch} pulled")
     except git.GitError as error:
-        print(f"{main}: not pulled ({error})")
+        print(f"{pulled}: not pulled ({error})")
+    if here and back:
+        _delete_local(here, head, merged)
     return 0

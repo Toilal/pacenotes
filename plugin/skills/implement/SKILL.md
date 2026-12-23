@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Build a refined issue in a worktree: its branch, the change with its tests, a draft pull request from the first commit. 'implement #12', 'code this ticket', 'start on #12'."
+description: "Build a refined issue in a worktree, or in the checkout when configured: its branch, the change with its tests, a draft pull request from the first commit. 'implement #12', 'code this ticket', 'start on #12'."
 argument-hint: "<issue number> [autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes branch:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
 ---
@@ -37,7 +37,8 @@ it; under `autonomy`, it is kept.
    Its `held by:` line naming a session: say which, and ask whether to go on, the
    recommended answer being to leave it; under `autonomy`, leave it. Then
    `pacenotes set <N> --status doing`.
-2. **Worktree**: `git fetch --prune` (with no remote, nothing is fetched nor pulled,
+2. **Worktree**, or this checkout when `pacenotes config implement.worktree` prints
+   `false` (the end of this step): `git fetch --prune` (with no remote, nothing is fetched nor pulled,
    and the local `DEFAULT` takes the place of `origin/DEFAULT`), then `pacenotes branch <N>`, the first issue's
    number for several. When it says the work goes on the branch of the issue's open pull
    request, continue there: in its worktree under `.claude/worktrees/` (`git worktree
@@ -57,7 +58,15 @@ it; under `autonomy`, it is kept.
    it started while other runs may be fetching, and the branch goes there,
    `git switch NAME` when it exists, else `git switch --no-track -c NAME origin/DEFAULT`,
    `DEFAULT` the default branch, then `git branch -D` on the one it was made with, if any; never `EnterWorktree`,
-   which would move the whole session. Set it up as the repository's docs say. Never run the
+   which would move the whole session.
+   **In this checkout**, when the key is `false` and the run was not started in a worktree
+   made for the issue: the names and the refusals above hold, but no worktree is made.
+   `pacenotes start NAME` puts the checkout on the new branch, from the up-to-date
+   default one; `pacenotes start NAME --resume` on one that exists, unless it has a
+   worktree, where its work goes on. Refused for changes pending, another branch checked
+   out or a checkout that is itself a worktree: nothing was changed, say why, and ask
+   whether to use a worktree instead, the recommended answer; under `autonomy`, use one.
+   Either way, set it up as the repository's docs say. Never run the
    application against real data or services from there.
 3. **Build** every point of the spec, by the repository's `CLAUDE.md` files and
    `CONTRIBUTING.md`:
