@@ -239,6 +239,7 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     )
     fake.on("rev-parse", "--git-dir", returns="/repo/.git/worktrees/trips\n")
     fake.on("rev-parse", "--git-common-dir", returns="/repo/.git\n")
+    fake.on("--git-dir=/repo/.git")
     fake.on("--git-dir=/repo/.git", "rev-parse", returns="/repo/.git\n")
     monkeypatch.setattr(git, "run", fake.run)
     gitignore_as_committed(monkeypatch)
