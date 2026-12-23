@@ -33,6 +33,7 @@ SEVERITIES = (IMPORTANT, PRE_EXISTING, NIT)
 CRITICAL, MAJOR, MINOR = "critical", "major", "minor"
 CRITICALITIES = (CRITICAL, MAJOR, MINOR)
 UNGRADED = {IMPORTANT: MAJOR, PRE_EXISTING: MAJOR, NIT: MINOR}
+PRIORITIES = {"p0": MAJOR, "p1": MAJOR, "p2": MAJOR, "p3": MINOR}
 OPEN, FIXED, DISMISSED, FILED, SKIPPED = (
     "open",
     "fixed",
@@ -582,9 +583,22 @@ def parse_native(data: Any) -> list[Native]:
     return native
 
 
+def _ranked(item: dict[str, Any]) -> str:
+    """The criticality of a native finding, from its severity or, as Codex ranks its
+    own, its priority: in that field, or in brackets before its text. The severity
+    counts first, and one that says neither is major."""
+    severity = _text(item, "severity").lower().strip("[]")
+    if severity in UNGRADED:
+        return UNGRADED[severity]
+    texts = (_text(item, name) for name in ("title", "short_summary", "summary"))
+    tags = [re.match(r"\W*\[(p[0-3])\]", text, re.IGNORECASE) for text in texts]
+    tagged = [tag[1].lower() for tag in tags if tag]
+    return PRIORITIES.get(severity) or PRIORITIES.get(next(iter(tagged), ""), MAJOR)
+
+
 def graded_native(data: Any) -> list[dict[str, Any]]:
-    """The native review's findings, each graded from its severity alone, a major one
-    without a severity known; what one lacks is left out, so that none is refused."""
+    """The native review's findings, each graded from its severity or its priority
+    alone; what one lacks is left out, so that none is refused."""
     parse_native(data)
     listed = data["findings"] if isinstance(data, dict) else data
     graded = []
@@ -594,7 +608,7 @@ def graded_native(data: Any) -> list[dict[str, Any]]:
         problem = _text(item, "summary", "problem", "short_summary")
         graded.append(
             {
-                "criticality": UNGRADED.get(severity, MAJOR),
+                "criticality": _ranked(item),
                 "pre_existing": severity == PRE_EXISTING,
                 "title": title,
                 "file": str(item.get("file") or ""),

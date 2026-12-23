@@ -637,6 +637,29 @@ def test_a_severity_not_known_passes_as_major(severity: Any) -> None:
     assert (found.criticality, found.blocks) == ("major", True)
 
 
+@pytest.mark.parametrize(
+    ("finding", "criticality"),
+    [
+        *[({"severity": f"P{n}"}, "major") for n in range(3)],
+        ({"severity": "P3"}, "minor"),
+        ({"severity": "[p3]"}, "minor"),
+        ({"title": "[P3] Odd name — a.py:3"}, "minor"),
+        ({"title": "[P2] Skips one — a.py:3"}, "major"),
+        ({"summary": "- [P3] Odd name."}, "minor"),
+        ({"summary": "The [P3] tag is lost."}, "major"),
+        ({"severity": "important", "title": "[P3] Told twice"}, "major"),
+        ({"severity": "P1", "title": "[P3] Told twice"}, "major"),
+        ({"severity": "nit", "title": "[P1] Told twice"}, "minor"),
+    ],
+)
+def test_a_priority_of_codexs_grades_its_finding(
+    finding: dict[str, str], criticality: str
+) -> None:
+    [found] = _alone([{"summary": "x", **finding}]).findings
+
+    assert (found.criticality, found.pre_existing) == (criticality, False)
+
+
 def test_native_findings_out_of_shape_record_no_pass() -> None:
     review = Review(mode="native")
 
