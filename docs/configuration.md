@@ -165,7 +165,8 @@ proof, lets an open finding through, or turns `--force` on. Two can be turned of
     context who sorts its findings;
   - `native`: the native review alone. Its findings are graded from their severity:
     `important` is major, `pre_existing` major and there before the change, `nit` minor,
-    and one without a severity major. They are settled as in `full`, and the fixes of
+    and one without a severity major; of Codex's priorities, `P3` is minor and the
+    others major. They are settled as in `full`, and the fixes of
     those that block are read by another native review, within `review.passes`: a fix
     holds unless that pass reports a finding, which is a new one;
   - `none`: no review. The `review` skill is left out and the merge waits for none. A

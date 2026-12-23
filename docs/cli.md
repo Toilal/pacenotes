@@ -766,7 +766,9 @@ Other details of the actions:
 - **`native FILE --commit START...SHA`**, with `review.mode: native`, records a pass from
   what the native review found, in the file `brief` takes and on the range it checks. Each
   finding is a new one, graded from its `severity`: `important` major, `pre_existing`
-  major and there before the change, `nit` minor, none or another major. The fixes made
+  major and there before the change, `nit` minor, none or another major. Codex gives a
+  priority instead, as its `severity` or before its text (`[P3] …`): `P0` to `P2` are
+  major, `P3` minor. The fixes made
   since the last pass hold. The comment's panel names the native review alone as who
   reviewed. In another mode, it is refused; `brief` works in each, and reads all that no
   reviewer has read: the way to a merge into a branch whose configuration asks for one.
