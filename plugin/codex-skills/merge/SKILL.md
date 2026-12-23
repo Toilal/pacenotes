@@ -25,9 +25,10 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    `autonomy` when given, brings the branch up to date, reviews what its conflicts
    changed, pushes it and waits for its checks to be green. `pacenotes config
    merge.up_to_date` printing `false`: only its push and its checks, the branch being
-   brought up to date once `pacenotes merge <N>` names that skill, not before. With
-   no check started on its last commit, as on a branch that conflicts, whose checks a
-   host may not run: that skill whole, once.
+   brought up to date once `pacenotes merge <N>` names that skill, not before. Its
+   watch of the checks failing with no check on the last commit yet, as on a branch that
+   conflicts, whose checks a host may not run: that skill whole, once. A repository or a
+   host that runs no checks passes that watch: on to step 2.
 2. **Description**: `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
    the sections they make wrong or incomplete, and only those:
    `pacenotes pr <N> --fill ID=FILE` (`--body FILE` when it has no section). A behaviour, a
