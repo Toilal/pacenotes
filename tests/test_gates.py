@@ -625,6 +625,9 @@ def test_a_native_finding_is_graded_from_its_severity() -> None:
         ("major", False, "No severity told.", None),
     ]
     assert graded[3].scenario == "Empty list."
+    assert [f.problem for f in graded] == ["", "", "Odd name.", ""]
+    body = render(_alone([{"summary": "Skips one.", "severity": "nit"}]), ADDRESSES)
+    assert body.split("<!-- pacenotes:review-state", 1)[0].count("Skips one.") == 1
 
 
 @pytest.mark.parametrize("severity", ["blocker", "critical", "IMPORTANT", None])

@@ -590,14 +590,16 @@ def graded_native(data: Any) -> list[dict[str, Any]]:
     graded = []
     for item in listed:
         severity = _text(item, "severity").lower()
+        title = _text(item, "title", "short_summary", "summary", "problem")
+        problem = _text(item, "summary", "problem", "short_summary")
         graded.append(
             {
                 "criticality": UNGRADED.get(severity, MAJOR),
                 "pre_existing": severity == PRE_EXISTING,
-                "title": _text(item, "title", "short_summary", "summary", "problem"),
+                "title": title,
                 "file": str(item.get("file") or ""),
                 "line": _line("", item.get("line"), []),
-                "problem": _text(item, "summary", "problem", "short_summary"),
+                "problem": problem if problem != title else "",
                 "scenario": _text(item, "failure_scenario", "scenario"),
                 "consequence": _text(item, "consequence"),
             }
