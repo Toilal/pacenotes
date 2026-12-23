@@ -1683,6 +1683,32 @@ def test_a_clean_review_with_no_commit_to_review_here_gives_no_pass(
     assert capsys.readouterr().out.endswith("next: none, the review is clean\n")
 
 
+@pytest.mark.parametrize("updated", [False, True])
+def test_a_commit_reviewed_that_is_not_here_tells_a_checkout_left_behind(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    updated: bool,
+) -> None:
+    tip = HEAD if updated else NEXT
+    _world(fake_gh, fake_git, _comment(_clean_at(FIX)), tip=tip)
+    config = ("config", "--default", "", "--get")
+    fake_git.on(*config, "branch.trips.remote", returns="origin")
+    fake_git.on("remote", "get-url", "origin", returns=f"{REPO}.git\n")
+    fake_git.on(
+        *("config", "--null", "--get-all", "branch.trips.merge"),
+        returns="refs/heads/trips\0",
+    )
+    fake_git.on("rev-parse", "--verify", "--quiet", f"{FIX}^{{commit}}", fails="none")
+    fake_git.on("merge-base", "--is-ancestor", fails="not a valid commit name")
+    fake_git.on("merge-base", "--is-ancestor", HEAD, "HEAD")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert ("Commits were made since" in out) == updated
+    assert out.endswith("next: none, the review is clean\n") != updated
+
+
 def test_the_pass_after_a_clean_review_waits_for_the_changes_to_be_committed(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -295,6 +295,16 @@ def _steps_if_told(
         return f" `pacenotes review {number}` gives it once this is solved: {error}"
 
 
+def _behind(last: str, pr: ChangeRequest, root: Path) -> bool:
+    """Whether the checkout lacks both the commit last reviewed and the branch's
+    published tip: it was not updated since."""
+    try:
+        git.resolve(last, root)
+    except git.GitError:
+        return bool(pr.head_commit) and not git.is_ancestor(pr.head_commit or "", root)
+    return False
+
+
 def _added(review: Review, pr: ChangeRequest | None, host: Host) -> bool:
     """Whether the branch under review is the one here, with commits its last pass has
     not read."""
@@ -302,7 +312,7 @@ def _added(review: Review, pr: ChangeRequest | None, host: Host) -> bool:
     try:
         if pr is None or git.branch(root) != pr.head:
             return False
-        if git.is_ancestor("HEAD", root, of=last):
+        if git.is_ancestor("HEAD", root, of=last) or _behind(last, pr, root):
             return False
         head = git.head(root)
     except git.GitError:
