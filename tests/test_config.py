@@ -720,4 +720,6 @@ def test_the_docs_and_the_schema_say_every_finding_is_shown_unless_limited() -> 
 
     assert "| `audit.findings` | a number | all of them |" in docs
     assert "(all of them unless set)" in " ".join(docs.split())
+    assert "its last group whole, so a few more may be" in " ".join(docs.split())
+    assert "its last group whole" in schema["findings"]["description"]
     assert schema["findings"]["description"].endswith("unset, all of them.")
