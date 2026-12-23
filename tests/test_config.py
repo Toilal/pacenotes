@@ -661,6 +661,62 @@ def test_a_worktree_whose_copy_links_to_the_home_file_takes_its_keys(
     assert found.ignored == {}
 
 
+@pytest.fixture
+def home_apart(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A repository rooted at the home folder, its git folder elsewhere."""
+    files_repo.identity(monkeypatch)
+    _personal(home, "acceptance: false\nhost: files\n")
+    apart = str(tmp_path / "dots.git")
+    git.run(["init", "--quiet", f"--separate-git-dir={apart}"], home)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], home)
+    return home
+
+
+@pytest.mark.spawns
+def test_a_checkout_at_home_with_its_git_folder_elsewhere_sets_its_keys(
+    home_apart: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    monkeypatch.chdir(home_apart)
+
+    assert main(["config", "acceptance"]) == 0
+    assert main(["config", "host"]) == 0
+    assert capsys.readouterr().out == "false\nfiles\n"
+
+
+@pytest.mark.spawns
+def test_a_worktree_of_a_home_with_its_git_folder_elsewhere_reads_its_own_copy(
+    home_apart: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    tree = tmp_path / "tree"
+    git.run(["worktree", "add", "--quiet", str(tree)], home_apart)
+    _repos(tree, "review: {mode: none}\n")
+    monkeypatch.chdir(tree)
+
+    assert main(["config", "acceptance"]) == 0
+    assert main(["config", "review.mode"]) == 0
+    assert main(["config", "host"]) == 0
+    assert capsys.readouterr().out == "true\nnone\nfiles\n"
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("apart", [False, True])
+@pytest.mark.parametrize("linked", [False, True])
+def test_another_repository_is_refused_the_keys_of_a_home_with_its_git_folder_elsewhere(
+    home_apart: Path, tmp_path: Path, apart: bool, linked: bool
+) -> None:
+    root = tmp_path / "other"
+    root.mkdir()
+    where = [f"--separate-git-dir={tmp_path / 'other.git'}"] if apart else []
+    git.run(["init", "--quiet", *where], root)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], root)
+    if linked:
+        git.run(["worktree", "add", "--quiet", str(tmp_path / "tree")], root)
+        root = tmp_path / "tree"
+
+    with pytest.raises(ConfigError, match="is the repository's to choose"):
+        config.of_repository(root)
+
+
 def _schema_keys(
     node: dict[str, Any], defs: dict[str, Any], prefix: str
 ) -> Iterator[str]:
