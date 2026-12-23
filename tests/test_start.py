@@ -363,24 +363,20 @@ def test_pr_never_pushes_over_a_commit_the_clone_lacks(
     assert _on_origin(checkout) == theirs
 
 
+def _taking_origin_s(checkout: Path) -> None:
+    git.run(["fetch", "--quiet", "origin", BRANCH], checkout)
+    git.run(["reset", "--quiet", "--hard", "FETCH_HEAD"], checkout)
+
+
 @pytest.mark.parametrize("narrow", [False, True])
-@pytest.mark.parametrize("dropping", [False, True])
 def test_pr_goes_on_once_someone_else_s_commit_is_taken(
-    checkout: Path, other: Path, fake_gh: FakeGh, narrow: bool, dropping: bool
+    checkout: Path, other: Path, fake_gh: FakeGh, narrow: bool
 ) -> None:
     _pushing(checkout, fake_gh, narrow=narrow)
     _commit(checkout, "one.txt")
     assert main(["pr", "7"]) == 0
-    theirs = _moved_by_someone_else(other)
-    if dropping:
-        git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], other)
-        git.run(["reset", "--quiet", "--soft", "develop"], other)
-        git.run(["commit", "--quiet", "-m", "feat: theirs alone"], other)
-        git.run(["push", "--quiet", "--force", "origin", BRANCH], other)
-        theirs = git.head(other)
-    git.run(["fetch", "--quiet", "origin", BRANCH], checkout)
-    git.run(["reset", "--quiet", "--hard", "FETCH_HEAD"], checkout)
-    assert git.head(checkout) == theirs
+    _moved_by_someone_else(other)
+    _taking_origin_s(checkout)
     made = _commit(checkout, "two.txt")
 
     assert main(["pr", "7"]) == 0
@@ -391,8 +387,30 @@ def test_pr_goes_on_once_someone_else_s_commit_is_taken(
     assert _on_origin(checkout) == git.head(checkout)
 
 
+@pytest.mark.parametrize("narrow", [False, True])
+def test_pr_never_puts_back_a_commit_someone_else_removed(
+    checkout: Path,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    narrow: bool,
+) -> None:
+    _pushing(checkout, fake_gh, narrow=narrow)
+    kept = _commit(checkout, "one.txt")
+    assert main(["pr", "7"]) == 0
+    _commit(checkout, "secret.txt")
+    assert main(["pr", "7"]) == 0
+    bare = checkout.parent / "origin.git"
+    git.run(["update-ref", f"refs/heads/{BRANCH}", kept], bare)
+    _commit(checkout, "two.txt")
+
+    assert main(["pr", "7"]) == 1
+
+    assert "stale info" in capsys.readouterr().err
+    assert _on_origin(checkout) == kept
+
+
 @pytest.mark.parametrize("known", [False, True])
-def test_pr_refused_in_a_single_branch_clone_says_how_to_follow_the_branch(
+def test_pr_refused_in_a_single_branch_clone_says_how_to_go_on(
     checkout: Path,
     other: Path,
     fake_gh: FakeGh,
@@ -406,16 +424,35 @@ def test_pr_refused_in_a_single_branch_clone_says_how_to_follow_the_branch(
     ref = f"refs/remotes/origin/{BRANCH}"
     if not known:
         git.run(["update-ref", "-d", ref], checkout)
-    git.run(["fetch", "--quiet", "origin", BRANCH], checkout)
-    git.run(["reset", "--quiet", "--hard", "FETCH_HEAD"], checkout)
+    _taking_origin_s(checkout)
     git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], checkout)
+
+    _refused_then_let_through(
+        checkout, f"fetch origin +refs/heads/{BRANCH}:{ref}", capsys
+    )
+
+
+def test_pr_refused_for_a_branch_deleted_on_origin_says_how_to_go_on(
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _pushing(checkout, fake_gh, narrow=True)
+    _commit(checkout, "one.txt")
+    assert main(["pr", "7"]) == 0
+    ref = f"refs/heads/{BRANCH}"
+    git.run(["update-ref", "-d", ref], checkout.parent / "origin.git")
+    _commit(checkout, "two.txt")
+
+    way = f"update-ref -d refs/remotes/origin/{BRANCH}"
+    _refused_then_let_through(checkout, way, capsys)
+
+
+def _refused_then_let_through(
+    checkout: Path, way: str, capsys: pytest.CaptureFixture[str]
+) -> None:
     capsys.readouterr()
-
     assert main(["pr", "7"]) == 1
-
-    way = f"git fetch origin +refs/heads/{BRANCH}:{ref}"
-    assert f"`{way}`" in capsys.readouterr().err
-    git.run(way.split()[1:], checkout)
+    assert f"`git {way}`" in capsys.readouterr().err
+    git.run(way.split(), checkout)
     assert main(["pr", "7"]) == 0
     assert _on_origin(checkout) == git.head(checkout)
 

@@ -648,8 +648,8 @@ A pull request from a fork with the same branch name is ignored. If only a fork
 matches, the command opens a new draft for this repository’s branch.
 A single-branch clone, whose configuration stays as it is, gets a ref for the branch from
 the first push that goes through, and `merge` drops it with the branch. Without that ref,
-or once someone else pushed, only commits added to origin's go through: a rewritten
-history is refused, with the `git fetch` that lets it through.
+or once someone else's commits were added and taken, only commits added to origin's go
+through. Any other push is refused, with the git command that lets it through.
 With the pull request open, pushes and updates its title or description when given, and
 adds a missing `Closes #NUMBER`: it reads the issue first, refuses one it cannot read
 and changes nothing then, and says that the pull request now also closes it. A closing
