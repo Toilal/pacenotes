@@ -464,14 +464,28 @@ FIRST_PASS = (
 )
 
 
-@pytest.mark.parametrize("asked", ["", NATIVE_ALONE, "review: {mode: full}\n"])
-@pytest.mark.parametrize("own", ["", NATIVE_ALONE, "review: {mode: full}\n"])
+REVIEWER = (
+    "`pacenotes review 7 brief FILE --commit START...SHA` opens a pass with one, "
+    "whatever review.mode says on trips; --force to merge anyway)"
+)
+
+
+@pytest.mark.parametrize(
+    ("asked", "own", "way"),
+    [
+        ("", "", FIRST_PASS),
+        ("", NATIVE_ALONE, REVIEWER),
+        (NATIVE_ALONE, NATIVE_ALONE, FIRST_PASS),
+        (NATIVE_ALONE, "", FIRST_PASS),
+    ],
+)
 def test_a_pull_request_never_reviewed_is_not_merged(
     fake_gh: FakeGh,
     fake_git: FakeGit,
     capsys: pytest.CaptureFixture[str],
     asked: str,
     own: str,
+    way: str,
 ) -> None:
     _merge_world(fake_gh, fake_git, reviewed=False)
     on_base(fake_gh, asked)
@@ -479,7 +493,7 @@ def test_a_pull_request_never_reviewed_is_not_merged(
 
     assert main(["merge", "7"]) == 1
 
-    assert f"{NEVER_REVIEWED}{FIRST_PASS}" in capsys.readouterr().err
+    assert f"{NEVER_REVIEWED}{way}" in capsys.readouterr().err
     assert _changed(fake_gh) == []
     assert not any(call[0] == "push" for call in fake_git.calls)
 

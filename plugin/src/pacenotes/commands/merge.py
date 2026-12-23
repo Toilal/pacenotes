@@ -26,6 +26,7 @@ from pacenotes.commands.pr import pull_request
 from pacenotes.commands.set import relabel
 from pacenotes.config import (
     ACCEPTANCE,
+    FULL,
     NONE,
     REVIEW_MODE,
     TURNED_OFF,
@@ -163,7 +164,8 @@ def _unreviewed(
     number: int, review: Review, pr: ChangeRequest, host: Host
 ) -> tuple[str, str]:
     """Why a change request without any review pass is held, and what lets it through.
-    Its own configuration may turn off the review its target asks for."""
+    Its own configuration may turn off the review its target asks for, or its reviewer:
+    a pass made by it would hold the merge again."""
     why = "no pass"
     way = (
         f"the `pacenotes:review` skill or `pacenotes review {number}`, run on its "
@@ -173,6 +175,7 @@ def _unreviewed(
     if unread or own.get(REVIEW_MODE) == NONE:
         off = f"{pr.head} turns off the review {pr.base} asks for"
         why = f"{why}, and {unread}" if unread else f"{why}, {off}"
+    if unread or own.get(REVIEW_MODE) not in (FULL, review.mode):
         way = _reviewing(number, review, pr)
     if comments.by_another(pr.comments, MARKER):
         why += ", and the review someone else left there is not read"
