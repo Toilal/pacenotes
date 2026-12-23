@@ -86,7 +86,8 @@
     "kept": "behalten",
     "merged": "mit einem anderen zusammengelegt",
     "ruled_out": "Vom Reviewer verworfen",
-    "reviewing": "Laufender Durchgang"
+    "reviewing": "Laufender Durchgang",
+    "off": "Durch die Konfiguration abgeschaltet"
   },
   "status": {"in_progress": "In Arbeit", "next": "Als Nächstes", "waiting": "Wartet auf dich", "nothing": "nichts"},
   "decisions": {"why": "Warum", "ruled_out": "Verworfen", "claude_md": "Die in den Issues dieses Repositorys getroffenen Entscheidungen liegen in `.pacenotes/decisions/`, eine Datei je Entscheidung: lies die, die das betreffen, was du änderst, und frag nach, bevor du gegen eine verstößt."}

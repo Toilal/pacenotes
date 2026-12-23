@@ -82,5 +82,6 @@ the series starts after it; the others go on.
   Its first step brings the branch up to date with what merged before it.
 
 Report one table, a row per issue: its PR, the review (passes, findings fixed), the
-criteria (proved, deferred), the outcome (merged, left, or stopped and why). Then what is
+criteria (proved, deferred), "turned off" for the one the configuration turns off, the
+outcome (merged, left, or stopped and why). Then what is
 left to the user: decisions, criteria to check after deployment, issues filed.

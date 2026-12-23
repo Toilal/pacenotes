@@ -1088,6 +1088,44 @@ def test_merge_with_the_files_keeps_its_gates(
     assert Files(root / files.FOLDER).issue(1).state == "open"
 
 
+GATES_OFF = "acceptance: false\nreview: {mode: none}\n"
+
+
+@pytest.mark.parametrize("target", [True, False], ids=["target", "branch alone"])
+def test_the_gates_turned_off_on_the_local_base_branch_hold_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    target: bool,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=False)
+
+    def turn_off(where: Path) -> None:
+        with (where / config.REPO_FILE).open("a", encoding="utf-8") as out:
+            out.write(GATES_OFF)
+        git.run(["commit", "--quiet", "-am", "chore: fewer gates"], where)
+        config._loaded.clear()
+
+    if target:
+        turn_off(root)
+    tree = _built(root, tmp_path, monkeypatch, capsys)
+    if not target:
+        turn_off(tree)
+    assert main(["show", "1"]) == 0
+    assert "next: merge, review turned off" in capsys.readouterr().out
+
+    assert main(["merge", "1"]) == (0 if target else 1)
+
+    said = capsys.readouterr()
+    if target:
+        assert "#1 review: Turned off by the configuration." in said.out
+        assert "#1 acceptance: turned off by the configuration" in said.out
+    else:
+        assert "#1 is not accepted: AC-1 pending" in said.err
+    state = Files(root / files.FOLDER)._one_change(2).state
+    assert state == ("merged" if target else "open")
+
+
 @pytest.mark.parametrize("hide_handles", [False, True])
 def test_with_an_origin_the_branch_and_the_base_are_pushed(
     hide_handles: bool,

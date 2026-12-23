@@ -22,6 +22,7 @@ from pacenotes.host import (
     WAITS_ON,
     Check,
     Host,
+    HostError,
     Inheritance,
     InheritedTemplate,
     Settings,
@@ -91,6 +92,10 @@ class World(Protocol):
     def carrying(self, name: str, *issues: tuple[int, list[str]]) -> None: ...
 
     def commit(self, sha: str, there: bool) -> None: ...
+
+    def file(self, path: str, branch: str, text: str) -> None:
+        """The repository has that file on that branch, and no other one there."""
+        ...
 
     def run_link(self) -> str: ...
 
@@ -378,6 +383,15 @@ class GitHubWorld:
         else:
             self.fake.on("pr", "checks", str(number), fails="no checks reported")
             self.earlier_checks(None)
+
+    def file(self, path: str, branch: str, text: str) -> None:
+        there = f"repos/o/r/contents/{path}?ref={branch.replace('/', '%2F')}"
+        self.fake.on("api", there, returns=text)
+        other = f"repos/o/r/contents/other.yaml?ref={branch.replace('/', '%2F')}"
+        self.fake.on("api", other, fails="gh: Not Found (HTTP 404)")
+        gone = f"repos/o/r/contents/{path}?ref=gone"
+        no_branch = "gh: No commit found for the ref gone (HTTP 404)"
+        self.fake.on("api", gone, fails=no_branch)
 
     def behind(self, number: int, lacking: int) -> None:
         path = f"repos/o/r/compare/develop...{self.pulls[number]['headRefOid']}"
@@ -737,6 +751,15 @@ class GitLabWorld:
         self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/jobs", returns=jobs)
         self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/bridges", returns=[])
 
+    def file(self, path: str, branch: str, text: str) -> None:
+        raw = f"{self.BASE}/repository/files/{path.replace('/', '%2F')}/raw"
+        ref = branch.replace("/", "%2F")
+        self.fake.on("GET", f"{raw}?ref={ref}", returns=text)
+        other = f"{self.BASE}/repository/files/other.yaml/raw?ref={ref}"
+        self.fake.on("GET", other, fails="glab: 404 File Not Found (HTTP 404)")
+        no_branch = "glab: 404 Commit Not Found (HTTP 404)"
+        self.fake.on("GET", f"{raw}?ref=gone", fails=no_branch)
+
     def behind(self, number: int, lacking: int) -> None:
         item = {**self.requests[number], "diverged_commits_count": lacking}
         asked = "include_diverged_commits_count=true"
@@ -932,6 +955,14 @@ class FilesWorld:
 
     def checks(self, number: int, *checks: Check) -> None:
         pytest.skip("the files run no checks")
+
+    def file(self, path: str, branch: str, text: str) -> None:
+        git.run(["switch", "--quiet", "-c", branch], self.root)
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(text, encoding="utf-8")
+        git.run(["add", "--force", path], self.root)
+        git.run(["commit", "--quiet", "-m", "file"], self.root)
+        git.run(["switch", "--quiet", "-"], self.root)
 
     def behind(self, number: int, lacking: int) -> None:
         head = self.files._one_change(number).branch
@@ -1402,6 +1433,16 @@ def test_how_far_a_change_requests_branch_is_behind_its_base(world: World) -> No
     host = world.host()
 
     assert (host.behind(9), host.behind(10)) == (3, 0)
+
+
+def test_a_file_is_read_on_the_branch_named(world: World) -> None:
+    world.file("conf/a.yaml", "release/1", "é: 1\n")
+    host = world.host()
+
+    assert host.file("conf/a.yaml", "release/1") == "é: 1\n"
+    assert host.file("other.yaml", "release/1") is None
+    with pytest.raises(HostError):
+        host.file("conf/a.yaml", "gone")
 
 
 def _sources() -> Iterator[tuple[str, str]]:

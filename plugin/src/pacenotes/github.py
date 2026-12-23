@@ -634,6 +634,15 @@ class GitHub:
     def has_commit(self, sha: str) -> bool:
         return gh.has_commit(sha, self.repo)
 
+    def file(self, path: str, branch: str) -> str | None:
+        there = f"contents/{quote(path)}?ref={quote(branch, safe='')}"
+        try:
+            return gh.api(there, self.repo, "-H", RAW)
+        except gh.GhError as error:
+            if "HTTP 404" in str(error) and "No commit found" not in str(error):
+                return None
+            raise
+
     def links(self, issue_url: str | None = None) -> GitHubAddresses:
         if issue_url is None:
             return GitHubAddresses(gh.repo_url(self.repo))

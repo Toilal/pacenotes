@@ -50,7 +50,8 @@ it; under `autonomy`, it is kept.
      fix to `diagnosis`, what is left out to `out_of_scope`. `questions` keeps only the
      decisions still open (`context`, in a bug), each with the finding behind it and the
      recommended answer.
-   - `acceptance` holds one criterion a line, "When …, then …", checkable by a test, a
+   - `acceptance`, unless `show` says it is turned off by the configuration, holds one
+     criterion a line, "When …, then …", checkable by a test, a
      command or an observation, and nothing else; one only a deployment can check says
      where, when and what is measured. Lines `show` reports out of format:
      `pacenotes ac <N> --format`.

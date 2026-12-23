@@ -8,12 +8,30 @@
     "null"
   ],
   "properties": {
+    "acceptance": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": true,
+      "description": "Whether the issues hold acceptance criteria, which the merge waits for. Only the repository's file sets it; the merge reads it on the branch the pull request targets."
+    },
     "review": {
       "type": [
         "object",
         "null"
       ],
       "properties": {
+        "mode": {
+          "enum": [
+            "full",
+            "native",
+            "none",
+            null
+          ],
+          "default": "full",
+          "description": "How a branch is reviewed: `full`, the assistant's native review then a reviewer with a fresh context; `native`, the native review alone, its findings graded from their severity; `none`, no review, and the merge waits for none. Only the repository's file sets it; the merge reads it on the branch the pull request targets."
+        },
         "native": {
           "type": [
             "object",

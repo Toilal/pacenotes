@@ -727,6 +727,7 @@ def _merge(fake_gh: FakeGh, fake_git: FakeGit, issue_body: str) -> None:
         },
     )
     fake_gh.on("issue", "view", returns={"body": issue_body, "state": "OPEN"})
+    fake_gh.on("repo", "view", returns={"nameWithOwner": "o/r"})
 
 
 @pytest.mark.parametrize(

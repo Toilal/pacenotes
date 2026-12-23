@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pacenotes import comments, git
 from pacenotes.commands import pr
-from pacenotes.config import for_checkout
+from pacenotes.config import REVIEW_MODE, for_checkout
 from pacenotes.description import closes
 from pacenotes.host import CHANGE_REQUESTS, CLOSED, MERGED, OPEN, ChangeRequest, Host
 from pacenotes.issues import Comment, Issue
@@ -65,9 +65,11 @@ def write(place: Place, anchor: str, body: str, host: Host) -> str:
 
 
 def load(item: Issue, pull: ChangeRequest | None, repo: str | None) -> Review:
-    """The review, with as many passes as the configuration allows."""
+    """The review, with as many passes as the configuration allows, in its mode."""
     review = kept_in(pull) or kept_in(item) or Review()
-    review.max_passes = int(for_checkout(repo).get("review.passes"))
+    config = for_checkout(repo)
+    review.max_passes = int(config.get("review.passes"))
+    review.mode = str(config.get(REVIEW_MODE))
     return review
 
 

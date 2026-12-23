@@ -74,7 +74,8 @@ Answer = Callable[[list[str]], Any]
 
 @dataclass
 class FakeGh:
-    """Answers `gh` calls by their leading arguments, and records them."""
+    """Answers `gh` calls by their leading arguments, and records them. The repository
+    has no configuration on the host unless one is given."""
 
     answers: dict[tuple[str, ...], Any] = field(default_factory=dict)
     calls: list[list[str]] = field(default_factory=list)
@@ -96,6 +97,9 @@ class FakeGh:
         for arg in args:
             if arg.startswith("body=@"):
                 self.body_files.append(Path(arg[6:]).read_text(encoding="utf-8"))
+        if args[0] == "api" and "/contents/.pacenotes/config.yaml?" in args[1]:
+            if ("api", args[1]) not in self.answers:
+                raise gh.GhError("gh: Not Found (HTTP 404)")
         listed = self.answers.get(("issue", "list"))
         if isinstance(listed, list):
             if (
@@ -156,6 +160,14 @@ def fake_gh(monkeypatch: pytest.MonkeyPatch) -> FakeGh:
     fake = FakeGh()
     monkeypatch.setattr(gh, "run", fake.run)
     return fake
+
+
+def on_base(
+    fake: FakeGh, text: str = "", base: str = "develop", fails: str | None = None
+) -> None:
+    """The repository's configuration, as that branch of o/r has it on GitHub."""
+    path = f"repos/o/r/contents/.pacenotes/config.yaml?ref={base}"
+    fake.on("api", path, returns=text, fails=fails)
 
 
 @dataclass
@@ -229,7 +241,8 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
 @dataclass
 class FakeGlab:
     """Answers `glab api` calls by their method and the leading part of their
-    endpoint, and records them with the fields they send."""
+    endpoint, and records them with the fields they send. The project has no
+    configuration on the host unless one is given."""
 
     answers: dict[tuple[str, str], Any] = field(default_factory=dict)
     calls: list[tuple[str, str, Any]] = field(default_factory=list)
@@ -256,6 +269,8 @@ class FakeGlab:
             for m, p in self.answers
             if m == method and (path == p or path.startswith((f"{p}/", f"{p}?")))
         ]
+        if not known and "/files/.pacenotes%2Fconfig.yaml/raw?" in path:
+            raise glab.GlabError("glab: 404 File Not Found (HTTP 404)")
         if not known:
             raise AssertionError(f"unexpected glab call: {method} {path}")
         answer = self.answers[max(known, key=lambda key: len(key[1]))]

@@ -86,7 +86,8 @@
     "kept": "kept",
     "merged": "merged with another",
     "ruled_out": "Dismissed by the reviewer",
-    "reviewing": "Pass under way"
+    "reviewing": "Pass under way",
+    "off": "Turned off by the configuration"
   },
   "status": {"in_progress": "In progress", "next": "Next", "waiting": "Waiting on you", "nothing": "nothing"},
   "decisions": {"why": "Why", "ruled_out": "Ruled out", "claude_md": "Decisions taken on this repository's issues are in `.pacenotes/decisions/`, one file each: read those about what you change, and ask before going against one."}

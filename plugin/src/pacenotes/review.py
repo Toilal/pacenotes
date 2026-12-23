@@ -7,6 +7,11 @@ with the native findings and recorded with the reviewer's answer. The loop revie
 while a finding that blocks the merge, or one a pass reopened, was fixed since the last
 pass, up to its `max_passes`, MAX_PASSES unless configured; past it, each pass is the
 user's call.
+
+A repository may do without that reviewer (`mode`, `review.mode` of its configuration):
+a pass is then the native review alone, its findings graded from their severity, and a
+fix holds unless the next pass reports a finding. Or without any review: nothing found
+holds the merge.
 """
 
 from __future__ import annotations
@@ -17,6 +22,9 @@ import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import Any
+
+from pacenotes import config
+from pacenotes.config import TURNED_OFF
 
 MAX_PASSES = 5
 
@@ -34,7 +42,7 @@ OPEN, FIXED, DISMISSED, FILED, SKIPPED = (
 )
 
 NATIVE, SETTLE, AGAIN, CAP, CLEAN = "native", "settle", "again", "cap", "clean"
-REVIEWING = "reviewing"
+REVIEWING, OFF = "reviewing", "off"
 
 
 class ReviewError(Exception):
@@ -94,7 +102,8 @@ class Pass:
     """`reported`: the findings new to it. `checked`: the fixes it looked at, and why
     each one does not hold, None when it does. `start`: the commit it read from.
     `native`: how many findings the native review gave, None without one; of these,
-    `merged` are another one's defect, and `ruled_out` do not hold."""
+    `merged` are another one's defect, and `ruled_out` do not hold. `alone`: whether it
+    was that review alone, with no reviewer after it."""
 
     number: int
     head: str
@@ -106,6 +115,14 @@ class Pass:
     native: int | None = None
     merged: int = 0
     ruled_out: list[dict[str, str]] = field(default_factory=list)
+    alone: bool = False
+
+    def to_json(self) -> dict[str, Any]:
+        """`alone` only when it was: a version without that mode reads the others."""
+        kept = asdict(self)
+        if not self.alone:
+            del kept["alone"]
+        return kept
 
 
 @dataclass
@@ -141,6 +158,17 @@ class Review:
     findings: list[Finding] = field(default_factory=list)
     opened: Opened | None = None
     max_passes: int = MAX_PASSES
+    mode: str = config.FULL
+
+    def counting(self, *, alone: bool) -> list[Pass]:
+        """The passes the next one goes on from: with a reviewer after the native
+        review, only those that had one."""
+        return [p for p in self.passes if alone or not p.alone]
+
+    def lacks_reviewer(self) -> bool:
+        """Whether the last pass was the native review alone, where a reviewer is
+        asked for after it."""
+        return self.mode == config.FULL and bool(self.passes) and self.passes[-1].alone
 
     def get(self, ids: list[str]) -> list[Finding]:
         known = {f.id: f for f in self.findings}
@@ -167,18 +195,22 @@ class Review:
         return [f for f in self.to_verify() if f.blocks or f.id in reopened]
 
     def next_step(self) -> str:
+        if self.mode == config.NONE:
+            return OFF
         if self.opened:
             return REVIEWING
         if not self.passes:
             return NATIVE
         if self.open():
             return SETTLE
-        if not self.unreviewed():
+        if not (self.unreviewed() or self.lacks_reviewer()):
             return CLEAN
         return CAP if len(self.passes) >= self.max_passes else AGAIN
 
     def blocking(self) -> str:
         """Why a merge waits for this review, or ''."""
+        if self.mode == config.NONE:
+            return ""
         blocking = [f.id for f in self.open() if f.blocks]
         if blocking:
             return f"{', '.join(blocking)} open"
@@ -188,7 +220,11 @@ class Review:
         # but cannot waive a required pass on a different finding.
         ids = [f.id for f in self.unreviewed()]
         if not ids:
-            return ""
+            return (
+                f"pass {len(self.passes)} had no reviewer after the native review"
+                if self.lacks_reviewer()
+                else ""
+            )
         if len(self.passes) >= self.max_passes:
             return f"{len(self.passes)} passes and fixes not reviewed again"
         return f"{', '.join(ids)} fixed, not reviewed again"
@@ -204,14 +240,7 @@ class Review:
         extra: bool = False,
     ) -> Opened:
         """Opens a pass on the findings of its native review."""
-        if self.open():
-            ids = " ".join(f.id for f in self.open())
-            raise ReviewError(f"settle {ids} before reviewing again")
-        if len(self.passes) >= self.max_passes and not (extra or self.opened):
-            raise ReviewError(
-                f"{len(self.passes)} passes run already: the user decides, "
-                f"and --extra allows one more"
-            )
+        self._refuse_pass(extra)
         native = parse_native(data)
         verify = {f.id: f.commit for f in self.to_verify()}
         about = json.dumps([head, start, [asdict(n) for n in native], verify])
@@ -227,6 +256,53 @@ class Review:
             branch=branch,
         )
         return self.opened
+
+    def _refuse_pass(self, extra: bool) -> None:
+        if self.open():
+            ids = " ".join(f.id for f in self.open())
+            raise ReviewError(f"settle {ids} before reviewing again")
+        if len(self.passes) >= self.max_passes and not (extra or self.opened):
+            raise ReviewError(
+                f"{len(self.passes)} passes run already: the user decides, "
+                f"and --extra allows one more"
+            )
+
+    def record_native(
+        self,
+        head: str,
+        base: str,
+        start: str,
+        at: str,
+        data: Any,
+        *,
+        extra: bool = False,
+    ) -> Pass:
+        """A pass made by the native review alone: each finding is a new one, and the
+        fixes made since the last pass hold. It takes the place of one under way."""
+        self._refuse_pass(extra)
+        found = graded_native(data)
+        done = Pass(
+            len(self.passes) + 1,
+            head,
+            base,
+            at,
+            checked={f.id: None for f in self.to_verify()},
+            start=start,
+            native=len(found),
+            alone=True,
+        )
+        self._add(done, found)
+        return done
+
+    def _add(self, done: Pass, found: list[dict[str, Any]]) -> None:
+        """Ends a pass, its new findings numbered after those known."""
+        count = max((int(f.id[1:]) for f in self.findings), default=0)
+        for item in found:
+            count += 1
+            self.findings.append(Finding(id=f"F{count}", found=done.number, **item))
+            done.reported.append(f"F{count}")
+        self.passes.append(done)
+        self.opened = None
 
     def record(self, head: str, base: str, at: str, data: Any) -> Pass:
         """A pass and what it reported: new findings, fixes that do not hold. It is the
@@ -289,13 +365,7 @@ class Review:
                 f"reopened by pass {done.number}: {why}",
             )
             self._set_fix(finding)
-        count = max((int(f.id[1:]) for f in self.findings), default=0)
-        for item in new:
-            count += 1
-            self.findings.append(Finding(id=f"F{count}", found=done.number, **item))
-            done.reported.append(f"F{count}")
-        self.passes.append(done)
-        self.opened = None
+        self._add(done, new)
         return done
 
     def settle(
@@ -369,7 +439,7 @@ class Review:
 
     def to_json(self) -> dict[str, Any]:
         return {
-            "passes": [asdict(p) for p in self.passes],
+            "passes": [p.to_json() for p in self.passes],
             "findings": [asdict(f) for f in self.findings],
             "opened": asdict(self.opened) if self.opened else None,
         }
@@ -512,6 +582,29 @@ def parse_native(data: Any) -> list[Native]:
     return native
 
 
+def graded_native(data: Any) -> list[dict[str, Any]]:
+    """The native review's findings, each graded from its severity alone, a major one
+    without a severity known; what one lacks is left out, so that none is refused."""
+    parse_native(data)
+    listed = data["findings"] if isinstance(data, dict) else data
+    graded = []
+    for item in listed:
+        severity = _text(item, "severity").lower()
+        graded.append(
+            {
+                "criticality": UNGRADED.get(severity, MAJOR),
+                "pre_existing": severity == PRE_EXISTING,
+                "title": _text(item, "title", "short_summary", "summary", "problem"),
+                "file": str(item.get("file") or ""),
+                "line": _line("", item.get("line"), []),
+                "problem": _text(item, "summary", "problem", "short_summary"),
+                "scenario": _text(item, "failure_scenario", "scenario"),
+                "consequence": _text(item, "consequence"),
+            }
+        )
+    return graded
+
+
 def _ids(value: Any) -> list[str]:
     ids = value if isinstance(value, list) else [value] if value else []
     return [str(i).upper() for i in ids]
@@ -643,6 +736,11 @@ def loads(text: str) -> Any:
 def verdict(review: Review) -> str:
     step = review.next_step()
     passes = len(review.passes)
+    if step == OFF:
+        left = [f.id for f in review.open()]
+        plural = "s" if len(left) > 1 else ""
+        still = f", {len(left)} finding{plural} open: {' '.join(left)}" if left else ""
+        return f"**{TURNED_OFF.capitalize()}**{still}."
     if step == NATIVE:
         return "Not reviewed yet."
     if review.opened:
@@ -653,17 +751,21 @@ def verdict(review: Review) -> str:
         plural = "es" if passes > 1 else ""
         after = " ".join(f.id for f in review.to_verify())
         then = f", then {after} fixed without a pass" if after else ""
+        by = ", by the native review alone" if review.passes[-1].alone else ""
         return (
-            f"**Clean** at `{head}` after {passes} pass{plural}{then}: "
+            f"**Clean** at `{head}` after {passes} pass{plural}{by}{then}: "
             f"nothing left to settle."
         )
     if step == SETTLE:
         ids = " ".join(f.id for f in review.open())
         return f"**In progress**, pass {passes}: {ids} to settle."
+    left = [f.id for f in review.unreviewed()]
     if step == AGAIN:
+        if not left:
+            return f"**In progress**: {review.blocking()}."
         return f"**In progress**: the fixes of pass {passes} to review again."
+    why = f"{' '.join(left)} fixed but not reviewed again" if left else ""
     return (
-        f"**Stopped** after {passes} passes: "
-        f"{' '.join(f.id for f in review.unreviewed())} fixed but not reviewed again; "
+        f"**Stopped** after {passes} passes: {why or review.blocking()}; "
         f"the user decides."
     )

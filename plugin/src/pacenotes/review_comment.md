@@ -13,6 +13,7 @@ minor 🟡
 fixed ✅
 settled ⚪
 clean TIP
+off NOTE
 open WARNING
 danger CAUTION
 

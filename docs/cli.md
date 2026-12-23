@@ -388,7 +388,10 @@ nothing; neither `status:ready` nor `status:doing`,
 clean (a finding open, a minor one included, a pass under way, fixes not reviewed again),
 `review`; the acceptance holding the merge back, a criterion pending or changed since
 its seal, `verify`; otherwise
-`merge`. A review that cannot be read gives no skill. `--json` gives it as
+`merge`. A review that cannot be read gives no skill. A gate the checkout's
+[configuration](configuration.md#the-gates) turns off is never next: its line says
+"turned off by the configuration", and with the review off, `implement` is next until the
+issue has a pull request. `--json` gives it as
 `"next": {"skill": ..., "why": ...}`, `skill` `null` when there is none to run.
 
 ```
@@ -465,6 +468,7 @@ Sets labels, each replacing the issue's other label of its group (`--kind featur
 sets `type:feature`). `--status ready` waits for every readiness box ticked and for
 an acceptance section with criteria in pacenotes' format; refused, it names the command
 that adds what is missing (`section NUMBER --fill acceptance=FILE` for the section).
+With `acceptance: false`, neither the section nor criteria are needed, and none is sealed.
 `--status none` removes the status. `--force` sets `status:ready` all the same.
 
 ```
@@ -649,6 +653,7 @@ are named.
 pacenotes review NUMBER [--json]
 pacenotes review NUMBER pass FILE
 pacenotes review NUMBER brief [FILE --commit START...SHA [--extra]]
+pacenotes review NUMBER native FILE --commit START...SHA [--extra]
 pacenotes review NUMBER fix ID [--commit SHA | --same-as ID] [--test TEST]
 pacenotes review NUMBER dismiss ID… --reason PROOF
 pacenotes review NUMBER file ID… --issue OTHER
@@ -710,6 +715,11 @@ Without an action, `review` says where the review stands and what comes next:
    reopened, are named in the verdict as fixed without a pass, after the commit that
    pass reviewed.
 
+With [`review.mode`](configuration.md#the-gates) `native` in the checkout's
+configuration, a pass is the native review alone, and `review` gives the `native` action
+in place of `brief`. With `none`, nothing comes next, and the review's lines and its
+comment say "turned off by the configuration".
+
 After 5 passes, the user decides: one more (`--extra`), dismiss the fixes not reviewed
 again, or `merge --force`.
 
@@ -753,6 +763,13 @@ Other details of the actions:
   `brief` without `FILE` prints the task again, and `brief FILE --commit START...SHA` starts it
   over on the current commit. It refuses a checkout with uncommitted changes, a finding still open,
   and a sixth pass: `--extra` allows one more, each time.
+- **`native FILE --commit START...SHA`**, with `review.mode: native`, records a pass from
+  what the native review found, in the file `brief` takes and on the range it checks. Each
+  finding is a new one, graded from its `severity`: `important` major, `pre_existing`
+  major and there before the change, `nit` minor, none or another major. The fixes made
+  since the last pass hold. The comment's panel names the native review alone as who
+  reviewed. In another mode, it is refused; `brief` works in each, and reads all that no
+  reviewer has read: the way to a merge into a branch whose configuration asks for one.
 - **`pass`** records the reviewer's answer, for the commit its brief named. The JSON may
   sit in a fence or in prose:
 
@@ -831,6 +848,11 @@ given, once for the pull request; one that holds it is named, a criterion change
 its seal with `seal` to take it in) and its review has no
 critical or major finding of the change open, nor the fix of one (or of a finding a
 pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so).
+Which of these gates there are is read on the pull request's target branch, as the host has
+its `.pacenotes/config.yaml` ([the gates](configuration.md#the-gates)): one turned off
+there holds nothing, and `merge` says so, with the findings still open; where a reviewer
+is asked for, a last pass of the native review alone holds the merge. When that file
+cannot be read or is not valid, every gate is kept, and `merge` says why.
 An open minor or pre-existing finding alone does not block a merge. It cannot
 waive a required review of another fix, even at the pass limit. The review is the
 one of the pull request it merges, else the one still on the issue; a pull request never

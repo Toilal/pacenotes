@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -510,6 +510,39 @@ def test_merge_uses_the_configured_method_unless_told(
     assert merged[3] == used
 
 
+REPOSITORYS = ["acceptance: false", "acceptance: true", "review: {mode: native}"]
+
+
+@pytest.mark.parametrize("text", REPOSITORYS)
+@pytest.mark.parametrize("write", [_personal, _claudes])
+def test_a_personal_file_never_sets_which_gates_a_repository_has(
+    home: Path,
+    write: Callable[[Path, str], Path],
+    text: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write(home, f"{text}\n")
+
+    assert main(["config"]) == 1
+
+    err = capsys.readouterr().err
+    assert "is the repository's to choose: set it in its .pacenotes/config.yaml" in err
+    assert ("review.mode: native" if "mode" in text else text) in err
+
+
+@pytest.mark.parametrize("text", ["acceptance: null", "review: null"])
+def test_a_personal_null_leaves_the_gates_to_the_repository(
+    home: Path, repo: Path, text: str
+) -> None:
+    _personal(home, f"{text}\n")
+    _repos(repo, "acceptance: false\nreview: {mode: none}\n")
+
+    found = load(repo)
+
+    assert (found.get("acceptance"), found.get("review.mode")) == (False, "none")
+    assert found.source("acceptance") == ".pacenotes/config.yaml"
+
+
 def _schema_keys(
     node: dict[str, Any], defs: dict[str, Any], prefix: str
 ) -> Iterator[str]:
@@ -549,6 +582,10 @@ def test_the_schema_allows_what_the_code_does() -> None:
             props["review"]["properties"][name]["default"]
             == BY_NAME[f"review.{name}"].default
         )
+    assert props["acceptance"]["default"] is BY_NAME["acceptance"].default
+    mode = props["review"]["properties"]["mode"]
+    assert mode["enum"] == [*config.REVIEW_MODES, None]
+    assert mode["default"] == BY_NAME["review.mode"].default
     audit = props["audit"]["properties"]
     model = schema["definitions"]["model"]["anyOf"][1]["properties"]["claude"]
     assert model["enum"] == list(config.MODELS)

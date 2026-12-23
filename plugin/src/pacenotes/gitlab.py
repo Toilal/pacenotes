@@ -638,6 +638,15 @@ class GitLab:
             raise
         return True
 
+    def file(self, path: str, branch: str) -> str | None:
+        raw = f"repository/files/{quote(path, safe='')}/raw"
+        try:
+            return glab.run([self._path(raw, {"ref": branch})], self.hostname)
+        except glab.GlabError as error:
+            if "404" in str(error) and "Commit Not Found" not in str(error):
+                return None
+            raise
+
     def links(self, issue_url: str | None = None) -> GitLabAddresses:
         if issue_url is None:
             return GitLabAddresses(str(self._project["web_url"]))

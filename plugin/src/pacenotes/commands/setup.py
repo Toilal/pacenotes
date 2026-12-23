@@ -7,9 +7,11 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
 from pacenotes import config, files, git, hosts, label_map
+from pacenotes.acceptance import ACCEPTANCE
 from pacenotes.commands import adopt, labels, prototype
 from pacenotes.decisions import CLAUDE_MD_LINE, CLAUDE_MD_MARKER, claude_md
 from pacenotes.host import CHANGE_REQUESTS, Host
+from pacenotes.sections import parse
 from pacenotes.templates import (
     DEFAULT_LANG,
     KINDS,
@@ -17,11 +19,13 @@ from pacenotes.templates import (
     Inherits,
     Layout,
     TemplateError,
+    accepts,
     asked,
     foreign_pr_template,
     glance,
     inherited,
     inherited_language,
+    issue_templates,
     lang_comment,
     language_name,
     locale,
@@ -127,6 +131,35 @@ def _keep_inherited(
     return kept, hiding
 
 
+def _wanted(root: Path, path: Path, kind: str, lang: str, layout: Layout) -> str:
+    """pacenotes' template to have at `path`: with acceptance turned off, one without
+    its section, unless the one installed has it already."""
+    whole = render(kind, lang, layout)
+    if kind == PR or accepts(root):
+        return whole
+    unsaid = whole.replace(lang_comment(lang) + "\n", "", 1)
+    if path.exists() and glance(path) in (whole, unsaid):
+        return whole
+    return render(kind, lang, layout, accepting=False)
+
+
+def _say_unused(root: Path, layout: Layout) -> None:
+    """Names the issue templates installed whose acceptance section holds nothing."""
+    if accepts(root):
+        return
+    unused = [
+        path.name
+        for path in issue_templates(root, layout)
+        if marked(glance(path))
+        and any(section.id == ACCEPTANCE for section in parse(glance(path))[1])
+    ]
+    if unused:
+        print(
+            f"Acceptance is {config.TURNED_OFF}: the acceptance section of "
+            f"{', '.join(unused)} holds nothing, left as it is"
+        )
+
+
 def _templates(
     root: Path,
     lang: str,
@@ -151,7 +184,7 @@ def _templates(
         kinds[repo_template(root, PR, layout) or root / layout.change_request] = PR
     kept, hiding = _keep_inherited(root, kinds, asked_lang, layout, inherits)
     wanted = {
-        path: render(kind, lang, layout)
+        path: _wanted(root, path, kind, lang, layout)
         for path, kind in kinds.items()
         if path not in kept
     }
@@ -175,6 +208,7 @@ def _templates(
             print(f"~ {name} (differs: customized, or another language)")
             if force:
                 to_write.append(path)
+    _say_unused(root, layout)
     others = sorted(
         path.name
         for path in folder.glob("*.md")

@@ -23,6 +23,7 @@ from pacenotes.schema import kind_of
 from pacenotes.sections import Section, insert, parse
 
 PR = "pr"
+ACCEPTANCE = "acceptance"
 PR_FOLDERS = (".github", "", "docs")
 MR_FOLDER = Path(".gitlab") / "merge_request_templates"
 MARKER = re.compile(r"^<!-- pacenotes:template ([a-z]+) -->[ \t]*$", re.M)
@@ -329,6 +330,13 @@ def repo_language(root: Path | None, inherited: str = "") -> str:
     return _repo_told(root) or inherited or at(root).get("language") or DEFAULT_LANG
 
 
+def accepts(root: Path | None) -> bool:
+    """Whether the checkout at `root` has issues hold acceptance criteria."""
+    from pacenotes import config
+
+    return bool(config.at(root).get(config.ACCEPTANCE))
+
+
 def told_in(template: str) -> str:
     """The language a template tells, '' for none."""
     return _told(body_of(template))
@@ -355,12 +363,15 @@ def _hint(text: str) -> str:
     return f"<!-- {text} -->"
 
 
-def _content(section: str, kind: str, words: dict[str, Any]) -> list[str]:
+def _content(
+    section: str, kind: str, words: dict[str, Any], left_out: tuple[str, ...]
+) -> list[str]:
     if section == "readiness":
         items = words["items"]
         return [
             f"- [ ] <!-- pacenotes:check {item} --> {items[item]}"
             for item in KINDS[kind].readiness
+            if item not in left_out
         ]
     if section == "technical":
         return [
@@ -370,9 +381,17 @@ def _content(section: str, kind: str, words: dict[str, Any]) -> list[str]:
     return []
 
 
-def render(kind: str, lang: str = DEFAULT_LANG, layout: Layout = GITHUB_LAYOUT) -> str:
+def render(
+    kind: str,
+    lang: str = DEFAULT_LANG,
+    layout: Layout = GITHUB_LAYOUT,
+    *,
+    accepting: bool = True,
+) -> str:
     """The template file as the host of `layout` reads it, an issue's setting its
-    labels. It says `lang`, in the words of its locale."""
+    labels. It says `lang`, in the words of its locale. Not `accepting`, it has no
+    acceptance section nor its readiness box."""
+    left_out = () if accepting else (ACCEPTANCE,)
     spec = KINDS.get(kind, PULL_REQUEST)
     words_in = locale_for(lang)
     front = kind != PR and not layout.quick_labels
@@ -382,7 +401,7 @@ def render(kind: str, lang: str = DEFAULT_LANG, layout: Layout = GITHUB_LAYOUT) 
         lang_comment(lang),
         "",
     ]
-    for section in spec.sections:
+    for section in (x for x in spec.sections if x not in left_out):
         words = _words(words_in, section, kind)
         lines += [
             f"<!-- pacenotes:section {section} -->",
@@ -390,7 +409,7 @@ def render(kind: str, lang: str = DEFAULT_LANG, layout: Layout = GITHUB_LAYOUT) 
             "",
             _hint(words["hint"]),
         ]
-        content = _content(section, kind, words)
+        content = _content(section, kind, words, left_out)
         if content:
             lines += ["", *content]
         lines += ["", "---", ""]
@@ -543,7 +562,7 @@ def body_for(
     else:
         lang = lang or repo_language(root, inherited_language(root, layout, inherits))
         source = f"pacenotes ({lang})"
-        meta, body = split_meta(render(kind, lang), source)
+        meta, body = split_meta(render(kind, lang, accepting=accepts(root)), source)
     labels = meta.get("labels")
     if labels is None:
         labels = list(KINDS.get(kind, PULL_REQUEST).labels)
