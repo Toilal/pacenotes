@@ -885,7 +885,8 @@ def test_merge_brings_the_branch_up_to_date_through_update_first(
     assert "It refuses a branch behind its base" in body
     assert (
         "back to step 1, that skill whole whatever the key says, once. Refused again: "
-        "stop, and say the base keeps moving." in body
+        "stop, and give the reason it says: the base keeps moving only when the branch "
+        "lacks commits of it again." in body
     )
     assert "pacenotes checks" not in body
 
