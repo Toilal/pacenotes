@@ -5,7 +5,10 @@ language Claude talks to the user in.
 Claude Code's hooks ask for it: at session start, the instruction; at a stop, once, when
 a turn that called tools ends without it. Both let the session go on untouched in a
 session that is not interactive, outside a pacenotes repository, when the configuration
-turns it off, and on any error."""
+turns it off, and on any error.
+
+A session waits for them at each turn: what is slow to import (`config`, `templates`,
+`decisions`) is imported only once the answer depends on it."""
 
 from __future__ import annotations
 
@@ -16,20 +19,12 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from pacenotes import config
-from pacenotes.decisions import told_in_claude_md
-from pacenotes.templates import (
-    DEFAULT_LANG,
-    glance,
-    issue_templates,
-    languages,
-    locale,
-    marked,
-    repo_root,
-)
+from pacenotes.locales import DEFAULT_LANG, languages, read
 
 PARTS = ("in_progress", "next", "waiting")
 TAIL_BYTES = 8 * 1024 * 1024
+BLOCK_BYTES = 64 * 1024
+ISSUE_TEMPLATES = (".github/ISSUE_TEMPLATE", ".gitlab/issue_templates")
 _EMPHASIS = str.maketrans("", "", "*_`")
 _COLON = re.compile("[:\uff1a]")
 _MARKER = re.compile(r"^(?:[-\u2022>]|\d+[.)])\s*")
@@ -39,8 +34,9 @@ _LIST_ITEM = re.compile(r"\s*(?:[-*\u2022]|\d+[.)])\s")
 def labels() -> dict[str, tuple[str, ...]]:
     """Each locale's three labels, then its word for nothing."""
     return {
-        lang: tuple(locale(lang)["status"][part] for part in (*PARTS, "nothing"))
+        lang: tuple(status[part] for part in (*PARTS, "nothing"))
         for lang in languages()
+        for status in [read(lang)["status"]]
     }
 
 
@@ -154,6 +150,30 @@ def interactive(env: Mapping[str, str]) -> bool:
     )
 
 
+def _names_pacenotes(root: Path) -> bool:
+    """Whether the checkout at `root` may be set up with pacenotes: one of the files
+    that tell it names pacenotes, wherever in its text."""
+    if (root / ".pacenotes").exists():
+        return True
+    files = [root / "CLAUDE.md", root / ".claude" / "CLAUDE.md"]
+    for folder in ISSUE_TEMPLATES:
+        files += (root / folder).glob("*.md")
+    return any(path.is_file() and b"pacenotes:" in path.read_bytes() for path in files)
+
+
+def _set_up(root: Path) -> bool:
+    from pacenotes.config import REPO_FILE
+
+    if (root / REPO_FILE).is_file():
+        return True
+    from pacenotes.decisions import told_in_claude_md
+    from pacenotes.templates import glance, issue_templates, marked
+
+    return any(
+        marked(glance(path)) for path in issue_templates(root)
+    ) or told_in_claude_md(root)
+
+
 def asked_in(cwd: object) -> bool:
     """Whether the block is asked for in a session at `cwd`: a checkout set up with
     pacenotes (its configuration, an issue template of its own carrying pacenotes'
@@ -161,25 +181,32 @@ def asked_in(cwd: object) -> bool:
     templates), where neither the configuration in force nor the personal files alone
     turn it off, so a repository never turns it on for whoever turned it off."""
     start = Path(cwd if isinstance(cwd, str) and cwd else os.getcwd()).absolute()
-    root = repo_root(start)
-    if root is None:
+    checkouts = (at for at in (start, *start.parents) if (at / ".git").exists())
+    root = next(checkouts, None)
+    if root is None or not _names_pacenotes(root) or not _set_up(root):
         return False
-    templates = issue_templates(root)
-    set_up = (
-        (root / config.REPO_FILE).is_file()
-        or any(marked(glance(path)) for path in templates)
-        or told_in_claude_md(root)
-    )
-    return set_up and all(
-        config.load(files).get("status_block") for files in (None, root)
-    )
+    from pacenotes.config import load
+
+    return all(load(files).get("status_block") for files in (None, root))
+
+
+def _reversed_lines(path: Path) -> Iterator[bytes]:
+    """The lines of the file's last `TAIL_BYTES`, the last first, read in blocks that
+    double: the turn's last tool call is most often near the end."""
+    with path.open("rb") as handle:
+        end = handle.seek(0, os.SEEK_END)
+        floor, size, rest = max(0, end - TAIL_BYTES), BLOCK_BYTES, b""
+        while end > floor:
+            start = max(floor, end - size)
+            handle.seek(start)
+            rest, *lines = (handle.read(end - start) + rest).split(b"\n")
+            yield from reversed(lines)
+            end, size = start, size * 2
+        yield rest
 
 
 def _reversed_entries(transcript: Path) -> Iterator[dict[str, Any]]:
-    with transcript.open("rb") as handle:
-        handle.seek(max(0, handle.seek(0, os.SEEK_END) - TAIL_BYTES))
-        lines = handle.read().splitlines()
-    for raw in reversed(lines):
+    for raw in _reversed_lines(transcript):
         try:
             entry = json.loads(raw)
         except ValueError:
@@ -240,6 +267,6 @@ def stop(event: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     transcript = event.get("transcript_path")
     if not isinstance(transcript, str) or not transcript:
         return {}
-    if not asked_in(event.get("cwd")) or not turn_used_tools(Path(transcript)):
+    if not turn_used_tools(Path(transcript)) or not asked_in(event.get("cwd")):
         return {}
     return {"decision": "block", "reason": reason()}

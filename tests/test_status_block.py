@@ -14,6 +14,7 @@ import pytest
 from pacenotes import status_block
 from pacenotes.cli import main
 from pacenotes.status_block import has_block, labels
+from pacenotes.templates import LAYOUTS
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / "plugin" / "hooks" / "hooks.json"
@@ -547,3 +548,72 @@ def test_the_docs_say_where_a_list_and_a_closing_question_go() -> None:
 
     assert "Several things expected from you are listed under its last label" in cli
     assert "a closing question may follow it, in a paragraph of its own" in cli
+
+
+SLOW = ("ruamel", "subprocess", "dataclasses", "pacenotes.config", "pacenotes.host")
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize(
+    "case", ["block given", "no tool called", "another repository", "session start"]
+)
+def test_the_hooks_import_nothing_slow_before_the_answer_depends_on_it(
+    tmp_path: Path, case: str
+) -> None:
+    message = f"Report.\n\n{BLOCK}" if case == "block given" else "Done."
+    event = _stop_event(tmp_path, message)
+    if case == "no tool called":
+        _transcript(Path(event["transcript_path"]), _prompt(), _text())
+    elif case in ("another repository", "session start"):
+        event["cwd"] = str(_repository(tmp_path / "other", "CLAUDE.md, no marker"))
+    name = "session-start" if case == "session start" else "stop"
+    code = (
+        "import sys; from pacenotes.cli import main; "
+        f"code = main(['hook', '{name}']); "
+        f"print(code, [m for m in {SLOW} if m in sys.modules])"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "CI"}
+
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        input=json.dumps(event),
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+
+    assert done.stdout.strip() == "0 []"
+
+
+def test_every_hosts_issue_templates_are_looked_at() -> None:
+    looked_at = (*status_block.ISSUE_TEMPLATES, ".pacenotes/templates")
+
+    assert {layout.issues.as_posix() for layout in LAYOUTS} == set(looked_at)
+
+
+@pytest.mark.parametrize("block", [1, 7, 64, 100_000])
+@pytest.mark.parametrize("tail", [50, 100_000])
+@pytest.mark.parametrize("ending", ["", "\n"])
+def test_the_lines_are_read_from_the_last_whatever_the_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block: int, tail: int, ending: str
+) -> None:
+    monkeypatch.setattr(status_block, "BLOCK_BYTES", block)
+    monkeypatch.setattr(status_block, "TAIL_BYTES", tail)
+    path = tmp_path / "lines"
+    path.write_text("\n".join(f"line {n} é" for n in range(40)) + ending)
+
+    lines = list(status_block._reversed_lines(path))
+
+    assert lines == path.read_bytes()[-tail:].split(b"\n")[::-1]
+
+
+@pytest.mark.parametrize("args", [["hook"], ["hook", "end"], ["hook", "stop", "now"]])
+def test_a_hook_called_wrongly_is_refused_with_its_usage(
+    args: list[str], capsys: Any
+) -> None:
+    with pytest.raises(SystemExit) as refused:
+        main(args)
+
+    assert refused.value.code == 2
+    assert "usage: pacenotes" in capsys.readouterr().err
