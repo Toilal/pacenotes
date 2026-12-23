@@ -29,7 +29,8 @@ which, and ask whether to go on, the recommended answer being to leave it; under
 
 The `next:` line of `pacenotes show <N> --comments none` says where to start:
 
-- one of the four steps below: at that step, in the checkout on the issue's branch once started;
+- one of the four steps below: at that step, in the checkout on the issue's branch once
+  started; checked out nowhere, step 2 of `pacenotes:implement`, alone, puts it back first;
 - `refine`: stop, and offer the `pacenotes:refine` skill, or `pacenotes:autopilot` to go
   all the way;
 - no skill: stop, and say why it gives.
