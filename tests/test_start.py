@@ -392,7 +392,10 @@ def test_a_merge_leaves_a_checkout_with_changes_pending_and_says_what_to_run(
     assert _state(merging) == before
     out = capsys.readouterr().out
     assert f"{merging}: left on {BRANCH}, changes are pending" in out
-    assert "`git switch develop`, then `git pull --ff-only`" in out
+    assert (
+        "`git switch develop`, then `git pull --ff-only`, then `git branch -D "
+        f"{BRANCH}` once nothing on it is left to keep"
+    ) in out
 
 
 def test_a_merge_keeps_a_branch_with_a_commit_it_did_not_merge(
@@ -470,7 +473,9 @@ def test_a_merge_leaves_the_checkout_when_the_default_branch_is_elsewhere(
     assert main(MERGE) == 0
 
     assert _state(merging) == before
-    assert f"{merging}: left on {BRANCH} (" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"{merging}: left on {BRANCH} (" in out
+    assert f"`git branch -D {BRANCH}` once nothing on it is left to keep" in out
 
 
 def test_a_merge_run_again_keeps_the_branch_it_cannot_tell_merged(
