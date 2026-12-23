@@ -421,7 +421,8 @@ pacenotes start NAME [--resume]
 Puts the main checkout on the branch `NAME`, for an issue built without a worktree
 (`implement.worktree: false`): created from the default branch as origin has it now, or
 the local one with no remote. `--resume` goes on with a branch of that name, here or on
-origin as last fetched. It refuses, and changes nothing, in a worktree, on another branch
+origin, whose commits the one here lacks are brought in; two that have diverged are
+refused. It refuses, and changes nothing, in a worktree, on another branch
 than the default one, with anything not committed (an untracked file included), or when
 an ignored file would be written over. A new `NAME` already taken is refused too.
 

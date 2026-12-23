@@ -229,6 +229,68 @@ def test_start_resumes_no_branch_that_is_nowhere(
     assert git.branch(checkout) == "develop"
 
 
+def _published(checkout: Path, other: Path) -> str:
+    """The branch here and on origin, both on the commit given back."""
+    git.run(["switch", "--quiet", "-c", BRANCH], checkout)
+    built = _commit(checkout, "trips.txt")
+    git.run(["push", "--quiet", "origin", BRANCH], checkout)
+    git.run(["fetch", "--quiet"], other)
+    git.run(["switch", "--quiet", BRANCH], other)
+    return built
+
+
+@pytest.mark.parametrize("on_it", [False, True])
+@pytest.mark.parametrize("moved", ["neither", "here", "origin", "both"])
+def test_start_resumes_a_branch_with_all_that_origin_has(
+    checkout: Path,
+    other: Path,
+    capsys: pytest.CaptureFixture[str],
+    moved: str,
+    on_it: bool,
+) -> None:
+    here = theirs = _published(checkout, other)
+    if moved in ("here", "both"):
+        here = _commit(checkout, "here.txt")
+    if moved in ("origin", "both"):
+        theirs = _commit(other, "theirs.txt")
+        git.run(["push", "--quiet", "origin", BRANCH], other)
+    if not on_it:
+        git.run(["switch", "--quiet", "develop"], checkout)
+    before = _state(checkout)
+
+    done = main(["start", BRANCH, "--resume"])
+
+    if moved == "both":
+        assert done == 1
+        assert f"{BRANCH} and origin's have diverged" in capsys.readouterr().err
+        assert _state(checkout) == before
+        return
+    assert done == 0
+    assert git.branch(checkout) == BRANCH
+    assert git.head(checkout) == (theirs if moved == "origin" else here)
+
+
+def test_start_brings_in_origin_s_commits_beside_changes_pending_or_not_at_all(
+    checkout: Path, other: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    built = _published(checkout, other)
+    _commit(other, "trips.txt", "theirs\n")
+    git.run(["push", "--quiet", "origin", BRANCH], other)
+    (checkout / "trips.txt").write_text("mine\n", encoding="utf-8")
+
+    assert main(["start", BRANCH, "--resume"]) == 1
+
+    assert "trips.txt" in capsys.readouterr().err
+    assert (checkout / "trips.txt").read_text(encoding="utf-8") == "mine\n"
+    assert git.head(checkout) == built
+
+    (checkout / "trips.txt").write_text("x\n", encoding="utf-8")
+    _untracked(checkout)
+    assert main(["start", BRANCH, "--resume"]) == 0
+    assert git.head(checkout) == git.head(other)
+    assert (checkout / "notes.txt").exists()
+
+
 @pytest.fixture
 def merging(
     checkout: Path,
