@@ -327,7 +327,7 @@ def _go_back(here: Path, head: str, default: str) -> bool:
     if git.has_remote(here):
         way += ", then `git pull --ff-only`"
     try:
-        if git.changed(here):
+        if git.holds_changes(here):
             print(
                 f"{here}: left on {head}, changes are pending; once they are committed "
                 f"or set aside: {way}"

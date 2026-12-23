@@ -549,6 +549,47 @@ def test_an_issue_in_files_is_built_and_merged_in_the_checkout_with_no_remote(
     assert f"{root}: back on main" in capsys.readouterr().out
 
 
+def _another_worktree(root: Path) -> Path:
+    tree = root / ".claude" / "worktrees" / "feat-8"
+    git.run(["worktree", "add", "--quiet", "-b", "feat-8", str(tree)], root)
+    (tree / "notes.txt").write_text("another issue's\n", encoding="utf-8")
+    return tree
+
+
+def _beside_it(root: Path) -> None:
+    (root / ".claude" / "worktrees" / "notes.txt").write_text("x", encoding="utf-8")
+
+
+def _its_folder_alone(root: Path) -> None:
+    """A repository of its own, which git no longer has as a worktree."""
+    folder = root / ".claude" / "clone"
+    git.run(["init", "--quiet", str(folder)], root)
+    (folder / "notes.txt").write_text("x", encoding="utf-8")
+
+
+@pytest.mark.parametrize("holding", [None, _untracked, _beside_it, _its_folder_alone])
+def test_another_issue_s_worktree_in_the_checkout_is_no_change_pending(
+    checkout: Path, holding: Callable[[Path], None] | None
+) -> None:
+    tree = _another_worktree(checkout)
+    if holding:
+        holding(checkout)
+
+    assert main(["start", BRANCH]) == (1 if holding else 0)
+
+    assert git.branch(checkout) == ("develop" if holding else BRANCH)
+    assert (tree / "notes.txt").exists()
+
+
+def test_a_merge_goes_back_beside_another_issue_s_worktree(merging: Path) -> None:
+    tree = _another_worktree(merging)
+
+    assert main(MERGE) == 0
+
+    assert git.branch(merging) == "develop"
+    assert (git.branch(tree), (tree / "notes.txt").exists()) == ("feat-8", True)
+
+
 @pytest.mark.real_host
 @pytest.mark.parametrize("resume", [False, True])
 @pytest.mark.parametrize("on", ["main", "feat-8-other"])
