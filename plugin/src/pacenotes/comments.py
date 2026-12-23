@@ -15,6 +15,11 @@ def own(comments: Iterable[Comment], anchor: str) -> Comment | None:
     return found[-1] if found else None
 
 
+def by_another(comments: Iterable[Comment], anchor: str) -> bool:
+    """Whether someone other than the user has a comment that starts with `anchor`."""
+    return any(not c.own and c.body.startswith(anchor) for c in comments)
+
+
 def upsert(
     host: Host, number: int, comments: Iterable[Comment], anchor: str, body: str
 ) -> str:

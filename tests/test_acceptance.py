@@ -35,7 +35,7 @@ from pacenotes.sections import fill, tick
 from pacenotes.templates import render as render_template
 from pacenotes.templates import split_meta
 
-from .conftest import FakeGh, FakeGit, behind, issue
+from .conftest import FakeGh, FakeGit, behind, clean_review, issue
 
 FEATURE = split_meta(render_template("feature"))[1]
 HEAD = "c" * 40
@@ -724,6 +724,7 @@ def _merge(fake_gh: FakeGh, fake_git: FakeGit, issue_body: str) -> None:
             "headRefName": "trips",
             "headRefOid": "a" * 40,
             "body": "Closes #7",
+            "comments": [clean_review()],
         },
     )
     fake_gh.on("issue", "view", returns={"body": issue_body, "state": "OPEN"})

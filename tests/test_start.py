@@ -17,7 +17,7 @@ from pacenotes.commands.review import _source
 from pacenotes.github import GitHub
 
 from . import files_repo
-from .conftest import FakeGh, behind
+from .conftest import FakeGh, behind, clean_review
 from .test_files import _code, _reviewed_and_accepted
 from .test_flow import ACCEPTED, REPO, VIEW
 
@@ -691,6 +691,7 @@ def merging(
         "headRefName": BRANCH,
         "headRefOid": head,
         "body": "Closes #7",
+        "comments": [clean_review()],
     }
     fake_gh.on("pr", "list", returns=[pr])
     fake_gh.on("pr", "view", returns=pr)

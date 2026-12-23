@@ -8,7 +8,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from pacenotes import config, git, review_place
+from pacenotes import comments, config, git, review_place
 from pacenotes.acceptance import (
     PENDING,
     AcceptanceError,
@@ -47,6 +47,7 @@ from pacenotes.host import (
 )
 from pacenotes.issues import Issue
 from pacenotes.review import Review, ReviewError, verdict
+from pacenotes.review_comment import MARKER
 from pacenotes.templates import Inherits, blank_description
 
 METHODS = ("squash", "rebase", "merge")
@@ -144,20 +145,6 @@ def _reviewed(
     return review, verdict(review)
 
 
-def _turned_off_by_itself(review: Review, pr: ChangeRequest, host: Host) -> str:
-    """Why a change request without any review is held: its own configuration turns off
-    the review its target asks for, so that nothing asked for one. '' when it does not;
-    one that cannot be read may."""
-    if review.passes or review.opened or review.mode == NONE:
-        return ""
-    own, unread = config.at_branch(host, pr.head_commit or pr.head)
-    if unread:
-        return f"no pass, and {unread}"
-    if own.get(REVIEW_MODE) != NONE:
-        return ""
-    return f"no pass, {pr.head} turns off the review {pr.base} asks for"
-
-
 def _reviewing(number: int, review: Review, pr: ChangeRequest) -> str:
     """What lets the merge through, for a review that holds it."""
     unread = review.lacks_reviewer() or not review.passes
@@ -170,6 +157,27 @@ def _reviewing(number: int, review: Review, pr: ChangeRequest) -> str:
             f"with one, whatever {REVIEW_MODE} says on {pr.head}"
         )
     return f"pacenotes review {number}, run on its branch {pr.head}"
+
+
+def _unreviewed(
+    number: int, review: Review, pr: ChangeRequest, host: Host
+) -> tuple[str, str]:
+    """Why a change request without any review pass is held, and what lets it through.
+    Its own configuration may turn off the review its target asks for."""
+    why = "no pass"
+    way = (
+        f"the `pacenotes:review` skill or `pacenotes review {number}`, run on its "
+        f"branch {pr.head}, makes the first pass"
+    )
+    own, unread = config.at_branch(host, pr.head_commit or pr.head)
+    if unread or own.get(REVIEW_MODE) == NONE:
+        off = f"{pr.head} turns off the review {pr.base} asks for"
+        why = f"{why}, and {unread}" if unread else f"{why}, {off}"
+        way = _reviewing(number, review, pr)
+    if comments.by_another(pr.comments, MARKER):
+        why += ", and the review someone else left there is not read"
+        way = f"its author can merge instead; {way}"
+    return why, way
 
 
 def _accepted(issues: list[Issue], *, forced: bool, needed: bool = True) -> None:
@@ -447,17 +455,20 @@ def run(args: argparse.Namespace, host: Host) -> int:
     mode = str(target.get(REVIEW_MODE))
     reviewed, stands = _reviewed(issue, pr, args.repo, mode)
     held = state != MERGED and not args.force
-    unclean = reviewed.blocking() or (
-        _turned_off_by_itself(reviewed, pr, host) if held else ""
-    )
+    unclean = reviewed.blocking()
+    way = _reviewing(args.number, reviewed, pr) if unclean else ""
+    if held and reviewed.never_run():
+        unclean, way = _unreviewed(args.number, reviewed, pr, host)
     if unclean and held:
         raise ReviewError(
             f"#{args.number} is not reviewed clean: {unclean}, "
-            f"on {host.words.of(number)} "
-            f"({_reviewing(args.number, reviewed, pr)}; --force to "
-            f"merge anyway)"
+            f"on {host.words.of(number)} ({way}; --force to merge anyway)"
         )
-    print(f"#{args.number} review: {stands.replace('**', '')}")
+    forced = args.force and state != MERGED and reviewed.never_run()
+    print(
+        f"#{args.number} review: {stands.replace('**', '')}"
+        f"{' (forced)' if forced else ''}"
+    )
     closing = [issue, *_others(host, args.number, pr)]
     gated = [issue, *(other for other in closing[1:] if other.state != "closed")]
     _accepted(

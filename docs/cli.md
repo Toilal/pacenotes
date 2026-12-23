@@ -883,19 +883,23 @@ Merges the current branch's pull request (or `--pr`), which must close the issue
 every acceptance criterion of the issue, and of each other open issue it closes, is
 verified or deferred and matches its seal when the issue has one (any of them is
 given, once for the pull request; one that holds it is named, a criterion changed since
-its seal with `seal` to take it in) and its review has no
+its seal with `seal` to take it in) and its review has a pass, and no
 critical or major finding of the change open, nor the fix of one (or of a finding a
 pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so).
 Which of these gates there are is read on the pull request's target branch, as the host has
 its `.pacenotes/config.yaml` ([the gates](configuration.md#the-gates)): one turned off
 there holds nothing, and `merge` says so, with the findings still open; where a reviewer
-is asked for, a last pass of the native review alone holds the merge, and so does a
-branch whose own configuration turns the review off when it had no pass. When that file
+is asked for, a last pass of the native review alone holds the merge. When that file
 cannot be read or is not valid, every gate is kept, and `merge` says why.
 An open minor or pre-existing finding alone does not block a merge. It cannot
 waive a required review of another fix, even at the pass limit. The review is the
-one of the pull request it merges, else the one still on the issue; a pull request never
-reviewed is merged, and `merge` says so. It refuses, before changing anything, a pull
+one of the pull request it merges, else the one still on the issue. A pull request never
+reviewed is refused: the message says how to run the first pass, and when the branch's own
+configuration turns off the review its target asks for. A pass that found nothing is
+enough. Only the review of the user running `merge` is read, as anyone could write
+another: when someone else's is on the pull request, the message says that it is not read,
+and its author can merge instead. With `--force`, `merge` says that the pull request was
+not reviewed and that it was forced; one already merged is never held. It refuses, before changing anything, a pull
 request whose branch lacks a commit of its base, as the host counts them for what it
 would merge (a fork's branch included): it says how many and that the `update` skill
 brings it up to date (`--force` to merge anyway; it says so). On GitLab, a missing or invalid

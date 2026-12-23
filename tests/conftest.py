@@ -10,7 +10,10 @@ from typing import Any
 import pytest
 
 from pacenotes import config, gh, git, github, gitlab, glab, hosts
+from pacenotes.github import GitHubAddresses
 from pacenotes.host import Inheritance
+from pacenotes.review import Review
+from pacenotes.review_comment import render
 
 
 @pytest.fixture(autouse=True)
@@ -294,6 +297,18 @@ def fake_glab(monkeypatch: pytest.MonkeyPatch) -> FakeGlab:
     fake = FakeGlab()
     monkeypatch.setattr(glab, "run", fake.run)
     return fake
+
+
+def clean_review(*, mine: bool = True) -> dict[str, Any]:
+    """The comment of a pull request whose review, the user's own or not, has one pass
+    that found nothing."""
+    review = Review()
+    review.record("a" * 40, "b" * 40, "2026-12-10 10:00", [])
+    return {
+        "body": render(review, GitHubAddresses("https://github.com/o/r")),
+        "url": "https://github.com/o/r/pull/9#issuecomment-1",
+        "viewerDidAuthor": mine,
+    }
 
 
 def issue(
