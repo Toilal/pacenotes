@@ -1052,6 +1052,19 @@ def test_only_claude_codes_preview_starts_the_application_with_its_run_skill() -
     assert "a skill of the project that starts it, in `.agents/skills/`" in codex
 
 
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_preview_keeps_the_start_up_skill_out_of_the_issue_s_branch(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "preview" / "SKILL.md").split())
+
+    assert (
+        "for the person to commit on the default branch; when the issue is built in "
+        "that checkout, only once merged and back on that branch: written before, it "
+        "would hold the way back." in body
+    )
+
+
 @pytest.mark.parametrize("folder", ["skills", "codex-skills"])
 def test_verify_offers_the_preview_for_a_criterion_only_an_observation_proves(
     folder: str,
