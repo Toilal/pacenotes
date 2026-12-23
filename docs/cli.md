@@ -423,7 +423,8 @@ Puts the main checkout on the branch `NAME`, for an issue built without a worktr
 the local one with no remote. `--resume` goes on with a branch of that name, here or on
 origin, whose commits the one here lacks are brought in; two that have diverged are
 refused. It refuses, and changes nothing, in a worktree, on another branch
-than the default one, with anything not committed (an untracked file included), or when
+than the default one, with issues in files when neither origin nor `base_branch` tells
+the default one, with anything not committed (an untracked file included), or when
 an ignored file would be written over. A new `NAME` already taken is refused too.
 
 ```

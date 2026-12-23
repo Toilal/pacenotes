@@ -7,6 +7,7 @@ import argparse
 from pathlib import Path
 
 from pacenotes import git
+from pacenotes.config import REPO_FILE
 from pacenotes.host import Host
 
 
@@ -70,7 +71,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if git.linked(Path.cwd()):
         raise git.GitError("this is a worktree, not the main checkout: left as it is")
     here = git.top(Path.cwd())
+    settings = host.settings()
+    if settings.guessed:
+        raise git.GitError(
+            f"nothing tells the default branch but the one {here} is on: set "
+            f"`base_branch` in its {REPO_FILE.as_posix()}; left as it is"
+        )
     put = _resume if args.resume else _create
-    done = put(args.name, here, git.branch(here), host.settings().default_branch)
+    done = put(args.name, here, git.branch(here), settings.default_branch)
     print(f"{here}: {done}")
     return 0

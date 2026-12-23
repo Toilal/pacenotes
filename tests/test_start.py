@@ -513,6 +513,45 @@ def test_an_issue_in_files_is_built_and_merged_in_the_checkout_with_no_remote(
     assert f"{root}: back on main" in capsys.readouterr().out
 
 
+@pytest.mark.real_host
+@pytest.mark.parametrize("resume", [False, True])
+@pytest.mark.parametrize("on", ["main", "feat-8-other"])
+@pytest.mark.parametrize("told", ["by nothing", "by base_branch", "by origin"])
+def test_start_takes_the_default_branch_only_from_what_tells_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    told: str,
+    on: str,
+    resume: bool,
+) -> None:
+    root = _code(tmp_path / "repo", monkeypatch, origin=told == "by origin")
+    if told != "by base_branch":
+        file = root / config.REPO_FILE
+        text = file.read_text(encoding="utf-8")
+        file.write_text(text.replace("base_branch: main\n", ""), encoding="utf-8")
+        assert "base_branch" not in file.read_text(encoding="utf-8")
+    git.run(["add", "--all"], root)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "chore: set up"], root)
+    if resume:
+        git.run(["branch", BRANCH], root)
+    if on != "main":
+        git.run(["switch", "--quiet", "-c", on], root)
+    config._loaded.clear()
+    before = _state(root)
+    capsys.readouterr()
+
+    done = main(["start", BRANCH, *(["--resume"] if resume else [])])
+
+    if told != "by nothing" and on == "main":
+        assert (done, git.branch(root)) == (0, BRANCH)
+        return
+    assert done == 1
+    assert _state(root) == before
+    said = "set `base_branch`" if told == "by nothing" else f"is on {on}, not on main"
+    assert said in capsys.readouterr().err
+
+
 def test_config_gives_a_worktree_unless_a_file_says_otherwise(
     checkout: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

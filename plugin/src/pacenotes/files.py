@@ -689,13 +689,18 @@ class Files:
             default = remote.strip().removeprefix("origin/")
         except git.GitError:
             default = config.of_repository(self.checkout).get("base_branch")
-        if not default:
+        guessed = not default
+        if guessed:
             try:
                 default = git.default_branch(root)
             except git.GitError as error:
                 raise HostError(f"the default branch cannot be told: {error}") from None
         return Settings(
-            default, METHODS, frozenset({"squash", "merge"}), closing_in_commit=False
+            default,
+            METHODS,
+            frozenset({"squash", "merge"}),
+            closing_in_commit=False,
+            guessed=guessed,
         )
 
     def links(self, issue_url: str | None = None) -> FilesAddresses:

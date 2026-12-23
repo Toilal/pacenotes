@@ -64,7 +64,8 @@ class Settings:
     merge commit, whether that description keeps its lines closing issues, whether it
     deletes a branch once merged, the method it offers first ('' when it says none).
     The closing lines are left out where the host's numbers are not those the remote's
-    host would read in a commit."""
+    host would read in a commit. The default branch is `guessed` when nothing tells it
+    but the branch the main checkout is on."""
 
     default_branch: str
     methods: frozenset[str] = frozenset()
@@ -72,6 +73,7 @@ class Settings:
     deletes_merged: bool = False
     preferred: str = ""
     closing_in_commit: bool = True
+    guessed: bool = False
 
 
 @dataclass(frozen=True)
