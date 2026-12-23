@@ -333,12 +333,10 @@ def _go_back(here: Path, head: str, default: str) -> bool:
                 f"or set aside: {way}"
             )
             return False
-        git.run(["switch", "--quiet", "--no-overwrite-ignore", default], here)
+        git.switch(default, here, default)
     except git.GitError as error:
-        # A post-checkout hook that fails does so once the branch is switched.
-        if git.run(["branch", "--show-current"], here).strip() != default:
-            print(f"{here}: left on {head} ({error}); once settled: {way}")
-            return False
+        print(f"{here}: left on {head} ({error}); once settled: {way}")
+        return False
     print(f"{here}: back on {default}")
     return True
 

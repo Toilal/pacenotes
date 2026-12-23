@@ -170,6 +170,17 @@ def linked(cwd: Path) -> bool:
     return Path(own).resolve() != Path(common).resolve()
 
 
+def switch(name: str, cwd: Path, *options: str) -> None:
+    """Checks the branch out, writing over no ignored file. Which one is checked out
+    tells whether it was done: git also fails for a post-checkout hook that does,
+    once the branch is switched."""
+    try:
+        run(["switch", "--quiet", "--no-overwrite-ignore", *options], cwd)
+    except GitError:
+        if run(["branch", "--show-current"], cwd).strip() != name:
+            raise
+
+
 def default_branch(cwd: Path) -> str:
     """The branch the checkout plays as the default one: a bare clone's `HEAD` branch,
     else the main checkout's, wherever `cwd` is."""

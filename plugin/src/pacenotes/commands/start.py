@@ -9,8 +9,6 @@ from pathlib import Path
 from pacenotes import git
 from pacenotes.host import Host
 
-SWITCH = ("switch", "--quiet", "--no-overwrite-ignore")
-
 
 def _exists(ref: str, cwd: Path) -> bool:
     try:
@@ -40,7 +38,7 @@ def _resume(name: str, here: Path, on: str, default: str) -> str:
     if not _exists(own, here):
         if not published:
             raise git.GitError(f"no branch is named {name}, here or on origin")
-        git.run([*SWITCH, "--track", "-c", name, f"origin/{name}"], here)
+        git.switch(name, here, "--track", "-c", name, f"origin/{name}")
         return f"on {name}"
     if published and not git.holds(own, theirs, here):
         if not git.holds(theirs, own, here):
@@ -53,7 +51,7 @@ def _resume(name: str, here: Path, on: str, default: str) -> str:
             git.run(["fetch", "--quiet", ".", f"{theirs}:{own}"], here)
     if on == name:
         return f"on {name} already"
-    git.run([*SWITCH, name], here)
+    git.switch(name, here, name)
     return f"on {name}"
 
 
@@ -64,7 +62,7 @@ def _create(name: str, here: Path, on: str, default: str) -> str:
             f"a branch is named {name} already: --resume goes on with it"
         )
     start = git.upstream(default, here)
-    git.run([*SWITCH, "--no-track", "-c", name, start], here)
+    git.switch(name, here, "--no-track", "-c", name, start)
     return f"on {name}, created from the up-to-date {default}"
 
 
