@@ -133,13 +133,13 @@ def test_a_template_of_the_repositorys_own_keeps_its_section(
     assert "pacenotes:check acceptance" in capsys.readouterr().out
 
 
-def _set_up(root: Path) -> None:
+def _set_up(root: Path, *, force: bool = False) -> None:
     setup._templates(
         root,
         "en",
         GITHUB_LAYOUT,
         apply=True,
-        force=False,
+        force=force,
         commit=False,
         inherits=Inherits(Inheritance),
         gitignore=False,
@@ -173,6 +173,24 @@ def test_setup_leaves_the_templates_installed_and_says_their_section_holds_nothi
     ) in out
     if not change[0]:
         assert "= .github/ISSUE_TEMPLATE/bug.md\n" in out
+
+
+def test_setup_never_says_left_of_a_template_it_replaces(
+    checkout: Path, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = checkout / GITHUB_LAYOUT.issues
+    folder.mkdir(parents=True)
+    custom = template("bug").replace("### 🧩 Context", "### Why")
+    (folder / "bug.md").write_text(custom, encoding="utf-8")
+    fake_git.on("status")
+    fake_git.on("ls-files")
+    _configured(checkout, NO_CRITERIA)
+
+    _set_up(checkout, force=True)
+
+    assert "left as it is" not in capsys.readouterr().out
+    written = (folder / "bug.md").read_text(encoding="utf-8")
+    assert written == template("bug", accepting=False)
 
 
 # ready and what comes next
