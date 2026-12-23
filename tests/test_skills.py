@@ -385,6 +385,19 @@ def test_resuming_an_issue_follows_the_next_line_of_show_alone(
     assert "pacenotes ac" not in body
 
 
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_deliver_puts_the_branch_back_before_a_step_that_needs_it(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "deliver" / "SKILL.md").split())
+
+    assert (
+        "at that step, in the checkout on the issue's branch once started; checked "
+        "out nowhere, step 2 of `pacenotes:implement`, alone, puts it back first;"
+        in body
+    )
+
+
 def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "implement" / "SKILL.md").split())
 
