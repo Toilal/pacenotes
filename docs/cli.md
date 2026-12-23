@@ -19,7 +19,8 @@ With a git folder kept elsewhere (`git init --separate-git-dir`, a submodule), i
 the checkout itself, and from a linked worktree the one `core.worktree` names in that
 git folder. When that key names none, as after `--separate-git-dir`, git keeps no trace
 of it: a command that needs the main checkout refuses there and gives the command that
-sets the key, which pacenotes never writes itself.
+sets the key, which pacenotes never writes itself. A git folder kept elsewhere under
+the name `.git` is told by its parent holding none of the files tracked.
 They take
 `--repo OWNER/NAME`, a GitLab project by its full path or its address (default: the
 checkout's). Those that

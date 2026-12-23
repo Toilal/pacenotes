@@ -30,6 +30,13 @@ def git_folder(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
     return folder
 
 
+def _track(root: Path, *names: str) -> None:
+    for name in names:
+        (root / name).write_text("x\n", encoding="utf-8")
+    git.run(["add", "--", *names], root)
+    git.run(["commit", "--quiet", "-m", "init"], root)
+
+
 def _apart(tmp_path: Path, folder: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     files_repo.identity(monkeypatch)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "no-global-config"))
@@ -37,7 +44,7 @@ def _apart(tmp_path: Path, folder: Path, monkeypatch: pytest.MonkeyPatch) -> Pat
     root = tmp_path / "re po"
     root.mkdir()
     git.run(["init", "--quiet", "-b", "main", f"--separate-git-dir={folder}"], root)
-    git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], root)
+    _track(root, "code.txt", "more.txt")
     monkeypatch.chdir(root)
     return root
 
@@ -53,11 +60,15 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return _apart(tmp_path, tmp_path / "repo.git", monkeypatch)
 
 
-@pytest.fixture
-def tree(repo: Path, tmp_path: Path) -> Path:
-    found = tmp_path / "tree"
-    git.run(["worktree", "add", "--quiet", "-b", "side", str(found)], repo)
+def _linked(root: Path) -> Path:
+    found = root.with_name("tree")
+    git.run(["worktree", "add", "--quiet", "-b", "side", str(found)], root)
     return found
+
+
+@pytest.fixture
+def tree(repo: Path) -> Path:
+    return _linked(repo)
 
 
 def _held(folder: Path) -> list[Path]:
@@ -115,14 +126,14 @@ def test_the_main_checkout_is_listed_by_its_own_path(apart: Path) -> None:
 
 @pytest.mark.parametrize("command", [FILES, ["prototype", "12"]])
 def test_a_worktree_that_cannot_tell_the_main_checkout_is_refused(
-    repo: Path,
-    tree: Path,
+    apart: Path,
+    git_folder: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     command: list[str],
 ) -> None:
-    folder = repo.with_name("repo.git")
-    before = _held(folder)
+    folder, tree = git_folder, _linked(apart)
+    before = _held(folder.parent)
     monkeypatch.chdir(tree)
 
     assert main(command) == 1
@@ -131,7 +142,7 @@ def test_a_worktree_that_cannot_tell_the_main_checkout_is_refused(
     assert f"kept elsewhere, in {folder}" in err
     assert "run this from the main checkout" in err
     assert f"git --git-dir={folder} config core.worktree MAIN_CHECKOUT" in err
-    assert _held(folder) == before
+    assert _held(folder.parent) == before
     assert not (tree / ".pacenotes").exists()
 
 
@@ -167,6 +178,30 @@ def test_a_core_worktree_that_is_no_checkout_of_the_repository_is_refused(
 
     with pytest.raises(git.GitError, match="kept elsewhere"):
         git.main_checkout(tree)
+
+
+@pytest.mark.parametrize(
+    ("tracked", "gone"),
+    [((), ()), (("code.txt", "more.txt"), ("code.txt",)), (("code.txt",), ())],
+    ids=["no file tracked", "a file deleted", "every file there"],
+)
+def test_a_git_folder_in_its_checkout_has_that_one_for_main_checkout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tracked: tuple[str, ...],
+    gone: tuple[str, ...],
+) -> None:
+    files_repo.identity(monkeypatch)
+    root = tmp_path / "inside"
+    root.mkdir()
+    git.run(["init", "--quiet", "-b", "main"], root)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], root)
+    if tracked:
+        _track(root, *tracked)
+    for name in gone:
+        (root / name).unlink()
+
+    assert git.main_checkout(_linked(root)) == root
 
 
 def _tells_a_submodule_s_main_checkout(repo: Path, tmp_path: Path) -> None:

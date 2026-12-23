@@ -169,13 +169,25 @@ def _main_working_tree(first: list[str], cwd: Path) -> Path:
     if named:
         return named
     listed = _worktree_path(first)
-    if listed.resolve() != shared:
+    if listed.resolve() != shared and not _lacks_its_files(listed, shared):
         return listed
     raise GitError(
         f"the git folder of this repository is kept elsewhere, in {shared}, and its "
         f"`core.worktree` names no checkout of it: run this from the main checkout, or "
         f"name that one with `{_naming(shared)}`"
     )
+
+
+def _lacks_its_files(listed: Path, shared: Path) -> bool:
+    """Whether none of the files the main checkout tracks is in that folder: git lists
+    the parent of any git folder named `.git`, also of one kept elsewhere. With no file
+    tracked, nothing tells the two apart."""
+    asked = [f"--git-dir={shared}", f"--work-tree={listed}", "ls-files", "-z"]
+    try:
+        tracked = run(asked, listed).split("\0")[:-1]
+    except GitError:
+        return False
+    return bool(tracked) and not any(os.path.lexists(listed / name) for name in tracked)
 
 
 def _named_working_tree(shared: Path) -> Path | None:
