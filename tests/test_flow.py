@@ -320,7 +320,8 @@ def test_pr_pushes_and_opens_a_draft_closing_the_issue(
 
     assert main(["pr", "7"]) == 0
 
-    assert ["push", "--force-with-lease", "-u", "origin", "trips"] in fake_git.calls
+    refspec = "refs/heads/trips:refs/heads/trips"
+    assert ["push", "--force-with-lease", "-u", "origin", refspec] in fake_git.calls
     create = next(c for c in fake_gh.calls if c[:2] == ["pr", "create"])
     assert create[2:8] == ["--draft", "--base", "develop", "--head", "trips", "--title"]
     [body] = fake_gh.body_files

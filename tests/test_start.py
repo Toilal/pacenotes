@@ -324,6 +324,10 @@ def test_pr_pushes_again_then_after_a_rewrite(
     assert _refspecs(checkout) == refspecs
 
 
+FORCED = "+refs/heads/*:refs/heads/*"
+
+
+@pytest.mark.parametrize("pushes", [None, FORCED])
 @pytest.mark.parametrize("rewritten", [False, True])
 @pytest.mark.parametrize(
     ("narrow", "known", "said"),
@@ -344,8 +348,11 @@ def test_pr_never_pushes_over_a_commit_the_clone_lacks(
     known: bool,
     said: str,
     rewritten: bool,
+    pushes: str | None,
 ) -> None:
     monkeypatch.setenv("LC_ALL", "C")
+    if pushes:
+        git.run(["config", "remote.origin.push", pushes], checkout)
     _pushing(checkout, fake_gh, narrow=narrow)
     _commit(checkout, "one.txt")
     assert main(["pr", "7"]) == 0
@@ -361,6 +368,56 @@ def test_pr_never_pushes_over_a_commit_the_clone_lacks(
 
     assert said in capsys.readouterr().err
     assert _on_origin(checkout) == theirs
+
+
+def test_pr_retried_never_pushes_over_a_commit_that_lands_meanwhile(
+    checkout: Path,
+    other: Path,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("LC_ALL", "C")
+    git.run(["config", "remote.origin.push", FORCED], checkout)
+    _pushing(checkout, fake_gh, narrow=True)
+    _commit(checkout, "one.txt")
+    assert main(["pr", "7"]) == 0
+    _moved_by_someone_else(other)
+    _taking_origin_s(checkout)
+    _commit(checkout, "two.txt")
+    landed: list[str] = []
+    run = git.run
+
+    def meanwhile(args: Any, *rest: Any, **options: Any) -> str:
+        done = run(args, *rest, **options)
+        if args[0] == "ls-remote" and not landed:
+            landed.append(_commit(other, "again.txt"))
+            run(["push", "--quiet", "origin", BRANCH], other)
+        return done
+
+    monkeypatch.setattr(git, "run", meanwhile)
+
+    assert main(["pr", "7"]) == 1
+
+    assert "stale info" in capsys.readouterr().err
+    assert [_on_origin(checkout)] == landed
+
+
+@pytest.mark.parametrize("narrow", [False, True])
+def test_pr_pushes_to_the_branch_of_the_same_name_whatever_the_clone_maps_it_to(
+    checkout: Path, fake_gh: FakeGh, narrow: bool
+) -> None:
+    git.run(["config", "remote.origin.push", "refs/heads/*:refs/for/*"], checkout)
+    _pushing(checkout, fake_gh, narrow=narrow)
+    made = _commit(checkout, "one.txt")
+
+    assert main(["pr", "7"]) == 0
+
+    assert _on_origin(checkout) == made
+    refs = ["for-each-ref", "--format=%(refname)", "refs/for"]
+    assert git.run(refs, checkout.parent / "origin.git") == ""
+    followed = git.run(["config", f"branch.{BRANCH}.merge"], checkout)
+    assert followed.strip() == f"refs/heads/{BRANCH}"
 
 
 def _taking_origin_s(checkout: Path) -> None:

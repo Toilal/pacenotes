@@ -644,6 +644,8 @@ pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
 Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
 against the default branch, titled as the issue, its description on the
 [pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
+The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
+neither its other names nor its `+`, which forces every push, are followed.
 A pull request from a fork with the same branch name is ignored. If only a fork
 matches, the command opens a new draft for this repository’s branch.
 A single-branch clone, whose configuration stays as it is, gets a ref for the branch from

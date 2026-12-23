@@ -611,8 +611,10 @@ def push(branch: str, cwd: Path) -> None:
     """Pushes the branch to origin, over its history there only when origin still has
     what this clone last knew of it. A clone that fetches other branches alone keeps
     no such record: git is told where to write it for this push. Nothing else
-    refreshes it, so a commit taken from origin since then is looked for."""
-    pushed = ["-u", "origin", branch]
+    refreshes it, so a commit taken from origin since then is looked for. Both sides
+    are named: git maps a branch named alone through `remote.origin.push`, whose `+`
+    forces the push whatever the lease says."""
+    pushed = ["-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}"]
     if _fetches(branch, cwd):
         run(["push", "--force-with-lease", *pushed], cwd)
         return
