@@ -640,6 +640,27 @@ def test_a_personal_null_leaves_the_gates_to_the_repository(
     assert found.source("acceptance") == ".pacenotes/config.yaml"
 
 
+@pytest.mark.spawns
+def test_a_worktree_whose_copy_links_to_the_home_file_takes_its_keys(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files_repo.identity(monkeypatch)
+    shared = _write(tmp_path / "shared.yaml", "acceptance: false\nautonomy: true\n")
+    (home / ".pacenotes").mkdir(parents=True)
+    (home / config.REPO_FILE).symlink_to(shared)
+    git.run(["init", "--quiet"], home)
+    git.run(["add", "--", str(config.REPO_FILE)], home)
+    git.run(["commit", "--quiet", "-m", "init"], home)
+    tree = tmp_path / "tree"
+    git.run(["worktree", "add", "--quiet", str(tree)], home)
+
+    found = load(tree)
+
+    assert (tree / config.REPO_FILE).is_symlink()
+    assert (found.get("acceptance"), found.get("autonomy")) == (False, True)
+    assert found.ignored == {}
+
+
 def _schema_keys(
     node: dict[str, Any], defs: dict[str, Any], prefix: str
 ) -> Iterator[str]:

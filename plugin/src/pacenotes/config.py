@@ -208,7 +208,8 @@ def files(root: Path | None) -> list[File]:
             home / REPO_FILE,
             f"~/{REPO_FILE.as_posix()}",
             personal=True,
-            of_repository=_is_home(root),
+            of_repository=_is_home(root)
+            or (_same_file(root, home) and _is_home(_main_checkout(root))),
         ),
         File(
             claude / "pacenotes.yaml", _shown(claude / "pacenotes.yaml"), personal=True
@@ -218,6 +219,12 @@ def files(root: Path | None) -> list[File]:
     if root is not None and (root / REPO_FILE).resolve() not in personal:
         found.append(File(root / REPO_FILE, str(REPO_FILE), of_repository=True))
     return found
+
+
+def _same_file(root: Path | None, home: Path) -> bool:
+    return root is not None and (
+        (root / REPO_FILE).resolve() == (home / REPO_FILE).resolve()
+    )
 
 
 def _is_home(root: Path | None) -> bool:
