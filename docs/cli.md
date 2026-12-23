@@ -15,6 +15,11 @@ the main checkout's `.pacenotes/config.yaml` when it says one, else from the
 worktree's: whatever the branch checked out, the issues are where the repository keeps
 them. The main checkout is the repository's first worktree; in a bare clone, which has
 none, the worktree on the bare repository's `HEAD` branch, else the first one listed.
+With a git folder kept elsewhere (`git init --separate-git-dir`, a submodule), it is
+the checkout itself, and from a linked worktree the one `core.worktree` names in that
+git folder. When that key names none, as after `--separate-git-dir`, git keeps no trace
+of it: a command that needs the main checkout refuses there and gives the command that
+sets the key, which pacenotes never writes itself.
 They take
 `--repo OWNER/NAME`, a GitLab project by its full path or its address (default: the
 checkout's). Those that
@@ -218,7 +223,8 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   issue set to `doing` in one is `doing` everywhere. The code's branches leave the
   folder out (`.gitignore`, else the repository's `info/exclude` while `setup` leaves
   `.gitignore` to the user): none carries the issues, and they never conflict at a
-  merge.
+  merge. Found in the git folder instead, when that one is kept elsewhere, they are not
+  moved: the command refuses and gives the `git worktree move` that brings them back.
 - **An issue** is one file, `<number>-<words>.md`, readable and editable by hand: a YAML
   front matter (`number`, `title`, `state` `open` or `closed`, `labels`, `waits_on`
   issue numbers, `created`, `updated`, and once closed `closed`), then its body, as on
@@ -946,7 +952,8 @@ Local filesystem cleanup requires a stable handle to the repository through
 Otherwise cleanup leaves the branch in place and explains why. A refused
 deletion is reported without undoing the merge. On a retry of an already merged
 request, the branch is left alone. Cleanup still pulls the main checkout when it is
-on the base branch.
+on the base branch. From a worktree that cannot tell the main checkout, its git folder
+kept elsewhere, the merge is done and says that the prototype and the pull are left.
 
 Run from the main checkout on the merged branch, as `start` leaves it, `merge` then
 switches it back to the default branch, pulls it (`--ff-only`), and deletes the branch

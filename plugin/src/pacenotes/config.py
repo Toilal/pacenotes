@@ -466,9 +466,10 @@ def _main_checkout(root: Path | None) -> Path | None:
     try:
         if not git.linked(root):
             return None
-        main = git.main_checkout(root)
-        if not (main / ".git").exists() and _of_home(root):
-            return Path.home()
+        try:
+            main = git.main_checkout(root)
+        except git.GitError:
+            return Path.home() if _of_home(root) else None
     except git.GitError:
         return None
     return None if main.resolve() == root.resolve() else main
@@ -476,8 +477,7 @@ def _main_checkout(root: Path | None) -> Path | None:
 
 def _of_home(root: Path) -> bool:
     """Whether the worktree at `root` is of the repository rooted at the home folder,
-    asked when its git folder is elsewhere: git then lists that folder in place of the
-    main checkout."""
+    asked when its git folder is elsewhere and does not name the main checkout."""
     from pacenotes import git
 
     home = Path.home()

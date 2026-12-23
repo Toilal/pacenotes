@@ -17,6 +17,7 @@ import contextlib
 import errno
 import os
 import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -149,8 +150,19 @@ def _words(title: str) -> str:
 
 
 def folder_of(cwd: Path) -> Path:
-    """Where the issues are, from any worktree of the repository."""
-    return git.main_checkout(cwd) / FOLDER
+    """Where the issues are, from any worktree of the repository. Refuses while they
+    are in its git folder, kept elsewhere, where nobody looks."""
+    folder = git.main_checkout(cwd) / FOLDER
+    misplaced = git.misplaced(FOLDER, cwd)
+    if misplaced and not folder.exists():
+        steps = [["git", "worktree", "move", str(misplaced), str(folder)]]
+        if not folder.parent.is_dir():
+            steps.insert(0, ["mkdir", str(folder.parent)])
+        raise HostError(
+            f"the issues are in {misplaced}, in the git folder, not in {folder}: "
+            f"bring them back with `{' && '.join(map(shlex.join, steps))}`"
+        )
+    return folder
 
 
 class Files:
@@ -176,7 +188,7 @@ class Files:
             return cls(folder_of(cwd), cwd)
         except git.GitError as error:
             raise HostError(
-                f"the issues in files need a git checkout: {error}"
+                f"the issues in files need the main checkout: {error}"
             ) from None
 
     # reading
