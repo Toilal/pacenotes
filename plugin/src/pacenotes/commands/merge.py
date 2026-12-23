@@ -353,6 +353,25 @@ def _submit(
     return (pr.head, pr.head_commit) if pr.head_commit else source
 
 
+def _drop_prototypes(root: Path, closing: list[Issue]) -> Path | None:
+    """Removes the issues' prototypes from the main checkout, which it returns; None
+    when git cannot tell it: the merge is done by then, so what is left is only said."""
+    try:
+        main = git.main_checkout(root)
+    except git.GitError as error:
+        kept = ", ".join(f"#{issue.number}" for issue in closing)
+        print(f"prototype of {kept}: not looked for nor removed ({error})")
+        return None
+    for each in closing:
+        found = prototype.folder(main, each.number)
+        try:
+            if prototype.remove(main, each.number):
+                print(f"{found}: removed")
+        except OSError as error:
+            print(f"{found}: not removed ({error.strerror or error})")
+    return main
+
+
 def _built_in(root: Path, head: str) -> Path | None:
     """The checkout `root` is in, when the work was done there without a worktree."""
     try:
@@ -466,14 +485,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     else:
         print(f"{host.words.of(number)} already merged: {url}")
     _close(host, closing, pr.body)
-    main = git.main_checkout(root)
-    for each in closing:
-        found = prototype.folder(main, each.number)
-        try:
-            if prototype.remove(main, each.number):
-                print(f"{found}: removed")
-        except OSError as error:
-            print(f"{found}: not removed ({error.strerror or error})")
+    main = _drop_prototypes(root, closing)
     merged = source[1] if source is not None and source[0] == head else None
     default = settings.default_branch
     here = None if pr.from_fork or head == default else _built_in(root, head)
@@ -507,6 +519,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
             print(f"origin's {head} still known here: {error}")
     back = here is not None and _go_back(here, head, default)
     pulled, branch = (here, default) if here and back else (main, base)
+    if pulled is None:
+        print(f"{base}: not pulled in the main checkout")
+        return 0
     try:
         if git.branch(pulled) == branch:
             git.pull(pulled)

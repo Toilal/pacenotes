@@ -147,15 +147,71 @@ def main_checkout(cwd: Path) -> Path:
     clone, which has none, the worktree on the bare repository's `HEAD` branch, else
     the first one listed: git lists them by path, so the first changes as worktrees
     are added, while the default branch's stays."""
-    first, *others = worktrees(cwd)
+    first, *others = _listed(cwd)
     if "bare" not in first:
-        return _worktree_path(first)
+        return _main_working_tree(first, cwd)
     trees = [entry for entry in others if _worktree_path(entry).is_dir()]
     if not trees:
         raise GitError(f"{_worktree_path(first)} is bare, with no working tree")
     head = f"branch {_head_branch(_worktree_path(first))}"
     on_head = [entry for entry in trees if head in entry]
     return _worktree_path((on_head or trees)[0])
+
+
+def _main_working_tree(first: list[str], cwd: Path) -> Path:
+    """The main checkout of a repository that is not bare, `first` being the entry git
+    lists it with: the git folder, where that one is kept elsewhere."""
+    if not linked(cwd):
+        with contextlib.suppress(GitError):
+            return top(cwd)
+    shared = common(cwd)
+    named = _named_working_tree(shared)
+    if named:
+        return named
+    listed = _worktree_path(first)
+    if listed.resolve() != shared:
+        return listed
+    raise GitError(
+        f"the git folder of this repository is kept elsewhere, in {shared}, and its "
+        f"`core.worktree` names no checkout of it: run this from the main checkout, or "
+        f"name that one with `{_naming(shared)}`"
+    )
+
+
+def _named_working_tree(shared: Path) -> Path | None:
+    """The checkout `core.worktree` names in that git folder, None without one. Git,
+    given the folder from inside it, answers the folder itself when the key is unset."""
+    try:
+        asked = [f"--git-dir={shared}", "rev-parse", "--show-toplevel"]
+        named = Path(run(asked, shared).removesuffix("\n"))
+        if named.resolve() != shared and named.is_dir() and common(named) == shared:
+            return named
+    except GitError:
+        pass
+    return None
+
+
+def _naming(shared: Path) -> str:
+    """The command that names the main checkout in that git folder. Under
+    `extensions.worktreeConfig`, the shared file would name it for every worktree."""
+    options = ["config"]
+    asked = ["config", "--type=bool", "--get", "extensions.worktreeConfig"]
+    if run([f"--git-dir={shared}", *asked], shared, missing_ok=True).strip() == "true":
+        options.append("--worktree")
+    git_dir = shlex.quote(f"--git-dir={shared}")
+    return f"git {git_dir} {' '.join(options)} core.worktree MAIN_CHECKOUT"
+
+
+def misplaced(folder: Path, cwd: Path) -> Path | None:
+    """Where the worktree that belongs in that folder of the main checkout is, when it
+    is in the folder git lists in place of that checkout; None otherwise."""
+    first, *others = _listed(cwd)
+    listed = _worktree_path(first)
+    if "bare" in first or listed.resolve() == main_checkout(cwd).resolve():
+        return None
+    found = (listed / folder).resolve()
+    there = [_worktree_path(entry) for entry in others]
+    return next((at for at in there if at.resolve() == found and at.is_dir()), None)
 
 
 def top(cwd: Path) -> Path:
@@ -217,10 +273,21 @@ def default_branch(cwd: Path) -> str:
 
 
 def worktrees(cwd: Path) -> list[list[str]]:
-    """The repository's worktrees, each the lines git lists it with, its path whole:
-    `-z` keeps a newline in a path. A git older than 2.36 refuses it, in the words of
-    the user's locale: the listing is then read without it, and a real failure is
-    raised by that second call."""
+    """The repository's worktrees, each the lines git lists it with, the main checkout
+    by its own path wherever its git folder is, unless nothing names it."""
+    first, *others = _listed(cwd)
+    if "bare" not in first:
+        with contextlib.suppress(GitError):
+            main = _main_working_tree(first, cwd)
+            first = [f"worktree {main}", *first[1:]]
+    return [first, *others]
+
+
+def _listed(cwd: Path) -> list[list[str]]:
+    """The worktrees as git lists them, each path whole: `-z` keeps a newline in a
+    path. A git older than 2.36 refuses it, in the words of the user's locale: the
+    listing is then read without it, and a real failure is raised by that second
+    call."""
     try:
         listed = run(["worktree", "list", "--porcelain", "-z"], cwd)
     except GitError:

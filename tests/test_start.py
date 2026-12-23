@@ -987,6 +987,37 @@ def test_a_merge_from_a_worktree_leaves_it_on_its_branch(
     assert "back on" not in out
 
 
+def test_a_merge_from_a_worktree_that_cannot_tell_the_main_checkout_says_what_it_left(
+    merging: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    git.run(["switch", "--quiet", "-C", "develop", "origin/develop"], merging)
+    before = git.head(merging)
+    apart = tmp_path / "apart.git"
+    git.run(["init", "--quiet", f"--separate-git-dir={apart}"], merging)
+    tree = tmp_path / "tree"
+    git.run(["worktree", "add", "--quiet", str(tree), BRANCH], merging)
+    followed = "+refs/heads/develop:refs/remotes/origin/develop"
+    git.run(["config", "remote.origin.fetch", followed], merging)
+    assert main(["prototype", "7"]) == 0
+    monkeypatch.chdir(tree)
+    capsys.readouterr()
+
+    assert main(MERGE) == 0
+
+    out = capsys.readouterr().out
+    assert "PR #9 merged (squash)" in out
+    assert "#7 closed" in out
+    assert "prototype of #7: not looked for nor removed" in out
+    assert "develop: not pulled in the main checkout" in out
+    assert _tip(f"refs/remotes/origin/{BRANCH}", tree) is None
+    assert (merging / ".pacenotes" / "prototype" / "7").is_dir()
+    assert git.head(merging) == before
+    assert not (apart / ".pacenotes").exists()
+
+
 @pytest.mark.real_host
 def test_an_issue_in_files_is_built_and_merged_in_the_checkout_with_no_remote(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
