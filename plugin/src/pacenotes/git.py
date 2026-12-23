@@ -670,14 +670,29 @@ def changed(cwd: Path, leaving: Path | None = None) -> bool:
 
     `git status` names paths from the repository's top, wherever it runs.
     """
-    status = run(["status", "--porcelain", "-z", "--untracked-files=all"], cwd)
-    paths = {entry[3:] for entry in status.split("\0") if len(entry) > 3}
+    paths = _pending(cwd)
     if leaving is not None:
         top = Path(run(["rev-parse", "--show-toplevel"], cwd).strip()).resolve()
         with contextlib.suppress(ValueError):
             named = leaving.parent.resolve() / leaving.name
             paths.discard(named.relative_to(top).as_posix())
     return bool(paths)
+
+
+def _pending(cwd: Path) -> set[str]:
+    status = run(["status", "--porcelain", "-z", "--untracked-files=all"], cwd)
+    return {entry[3:] for entry in status.split("\0") if len(entry) > 3}
+
+
+def holds_changes(cwd: Path) -> bool:
+    """Anything not committed in the checkout, but the repository's own worktrees,
+    which git lists as new folders where no ignore file names them."""
+    root = top(cwd).resolve()
+    trees = {_worktree_path(entry).resolve() for entry in worktrees(cwd)}
+    return any(
+        not path.endswith("/") or (root / path).resolve() not in trees
+        for path in _pending(cwd)
+    )
 
 
 def is_ancestor(commit: str, cwd: Path) -> bool:

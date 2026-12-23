@@ -422,10 +422,11 @@ Puts the main checkout on the branch `NAME`, for an issue built without a worktr
 (`implement.worktree: false`): created from the default branch as origin has it now, or
 the local one with no remote. `--resume` goes on with a branch of that name, here or on
 origin, whose commits the one here lacks are brought in; two that have diverged are
-refused. It refuses, and changes nothing, in a worktree, on another branch
-than the default one, with issues in files when neither origin nor `base_branch` tells
-the default one, with anything not committed (an untracked file included), or when
-an ignored file would be written over. A new `NAME` already taken is refused too.
+refused. It refuses, and changes nothing, in a worktree, on another branch than the
+default one, with issues in files when neither origin nor `base_branch` tells the
+default one, with anything not committed (an untracked file included, another issue's
+worktree not), or when an ignored file would be written over. A new `NAME` already taken
+is refused too.
 
 ```
 pacenotes issues [--limit N] [--json]

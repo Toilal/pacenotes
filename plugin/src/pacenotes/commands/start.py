@@ -23,7 +23,7 @@ def _free(here: Path, on: str, default: str) -> None:
     """Refuses a checkout that holds something else than the default branch."""
     if on != default:
         raise git.GitError(f"{here} is on {on}, not on {default}: left as it is")
-    if git.changed(here):
+    if git.holds_changes(here):
         raise git.GitError(f"{here} has changes pending: left as it is")
 
 
