@@ -13,6 +13,7 @@ STATUS_CHOICES = ("refine", "ready", "doing", "blocked", "none")
 TEMPLATE_KINDS = ("feature", "bug", "tech")
 PRIORITY_CHOICES = ("high", "medium", "low")
 SIZE_CHOICES = ("XS", "S", "M", "L", "XL")
+HOOK_EVENTS = ("session-start", "stop")
 
 
 def _add_command(
@@ -528,7 +529,7 @@ def build_parser() -> argparse.ArgumentParser:
         "What one of Claude Code's hooks answers, from its JSON input on stdin: the "
         "status block that ends a working turn in a pacenotes repository.",
     )
-    hook.add_argument("event", choices=("session-start", "stop"), help="the hook")
+    hook.add_argument("event", choices=HOOK_EVENTS, help="the hook")
 
     prerelease = _add_command(
         sub,
@@ -605,8 +606,14 @@ def _writes(args: argparse.Namespace) -> bool:
 
 def main(argv: Sequence[str] | None = None) -> int:
     _streams_in_utf8()
+    given = sys.argv[1:] if argv is None else list(argv)
+    if len(given) == 2 and given[0] == "hook" and given[1] in HOOK_EVENTS:
+        # A session waits for its hooks: building the parser would double their time.
+        from pacenotes.commands import hook
+
+        return hook.answer(given[1])
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(given)
     if not getattr(args, "command", None):
         parser.print_help()
         return 2

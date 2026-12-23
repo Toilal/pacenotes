@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pacenotes import git
+from pacenotes.locales import languages
 
 LEVELS = ("low", "medium", "high", "xhigh", "max")
 LEVELS_ALLOWED = ", ".join(LEVELS)
@@ -61,8 +61,6 @@ def _number(low: int, high: int | None = None) -> Callable[[Any], bool]:
 
 
 def _language(value: Any) -> bool:
-    from pacenotes.templates import languages
-
     return value in languages()
 
 
@@ -184,8 +182,6 @@ def _shown(path: Path) -> str:
 
 def _read(path: Path, shown: str) -> dict[str, Any] | None:
     """The keys the file gives; None when there is no file."""
-    from ruamel.yaml import YAML
-
     try:
         mode = path.stat().st_mode
     except FileNotFoundError:
@@ -196,6 +192,8 @@ def _read(path: Path, shown: str) -> dict[str, Any] | None:
         raise _unreadable(shown, error) from None
     if not stat.S_ISREG(mode):
         raise ConfigError(f"{shown} is not a file")
+    from ruamel.yaml import YAML
+
     yaml = YAML(typ="safe", pure=True)
     try:
         data = yaml.load(path.read_text(encoding="utf-8"))
@@ -298,6 +296,7 @@ def at(root: Path | None) -> Config:
 def checkout(repo: str | None = None) -> Path | None:
     """The checkout the command runs in; none outside one, or with `repo` naming
     another repository."""
+    from pacenotes import git
     from pacenotes.templates import repo_root
 
     root = repo_root(Path.cwd())
@@ -345,6 +344,8 @@ def _main_checkout(root: Path | None) -> Path | None:
     """The main checkout of the linked worktree at `root`, none for any other."""
     if root is None or not (root / ".git").is_file():
         return None
+    from pacenotes import git
+
     try:
         main = git.main_checkout(root)
     except git.GitError:

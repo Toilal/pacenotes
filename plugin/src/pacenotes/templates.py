@@ -13,14 +13,15 @@ from functools import cache
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from pacenotes import git, markdown
+from pacenotes import git, locales, markdown
 from pacenotes.description import CLOSES
 from pacenotes.host import HostError, Inheritance, InheritedTemplate
+from pacenotes.locales import DEFAULT_LANG as DEFAULT_LANG
+from pacenotes.locales import LOCALES as LOCALES
+from pacenotes.locales import languages as languages
 from pacenotes.schema import kind_of
 from pacenotes.sections import Section, insert, parse
 
-LOCALES = Path(__file__).parent / "locales"
-DEFAULT_LANG = "en"
 PR = "pr"
 PR_FOLDERS = (".github", "", "docs")
 MR_FOLDER = Path(".gitlab") / "merge_request_templates"
@@ -225,20 +226,14 @@ class Inherits:
         return f"{template.name} (from {self.found.where})"
 
 
-def languages() -> list[str]:
-    return sorted(path.stem for path in LOCALES.glob("*.json"))
-
-
 @cache
 def locale(lang: str) -> dict[str, Any]:
-    path = LOCALES / f"{lang}.json"
-    if not path.is_file():
+    if not (LOCALES / f"{lang}.json").is_file():
         raise TemplateError(
             f"no templates in {lang!r}: pick one of {', '.join(languages())}, or "
             f"say it with {lang_comment('LANG')} in a template of your own"
         )
-    loaded: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-    return loaded
+    return locales.read(lang)
 
 
 def lang_code(lang: str) -> str:

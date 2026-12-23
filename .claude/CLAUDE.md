@@ -89,6 +89,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       `locales/<lang>.json` (every locale has `en.json`'s keys:
       `tests/test_templates.py`), rendered with an invisible anchor per section; and
       the repository's own template, found by its `pacenotes:template` marker.
+    - `locales.py` — the locale files read, for `templates.py` and for the hooks, which
+      import nothing slow (`tests/test_status_block.py`).
     - `sections.py` — an issue body cut at its anchors: a section read or replaced
       alone.
     - `config.py` — the configuration: up to three YAML files merged key by key, each
