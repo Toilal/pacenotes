@@ -89,8 +89,10 @@ def test_an_issue_in_files_is_merged_into_the_checkout(
     git.run(["commit", "--quiet", "-m", "chore: set up"], apart)
     built = _built(apart, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(built, tmp_path, capsys)
+    git.run(["config", "--unset", "core.worktree"], apart)
+    monkeypatch.chdir(apart)
 
-    assert main(["merge", "1", "--method", "squash"]) == 0
+    assert main(["merge", "1", "--pr", "2", "--method", "squash"]) == 0
 
     assert (apart / "trips.txt").read_text(encoding="utf-8") == "trips\n"
     assert git.run(["status", "--porcelain"], apart) == ""
