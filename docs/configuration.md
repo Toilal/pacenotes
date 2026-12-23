@@ -195,8 +195,9 @@ proof, lets an open finding through, or turns `--force` on. Three can be turned 
     holds unless that pass reports a finding, which is a new one;
   - `none`: no review. The `review` skill is left out and the merge waits for none. A
     review made already stays on its pull request, and its open findings hold nothing:
-    `merge` says how many there are. `none`, not `off`, which some YAML readers take for
-    `false`.
+    `merge` says how many there are. With `full` and `native`, a pull request never
+    reviewed is not merged: `none` is the way to have no such gate. `none`, not `off`,
+    which some YAML readers take for `false`.
 - `merge.up_to_date: false`: the merge no longer refuses a branch behind its base, so
   that a merge does not send every other pull request back to an update and a whole run
   of checks. `merge` says how many commits the branch lacks, and merges it: what lands

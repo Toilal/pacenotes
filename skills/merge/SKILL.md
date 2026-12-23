@@ -44,8 +44,10 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    - It refuses while a criterion of an issue the PR closes is pending, or changed
      since the criteria were sealed (the `pacenotes:verify` skill, on each issue it
      names), or the
-     review is not clean (the `pacenotes:review` skill). `--force` is the user's call,
-     never yours. It alone tells which gates the branch the PR targets has turned
+     review is not clean or has no pass (the `pacenotes:review` skill). It reads only the
+     review of the user running it: told that someone else's is not read, stop and say
+     so, its author can merge, or the user has it reviewed here. `--force` is the user's
+     call, never yours. It alone tells which gates the branch the PR targets has turned
      off, whatever this one says: report that one as turned off, never as passed.
    - It refuses a branch behind its base, as when another merge landed meanwhile, or
      names the `pacenotes:update` skill for one the host cannot merge as it is, such as

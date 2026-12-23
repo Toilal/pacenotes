@@ -264,6 +264,24 @@ def _write(tmp_path: Path, name: str, text: str) -> str:
     return str(path)
 
 
+def _reviewed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The review of #1's merge request, its one pass finding nothing."""
+    findings = _write(tmp_path, "native.json", "[]")
+    assert (
+        main(["review", "1", "brief", findings, "--commit", f"{'b' * 40}...{SHA}"]) == 0
+    )
+    capsys.readouterr()
+    assert main(["review", "1", "--json"]) == 0
+    opened = json.loads(capsys.readouterr().out)["opened"]["id"]
+    told = _write(
+        tmp_path,
+        "told.json",
+        json.dumps({"brief": opened, "findings": [], "reopened": {}}),
+    )
+    assert main(["review", "1", "pass", told]) == 0
+    capsys.readouterr()
+
+
 @pytest.mark.real_host
 @pytest.mark.parametrize("configured", [False, True])
 def test_an_issue_goes_from_new_to_merge_on_gitlab(
@@ -301,20 +319,7 @@ def test_an_issue_goes_from_new_to_merge_on_gitlab(
     assert server.requests[1]["title"] == "Draft: Trips"
     assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
 
-    findings = _write(tmp_path, "native.json", "[]")
-    assert (
-        main(["review", "1", "brief", findings, "--commit", f"{'b' * 40}...{SHA}"]) == 0
-    )
-    capsys.readouterr()
-    assert main(["review", "1", "--json"]) == 0
-    opened = json.loads(capsys.readouterr().out)["opened"]["id"]
-    told = _write(
-        tmp_path,
-        "told.json",
-        json.dumps({"brief": opened, "findings": [], "reopened": {}}),
-    )
-    assert main(["review", "1", "pass", told]) == 0
-    capsys.readouterr()
+    _reviewed(tmp_path, capsys)
     [review] = server.notes["merge_requests/1"]
     assert "<!-- pacenotes:review -->" in review["body"]
 
@@ -586,6 +591,10 @@ def test_gitlab_merge_requires_a_known_zero_or_an_explicit_override(
     assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
     assert main(["pr", "1"]) == 0
     request = server.requests[1]
+    assert main(["merge", "1"]) == 1
+    assert "not reviewed clean: no pass, on MR !1" in capsys.readouterr().err
+    assert request["draft"]
+    _reviewed(tmp_path, capsys)
     if count == "missing":
         del request["diverged_commits_count"]
     else:

@@ -17,7 +17,7 @@ from pacenotes.host import Settings
 from pacenotes.sections import fill, parse, tick
 from pacenotes.templates import render, split_meta
 
-from .conftest import FakeGh, FakeGit, behind, issue
+from .conftest import FakeGh, FakeGit, behind, clean_review, issue
 
 FEATURE = split_meta(render("feature"))[1]
 ACCEPTED = fill(
@@ -435,6 +435,7 @@ _PR = {
     "headRefName": "trips",
     "headRefOid": "a" * 40,
     "body": "Closes #7",
+    "comments": [clean_review()],
 }
 
 
@@ -445,7 +446,13 @@ def _merge_call(method: str) -> list[str]:
     return ["pr", "merge", "9", method, "--match-head-commit", "a" * 40]
 
 
-def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") -> None:
+def _merge_world(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    body: str = "Closes #7",
+    *,
+    reviewed: bool = True,
+) -> None:
     behind(fake_gh, 0)
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("fetch")
@@ -463,7 +470,8 @@ def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") ->
     fake_gh.on("repo", "view", returns=VIEW)
     listed = {"number": 9, "state": "OPEN", "isCrossRepository": False}
     fake_gh.on("pr", "list", returns=[listed])
-    fake_gh.on("pr", "view", returns={**_PR, "body": body})
+    comments = _PR["comments"] if reviewed else []
+    fake_gh.on("pr", "view", returns={**_PR, "body": body, "comments": comments})
     fake_gh.on("pr", "ready")
     fake_gh.on("pr", "merge")
     fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})

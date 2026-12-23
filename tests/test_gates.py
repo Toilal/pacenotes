@@ -20,7 +20,7 @@ from pacenotes.sections import parse
 from pacenotes.templates import GITHUB_LAYOUT, Inherits, languages
 from pacenotes.templates import render as template
 
-from .conftest import FakeGh, FakeGit, behind, on_base
+from .conftest import FakeGh, FakeGit, behind, clean_review, on_base
 from .test_flow import (
     _PR,
     ACCEPTED,
@@ -304,7 +304,7 @@ def test_a_review_that_cannot_be_read_holds_nothing_once_turned_off(
     assert step["skill"] == "merge"
     assert "review: Turned off by the configuration.\n" in text
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     on_base(fake_gh, NO_REVIEW)
     _issue_is(fake_gh, ACCEPTED, damaged)
     assert main(["merge", "7"]) == 1
@@ -380,7 +380,7 @@ def test_merge_says_so_for_each_issue_the_pull_request_closes(
 def test_merge_waits_for_no_review_once_the_target_branch_turned_it_off(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], found: Any
 ) -> None:
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     comments = [] if found is None else [_comment(_alone(found))]
     _issue_is(fake_gh, ACCEPTED, *comments)
     on_base(fake_gh, NO_REVIEW)
@@ -401,8 +401,8 @@ def test_a_branch_never_turns_off_its_own_gates(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _configured(checkout, NO_CRITERIA + NO_REVIEW)
-    _merge_world(fake_gh, fake_git)
-    _issue_is(fake_gh, PENDING)
+    _merge_world(fake_gh, fake_git, reviewed=False)
+    _issue_is(fake_gh, PENDING, clean_review())
     assert main(["merge", "7"]) == 1
     assert "#7 is not accepted: AC-1 pending" in capsys.readouterr().err
 
@@ -432,7 +432,7 @@ def test_a_branch_that_turns_off_its_review_is_not_merged_without_one(
     given: dict[str, str],
     why: str,
 ) -> None:
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     _on_head(fake_gh, **given)
     _issue_is(fake_gh, ACCEPTED)
 
@@ -451,24 +451,105 @@ def test_a_branch_that_turns_off_its_review_is_not_merged_without_one(
     assert _merged(fake_gh)
 
 
+def _changed(fake_gh: FakeGh) -> list[list[str]]:
+    """The calls that change something on the host."""
+    kinds = ("merge", "ready", "edit", "comment", "close")
+    return [call for call in fake_gh.calls if call[1] in kinds]
+
+
+NEVER_REVIEWED = "#7 is not reviewed clean: no pass, on PR #9 ("
+FIRST_PASS = (
+    "the `pacenotes:review` skill or `pacenotes review 7`, run on its branch trips, "
+    "makes the first pass; --force to merge anyway)"
+)
+
+
+@pytest.mark.parametrize("asked", ["", NATIVE_ALONE, "review: {mode: full}\n"])
 @pytest.mark.parametrize("own", ["", NATIVE_ALONE, "review: {mode: full}\n"])
-@pytest.mark.parametrize("args", [[], ["--force"]])
-def test_a_branch_without_a_review_that_turns_none_off_is_merged(
-    fake_gh: FakeGh, fake_git: FakeGit, own: str, args: list[str]
+def test_a_pull_request_never_reviewed_is_not_merged(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    asked: str,
+    own: str,
 ) -> None:
-    _merge_world(fake_gh, fake_git)
-    _on_head(fake_gh, NO_REVIEW if args else own)
+    _merge_world(fake_gh, fake_git, reviewed=False)
+    on_base(fake_gh, asked)
+    _on_head(fake_gh, own)
+
+    assert main(["merge", "7"]) == 1
+
+    assert f"{NEVER_REVIEWED}{FIRST_PASS}" in capsys.readouterr().err
+    assert _changed(fake_gh) == []
+    assert not any(call[0] == "push" for call in fake_git.calls)
+
+
+@pytest.mark.parametrize("own", ["", NO_REVIEW])
+def test_a_pull_request_never_reviewed_is_merged_once_forced(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], own: str
+) -> None:
+    _merge_world(fake_gh, fake_git, reviewed=False)
+    _on_head(fake_gh, own)
     _issue_is(fake_gh, ACCEPTED)
 
-    assert main(["merge", "7", *args]) == 1
+    assert main(["merge", "7", "--force"]) == 1
 
+    assert _merged(fake_gh)
+    assert "#7 review: Not reviewed yet. (forced)\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("args", [[], ["--force"]])
+def test_a_pull_request_merged_without_a_review_is_cleaned_up(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    _merge_world(fake_gh, fake_git, reviewed=False)
+    done = {**_PR, "state": "MERGED", "comments": []}
+    fake_gh.on("pr", "view", returns=done)
+    fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "CLOSED"})
+
+    assert main(["merge", "7", *args]) == 0
+
+    out = capsys.readouterr().out
+    assert "#7 review: Not reviewed yet.\n" in out
+    assert "PR #9 already merged" in out
+    assert "#7 closed" in out
+    assert not _merged(fake_gh)
+
+
+@pytest.mark.parametrize("own", ["", NO_REVIEW], ids=["asked", "turned off"])
+def test_the_review_of_someone_else_is_said_not_to_be_read(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], own: str
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    theirs = {**_PR, "comments": [clean_review(mine=False)]}
+    fake_gh.on("pr", "view", returns=theirs)
+    _on_head(fake_gh, own)
+
+    assert main(["merge", "7"]) == 1
+
+    err = capsys.readouterr().err
+    assert "and the review someone else left there is not read, on PR #9" in err
+    assert "(its author can merge instead; " in err
+    assert "--force to merge anyway)" in err
+    assert ("trips turns off the review develop asks for" in err) == bool(own)
+    assert _changed(fake_gh) == []
+
+    both = [clean_review(mine=False), clean_review()]
+    fake_gh.on("pr", "view", returns={**_PR, "comments": both})
+    fake_gh.on("pr", "merge", fails="reached the host")
+    assert main(["merge", "7"]) == 1
     assert _merged(fake_gh)
 
 
 def test_both_branches_without_a_review_need_none(
     fake_gh: FakeGh, fake_git: FakeGit
 ) -> None:
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     _on_head(fake_gh, NO_REVIEW)
     on_base(fake_gh, NO_REVIEW)
     _issue_is(fake_gh, ACCEPTED)
@@ -521,7 +602,7 @@ def test_a_branch_never_does_without_the_reviewer_its_target_asks_for(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _configured(checkout, NATIVE_ALONE)
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     _issue_is(fake_gh, ACCEPTED, _comment(_alone([])))
 
     assert main(["merge", "7"]) == 1
@@ -542,7 +623,7 @@ def test_merge_gives_the_reviewers_pass_as_an_extra_one_after_the_last(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _configured(checkout, "review: {mode: native, passes: 1}\n")
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     _issue_is(fake_gh, ACCEPTED, _comment(_alone([])))
 
     assert main(["merge", "7"]) == 1
@@ -567,9 +648,9 @@ def test_merge_keeps_every_gate_when_the_targets_configuration_is_of_no_use(
     given: dict[str, str],
     why: str,
 ) -> None:
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     on_base(fake_gh, **given)  # type: ignore[arg-type]
-    _issue_is(fake_gh, PENDING)
+    _issue_is(fake_gh, PENDING, clean_review())
 
     assert main(["merge", "7"]) == 1
 
@@ -580,6 +661,9 @@ def test_merge_keeps_every_gate_when_the_targets_configuration_is_of_no_use(
     _issue_is(fake_gh, ACCEPTED, _comment(_alone([BUG])))
     assert main(["merge", "7"]) == 1
     assert "F1 open" in capsys.readouterr().err
+    _issue_is(fake_gh, ACCEPTED)
+    assert main(["merge", "7"]) == 1
+    assert "#7 is not reviewed clean: no pass, on PR #9" in capsys.readouterr().err
     assert not _merged(fake_gh)
 
 
@@ -592,7 +676,8 @@ def test_merge_says_nothing_of_a_target_branch_without_configuration(
     assert main(["merge", "7"]) == 1
 
     assert capsys.readouterr().out == (
-        "#7 review: Not reviewed yet.\n#7 acceptance 1/1 verified\n"
+        "#7 review: Clean at `aaaaaaa` after 1 pass: nothing left to settle.\n"
+        "#7 acceptance 1/1 verified\n"
     )
 
 

@@ -2000,7 +2000,7 @@ def test_merge_with_an_open_nonblocking_finding(
 ) -> None:
     from .test_flow import ACCEPTED, _merge_world
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     review = _reviewed([BUG, other] if fixed else [other])
     if fixed:
         review.fix("F1", FIX, test="t::a")
@@ -2042,7 +2042,7 @@ def test_merge_waits_for_a_clean_review(
 ) -> None:
     from .test_flow import ACCEPTED, _merge_world
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     review = _reviewed([BUG])
     fake_gh.on(
         "issue", "view", returns={"body": ACCEPTED, "comments": [_comment(review)]}
@@ -2062,7 +2062,7 @@ def test_merge_waits_for_a_pass_on_a_reopened_minor_fix(
 ) -> None:
     from .test_flow import ACCEPTED, _merge_world
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     fake_gh.on(
         "issue",
         "view",
@@ -2080,7 +2080,7 @@ def test_merge_says_how_the_review_ended(
 ) -> None:
     from .test_flow import ACCEPTED, _merge_world
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     fake_gh.on(
         "issue",
         "view",
@@ -2097,7 +2097,7 @@ def test_merge_takes_a_review_clean_at_an_older_commit(
 ) -> None:
     from .test_flow import ACCEPTED, _merge_world
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     fake_git.on("rev-parse", "HEAD", returns=f"{HEAD}\n")
     _ahead_of(fake_git, FIX)
     comments = [_comment(_clean_at(FIX))]

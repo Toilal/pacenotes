@@ -1103,7 +1103,7 @@ def test_an_issue_goes_from_new_to_merge_with_no_remote_and_only_git(
     assert set(ran) == {"git"}
 
 
-@pytest.mark.parametrize("held", ["review", "criteria", "behind"])
+@pytest.mark.parametrize("held", ["no review", "review", "criteria", "behind"])
 def test_merge_with_the_files_keeps_its_gates(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1112,7 +1112,8 @@ def test_merge_with_the_files_keeps_its_gates(
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
-    _reviewed_and_accepted(tree, tmp_path, capsys, found=held == "review")
+    if held != "no review":
+        _reviewed_and_accepted(tree, tmp_path, capsys, found=held == "review")
     if held == "criteria":
         assert main(["ac", "1", "AC-1", "--reset"]) == 0
     if held == "behind":
@@ -1123,7 +1124,8 @@ def test_merge_with_the_files_keeps_its_gates(
     assert main(["merge", "1"]) == 1
 
     said = {
-        "review": "is not reviewed clean",
+        "no review": "is not reviewed clean: no pass, on change request #2",
+        "review": "is not reviewed clean: F1 open",
         "criteria": "is not accepted",
         "behind": "lacks 1 commit of main",
     }[held]

@@ -166,6 +166,10 @@ class Review:
         review, only those that had one."""
         return [p for p in self.passes if alone or not p.alone]
 
+    def never_run(self) -> bool:
+        """Whether a review is asked for and has no pass, none under way either."""
+        return self.mode != config.NONE and not (self.passes or self.opened)
+
     def lacks_reviewer(self) -> bool:
         """Whether the last pass was the native review alone, where a reviewer is
         asked for after it."""
