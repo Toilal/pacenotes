@@ -229,6 +229,30 @@ def test_start_resumes_no_branch_that_is_nowhere(
     assert git.branch(checkout) == "develop"
 
 
+def _failing_hook(root: Path) -> None:
+    """A post-checkout hook git runs once the branch is switched, then fails with."""
+    hook = root / ".git" / "hooks" / "post-checkout"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+
+
+@pytest.mark.parametrize("where", ["nowhere", "here", "origin"])
+def test_start_says_where_the_checkout_is_although_a_hook_fails_after_the_switch(
+    checkout: Path, other: Path, capsys: pytest.CaptureFixture[str], where: str
+) -> None:
+    if where == "here":
+        git.run(["branch", BRANCH], checkout)
+    if where == "origin":
+        git.run(["push", "--quiet", "origin", f"develop:{BRANCH}"], other)
+    _failing_hook(checkout)
+
+    assert main(["start", BRANCH, *([] if where == "nowhere" else ["--resume"])]) == 0
+
+    assert git.branch(checkout) == BRANCH
+    assert f"on {BRANCH}" in capsys.readouterr().out
+
+
 def _published(checkout: Path, other: Path) -> str:
     """The branch here and on origin, both on the commit given back."""
     git.run(["switch", "--quiet", "-c", BRANCH], checkout)
@@ -431,10 +455,7 @@ def test_a_merge_run_again_keeps_the_branch_it_cannot_tell_merged(
 def test_a_merge_goes_back_although_a_hook_fails_after_the_switch(
     merging: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    hook = merging / ".git" / "hooks" / "post-checkout"
-    hook.parent.mkdir(exist_ok=True)
-    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-    hook.chmod(0o755)
+    _failing_hook(merging)
 
     assert main(MERGE) == 0
 
