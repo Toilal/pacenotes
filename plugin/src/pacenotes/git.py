@@ -610,29 +610,33 @@ def upstream(base: str, cwd: Path) -> str:
 def push(branch: str, cwd: Path) -> None:
     """Pushes the branch to origin, over its history there only when origin still has
     what this clone last knew of it. A clone that fetches other branches alone keeps
-    no such record: git is told where to write it for this push. As nothing else
-    refreshes it, a push it refuses still goes through when it only adds commits."""
+    no such record: git is told where to write it for this push. Nothing else
+    refreshes it, so a commit taken from origin since then is looked for."""
     pushed = ["-u", "origin", branch]
     if _fetches(branch, cwd):
         run(["push", "--force-with-lease", *pushed], cwd)
         return
     ref = f"refs/remotes/origin/{branch}"
     refspec = f"+refs/heads/{branch}:{ref}"
-    options = ["-c", f"remote.origin.fetch={refspec}"]
-    refused = None
-    for lease in ([["--force-with-lease"]] if known(ref, cwd) else []) + [[]]:
-        try:
-            run([*options, "push", *lease, *pushed], cwd)
+    push = ["-c", f"remote.origin.fetch={refspec}", "push"]
+    lease = ["--force-with-lease"] if known(ref, cwd) else []
+    try:
+        run([*push, *lease, *pushed], cwd)
+    except GitError as error:
+        if "[rejected]" not in str(error):
+            raise
+        listed = run(["ls-remote", "origin", f"refs/heads/{branch}"], cwd)
+        tip = listed.partition("\t")[0]
+        if tip and holds(tip, ref, cwd) and is_ancestor(tip, cwd):
+            run([*push, f"--force-with-lease={branch}:{tip}", *pushed], cwd)
             return
-        except GitError as error:
-            refused = refused or error
-            if "[rejected]" not in str(error):
-                raise
-    raise GitError(
-        f"{refused}\nthis clone does not follow {branch}: once it has all of origin's "
-        f"commits, `git fetch origin {shlex.quote(refspec)}` lets a rewritten history "
-        f"through"
-    )
+        way = shlex.join(
+            ["fetch", "origin", refspec] if tip else ["update-ref", "-d", ref]
+        )
+        raise GitError(
+            f"{error}\nthis clone does not follow {branch}: once nothing origin has is "
+            f"missing here, `git {way}` lets the push through"
+        ) from None
 
 
 def forget(branch: str, cwd: Path) -> None:
