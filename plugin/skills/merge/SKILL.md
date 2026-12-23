@@ -46,7 +46,8 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    - It refuses a branch behind its base, as when another merge landed meanwhile, or
      names the `pacenotes:update` skill for one the host cannot merge as it is, such as
      a conflict: back to step 1, that skill whole whatever the key says, once. Refused
-     again: stop, and say the base keeps moving.
+     again: stop, and give the reason it says: the base keeps moving only when the
+     branch lacks commits of it again.
    - A rule of the repository holds the PR: stop, and say which.
 4. **Clean up**: built in the main checkout, without a worktree, the merge took it
    back to the default branch and deleted the issue's: `merge.worktree` has no effect,
