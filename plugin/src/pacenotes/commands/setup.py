@@ -352,9 +352,11 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     `base_branch`, the main checkout's branch. Returns the files' adapter."""
     main = config.deciding_checkout(root)
     if main is not None and config.at(main).get("host") != files.Files.name.lower():
+        said = config.at(main)
         raise config.ConfigError(
-            f"{main / config.REPO_FILE}: host: {config.at(main).get('host')} decides "
-            f"for every worktree: run `pacenotes setup --files` in {main}"
+            f"the main checkout {main}: host: {said.get('host')}, set in "
+            f"{said.source('host')}, decides for every worktree: run `pacenotes setup "
+            f"--files` in {main}"
         )
     path = root / config.REPO_FILE
     yaml = YAML()
