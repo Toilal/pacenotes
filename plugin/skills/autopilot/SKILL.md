@@ -55,10 +55,11 @@ the series starts after it; the others go on.
 
 - **An issue's run**: one background subagent, in a worktree of its own made for it
   before it starts (the `Agent` tool with `isolation: "worktree"`; never
-  `EnterWorktree`, which would move the whole session). A worktree already on the issue's branch (`git worktree list`) is removed when an earlier run of this skill made
+  `EnterWorktree`, which would move the whole session). Each has its own whatever `implement.worktree` says. A worktree already on the issue's branch (`git worktree list`) is removed when an earlier run of this skill made
   it (`.claude/worktrees/agent-…`), `git worktree remove` on its folder, never forced; any other,
   or one git refuses to remove, leaves the issue, the report naming that worktree for
-  the user to remove. Here, `git fetch --prune`, again when it fails because a run was
+  the user to remove. The main checkout on that branch leaves it too, for the user to
+  switch. Here, `git fetch --prune`, again when it fails because a run was
   fetching too: the subagents never fetch, which all share the same refs. With no
   remote, nothing is fetched nor pulled, and the local `DEFAULT` takes the place of
   `origin/DEFAULT`. Its task: when

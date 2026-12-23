@@ -23,7 +23,7 @@ personal data, credentials or internal names.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-Run in the worktree of the issue's branch.
+Run in the checkout on the issue's branch: its worktree, or this one.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; origin's, or the local one in a repository with no origin. A pull request that targets another branch brings in that one, the base

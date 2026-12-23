@@ -23,7 +23,7 @@ personal data, credentials or internal names.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-Run in the worktree of the issue's branch.
+Run in the checkout on the issue's branch: its worktree, or this one.
 
 1. **Up to date**: the `pacenotes:update` skill <!-- assistant:claude -->(`Skill` tool)<!-- /assistant:claude --><!-- assistant:codex -->(its `SKILL.md` in `<plugin>/codex-skills/update/`)<!-- /assistant:codex -->, with args `<N>`, plus
    `autonomy` when given, brings the branch up to date, reviews what its conflicts
@@ -45,7 +45,10 @@ Run in the worktree of the issue's branch.
    - It refuses a branch behind its base, as when another merge landed meanwhile: back
      to step 1, once. Refused again: stop, and say the base keeps moving.
    - A rule of the repository holds the PR: stop, and say which.
-4. **Clean up**: `pacenotes config merge.worktree` says what becomes of the worktree:
+4. **Clean up**: built in the main checkout, without a worktree, the merge took it
+   back to the default branch and deleted the issue's: `merge.worktree` has no effect,
+   and nothing is left to do but report what it says it left, with what to run. In a
+   worktree, `pacenotes config merge.worktree` says what becomes of the worktree:
    `ask` to remove it, `remove` it, or `keep` it. Removing it is <!-- assistant:claude -->`ExitWorktree` with
    `remove` (`discard_changes: true` only when all it holds is merged); one entered by its
    path, which `ExitWorktree` does not remove, is left with `keep`, then `git worktree

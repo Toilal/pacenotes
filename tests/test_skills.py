@@ -137,7 +137,7 @@ ADVISOR_MOMENTS = {
     "cases it decides.",
 }
 DELEGATES = "Its rules are in it, not here."
-CHECKOUT = "Run in the worktree of the issue's branch."
+CHECKOUT = "Run in the checkout on the issue's branch: its worktree, or this one."
 REMINDS = (
     "Before going against a decision `pacenotes decisions` lists, say when it was "
     "taken, on which issue and why, then ask whether to keep it, the recommended "
@@ -375,8 +375,10 @@ def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> Non
     body = " ".join(_body(PLUGIN / "skills" / "implement" / "SKILL.md").split())
 
     assert (
-        "2. **Worktree**: `git fetch --prune` (with no remote, nothing is fetched nor "
-        "pulled, and the local `DEFAULT` takes the place of `origin/DEFAULT`), then "
+        "2. **Worktree**, or this checkout when `pacenotes config implement.worktree` "
+        "prints `false` (the end of this step): `git fetch --prune` (with no remote, "
+        "nothing is fetched nor pulled, and the local `DEFAULT` takes the place of "
+        "`origin/DEFAULT`), then "
         "`pacenotes branch <N>`, the first issue's number for several. When it says "
         "the work goes on the branch of the issue's open pull request, continue there"
         in body
@@ -970,6 +972,49 @@ def test_implement_takes_the_worktree_made_for_the_issue_as_it_is(
         version == "skills"
     )
     assert body.count("`DEFAULT` the default branch") == 1
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_implement_works_in_the_checkout_only_when_configured_and_free(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "implement" / "SKILL.md").split())
+
+    assert (
+        "**In this checkout**, when the key is `false` and the run was not started in "
+        "a worktree made for the issue: the names and the refusals above hold, but no "
+        "worktree is made." in body
+    )
+    assert "`pacenotes start NAME` puts the checkout on the new branch" in body
+    assert (
+        "`pacenotes start NAME --resume` on one that exists, unless it has a worktree"
+        in body
+    )
+    assert (
+        "nothing was changed, say why, and ask whether to use a worktree instead, the "
+        "recommended answer; under `autonomy`, use one." in body
+    )
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_several_issues_at_once_have_a_worktree_each_whatever_the_key(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "autopilot" / "SKILL.md").split())
+
+    several = body.split("**Several at once**", 1)[1]
+    assert "Each has its own whatever `implement.worktree` says." in several
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_merge_applies_the_worktree_key_to_a_worktree_only(version: str) -> None:
+    body = " ".join(_body(PLUGIN / version / "merge" / "SKILL.md").split())
+
+    assert (
+        "built in the main checkout, without a worktree, the merge took it "
+        "back to the default branch and deleted the issue's: `merge.worktree` has no "
+        "effect" in body
+    )
 
 
 def test_merge_removes_a_worktree_entered_by_its_path_with_git() -> None:

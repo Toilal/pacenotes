@@ -148,6 +148,23 @@
       },
       "additionalProperties": false
     },
+    "implement": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "worktree": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": true,
+          "description": "Whether an issue is built in a worktree of its own; false: on its branch in the checkout, when nothing is pending there."
+        }
+      },
+      "additionalProperties": false
+    },
     "merge": {
       "type": [
         "object",

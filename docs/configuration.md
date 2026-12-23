@@ -45,6 +45,7 @@ review:
 | `review.analysis.next.model` | the same as `first` | the session's |
 | `review.analysis.next.effort` | the same as `first` | the session's |
 | `review.passes` | 1 to 10 | 5 |
+| `implement.worktree` | `true`, `false` | `true` |
 | `merge.method` | `auto`, `squash`, `rebase`, `merge` | `auto`: the allowed one the history uses most |
 | `merge.worktree` | `ask`, `remove`, `keep` | `ask` |
 | `language` | a language pacenotes has words for | the one of the repository's templates, else `en` |
@@ -108,7 +109,15 @@ review:
   to it. With no remote, `host: gitlab` has `--repo` name a project on gitlab.com; in
   a checkout with no remote and no `host` key, a command stops and names
   `pacenotes setup --files`.
-- `merge.worktree` is what the `merge` skill does with the worktree once merged;
+- `implement.worktree` is whether the `implement` skill builds an issue in a worktree of
+  its own. With `false`, it works on the issue's branch in the main checkout, created
+  from the up-to-date default branch; when changes are pending there, or a branch other
+  than the default one is checked out, it touches nothing and offers a worktree (under
+  `autonomy`, it uses one). Once merged, `pacenotes merge` takes the checkout back to the
+  default branch ([docs/cli.md](cli.md#shipping)). The `autopilot` skill running several
+  issues at once keeps a worktree for each.
+- `merge.worktree` is what the `merge` skill does with the worktree once merged, and
+  changes nothing for an issue built without one;
   `ideate.ideas`, how many ideas the `ideate` skill keeps at most.
 - `autopilot.parallel` is how many issues the `autopilot` skill builds at once, each in
   a worktree of its own; `1` builds them one after another.

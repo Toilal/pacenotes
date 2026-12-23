@@ -233,6 +233,10 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
         "refs/remotes/origin/develop^{commit}",
         returns="f" * 40,
     )
+    fake.on(
+        *("rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"),
+        returns="/repo/.git/worktrees/trips\n/repo/.git\n",
+    )
     monkeypatch.setattr(git, "run", fake.run)
     gitignore_as_committed(monkeypatch)
     return fake

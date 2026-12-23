@@ -56,11 +56,12 @@ the series starts after it; the others go on.
   before it starts
   (`git worktree add --detach .claude/worktrees/issue-N origin/DEFAULT` from the main
   checkout, `DEFAULT` the default branch, every command of the subagent run in that
-  folder). A worktree already on the issue's branch, or in that
+  folder). Each has its own whatever `implement.worktree` says. A worktree already on the issue's branch, or in that
   folder, (`git worktree list`) is removed when an earlier run of this skill made
   it, `git worktree remove` on its folder, never forced; any other,
   or one git refuses to remove, leaves the issue, the report naming that worktree for
-  the user to remove. Here, `git fetch --prune`, again when it fails because a run was
+  the user to remove. The main checkout on that branch leaves it too, for the user to
+  switch. Here, `git fetch --prune`, again when it fails because a run was
   fetching too: the subagents never fetch, which all share the same refs. With no
   remote, nothing is fetched nor pulled, and the local `DEFAULT` takes the place of
   `origin/DEFAULT`. Its task: when

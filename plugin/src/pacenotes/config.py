@@ -130,6 +130,7 @@ KEYS: tuple[Key, ...] = (
         )
     ),
     Key("review.passes", 5, "a number from 1 to 10", _number(1, 10)),
+    Key("implement.worktree", True, "true, false", _one_of(True, False)),
     Key("merge.method", "auto", ", ".join(METHODS), _one_of(*METHODS)),
     Key("merge.worktree", "ask", ", ".join(WORKTREE), _one_of(*WORKTREE)),
     Key("language", None, "a language pacenotes has words for", _language),

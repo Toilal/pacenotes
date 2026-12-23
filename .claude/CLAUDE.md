@@ -32,7 +32,8 @@ ships as a Claude Code plugin named `pacenotes` (seventeen skills, also slash co
   several at once (`autopilot.parallel`), each in a subagent and a worktree of its own,
   merged one at a time;
 - `deliver`: take a ready issue to its merge, through the four skills below;
-- `implement`: build it in a Claude worktree, with tests and a draft PR;
+- `implement`: build it in a Claude worktree, or in the checkout
+  (`implement.worktree: false`), with tests and a draft PR;
 - `review`: the review loop: at each pass, Claude Code's native `code-review`,
   then a fresh reviewer who sorts its findings, all in one comment of the pull request;
 - `verify`: prove each acceptance criterion and record it on the issue;

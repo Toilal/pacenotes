@@ -157,6 +157,19 @@ def main_checkout(cwd: Path) -> Path:
     return _worktree_path((on_head or trees)[0])
 
 
+def top(cwd: Path) -> Path:
+    """The root of the checkout `cwd` is in."""
+    return Path(run(["rev-parse", "--show-toplevel"], cwd).removesuffix("\n"))
+
+
+def linked(cwd: Path) -> bool:
+    """Whether `cwd` is in a worktree added to the repository, not in its main
+    checkout."""
+    asked = ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"]
+    own, common = run(asked, cwd).splitlines()
+    return Path(own).resolve() != Path(common).resolve()
+
+
 def default_branch(cwd: Path) -> str:
     """The branch the checkout plays as the default one: a bare clone's `HEAD` branch,
     else the main checkout's, wherever `cwd` is."""
