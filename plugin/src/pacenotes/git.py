@@ -610,18 +610,29 @@ def upstream(base: str, cwd: Path) -> str:
 def push(branch: str, cwd: Path) -> None:
     """Pushes the branch to origin, over its history there only when origin still has
     what this clone last knew of it. A clone that fetches other branches alone keeps
-    no such record: git is told where to write it for this push, and the lease is
-    taken once there is one. Until then the push can only add commits."""
-    options: list[str] = []
-    lease = ["--force-with-lease"]
-    if not _fetches(branch, cwd):
-        ref = f"refs/remotes/origin/{branch}"
-        options = ["-c", f"remote.origin.fetch=+refs/heads/{branch}:{ref}"]
+    no such record: git is told where to write it for this push. As nothing else
+    refreshes it, a push it refuses still goes through when it only adds commits."""
+    pushed = ["-u", "origin", branch]
+    if _fetches(branch, cwd):
+        run(["push", "--force-with-lease", *pushed], cwd)
+        return
+    ref = f"refs/remotes/origin/{branch}"
+    refspec = f"+refs/heads/{branch}:{ref}"
+    options = ["-c", f"remote.origin.fetch={refspec}"]
+    refused = None
+    for lease in ([["--force-with-lease"]] if known(ref, cwd) else []) + [[]]:
         try:
-            resolve(ref, cwd)
-        except GitError:
-            lease = []
-    run([*options, "push", *lease, "-u", "origin", branch], cwd)
+            run([*options, "push", *lease, *pushed], cwd)
+            return
+        except GitError as error:
+            refused = refused or error
+            if "[rejected]" not in str(error):
+                raise
+    raise GitError(
+        f"{refused}\nthis clone does not follow {branch}: once it has all of origin's "
+        f"commits, `git fetch origin {shlex.quote(refspec)}` lets a rewritten history "
+        f"through"
+    )
 
 
 def _fetches(branch: str, cwd: Path) -> bool:
