@@ -36,8 +36,8 @@ that blocks.
    another language than the repository's, add `--lang LANG`, the code of the
    repository's, here and in step 6.
 5. Write what is known, and nothing invented, one temporary file outside the checkout a section; leave out
-   `readiness` and the sections with nothing to say. `acceptance` holds one criterion a
-   line, "When …, then …", checkable, and nothing else. What is open goes to
+   `readiness` and the sections with nothing to say. `acceptance`, when the template
+   has it, holds one criterion a line, "When …, then …", checkable, and nothing else. What is open goes to
    `questions`, or to `context` in a bug, with the recommended answer. An open issue it
    needs first, as its text or the code shows: `--blocked-by OTHER` in step 6, and tell
    the user which.

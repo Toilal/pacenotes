@@ -1,5 +1,6 @@
 """What pacenotes does by default, set in up to three YAML files, from the most general
-to the closest: the closest wins, key by key. The gates are not in it."""
+to the closest: the closest wins, key by key. Which gates a repository has is in its own
+file alone; no key opens a gate it kept."""
 
 from __future__ import annotations
 
@@ -9,9 +10,12 @@ import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pacenotes.locales import languages
+
+if TYPE_CHECKING:
+    from pacenotes.host import Host
 
 LEVELS = ("low", "medium", "high", "xhigh", "max")
 LEVELS_ALLOWED = ", ".join(LEVELS)
@@ -26,6 +30,10 @@ MODEL_ALLOWED = (
 METHODS = ("auto", "squash", "rebase", "merge")
 WORKTREE = ("ask", "remove", "keep")
 HOSTS = ("github", "gitlab", "files")
+FULL, NATIVE, NONE = "full", "native", "none"
+REVIEW_MODES = (FULL, NATIVE, NONE)
+ACCEPTANCE, REVIEW_MODE = "acceptance", "review.mode"
+TURNED_OFF = "turned off by the configuration"
 REPO_FILE = Path(".pacenotes") / "config.yaml"
 DEFAULT = "default"
 
@@ -43,6 +51,12 @@ class Key:
     personal: bool = False
     repo_values: tuple[Any, ...] = ()
     """Values only the repository's file gives: they change where its issues are."""
+    of_repository: bool = False
+    """Whether only the repository's file gives it, whatever the value: the team's
+    rule, not one person's."""
+
+    def refused_to_a_person(self, value: Any) -> bool:
+        return value is not None and (self.of_repository or value in self.repo_values)
 
 
 def _one_of(*values: Any) -> Callable[[Any], bool]:
@@ -93,6 +107,14 @@ def _levels(name: str, default: Callable[[str], str]) -> list[Key]:
 
 
 KEYS: tuple[Key, ...] = (
+    Key(ACCEPTANCE, True, "true, false", _one_of(True, False), of_repository=True),
+    Key(
+        REVIEW_MODE,
+        FULL,
+        ", ".join(REVIEW_MODES),
+        _one_of(*REVIEW_MODES),
+        of_repository=True,
+    ),
     *_levels("review.native.first", lambda s: "medium" if s in LIGHT else "high"),
     *_levels("review.native.next", lambda s: "medium"),
     *_models("review.native.model"),
@@ -192,13 +214,20 @@ def _read(path: Path, shown: str) -> dict[str, Any] | None:
         raise _unreadable(shown, error) from None
     if not stat.S_ISREG(mode):
         raise ConfigError(f"{shown} is not a file")
+    try:
+        return _parse(path.read_text(encoding="utf-8"), shown)
+    except OSError as error:
+        raise _unreadable(shown, error) from None
+    except UnicodeDecodeError as error:
+        raise ConfigError(f"{shown} is not valid YAML: {error}") from None
+
+
+def _parse(text: str, shown: str) -> dict[str, Any]:
     from ruamel.yaml import YAML
 
     yaml = YAML(typ="safe", pure=True)
     try:
-        data = yaml.load(path.read_text(encoding="utf-8"))
-    except OSError as error:
-        raise _unreadable(shown, error) from None
+        data = yaml.load(text)
     except Exception as error:
         # ruamel's constructors raise ValueError, KeyError or RecursionError, not
         # only YAMLError, on some text they cannot build.
@@ -260,23 +289,50 @@ def load(root: Path | None) -> Config:
         data = _read(path, shown)
         if data is None:
             continue
-        for name, value in _leaves(data, shown, config.warnings):
-            key = BY_NAME[name]
-            _check(key, value, shown)
-            if value in key.repo_values and not of_repo:
-                raise ConfigError(
-                    f"{shown}: {key.name}: {value} is the repository's to choose: "
-                    f"set it in its {REPO_FILE.as_posix()}"
-                )
-            if key.personal and of_repo:
-                config.ignored[name] = shown
-            elif value is None:
-                config.values.pop(name, None)
-                config.sources.pop(name, None)
-            else:
-                config.values[name] = value
-                config.sources[name] = shown
+        _merge(config, data, shown, of_repo)
     return config
+
+
+def _merge(config: Config, data: dict[str, Any], shown: str, of_repo: bool) -> None:
+    for name, value in _leaves(data, shown, config.warnings):
+        key = BY_NAME[name]
+        _check(key, value, shown)
+        if key.refused_to_a_person(value) and not of_repo:
+            raise ConfigError(
+                f"{shown}: {key.name}: {_written(value)} is the repository's to "
+                f"choose: set it in its {REPO_FILE.as_posix()}"
+            )
+        if key.personal and of_repo:
+            config.ignored[name] = shown
+        elif value is None:
+            config.values.pop(name, None)
+            config.sources.pop(name, None)
+        else:
+            config.values[name] = value
+            config.sources[name] = shown
+
+
+def _written(value: Any) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def at_branch(host: Host, branch: str) -> tuple[Config, str]:
+    """What the repository's file alone says on that branch, as the host has it, for a
+    rule no other branch may change. With why when it cannot be read or is not valid:
+    every key is then at its default."""
+    from pacenotes.host import HostError
+
+    shown = f"{REPO_FILE.as_posix()} of {branch}"
+    config = Config()
+    try:
+        text = host.file(REPO_FILE.as_posix(), branch)
+        if text is not None:
+            _merge(config, _parse(text, shown), shown, True)
+    except HostError as error:
+        return Config(), f"{shown} cannot be read: {error}"
+    except ConfigError as error:
+        return Config(), str(error)
+    return config, ""
 
 
 _loaded: dict[Path | None, Config] = {}

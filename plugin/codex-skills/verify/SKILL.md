@@ -25,7 +25,8 @@ answers and ask only about a decision that blocks.
 Run in the worktree of the issue's branch.
 
 `pacenotes ac <N>` lists the criteria and where each stands; lines it reports out of
-format: `pacenotes ac <N> --format`. For each one pending:
+format: `pacenotes ac <N> --format`. When it says that acceptance is turned off by the
+configuration, there is nothing to prove: say so, and stop. For each one pending:
 
 - **The branch proves it**, by a test that fails without the change, a command and its
   output, or a check run:

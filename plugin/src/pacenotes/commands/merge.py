@@ -7,7 +7,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from pacenotes import git, review_place
+from pacenotes import config, git, review_place
 from pacenotes.acceptance import (
     PENDING,
     AcceptanceError,
@@ -23,7 +23,7 @@ from pacenotes.acceptance import (
 from pacenotes.commands import prototype
 from pacenotes.commands.pr import pull_request
 from pacenotes.commands.set import relabel
-from pacenotes.config import for_checkout
+from pacenotes.config import ACCEPTANCE, NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.description import closes, commit_message
 from pacenotes.host import (
     CHANGE_REQUESTS,
@@ -37,7 +37,7 @@ from pacenotes.host import (
     need,
 )
 from pacenotes.issues import Issue
-from pacenotes.review import ReviewError, verdict
+from pacenotes.review import Review, ReviewError, verdict
 from pacenotes.templates import Inherits, blank_description
 
 METHODS = ("squash", "rebase", "merge")
@@ -119,9 +119,42 @@ def _others(host: Host, number: int, pr: ChangeRequest) -> list[Issue]:
     return [host.issue(n) for n in review_place.issues(number, pr)[1:]]
 
 
-def _accepted(issues: list[Issue], *, forced: bool) -> None:
+def _reviewed(
+    issue: Issue, pr: ChangeRequest, repo: str | None, mode: str
+) -> tuple[Review, str]:
+    """The review of the change request in that mode, and where it stands. Turned off,
+    one that cannot be read holds nothing either."""
+    try:
+        review = review_place.load(issue, pr, repo)
+    except ReviewError as error:
+        if mode != NONE:
+            raise
+        review = Review(mode=mode)
+        return review, f"{verdict(review)} The one it has cannot be read: {error}"
+    review.mode = mode
+    return review, verdict(review)
+
+
+def _reviewing(number: int, review: Review, pr: ChangeRequest) -> str:
+    """What lets the merge through, for a review that holds it."""
+    if review.lacks_reviewer() and not (review.open() or review.opened):
+        return (
+            f"`pacenotes review {number} brief FILE --commit START...SHA` opens a pass "
+            f"with one, whatever {REVIEW_MODE} says on {pr.head}"
+        )
+    return f"pacenotes review {number}, run on its branch {pr.head}"
+
+
+def _accepted(issues: list[Issue], *, forced: bool, needed: bool = True) -> None:
     """Refuses, unless forced, while one of the issues has a criterion that holds the
-    merge, naming each; else says where the criteria of each stand."""
+    merge, naming each; else says where the criteria of each stand. Not `needed`, none
+    holds it."""
+    if not needed:
+        for issue in issues:
+            _, criteria, _ = of_issue(issue.body)
+            stand = f" ({summary(criteria)})" if criteria else ""
+            print(f"#{issue.number} acceptance: {TURNED_OFF}{stand}")
+        return
     holding: list[str] = []
     for issue in issues:
         present, criteria, malformed = of_issue(issue.body)
@@ -274,19 +307,27 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"{host.words.of(number)} does not close #{args.number}: "
             f"`pacenotes pr {args.number}` adds `Closes #{args.number}`"
         )
-    reviewed = review_place.load(issue, pr, args.repo)
+    target, unread = config.at_branch(host, base)
+    if unread:
+        print(f"every gate is kept: {unread}")
+    mode = str(target.get(REVIEW_MODE))
+    reviewed, stands = _reviewed(issue, pr, args.repo, mode)
     unclean = reviewed.blocking()
     if unclean and state != MERGED and not args.force:
         raise ReviewError(
             f"#{args.number} is not reviewed clean: {unclean}, "
             f"on {host.words.of(number)} "
-            f"(pacenotes review {args.number}, run on its branch {head}; --force to "
+            f"({_reviewing(args.number, reviewed, pr)}; --force to "
             f"merge anyway)"
         )
-    print(f"#{args.number} review: {verdict(reviewed).replace('**', '')}")
+    print(f"#{args.number} review: {stands.replace('**', '')}")
     closing = [issue, *_others(host, args.number, pr)]
     gated = [issue, *(other for other in closing[1:] if other.state != "closed")]
-    _accepted(gated, forced=args.force or state == MERGED)
+    _accepted(
+        gated,
+        forced=args.force or state == MERGED,
+        needed=bool(target.get(ACCEPTANCE)),
+    )
     settings = host.settings()
     source = None
     if state != MERGED:

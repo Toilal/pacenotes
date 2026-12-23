@@ -293,6 +293,11 @@ class Host(Protocol):
 
     def has_commit(self, sha: str) -> bool: ...
 
+    def file(self, path: str, branch: str) -> str | None:
+        """A file of the repository as that branch of it has it, None when it has none
+        there; HostError when it cannot be read."""
+        ...
+
     def settings(self) -> Settings: ...
 
     def change_requests(

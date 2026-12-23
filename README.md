@@ -47,6 +47,10 @@ lines, in your language: what is still running, what comes next, and what it wai
 from you ([docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md)
 turns them off).
 
+A small project can do with less: its configuration can turn acceptance criteria off, and
+lighten the review or turn it off, for the whole team
+([the gates](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md#the-gates)).
+
 ## Install
 
 From Claude Code:

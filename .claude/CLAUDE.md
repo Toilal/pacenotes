@@ -94,7 +94,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `sections.py` — an issue body cut at its anchors: a section read or replaced
       alone.
     - `config.py` — the configuration: up to three YAML files merged key by key, each
-      value checked; `config.schema.json` its schema (`docs/configuration.md`).
+      value checked; `config.schema.json` its schema (`docs/configuration.md`). A key
+      `of_repository` is only the repository's file's to give; `at_branch` reads that
+      file on another branch through the host, as `merge` does for the gates.
     - `models.py` — the model a step runs on, for the assistant running the CLI
       (`--assistant`): Claude Code's aliases; Codex's families, the newest model of each
       `codex debug models` lists, and their equivalents for Claude Code's aliases; the
@@ -114,7 +116,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `proof.py` — a proof as its host shows it: the emoji of its kind, its tests as
       links, and back to what was given.
     - `review.py` — a branch's review: its passes, its findings and how each was
-      settled, what the loop does next.
+      settled, what the loop does next, in the mode the repository chose.
     - `review_comment.py` — that review as one comment, with its state:
       `review_comment.md` is its layout, the locales' `review` its words.
     - `review_place.py` — where that comment is: the pull request that closes the

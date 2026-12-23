@@ -38,6 +38,8 @@ review your own fixes, nor grade, translate, reword, filter or drop a finding.
 `pacenotes review <N>` keeps the loop in one comment of the issue's pull request, and ends
 with `next:`, what to do now. Follow it until the review is clean; commit before each
 pass. The first pass finds the defects of the branch; the later ones only check its fixes.
+When it says that the review is turned off by the configuration, there is none to make:
+say so, never that the branch is reviewed, and stop.
 
 **Before the first pass**, check the description. `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
 the sections they make wrong or incomplete, and only those:
@@ -60,6 +62,9 @@ neither the proofs, the findings nor the test results.
   3. That agent records its answer itself, with the command its task ends with: never
      copy, read nor complete it. Then `pacenotes review <N>`. Still under way: ask the
      agent to go on (`SendMessage`), or give the task to a fresh one.
+- **A pass with no reviewer**, when `next:` gives `native FILE` where it would give
+  `brief FILE`: the native review as in 1, then that command, which grades its findings
+  and records the pass. It replaces 2 and 3: launch no reviewer.
 - **Settle** each finding:
   - Critical or major, before its commit: write in one sentence the rule the code must
     follow, from the cause and not from the finding's scenario; list every case it has

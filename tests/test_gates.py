@@ -1,0 +1,690 @@
+"""The gates a repository turns off in its configuration, `acceptance` and
+`review.mode`: what each command says and asks for then, and where the merge reads
+them."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes import config
+from pacenotes.cli import main
+from pacenotes.commands import setup
+from pacenotes.host import Inheritance
+from pacenotes.review import AGAIN, CAP, CLEAN, OFF, SETTLE, Review, ReviewError
+from pacenotes.review_comment import of_comment, render
+from pacenotes.sections import parse
+from pacenotes.templates import GITHUB_LAYOUT, Inherits, languages
+from pacenotes.templates import render as template
+
+from .conftest import FakeGh, FakeGit, on_base
+from .test_flow import (
+    ACCEPTED,
+    NO_ACCEPTANCE,
+    PENDING,
+    _closing_both,
+    _issue,
+    _merge_world,
+)
+from .test_review import (
+    ADDRESSES,
+    BASE,
+    BUG,
+    FIX,
+    HEAD,
+    NEXT,
+    NIT,
+    _comment,
+    _reviewed,
+    _world,
+)
+
+NO_CRITERIA = "acceptance: false\n"
+NO_REVIEW = "review: {mode: none}\n"
+NATIVE_ALONE = "review: {mode: native}\n"
+FOUND = [
+    {"severity": "important", "file": "a.py", "line": 3, "summary": "Skips one."},
+    {"severity": "pre_existing", "file": "b.py", "line": "4-6", "summary": "Leaks."},
+    {"severity": "nit", "summary": "Odd name.", "short_summary": "Name"},
+    {"summary": "No severity told.", "failure_scenario": "Empty list."},
+]
+
+
+@pytest.fixture
+def checkout(tmp_path: Path) -> Path:
+    (tmp_path / ".git").mkdir()
+    return tmp_path
+
+
+def _configured(root: Path, text: str) -> None:
+    path = root / config.REPO_FILE
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    config._loaded.clear()
+
+
+def _alone(*passes: Any, mode: str = "native", fixed: bool = False) -> Review:
+    """A review of native passes, each finding of all but the last fixed."""
+    review = Review(mode=mode)
+    for at, found in enumerate(passes):
+        review.record_native(HEAD, BASE, BASE, "2026-12-10 10:00", found)
+        if at < len(passes) - 1 or fixed:
+            for index, finding in enumerate(review.open()):
+                review.fix(finding.id, f"{at}{index}" + "c" * 38, test="t::a")
+    return review
+
+
+def _merged(fake_gh: FakeGh) -> bool:
+    return any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
+
+
+def _issue_is(fake_gh: FakeGh, body: str, *comments: Any) -> None:
+    returns = {"body": body, "state": "OPEN", "comments": list(comments)}
+    fake_gh.on("issue", "view", returns=returns)
+    fake_gh.on("pr", "merge", fails="reached the host")
+
+
+# the templates
+
+
+@pytest.mark.parametrize("kind", ["feature", "bug", "tech"])
+@pytest.mark.parametrize("lang", languages())
+def test_without_acceptance_a_template_has_neither_its_section_nor_its_box(
+    kind: str, lang: str
+) -> None:
+    whole, without = template(kind, lang), template(kind, lang, accepting=False)
+
+    assert "pacenotes:section acceptance" in whole
+    assert "acceptance" not in without.replace("acceptance criteria", "")
+    left = [s.id for s in parse(whole)[1] if s.id != "acceptance"]
+    assert [s.id for s in parse(without)[1]] == left
+
+
+def test_template_and_new_write_from_it(
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _configured(checkout, NO_CRITERIA)
+    fake_gh.on("label", "list", returns=[])
+    fake_gh.on("issue", "create", returns="https://github.com/o/r/issues/7\n")
+
+    assert main(["template", "feature"]) == 0
+    body = capsys.readouterr().out
+    assert main(["new", "feature", "--title", "Trips"]) == 0
+
+    assert "pacenotes:check specs" in body
+    assert "pacenotes:section acceptance" not in body
+    assert "pacenotes:check acceptance" not in body
+    assert fake_gh.body_files == [body]
+
+
+def test_a_template_of_the_repositorys_own_keeps_its_section(
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _configured(checkout, NO_CRITERIA)
+    own = checkout / GITHUB_LAYOUT.issues / "feature.md"
+    own.parent.mkdir(parents=True)
+    own.write_text(template("feature").replace("### 🧩 Context", "### Why"))
+
+    assert main(["template", "feature"]) == 0
+
+    assert "pacenotes:check acceptance" in capsys.readouterr().out
+
+
+def _set_up(root: Path) -> None:
+    setup._templates(
+        root,
+        "en",
+        GITHUB_LAYOUT,
+        apply=True,
+        force=False,
+        commit=False,
+        inherits=Inherits(Inheritance),
+        gitignore=False,
+    )
+
+
+@pytest.mark.parametrize("change", [("", ""), ("### 🧩 Context", "### Why")])
+def test_setup_leaves_the_templates_installed_and_says_their_section_holds_nothing(
+    checkout: Path,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    change: tuple[str, str],
+) -> None:
+    folder = checkout / GITHUB_LAYOUT.issues
+    folder.mkdir(parents=True)
+    installed = template("bug").replace(*change)
+    (folder / "bug.md").write_text(installed, encoding="utf-8")
+    fake_git.on("status")
+    fake_git.on("ls-files")
+    _configured(checkout, NO_CRITERIA)
+
+    _set_up(checkout)
+
+    out = capsys.readouterr().out
+    assert (folder / "bug.md").read_text(encoding="utf-8") == installed
+    written = (folder / "feature.md").read_text(encoding="utf-8")
+    assert written == template("feature", accepting=False)
+    assert (
+        "Acceptance is turned off by the configuration: the acceptance section of "
+        "bug.md holds nothing, left as it is\n"
+    ) in out
+    if not change[0]:
+        assert "= .github/ISSUE_TEMPLATE/bug.md\n" in out
+
+
+# ready and what comes next
+
+
+@pytest.mark.parametrize("body", [NO_ACCEPTANCE, PENDING, "On no template."])
+def test_an_issue_goes_ready_without_criteria_and_unsealed(
+    checkout: Path, fake_gh: FakeGh, body: str
+) -> None:
+    ready = body.replace("- [ ] <!-- pacenotes:check", "- [x] <!-- pacenotes:check")
+    fake_gh.on("issue", "view", returns=_issue("status:refine", body=ready))
+    fake_gh.on("issue", "edit")
+
+    if body != PENDING:
+        assert main(["set", "7", "--status", "ready"]) == 1
+    _configured(checkout, NO_CRITERIA)
+    assert main(["set", "7", "--status", "ready"]) == 0
+
+    assert fake_gh.body_files == []
+
+
+def test_a_box_of_the_issue_is_still_ticked(checkout: Path, fake_gh: FakeGh) -> None:
+    _configured(checkout, NO_CRITERIA)
+    fake_gh.on("issue", "view", returns=_issue("status:refine", body=PENDING))
+
+    assert main(["set", "7", "--status", "ready"]) == 1
+
+
+def _shown(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    body: str,
+    *comments: Any,
+    built: bool = True,
+) -> tuple[str, dict[str, Any]]:
+    _world(fake_gh, fake_git, *comments, body=body)
+    view = fake_gh.answers["issue", "view"]
+    view.update(number=7, title="Trips", state="OPEN")
+    view["labels"] = [{"name": "status:doing"}]
+    if not built:
+        view["closedByPullRequestsReferences"] = []
+        fake_gh.on("pr", "list", returns=[])
+    capsys.readouterr()
+    assert main(["show", "7"]) == 0
+    text = capsys.readouterr().out
+    assert main(["show", "7", "--json"]) == 0
+    return text, json.loads(capsys.readouterr().out)["next"]
+
+
+@pytest.mark.parametrize("body", [NO_ACCEPTANCE, PENDING])
+def test_next_never_names_verify_without_acceptance(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    body: str,
+) -> None:
+    _configured(checkout, NO_CRITERIA)
+
+    text, step = _shown(fake_gh, fake_git, capsys, body, _comment(_reviewed([])))
+
+    assert step["skill"] == "merge"
+    assert "\nacceptance turned off by the configuration" in text
+    if body == PENDING:
+        assert "(acceptance 0/1 verified, pending: AC-1)" in text
+        assert "AC-1 [pending] When a, then b." in text
+    assert "and accepted" not in text
+
+
+@pytest.mark.parametrize(
+    ("built", "body", "skill"),
+    [
+        (False, ACCEPTED, "implement"),
+        (True, PENDING, "verify"),
+        (True, ACCEPTED, "merge"),
+    ],
+)
+def test_next_never_names_review_without_one(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    built: bool,
+    body: str,
+    skill: str,
+) -> None:
+    _configured(checkout, NO_REVIEW)
+    comments = [_comment(_alone(FOUND))] if built else []
+
+    text, step = _shown(fake_gh, fake_git, capsys, body, *comments, built=built)
+
+    assert step["skill"] == skill
+    assert "review: Turned off by the configuration" in text
+    assert ("4 findings open: F1 F2 F3 F4" in text) == built
+    assert "clean" not in text.lower()
+
+
+def test_a_review_that_cannot_be_read_holds_nothing_once_turned_off(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    damaged = {**_comment(_alone([])), "body": "<!-- pacenotes:review -->\nlost"}
+    _configured(checkout, NO_REVIEW)
+
+    text, step = _shown(fake_gh, fake_git, capsys, ACCEPTED, damaged)
+    assert step["skill"] == "merge"
+    assert "review: Turned off by the configuration.\n" in text
+
+    _merge_world(fake_gh, fake_git)
+    on_base(fake_gh, NO_REVIEW)
+    _issue_is(fake_gh, ACCEPTED, damaged)
+    assert main(["merge", "7"]) == 1
+    assert _merged(fake_gh)
+    on_base(fake_gh)
+    fake_gh.calls.clear()
+    assert main(["merge", "7"]) == 1
+    assert not _merged(fake_gh)
+
+
+def test_ac_shows_the_criteria_and_says_they_hold_nothing(
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _configured(checkout, NO_CRITERIA)
+    fake_gh.on("issue", "view", returns=_issue(body=PENDING))
+
+    assert main(["ac", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "acceptance is turned off by the configuration: they hold nothing" in out
+    assert "AC-1  pending" in out
+    assert main(["ac", "7", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["blocking"] == ""
+
+    fake_gh.on("issue", "view", returns=_issue(body=NO_ACCEPTANCE))
+    assert main(["ac", "7"]) == 0
+    out = capsys.readouterr().out
+    assert out == "#7: no criteria, acceptance is turned off by the configuration\n"
+
+
+# the merge
+
+
+@pytest.mark.parametrize("body", [NO_ACCEPTANCE, PENDING])
+def test_merge_waits_for_no_criteria_once_the_target_branch_turned_them_off(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], body: str
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    _issue_is(fake_gh, body)
+    assert main(["merge", "7"]) == 1
+    assert "#7 is not accepted" in capsys.readouterr().err
+    assert not _merged(fake_gh)
+
+    on_base(fake_gh, NO_CRITERIA)
+    assert main(["merge", "7"]) == 1
+
+    said = capsys.readouterr()
+    assert "reached the host" in said.err
+    assert "#7 acceptance: turned off by the configuration" in said.out
+    assert ("0/1 verified, pending: AC-1" in said.out) == (body == PENDING)
+
+
+def test_merge_says_so_for_each_issue_the_pull_request_closes(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _closing_both(fake_gh, fake_git)
+    _issue_is(fake_gh, PENDING)
+    on_base(fake_gh, NO_CRITERIA)
+
+    assert main(["merge", "7"]) == 1
+
+    out = capsys.readouterr().out
+    for number in (7, 8):
+        assert f"#{number} acceptance: turned off by the configuration" in out
+    assert _merged(fake_gh)
+
+
+@pytest.mark.parametrize("found", [None, FOUND], ids=["no review", "findings open"])
+def test_merge_waits_for_no_review_once_the_target_branch_turned_it_off(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str], found: Any
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    comments = [] if found is None else [_comment(_alone(found))]
+    _issue_is(fake_gh, ACCEPTED, *comments)
+    on_base(fake_gh, NO_REVIEW)
+
+    assert main(["merge", "7"]) == 1
+
+    assert _merged(fake_gh)
+    out = capsys.readouterr().out
+    still = ", 4 findings open: F1 F2 F3 F4" if found else ""
+    assert f"#7 review: Turned off by the configuration{still}.\n" in out
+    assert "clean" not in out.lower()
+
+
+def test_a_branch_never_turns_off_its_own_gates(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(checkout, NO_CRITERIA + NO_REVIEW)
+    _merge_world(fake_gh, fake_git)
+    _issue_is(fake_gh, PENDING)
+    assert main(["merge", "7"]) == 1
+    assert "#7 is not accepted: AC-1 pending" in capsys.readouterr().err
+
+    _issue_is(fake_gh, ACCEPTED, _comment(_alone([BUG])))
+    assert main(["merge", "7"]) == 1
+
+    assert "#7 is not reviewed clean: F1 open" in capsys.readouterr().err
+    assert not _merged(fake_gh)
+
+
+def test_a_branch_never_does_without_the_reviewer_its_target_asks_for(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(checkout, NATIVE_ALONE)
+    _merge_world(fake_gh, fake_git)
+    _issue_is(fake_gh, ACCEPTED, _comment(_alone([])))
+
+    assert main(["merge", "7"]) == 1
+    err = capsys.readouterr().err
+    assert "pass 1 had no reviewer after the native review" in err
+    assert "`pacenotes review 7 brief FILE --commit START...SHA`" in err
+    assert not _merged(fake_gh)
+
+    on_base(fake_gh, NATIVE_ALONE)
+    assert main(["merge", "7"]) == 1
+    assert _merged(fake_gh)
+
+
+@pytest.mark.parametrize(
+    ("given", "why"),
+    [
+        ({"fails": "gh: Server Error (HTTP 500)"}, "cannot be read: gh: Server Error"),
+        ({"text": "acceptance: [false\n"}, "is not valid YAML"),
+        ({"text": NO_CRITERIA + "review: {mode: off}\n"}, "'off' is not allowed"),
+        ({"text": "- acceptance\n"}, "must be a mapping of keys"),
+    ],
+)
+def test_merge_keeps_every_gate_when_the_targets_configuration_is_of_no_use(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    given: dict[str, str],
+    why: str,
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    on_base(fake_gh, **given)  # type: ignore[arg-type]
+    _issue_is(fake_gh, PENDING)
+
+    assert main(["merge", "7"]) == 1
+
+    said = capsys.readouterr()
+    assert "every gate is kept: .pacenotes/config.yaml of develop" in said.out
+    assert why in said.out
+    assert "#7 is not accepted" in said.err
+    _issue_is(fake_gh, ACCEPTED, _comment(_alone([BUG])))
+    assert main(["merge", "7"]) == 1
+    assert "F1 open" in capsys.readouterr().err
+    assert not _merged(fake_gh)
+
+
+def test_merge_says_nothing_of_a_target_branch_without_configuration(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    _issue_is(fake_gh, ACCEPTED)
+
+    assert main(["merge", "7"]) == 1
+
+    assert capsys.readouterr().out == (
+        "#7 review: Not reviewed yet.\n#7 acceptance 1/1 verified\n"
+    )
+
+
+def test_merge_with_a_personal_file_that_turns_a_gate_off_stops(
+    tmp_path: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    _issue_is(fake_gh, ACCEPTED)
+    personal = tmp_path / "home" / ".pacenotes" / "config.yaml"
+    personal.parent.mkdir(parents=True)
+    personal.write_text(NO_REVIEW, encoding="utf-8")
+
+    assert main(["merge", "7"]) == 1
+
+    assert "set it in its .pacenotes/config.yaml" in capsys.readouterr().err
+    assert not _merged(fake_gh)
+
+
+# the native review alone
+
+
+def test_a_native_finding_is_graded_from_its_severity() -> None:
+    graded = _alone(FOUND).findings
+
+    assert [(f.criticality, f.pre_existing, f.title, f.line) for f in graded] == [
+        ("major", False, "Skips one.", 3),
+        ("major", True, "Leaks.", None),
+        ("minor", False, "Name", None),
+        ("major", False, "No severity told.", None),
+    ]
+    assert graded[3].scenario == "Empty list."
+
+
+@pytest.mark.parametrize("severity", ["blocker", "critical", "IMPORTANT", None])
+def test_a_severity_not_known_passes_as_major(severity: Any) -> None:
+    [found] = _alone([{"summary": "x", "severity": severity}]).findings
+
+    assert (found.criticality, found.blocks) == ("major", True)
+
+
+def test_native_findings_out_of_shape_record_no_pass() -> None:
+    review = Review(mode="native")
+
+    for wrong in ({}, [{"severity": "nit"}], ["x"]):
+        with pytest.raises(ReviewError):
+            review.record_native(HEAD, BASE, BASE, "now", wrong)
+    assert review.passes == []
+
+
+def test_the_loop_of_the_native_review_alone() -> None:
+    review = _alone([BUG, {"severity": "nit", "summary": "Name."}])
+    assert review.next_step() == SETTLE
+    with pytest.raises(ReviewError, match="settle F1 F2"):
+        review.record_native(NEXT, BASE, HEAD, "now", [])
+    review.fix("F1", FIX, test="t::a")
+    review.settle(["F2"], "skipped")
+    assert review.next_step() == AGAIN
+    assert review.blocking() == "F1 fixed, not reviewed again"
+
+    again = review.record_native(NEXT, BASE, HEAD, "now", [{"summary": "Worse."}])
+
+    assert again.checked == {"F1": None}
+    assert again.reported == ["F3"]
+    assert review.blocking() == "F3 open"
+    review.settle(["F3"], "dismissed", note="ruled out")
+    assert (review.next_step(), review.blocking()) == (CLEAN, "")
+
+
+def test_the_native_review_alone_stops_at_the_last_pass() -> None:
+    review = _alone([BUG], [BUG], fixed=True)
+    review.max_passes = 2
+
+    assert review.next_step() == CAP
+    with pytest.raises(ReviewError, match="--extra"):
+        review.record_native(NEXT, BASE, HEAD, "now", [])
+    review.record_native(NEXT, BASE, HEAD, "now", [], extra=True)
+    assert review.next_step() == CLEAN
+
+
+def test_a_reviewer_is_asked_for_after_passes_without_one() -> None:
+    review = _alone([], mode="full")
+
+    assert review.next_step() == AGAIN
+    review.max_passes = 1
+    assert review.next_step() == CAP
+    review.record(HEAD, BASE, "now", [])
+    assert (review.next_step(), review.blocking()) == (CLEAN, "")
+
+
+def test_a_pass_with_a_reviewer_is_kept_as_every_version_reads_it() -> None:
+    review = _alone([])
+    review.record(HEAD, BASE, "now", [])
+
+    alone, reviewed = review.to_json()["passes"]
+
+    assert alone["alone"] is True
+    assert "alone" not in reviewed
+    read = of_comment(render(review, ADDRESSES))
+    assert [p.alone for p in read.passes] == [True, False]
+
+
+@pytest.mark.parametrize("lang", languages())
+def test_the_comment_says_which_review_a_repository_does_without(lang: str) -> None:
+    from pacenotes.templates import locale
+
+    words = locale(lang)["review"]
+    review = _alone([BUG])
+    [panel] = [x for x in render(review, ADDRESSES, lang).splitlines() if "🔁" in x]
+    assert words["native"] in panel
+    assert words["fresh"] not in panel
+
+    review.mode = "none"
+    body = render(review, ADDRESSES, lang)
+
+    assert review.next_step() == OFF
+    assert f"> [!NOTE]\n> **{words['off']}** ·" in body
+    assert words["clean"] not in body.split("<details", 1)[0]
+
+
+def test_review_asks_for_the_native_review_alone_and_records_it(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(checkout, NATIVE_ALONE)
+    _world(fake_gh, fake_git)
+    fake_git.on("show", fails="not there")
+    native = checkout / "native.json"
+    native.write_text(json.dumps(FOUND), encoding="utf-8")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    record = f"review 7 native FILE --commit {BASE}...{HEAD}`"
+    options = "--include-nits --include-pre-existing"
+    assert f'args "high {options} {BASE}...{HEAD}"' in out
+    assert record in out
+    assert "fresh context" not in out
+    assert "brief" not in out
+
+    at = ["--commit", f"{BASE}...{HEAD}"]
+    assert main(["review", "7", "native", str(native), *at]) == 0
+    out = capsys.readouterr().out
+    assert "next: F1 (major): fix F1 --test TEST" in out
+    posted = of_comment(fake_gh.body_files[0])
+    assert posted.passes[0].alone
+    assert posted.passes[0].native == 4
+    assert [f.id for f in posted.findings] == ["F1", "F2", "F3", "F4"]
+
+
+@pytest.mark.parametrize("alone", [True, False])
+def test_the_next_native_pass_reads_the_fixes_alone(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    alone: bool,
+) -> None:
+    _configured(checkout, NATIVE_ALONE if alone else "review: {mode: full}\n")
+    review = _alone([BUG], fixed=True)
+    review.passes[0].head = FIX
+    _world(fake_gh, fake_git, _comment(review))
+
+    assert main(["review", "7"]) == 0
+
+    out = capsys.readouterr().out
+    if alone:
+        assert f'args "medium {FIX}...{HEAD}"' in out
+        assert f"native FILE --commit {FIX}...{HEAD}" in out
+    else:
+        assert f"--include-nits --include-pre-existing {BASE}...{HEAD}" in out
+        assert f"brief FILE --commit {BASE}...{HEAD}" in out
+
+
+@pytest.mark.parametrize("text", ["", NO_REVIEW])
+def test_a_native_pass_is_recorded_only_where_the_repository_says_so(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    text: str,
+) -> None:
+    _configured(checkout, text)
+    _world(fake_gh, fake_git)
+    native = checkout / "native.json"
+    native.write_text("[]", encoding="utf-8")
+
+    at = ["--commit", f"{BASE}...{HEAD}"]
+    assert main(["review", "7", "native", str(native), *at]) == 1
+
+    assert "review.mode is" in capsys.readouterr().err
+    assert fake_gh.body_files == []
+
+
+def test_a_pass_with_a_reviewer_reads_the_whole_branch_after_native_ones(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(checkout, NATIVE_ALONE)
+    review = _alone([])
+    review.passes[0].head = FIX
+    _world(fake_gh, fake_git, _comment(review))
+    native = checkout / "native.json"
+    native.write_text("[]", encoding="utf-8")
+    brief = ["review", "7", "brief", str(native), "--commit"]
+
+    assert main([*brief, f"{FIX}...{HEAD}"]) == 1
+    assert f"on `{BASE}...{HEAD}`" in capsys.readouterr().err
+    assert main([*brief, f"{BASE}...{HEAD}"]) == 0
+
+    task = capsys.readouterr().out
+    assert f"To review now: `git diff {BASE}...{HEAD}`" in task
+    assert "in what is to review now: correctness bugs it adds" in task
+
+
+def test_review_says_none_comes_next_once_turned_off(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(checkout, NO_REVIEW)
+    review = _alone([NIT])
+    _world(fake_gh, fake_git, _comment(review))
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "review: Turned off by the configuration, 1 finding open: F1." in out
+    assert "next: none, the review is turned off by the configuration" in out
+    assert main(["review", "7", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert (found["next"], found["blocking"]) == ("off", "")

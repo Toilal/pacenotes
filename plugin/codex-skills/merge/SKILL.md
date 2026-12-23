@@ -36,7 +36,8 @@ Run in the worktree of the issue's branch.
      since the criteria were sealed (the `pacenotes:verify` skill, on each issue it
      names), or the
      review is not clean (the `pacenotes:review` skill). `--force` is the user's call,
-     never yours.
+     never yours. It alone tells which of the two the branch the PR targets has turned
+     off, whatever this one says: report that one as turned off, never as passed.
    - It refuses a branch behind its base, as when another merge landed meanwhile: back
      to step 1, once. Refused again: stop, and say the base keeps moving.
    - A rule of the repository holds the PR: stop, and say which.

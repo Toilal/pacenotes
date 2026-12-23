@@ -467,6 +467,26 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="one more pass than the loop allows: the user's call",
     )
+    native = actions.add_parser(
+        "native",
+        parents=[late_repo],
+        help="record a pass of the native review alone, with review.mode native, "
+        "each finding graded from its severity",
+    )
+    native.add_argument(
+        "file", metavar="FILE", help="the native review's findings, a JSON list"
+    )
+    native.add_argument(
+        "--commit",
+        metavar="START...SHA",
+        required=True,
+        help="the range the native review read",
+    )
+    native.add_argument(
+        "--extra",
+        action="store_true",
+        help="one more pass than the loop allows: the user's call",
+    )
     fix = actions.add_parser(
         "fix", parents=[late_repo], help="a finding fixed, by a commit of its own"
     )

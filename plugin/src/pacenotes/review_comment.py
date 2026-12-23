@@ -19,6 +19,7 @@ from pacenotes.review import (
     CRITICALITIES,
     DISMISSED,
     FIXED,
+    OFF,
     OPEN,
     REVIEWING,
     SETTLE,
@@ -186,7 +187,7 @@ class _Comment:
         native, fresh = self.words["native"], self.words["fresh"]
         reviewer = native if first else fresh
         if done.native is not None:
-            reviewer = f"{native} + {fresh}"
+            reviewer = native if done.alone else f"{native} + {fresh}"
         checked = [
             self.fill("reopened", id=key, why=self._text(why, done.number))
             if why
@@ -240,6 +241,8 @@ class _Comment:
 
     def _verdict(self) -> str:
         step, words = self.review.next_step(), self.words
+        if step == OFF:
+            return words["off"]
         if step == REVIEWING:
             return f"{words['reviewing']}: {len(self.review.passes) + 1}"
         if step == CLEAN:
@@ -249,9 +252,9 @@ class _Comment:
             return f"{words['to_settle']}: {ids}"
         if step == AGAIN:
             ids = " ".join(f.id for f in self.review.to_verify())
-            return f"{words['again']}: {ids}"
+            return f"{words['again']}: {ids or words['fresh']}"
         ids = " ".join(f.id for f in self.review.unreviewed())
-        return f"{words['stopped']}: {ids}"
+        return f"{words['stopped']}: {ids or words['fresh']}"
 
     def text(self) -> str:
         review = self.review
@@ -262,6 +265,8 @@ class _Comment:
         box = "open"
         if review.next_step() == CLEAN:
             box = "clean"
+        elif review.next_step() == OFF:
+            box = "off"
         elif any(f.criticality == CRITICAL for f in open_):
             box = "danger"
         return self.fill(

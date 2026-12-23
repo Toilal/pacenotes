@@ -34,6 +34,10 @@ The `next:` line of `pacenotes show <N> --comments none` says where to start:
   all the way;
 - no skill: stop, and say why it gives.
 
+With the review turned off by the configuration, a pull request opened does not say that
+the work is finished: check its branch against the issue first, and go on with
+`implement` when some is left.
+
 Run each step <!-- assistant:claude -->with the `Skill` tool (`pacenotes:<name>`)<!-- /assistant:claude --><!-- assistant:codex -->by its skill, `pacenotes:<name>` (its `SKILL.md` in `<plugin>/codex-skills/<name>/`)<!-- /assistant:codex -->, with args `<N>`, plus
 `autonomy` when given. Its rules are in it, not here.
 
@@ -41,6 +45,9 @@ Run each step <!-- assistant:claude -->with the `Skill` tool (`pacenotes:<name>`
 2. `pacenotes:review`: the review and its fixes, until it is clean.
 3. `pacenotes:verify`: the proof of each acceptance criterion.
 4. `pacenotes:merge`: the checks, the merge, the cleanup.
+
+Leave out 2 when `show` says that the review is turned off by the configuration, 3 when
+it says so of the acceptance: the report says "turned off", never clean nor accepted.
 
 A step that fails or waits on the user stops the run: never skip it. The issue stays
 `status:doing`, to resume later.

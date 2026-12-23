@@ -7,10 +7,11 @@ from typing import Any
 from pacenotes import acceptance, comments, review_place, templates
 from pacenotes.commands.next import Holding
 from pacenotes.commands.set import _group
+from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import CHANGE_REQUESTS, Host, HostError
 from pacenotes.issues import Issue
 from pacenotes.links import unlinked
-from pacenotes.review import CLEAN, Review, ReviewError, verdict
+from pacenotes.review import CLEAN, OFF, Review, ReviewError, verdict
 from pacenotes.review_comment import MARKER, STATE
 from pacenotes.sections import (
     READINESS,
@@ -71,8 +72,11 @@ def _reviewed(
         url = pr.url if pr else ""
         review = review_place.load(item, pr, repo)
     except (HostError, ReviewError) as error:
+        off = Review(mode=str(for_checkout(repo).get(REVIEW_MODE)))
+        if isinstance(error, ReviewError) and off.mode == NONE:
+            return url, verdict(off).replace("**", ""), off
         return url, f"cannot be read, {error}", None
-    if not (pr or review.passes or review.opened):
+    if not (pr or review.passes or review.opened or review.mode == NONE):
         return "", "", review
     return url, verdict(review).replace("**", ""), review
 
@@ -84,8 +88,13 @@ def _next(
     held: str,
     waits: tuple[str, ...] = (),
     accepting: bool = True,
+    *,
+    accepted: str = "accepted",
+    built: bool = False,
 ) -> dict[str, str | None]:
-    """The skill to run now, from the first case that holds, and why."""
+    """The skill to run now, from the first case that holds, and why. `accepted`: what
+    the merge says of the criteria once they hold nothing. `built`: whether the issue
+    has its change request, all that tells of its work with the review turned off."""
     if state == "closed":
         return {"skill": None, "why": "nothing, the issue is closed"}
     if waits:
@@ -104,9 +113,12 @@ def _next(
         return {"skill": "implement", "why": "ready to build"}
     if review is None:
         return {"skill": None, "why": "cannot tell, the review cannot be read"}
-    if not (review.passes or review.opened):
+    off = review.next_step() == OFF
+    if off and not built:
+        return {"skill": "implement", "why": "not built yet"}
+    if not (off or review.passes or review.opened):
         return {"skill": "implement", "why": "not reviewed yet"}
-    if review.next_step() != CLEAN:
+    if not off and review.next_step() != CLEAN:
         left = review.open()
         if left and not any(f.blocks for f in left):
             why = f"{', '.join(f.id for f in left)} to settle"
@@ -115,7 +127,8 @@ def _next(
         return {"skill": "review", "why": why}
     if held:
         return {"skill": "verify", "why": held}
-    return {"skill": "merge", "why": "reviewed clean and accepted"}
+    reviewed = f"review {TURNED_OFF}" if off else "reviewed clean"
+    return {"skill": "merge", "why": f"{reviewed} and {accepted}"}
 
 
 def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
@@ -128,6 +141,10 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
     boxes = checks(body)
     present, criteria, malformed = acceptance.of_issue(body)
     seal = acceptance.seal_of(body)
+    accepting = bool(for_checkout(repo).get(acceptance.ACCEPTANCE))
+    stand = acceptance.summary(criteria) if criteria else ""
+    if not accepting:
+        stand = f"acceptance {TURNED_OFF}{f' ({stand})' if stand else ''}"
     pr, reviewed, review = _reviewed(issue, host, repo)
     state = issue.state
     doing = state != "closed" and issue.status == "doing"
@@ -145,10 +162,10 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
         "labels": [label for label in issue.labels if _group(label) is None],
         "template": bool(sections),
         "language": templates.said(body) if sections else "",
-        "acceptance": acceptance.summary(criteria) if criteria else "",
+        "acceptance": stand,
         "seal": (
             acceptance.sealed_state(issue.number, seal, criteria)
-            if seal is not None
+            if seal is not None and accepting
             else ""
         ),
         "pull_request": pr,
@@ -174,9 +191,13 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
             state,
             issue.status,
             review,
-            acceptance.blocking(present, criteria, malformed, seal),
+            acceptance.blocking(present, criteria, malformed, seal)
+            if accepting
+            else "",
             issue.waits_on,
-            present,
+            present or not accepting,
+            accepted="accepted" if accepting else f"acceptance {TURNED_OFF}",
+            built=bool(pr),
         ),
     }
 

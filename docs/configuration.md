@@ -35,6 +35,8 @@ review:
 
 | Key | Values | Default |
 |---|---|---|
+| `acceptance` | `true`, `false` | `true` |
+| `review.mode` | `full`, `native`, `none` | `full` |
 | `review.native.first` | `low`, `medium`, `high`, `xhigh`, `max`, or one for each size, `XS` to `XL` | `medium` for `XS` and `S`, else `high` |
 | `review.native.next` | the same | `medium` |
 | `review.native.model` | a model, or one for each assistant (below) | the session's |
@@ -64,6 +66,8 @@ review:
 | `codex.models.sonnet` | the same | `sol` |
 | `codex.models.haiku` | the same | `luna` |
 
+- `acceptance` and `review.mode` are [the gates](#the-gates) a repository can turn off:
+  only its own file sets them.
 - `review.native.first` is the level of the assistant's native review at pass 1, taken
   for the largest issue the branch closes (one with no size counts as `M`);
   `review.native.next` at the passes after it. `ultra` is refused: it is billed apart,
@@ -141,8 +145,50 @@ review:
   ask for it in a repository set up with pacenotes; `false` there, or in a personal
   file, turns them off.
 
-Nothing sets the gates: no key skips a proof, lets an open finding through, or turns
-`--force` on. Nor the anchors and the names of the labels, the format of the issues.
+Nothing sets the anchors and the names of the labels, the format of the issues.
+
+## The gates
+
+A repository chooses which gates it has; no key opens a gate it kept: none skips a
+proof, lets an open finding through, or turns `--force` on. Two can be turned off:
+
+- `acceptance: false`: the issues need no acceptance criteria. pacenotes' templates have
+  neither their section nor its readiness box, an issue goes `status:ready` without any
+  and none is sealed, the `verify` skill is left out and the merge waits for none.
+  Criteria an issue has already stay in it, are still shown and hold nothing. A template
+  of the repository's own, or one it inherits, keeps the section and the box it has, and
+  the box is ticked like any other; `setup` leaves the templates installed as they are
+  and says that their acceptance section holds nothing (delete one and run `setup` again
+  to have it without).
+- `review.mode`:
+  - `full`: each pass is the assistant's native review, then a reviewer with a fresh
+    context who sorts its findings;
+  - `native`: the native review alone. Its findings are graded from their severity:
+    `important` is major, `pre_existing` major and there before the change, `nit` minor,
+    and one without a severity major. They are settled as in `full`, and the fixes of
+    those that block are read by another native review, within `review.passes`: a fix
+    holds unless that pass reports a finding, which is a new one;
+  - `none`: no review. The `review` skill is left out and the merge waits for none. A
+    review made already stays on its pull request, and its open findings hold nothing:
+    `merge` says how many there are. `none`, not `off`, which some YAML readers take for
+    `false`.
+
+What keeps them the team's choice:
+
+- **Only the repository's `.pacenotes/config.yaml` sets them.** In a personal file, the
+  command stops and says where to set them, as for `host: files`.
+- **The merge reads them on the branch the pull request targets**, as the host has it
+  (with the issues in files, on the local base branch), never on the issue's own branch:
+  a pull request cannot turn off its own review. A change of these keys counts from the
+  next pull request on. No file there means the defaults; one that cannot be read or is
+  not valid keeps every gate, and `merge` says why. The other commands (`show`, `set`,
+  `check`, `template`, `new`, `setup`, `review`) read the checkout's own file: they only
+  say what comes next.
+- **Turned off is not passed**: `show`, `merge` and the review's comment say "turned off
+  by the configuration", never "clean" nor "accepted".
+
+The issue, its status and its pull request, `refine`, green checks and a branch up to
+date cannot be turned off.
 
 ## Mistakes
 

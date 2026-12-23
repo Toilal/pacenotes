@@ -11,6 +11,8 @@ from pacenotes.acceptance import (
     sealing,
     with_seal,
 )
+from pacenotes.config import ACCEPTANCE as GATE
+from pacenotes.config import for_checkout
 from pacenotes.host import WAITS_ON, Host, HostError, need
 from pacenotes.schema import (
     KIND_LABELS,
@@ -66,6 +68,7 @@ def relabel(
     }
     issue = host.issue(number)
     groups = {label.name: _group(current_name(label)) for label in issue.host_labels}
+    accepting = status == "ready" and bool(for_checkout().get(GATE))
     if status == "ready" and not force:
         body = issue.body
         unticked = [box for box, ticked in checks(body) if not ticked]
@@ -75,12 +78,12 @@ def relabel(
                 f"(pacenotes check {number} …, or --force)"
             )
         present, criteria, malformed = of_issue(body)
-        if not present:
+        if accepting and not present:
             raise HostError(
                 f"#{number} is not ready: no acceptance section "
                 f"({adding_it(number, body, issue.labels)}, or --force)"
             )
-        if malformed or not criteria:
+        if accepting and (malformed or not criteria):
             why = (
                 f"{len(malformed)} acceptance line(s) out of format"
                 if malformed
@@ -98,7 +101,7 @@ def relabel(
     ]
     if add or remove:
         host.label(number, add=add, remove=remove)
-    sealed = _seal(host, number, issue.body) if status == "ready" else []
+    sealed = _seal(host, number, issue.body) if accepting else []
     return [f"+{x}" for x in add] + [f"-{x}" for x in remove] + sealed
 
 

@@ -669,6 +669,17 @@ class Files:
             return False
         return True
 
+    def file(self, path: str, branch: str) -> str | None:
+        """Read on the local branch, which the merge fast-forwards."""
+        root = self._root()
+        try:
+            commit = git.resolve(f"refs/heads/{branch}", root)
+            if not git.run(["ls-tree", commit, "--", path], root).strip():
+                return None
+            return git.run(["show", f"{commit}:{path}"], root)
+        except git.GitError as error:
+            raise HostError(str(error)) from None
+
     def settings(self) -> Settings:
         root = self._root()
         try:
