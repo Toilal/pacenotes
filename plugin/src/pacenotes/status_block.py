@@ -193,9 +193,9 @@ def asked_in(cwd: object) -> bool:
     root = _checkout(cwd)
     if root is None or not _set_up(root):
         return False
-    from pacenotes.config import load
+    from pacenotes.config import load, personal
 
-    return all(load(files).get("status_block") for files in (None, root))
+    return all(said(root).get("status_block") for said in (personal, load))
 
 
 def _reversed_lines(path: Path) -> Iterator[bytes]:

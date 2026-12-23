@@ -514,6 +514,32 @@ def test_the_main_checkouts_host_files_holds_in_a_worktree_whatever_its_branch(
     assert (repo / files.FOLDER / "1-from-the-tree.md").is_file()
 
 
+def test_a_checkout_at_home_keeps_its_issues_in_files_in_every_worktree(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HOME", str(repo))
+    assert isinstance(hosts.find(None), Files)
+    assert main(["new", "bug", "--title", "At home"]) == 0
+
+    monkeypatch.chdir(_tree(repo, "host: github\n"))
+    assert isinstance(hosts.find(None), Files)
+    assert main(["show", "1", "--comments", "none"]) == 0
+    assert "At home" in capsys.readouterr().out
+
+
+def test_the_host_a_checkout_at_home_says_decides_for_its_worktrees_once_overridden(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(repo))
+    claude = repo / ".claude" / "pacenotes.yaml"
+    claude.parent.mkdir()
+    claude.write_text("host: github\n", encoding="utf-8")
+    assert isinstance(hosts.find(None), GitHub)
+
+    monkeypatch.chdir(_tree(repo, "host: files\n"))
+    assert isinstance(hosts.find(None), GitHub)
+
+
 def test_config_shows_in_a_worktree_the_host_in_force(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

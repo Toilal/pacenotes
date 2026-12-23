@@ -424,6 +424,20 @@ def test_the_stop_hook_reads_its_event_as_utf8_whatever_the_locale(
     assert json.loads(capsys.readouterr().out)["decision"] == "block"
 
 
+@pytest.mark.parametrize("asked", [True, False])
+def test_a_checkout_at_home_may_set_the_repositorys_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: bool
+) -> None:
+    event = _stop_event(tmp_path)
+    monkeypatch.setenv("HOME", event["cwd"])
+    Path(event["cwd"], ".pacenotes", "config.yaml").write_text(
+        f"acceptance: false\nstatus_block: {str(asked).lower()}\n"
+    )
+
+    assert bool(status_block.stop(event, INTERACTIVE)) is asked
+    assert bool(status_block.session_start(event, INTERACTIVE)) is asked
+
+
 def test_a_personal_false_wins_over_the_repositorys_true(tmp_path: Path) -> None:
     event = _stop_event(tmp_path)
     Path(event["cwd"], ".pacenotes", "config.yaml").write_text("status_block: true\n")

@@ -14,11 +14,12 @@ from typing import Any
 
 import pytest
 
-from pacenotes import config, models
+from pacenotes import config, git, models
 from pacenotes.cli import main
 from pacenotes.config import BY_NAME, KEYS, SIZES, ConfigError, load
 from pacenotes.templates import languages
 
+from . import files_repo
 from .conftest import FakeGh, FakeGit, behind
 
 ROOT = Path(__file__).parent.parent
@@ -536,6 +537,78 @@ def test_a_personal_file_never_sets_what_is_the_repository_s_to_choose(
     err = capsys.readouterr().err
     assert "is the repository's to choose: set it in its .pacenotes/config.yaml" in err
     assert re.sub(r"(\w+): \{(.*)\}", r"\1.\2", text) in err
+
+
+@pytest.mark.parametrize("text", REPOSITORYS)
+def test_a_checkout_at_home_sets_what_is_the_repository_s_to_choose(
+    home: Path, text: str, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    (home / ".git").mkdir(parents=True)
+    _personal(home, f"{text}\nautonomy: true\n")
+    monkeypatch.chdir(home)
+
+    assert main(["config"]) == 0
+
+    rows = {
+        line.split()[0]: line.split()[1:]
+        for line in capsys.readouterr().out.splitlines()
+    }
+    name, value = re.sub(r"(\w+): \{(.*)\}", r"\1.\2", text).split(": ")
+    assert rows[name] == [value, "~/.pacenotes/config.yaml"]
+    assert rows["autonomy"] == ["true", "~/.pacenotes/config.yaml"]
+
+
+def test_a_checkout_at_home_is_known_through_a_link(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _personal(home, "acceptance: false\n")
+    link = tmp_path / "link"
+    link.symlink_to(home, target_is_directory=True)
+
+    assert load(link).get("acceptance") is False
+    monkeypatch.setenv("HOME", str(link))
+    assert load(home).get("acceptance") is False
+
+
+def test_a_checkout_at_home_leaves_claude_codes_file_personal(home: Path) -> None:
+    _claudes(home, "acceptance: false\n")
+
+    with pytest.raises(ConfigError, match=r"~/\.claude/pacenotes\.yaml: acceptance"):
+        load(home)
+
+
+@pytest.mark.parametrize("text", [*REPOSITORYS, "host: files"])
+@pytest.mark.parametrize("linked", [False, True])
+def test_the_file_of_a_checkout_at_home_stays_personal_in_another_repository(
+    home: Path, repo: Path, text: str, linked: bool
+) -> None:
+    (home / ".git").mkdir(parents=True)
+    path = _personal(home, f"{text}\n")
+    if linked:
+        (repo / ".pacenotes").mkdir()
+        (repo / ".pacenotes" / "config.yaml").symlink_to(path)
+
+    load(home)
+    with pytest.raises(ConfigError, match="is the repository's to choose"):
+        load(repo)
+
+
+@pytest.mark.spawns
+def test_a_worktree_of_a_checkout_at_home_takes_the_repositorys_keys_from_its_branch(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files_repo.identity(monkeypatch)
+    _personal(home, "acceptance: false\nautonomy: true\n")
+    git.run(["init", "--quiet"], home)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], home)
+    tree = tmp_path / "tree"
+    git.run(["worktree", "add", "--quiet", str(tree)], home)
+
+    found = load(tree)
+    assert (found.get("acceptance"), found.get("autonomy")) == (True, True)
+
+    _repos(tree, "acceptance: false\n")
+    assert load(tree).source("acceptance") == ".pacenotes/config.yaml"
 
 
 @pytest.mark.parametrize("text", ["acceptance: null", "review: null"])
