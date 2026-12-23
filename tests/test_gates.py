@@ -510,6 +510,22 @@ def test_a_branch_never_does_without_the_reviewer_its_target_asks_for(
     assert _merged(fake_gh)
 
 
+def test_merge_gives_the_reviewers_pass_as_an_extra_one_after_the_last(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(checkout, "review: {mode: native, passes: 1}\n")
+    _merge_world(fake_gh, fake_git)
+    _issue_is(fake_gh, ACCEPTED, _comment(_alone([])))
+
+    assert main(["merge", "7"]) == 1
+
+    err = capsys.readouterr().err
+    assert "brief FILE --commit START...SHA --extra` opens one more pass" in err
+
+
 @pytest.mark.parametrize(
     ("given", "why"),
     [
