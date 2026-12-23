@@ -621,6 +621,70 @@ def merging(
 MERGE = ["merge", "7", "--pr", "9", "--method", "squash"]
 
 
+def _merged_by(fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch, who: str) -> None:
+    """Who deletes the merged branch on origin: the host itself, or the command."""
+    settings = {**REPO, "delete_branch_on_merge": who == "the host"}
+    fake_gh.on("api", returns=settings)
+    monkeypatch.setattr(GitHub, "merged_to", lambda *_: True)
+
+
+def _kept_for_the_branch(root: Path, *, narrow: bool) -> str:
+    """The ref the clone keeps for the branch, as `pacenotes pr` writes it."""
+    ref = f"refs/remotes/origin/{BRANCH}"
+    if narrow:
+        refspec = "+refs/heads/develop:refs/remotes/origin/develop"
+        git.run(["config", "remote.origin.fetch", refspec], root)
+    git.push(BRANCH, root)
+    assert _tip(ref, root) == git.head(root)
+    return ref
+
+
+@pytest.mark.parametrize("who", ["the host", "the command"])
+def test_merge_leaves_no_ref_of_the_branch_in_a_single_branch_clone(
+    merging: Path,
+    other: Path,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    who: str,
+) -> None:
+    ref = _kept_for_the_branch(merging, narrow=True)
+    _merged_by(fake_gh, monkeypatch, who)
+
+    assert main(MERGE) == 0
+
+    assert _tip(ref, merging) is None
+    if who == "the host":
+        git.run(["push", "--quiet", "origin", "--delete", BRANCH], other)
+    assert main(["start", BRANCH]) == 0
+    _commit(merging, "again.txt")
+    git.push(BRANCH, merging)
+
+
+def test_merge_leaves_the_ref_a_full_clone_prunes_to_git(
+    merging: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ref = _kept_for_the_branch(merging, narrow=False)
+    built = _tip(ref, merging)
+    _merged_by(fake_gh, monkeypatch, "the host")
+
+    assert main(MERGE) == 0
+
+    assert _tip(ref, merging) == built
+
+
+def test_merge_keeps_the_ref_of_a_branch_left_on_origin(
+    merging: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ref = _kept_for_the_branch(merging, narrow=True)
+    built = _tip(ref, merging)
+    _merged_by(fake_gh, monkeypatch, "the command")
+    monkeypatch.setattr(GitHub, "merged_to", lambda *_: False)
+
+    assert main(MERGE) == 0
+
+    assert _tip(ref, merging) == built
+
+
 def test_a_merge_takes_the_checkout_back_to_the_up_to_date_default_branch(
     merging: Path, other: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

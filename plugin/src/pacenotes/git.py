@@ -635,6 +635,13 @@ def push(branch: str, cwd: Path) -> None:
     )
 
 
+def forget(branch: str, cwd: Path) -> None:
+    """Drops the ref `push` had git write for a branch origin no longer has, which
+    `git fetch --prune` leaves in a clone that does not follow that branch."""
+    if not _fetches(branch, cwd):
+        run(["update-ref", "-d", f"refs/remotes/origin/{branch}"], cwd)
+
+
 def _fetches(branch: str, cwd: Path) -> bool:
     """Whether the clone's own refspecs keep a ref for that branch of origin."""
     asked = ["config", "--get-all", "remote.origin.fetch"]
