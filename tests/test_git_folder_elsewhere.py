@@ -3,6 +3,7 @@ a submodule. Git lists that folder in place of its main checkout."""
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import subprocess
@@ -122,6 +123,28 @@ def test_a_prototype_is_made_in_the_checkout(apart: Path, git_folder: Path) -> N
 def test_the_main_checkout_is_listed_by_its_own_path(apart: Path) -> None:
     assert [each.folder for each in sessions.worktrees(apart)] == [apart]
     assert git.main_checkout(apart) == apart
+
+
+def _hold(at: Path, branch: str) -> sessions.Hold:
+    return sessions.Holders(at).of(lambda name: name == branch, list)
+
+
+def test_who_holds_the_main_checkout_s_issue_is_not_told_where_git_does_not_know_it(
+    repo: Path, tree: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claude = tmp_path / "claude"
+    (claude / "sessions").mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude))
+    running = {"pid": os.getpid(), "sessionId": "id", "cwd": str(repo), "name": "me"}
+    (claude / "sessions" / "me.json").write_text(json.dumps(running), encoding="utf-8")
+
+    unknown = _hold(tree, "main")
+    assert unknown.answer == sessions.CANNOT_TELL
+    assert "main checkout, whose folder git does not know" in unknown.said()
+    assert _hold(tree, "side").folders == (tree,)
+    assert _hold(repo, "main").answer == sessions.HELD
+    git.run(["config", "core.worktree", str(repo)], repo)
+    assert _hold(tree, "main").answer == sessions.HELD
 
 
 @pytest.mark.parametrize("command", [FILES, ["prototype", "12"]])
