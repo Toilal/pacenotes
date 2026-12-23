@@ -163,6 +163,14 @@ def _names_pacenotes(root: Path) -> bool:
     return any(path.is_file() and b"pacenotes:" in path.read_bytes() for path in files)
 
 
+def _checkout(cwd: object) -> Path | None:
+    """The checkout holding `cwd`, when it may be set up with pacenotes."""
+    start = Path(cwd if isinstance(cwd, str) and cwd else os.getcwd()).absolute()
+    checkouts = (at for at in (start, *start.parents) if (at / ".git").exists())
+    root = next(checkouts, None)
+    return root if root is not None and _names_pacenotes(root) else None
+
+
 def _set_up(root: Path) -> bool:
     from pacenotes.config import REPO_FILE
 
@@ -182,10 +190,8 @@ def asked_in(cwd: object) -> bool:
     marker, or the line `setup` adds to its `CLAUDE.md`, for one that inherits its
     templates), where neither the configuration in force nor the personal files alone
     turn it off, so a repository never turns it on for whoever turned it off."""
-    start = Path(cwd if isinstance(cwd, str) and cwd else os.getcwd()).absolute()
-    checkouts = (at for at in (start, *start.parents) if (at / ".git").exists())
-    root = next(checkouts, None)
-    if root is None or not _names_pacenotes(root) or not _set_up(root):
+    root = _checkout(cwd)
+    if root is None or not _set_up(root):
         return False
     from pacenotes.config import load
 
@@ -269,6 +275,9 @@ def stop(event: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
     transcript = event.get("transcript_path")
     if not isinstance(transcript, str) or not transcript:
         return {}
-    if not turn_used_tools(Path(transcript)) or not asked_in(event.get("cwd")):
+    cwd = event.get("cwd")
+    if _checkout(cwd) is None or not turn_used_tools(Path(transcript)):
+        return {}
+    if not asked_in(cwd):
         return {}
     return {"decision": "block", "reason": reason()}
