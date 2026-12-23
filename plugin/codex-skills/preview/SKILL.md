@@ -51,8 +51,8 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    other of `.claude/skills/` and `.agents/skills/` too when the repository has it: the
    next start is then the same. It is the project's, not the issue's: written in the
    main checkout (the first of `git worktree list`), never in the issue's worktree, for
-   the person to commit on the default branch, once back on it when the issue is built in
-   that checkout. Never against real data or services: what needs
+   the person to commit on the default branch; when the issue is built in that checkout,
+   only once merged and back on that branch: written before, it would hold the way back. Never against real data or services: what needs
    them is said, and the person decides.
 3. **Land on the change**: from the issue's `screens` section and the routes and files
    the diff touches, the exact entry point. A web application's page opens in the
