@@ -143,14 +143,16 @@ def _wanted(root: Path, path: Path, kind: str, lang: str, layout: Layout) -> str
     return render(kind, lang, layout, accepting=False)
 
 
-def _say_unused(root: Path, layout: Layout) -> None:
-    """Names the issue templates installed whose acceptance section holds nothing."""
+def _say_unused(root: Path, layout: Layout, replaced: list[Path]) -> None:
+    """Names the issue templates left as they are whose acceptance section holds
+    nothing."""
     if accepts(root):
         return
     unused = [
         path.name
         for path in issue_templates(root, layout)
-        if marked(glance(path))
+        if path not in replaced
+        and marked(glance(path))
         and any(section.id == ACCEPTANCE for section in parse(glance(path))[1])
     ]
     if unused:
@@ -208,7 +210,7 @@ def _templates(
             print(f"~ {name} (differs: customized, or another language)")
             if force:
                 to_write.append(path)
-    _say_unused(root, layout)
+    _say_unused(root, layout, to_write)
     others = sorted(
         path.name
         for path in folder.glob("*.md")
