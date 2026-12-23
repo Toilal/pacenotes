@@ -95,8 +95,9 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   with three lines, what is still running, what comes next and what it waits for from
   you; at each stop, `pacenotes hook stop` reads the end of the session's transcript and,
   when that turn called tools and its last message lacks those lines, asks for them
-  once. Neither runs `gh` nor `glab`, nor stores anything; `status_block: false` turns them off,
-  and without uv they do nothing.
+  once. Neither runs `gh` nor `glab`, nor stores anything. With `status_block: false` they ask
+  for nothing, though the transcript's end is still read, before the configuration;
+  without uv they do nothing.
 - No network request of its own beyond `gh` or `glab` and uv's downloads.
 
 ## In Claude Code's sandbox

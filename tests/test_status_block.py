@@ -644,3 +644,23 @@ def test_the_locale_files_are_read_once_whatever_ends_the_message(
 
     assert has_block(f"Report.\n\n{ending}") is block
     assert len(files) == len(set(files))
+
+
+@pytest.mark.parametrize(
+    ("how", "opened"), [("config", True), ("none", False), ("no checkout", False)]
+)
+def test_the_transcript_is_opened_only_where_pacenotes_may_be_set_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str, opened: bool
+) -> None:
+    event = _stop_event(tmp_path)
+    if how == "none":
+        event["cwd"] = str(_repository(tmp_path / "other", "none"))
+    elif how == "no checkout":
+        event["cwd"] = str(tmp_path)
+    read_: list[Path] = []
+    monkeypatch.setattr(
+        status_block, "turn_used_tools", lambda path: bool(read_.append(path)) or True
+    )
+
+    assert bool(status_block.stop(event, INTERACTIVE)) is opened
+    assert bool(read_) is opened
