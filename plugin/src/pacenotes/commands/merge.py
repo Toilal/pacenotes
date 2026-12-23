@@ -131,17 +131,19 @@ def _others(host: Host, number: int, pr: ChangeRequest) -> list[Issue]:
 
 
 def _reviewed(
-    issue: Issue, pr: ChangeRequest, repo: str | None, mode: str
+    issue: Issue, pr: ChangeRequest, repo: str | None, mode: str, *, held: bool
 ) -> tuple[Review, str]:
-    """The review of the change request in that mode, and where it stands. Turned off,
-    one that cannot be read holds nothing either."""
+    """The review of the change request in that mode, and where it stands. One that
+    cannot be read is refused only when `held`, and not turned off."""
     try:
         review = review_place.load(issue, pr, repo)
     except ReviewError as error:
-        if mode != NONE:
-            raise
         review = Review(mode=mode)
-        return review, f"{verdict(review)} The one it has cannot be read: {error}"
+        if mode == NONE:
+            return review, f"{verdict(review)} The one it has cannot be read: {error}"
+        if held:
+            raise
+        return review, f"cannot be read, {error}"
     review.mode = mode
     return review, verdict(review)
 
@@ -456,8 +458,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if unread:
         print(f"every gate is kept: {unread}")
     mode = str(target.get(REVIEW_MODE))
-    reviewed, stands = _reviewed(issue, pr, args.repo, mode)
     held = state != MERGED and not args.force
+    reviewed, stands = _reviewed(issue, pr, args.repo, mode, held=held)
     unclean = reviewed.blocking()
     way = _reviewing(args.number, reviewed, pr) if unclean else ""
     if held and reviewed.never_run():
