@@ -851,7 +851,8 @@ pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to 
 Which of these gates there are is read on the pull request's target branch, as the host has
 its `.pacenotes/config.yaml` ([the gates](configuration.md#the-gates)): one turned off
 there holds nothing, and `merge` says so, with the findings still open; where a reviewer
-is asked for, a last pass of the native review alone holds the merge. When that file
+is asked for, a last pass of the native review alone holds the merge, and so does a
+branch whose own configuration turns the review off when it had no pass. When that file
 cannot be read or is not valid, every gate is kept, and `merge` says why.
 An open minor or pre-existing finding alone does not block a merge. It cannot
 waive a required review of another fix, even at the pass limit. The review is the

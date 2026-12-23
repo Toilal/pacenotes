@@ -179,7 +179,8 @@ What keeps them the team's choice:
   command stops and says where to set them, as for `host: files`.
 - **The merge reads them on the branch the pull request targets**, as the host has it
   (with the issues in files, on the local base branch), never on the issue's own branch:
-  a pull request cannot turn off its own review. A change of these keys counts from the
+  a pull request cannot turn off its own review, and one that tries is merged only once
+  reviewed. A change of these keys counts from the
   next pull request on. No file there means the defaults; one that cannot be read or is
   not valid keeps every gate, and `merge` says why. The other commands (`show`, `set`,
   `check`, `template`, `new`, `setup`, `review`) read the checkout's own file: they only

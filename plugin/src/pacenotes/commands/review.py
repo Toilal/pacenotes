@@ -12,7 +12,7 @@ from pathlib import Path
 from string import Template
 
 from pacenotes import git, hosts, inputs, proof, review_place
-from pacenotes.config import NATIVE, REVIEW_MODE, TURNED_OFF, for_checkout
+from pacenotes.config import FULL, NATIVE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
 from pacenotes.links import review_links
@@ -687,7 +687,7 @@ def _read_range(
     start = _start(review, base, head, root, alone=alone)
     if span[1].lower() != start:
         gives = f"`pacenotes review {number}` gives its args"
-        if not alone and review.mode == NATIVE:
+        if not alone and review.mode != FULL:
             gives = f"on `{start}...{head}`"
         raise ReviewError(
             f"the review range changed: run the native review again, {gives}"

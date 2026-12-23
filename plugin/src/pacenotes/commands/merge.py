@@ -135,9 +135,24 @@ def _reviewed(
     return review, verdict(review)
 
 
+def _turned_off_by_itself(review: Review, pr: ChangeRequest, host: Host) -> str:
+    """Why a change request without any review is held: its own configuration turns off
+    the review its target asks for, so that nothing asked for one. '' when it does not;
+    one that cannot be read may."""
+    if review.passes or review.opened or review.mode == NONE:
+        return ""
+    own, unread = config.at_branch(host, pr.head_commit or pr.head)
+    if unread:
+        return f"no pass, and {unread}"
+    if own.get(REVIEW_MODE) != NONE:
+        return ""
+    return f"no pass, {pr.head} turns off the review {pr.base} asks for"
+
+
 def _reviewing(number: int, review: Review, pr: ChangeRequest) -> str:
     """What lets the merge through, for a review that holds it."""
-    if review.lacks_reviewer() and not (review.open() or review.opened):
+    unread = review.lacks_reviewer() or not review.passes
+    if unread and not (review.open() or review.opened):
         return (
             f"`pacenotes review {number} brief FILE --commit START...SHA` opens a pass "
             f"with one, whatever {REVIEW_MODE} says on {pr.head}"
@@ -312,8 +327,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"every gate is kept: {unread}")
     mode = str(target.get(REVIEW_MODE))
     reviewed, stands = _reviewed(issue, pr, args.repo, mode)
-    unclean = reviewed.blocking()
-    if unclean and state != MERGED and not args.force:
+    held = state != MERGED and not args.force
+    unclean = reviewed.blocking() or (
+        _turned_off_by_itself(reviewed, pr, host) if held else ""
+    )
+    if unclean and held:
         raise ReviewError(
             f"#{args.number} is not reviewed clean: {unclean}, "
             f"on {host.words.of(number)} "

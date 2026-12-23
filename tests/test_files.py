@@ -1121,7 +1121,7 @@ def test_the_gates_turned_off_on_the_local_base_branch_hold_nothing(
         assert "#1 review: Turned off by the configuration." in said.out
         assert "#1 acceptance: turned off by the configuration" in said.out
     else:
-        assert "#1 is not accepted: AC-1 pending" in said.err
+        assert "turns off the review main asks for" in said.err
     state = Files(root / files.FOLDER)._one_change(2).state
     assert state == ("merged" if target else "open")
 

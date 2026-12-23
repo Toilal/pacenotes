@@ -388,6 +388,107 @@ def test_a_branch_never_turns_off_its_own_gates(
     assert not _merged(fake_gh)
 
 
+def _on_head(fake_gh: FakeGh, text: str = "", fails: str | None = None) -> None:
+    on_base(fake_gh, text, "a" * 40, fails)
+
+
+@pytest.mark.parametrize(
+    ("given", "why"),
+    [
+        ({"text": NO_REVIEW}, "trips turns off the review develop asks for"),
+        ({"fails": "gh: Server Error (HTTP 500)"}, "cannot be read"),
+        ({"text": "review: [\n"}, "is not valid YAML"),
+    ],
+)
+def test_a_branch_that_turns_off_its_review_is_not_merged_without_one(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    given: dict[str, str],
+    why: str,
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    _on_head(fake_gh, **given)
+    _issue_is(fake_gh, ACCEPTED)
+
+    assert main(["merge", "7"]) == 1
+
+    err = capsys.readouterr().err
+    assert "#7 is not reviewed clean: no pass, " in err
+    assert why in err
+    assert "`pacenotes review 7 brief FILE --commit START...SHA`" in err
+    assert not _merged(fake_gh)
+
+    review = Review()
+    review.record(HEAD, BASE, "now", [])
+    _issue_is(fake_gh, ACCEPTED, _comment(review))
+    assert main(["merge", "7"]) == 1
+    assert _merged(fake_gh)
+
+
+@pytest.mark.parametrize("own", ["", NATIVE_ALONE, "review: {mode: full}\n"])
+@pytest.mark.parametrize("args", [[], ["--force"]])
+def test_a_branch_without_a_review_that_turns_none_off_is_merged(
+    fake_gh: FakeGh, fake_git: FakeGit, own: str, args: list[str]
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    _on_head(fake_gh, NO_REVIEW if args else own)
+    _issue_is(fake_gh, ACCEPTED)
+
+    assert main(["merge", "7", *args]) == 1
+
+    assert _merged(fake_gh)
+
+
+def test_both_branches_without_a_review_need_none(
+    fake_gh: FakeGh, fake_git: FakeGit
+) -> None:
+    _merge_world(fake_gh, fake_git)
+    _on_head(fake_gh, NO_REVIEW)
+    on_base(fake_gh, NO_REVIEW)
+    _issue_is(fake_gh, ACCEPTED)
+
+    assert main(["merge", "7"]) == 1
+
+    assert _merged(fake_gh)
+
+
+def test_a_branch_that_turned_its_review_off_can_still_have_one(
+    checkout: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configured(checkout, NO_REVIEW)
+    _world(fake_gh, fake_git)
+    native = checkout / "native.json"
+    native.write_text("[]", encoding="utf-8")
+    brief = ["review", "7", "brief", str(native), "--commit"]
+
+    assert main([*brief, f"{FIX}...{HEAD}"]) == 1
+    assert f"on `{BASE}...{HEAD}`" in capsys.readouterr().err
+    assert main([*brief, f"{BASE}...{HEAD}"]) == 0
+    opened = of_comment(fake_gh.body_files[-1])
+    assert opened.opened
+
+    answer = checkout / "answer.json"
+    answer.write_text(
+        json.dumps(
+            {
+                "brief": opened.opened.id,
+                "findings": [],
+                "dismissed": {},
+                "known": {},
+                "reopened": {},
+            }
+        )
+    )
+    _world(fake_gh, fake_git, {**_comment(opened), "body": fake_gh.body_files[-1]})
+    assert main(["review", "7", "pass", str(answer)]) == 0
+    done = of_comment(fake_gh.body_files[-1])
+    assert (len(done.passes), done.opened, done.blocking()) == (1, None, "")
+
+
 def test_a_branch_never_does_without_the_reviewer_its_target_asks_for(
     checkout: Path,
     fake_gh: FakeGh,

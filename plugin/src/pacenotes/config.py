@@ -317,9 +317,9 @@ def _written(value: Any) -> str:
 
 
 def at_branch(host: Host, branch: str) -> tuple[Config, str]:
-    """What the repository's file alone says on that branch, as the host has it, for a
-    rule no other branch may change. With why when it cannot be read or is not valid:
-    every key is then at its default."""
+    """What the repository's file alone says on that branch or commit, as the
+    host has it, for a rule no other branch may change. With why when it cannot be read
+    or is not valid: every key is then at its default."""
     from pacenotes.host import HostError
 
     shown = f"{REPO_FILE.as_posix()} of {branch}"
