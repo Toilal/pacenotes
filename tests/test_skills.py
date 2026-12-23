@@ -878,7 +878,9 @@ def test_merge_brings_the_branch_up_to_date_through_update_first(
     assert (
         "`pacenotes config merge.up_to_date` printing `false`: only its push and its "
         "checks, the branch being brought up to date once `pacenotes merge <N>` names "
-        "that skill, not before." in body
+        "that skill, not before. With no check started on its last commit, as on a "
+        "branch that conflicts, whose checks a host may not run: that skill whole, "
+        "once." in body
     )
     assert "It refuses a branch behind its base" in body
     assert (
