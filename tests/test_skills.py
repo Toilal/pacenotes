@@ -649,6 +649,11 @@ def test_the_audit_shows_every_new_finding_and_opens_only_the_groups_kept() -> N
         in (body[show:choose])
     )
     assert "never cutting a group" in body[show:choose]
+    assert "all those shown, or those the user names" in body[choose:open_]
+    assert (
+        "asks for the groups a limit held back, shown the same way before"
+        in (body[choose:open_])
+    )
     assert "one issue for each group kept, with the `pacenotes:new`" in body[open_:]
     assert "every finding of the group" in body[open_:]
 

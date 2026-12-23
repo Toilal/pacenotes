@@ -108,9 +108,10 @@ review:
 - `autopilot.parallel` is how many issues the `autopilot` skill builds at once, each in
   a worktree of its own; `1` builds them one after another.
 - `audit` is how the `audit` skill reads the project: the model and effort of its
-  agents, one per axis, and how many findings it shows at most, the most critical
-  first (all of them unless set). A model the session cannot run falls back to the
-  session's, and the skill says so.
+  agents, one per axis, and how many findings it shows, the most critical first
+  (all of them unless set): it stops once that many are shown, its last group whole, so
+  a few more may be. A model the session cannot run falls back to the session's, and the
+  skill says so.
 - `host: files` keeps the issues as Markdown files, with no issue tracker, whatever the
   remote ([docs/cli.md](cli.md#issues-in-files)); `setup --files` writes it. Only the
   repository's file chooses it: it changes where everyone's issues are.

@@ -28,7 +28,7 @@ nor its files. Nothing is written to the host before the user has chosen, and no
    Screens and a CLI (its output, messages and options) are an interface: a project with
    neither has no `ux` axis to audit.
 2. **Read**: `pacenotes config audit` gives the model, the effort and how many findings
-   to show at most (`null`: all of them).
+   to show before stopping (`null`: all of them).
    Launch, together, one general-purpose agent per axis to audit (a subagent each, else `codex exec` with its brief alone), every axis or only the one given, with that model and that effort,
    each unless it is `null`:
    - architecture: how the parts depend on each other, what one cannot change without
@@ -74,8 +74,9 @@ nor its files. Nothing is written to the host before the user has chosen, and no
    `pacenotes config audit.findings` prints a number, stop once that many findings are
    shown, never cutting a group, and count the others in one line. Say which you would
    open first, and why.
-6. **Choose**: ask which groups to open: all of them, or those the user names; the user
-   keeps, drops, merges or splits them, or drops one finding of a group.
+6. **Choose**: ask which groups to open: all those shown, or those the user names; the
+   user keeps, drops, merges or splits them, drops one finding of a group, or asks for
+   the groups a limit held back, shown the same way before any of them is opened.
 7. **Open** one issue for each group kept, with the `pacenotes:new` skill and
    `autonomy`: every finding of the group, where it is, what it costs, its remedy.
 
