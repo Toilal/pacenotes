@@ -83,7 +83,7 @@ def test_the_defaults_are_what_pacenotes_does_without_a_file() -> None:
     assert defaults["ideate.ideas"] == 7
     assert defaults["audit.model"] == "fable"
     assert defaults["audit.effort"] is None
-    assert defaults["audit.findings"] == 10
+    assert defaults["audit.findings"] is None
     assert defaults["autonomy"] is False
 
 
@@ -631,9 +631,9 @@ def test_the_advisor_is_asked_for_unless_a_file_says_false(
 
 @pytest.mark.parametrize(
     ("key", "default"),
-    [("audit.model", "fable"), ("audit.effort", "null"), ("audit.findings", "10")],
+    [("audit.model", "fable"), ("audit.effort", "null"), ("audit.findings", "null")],
 )
-def test_the_audit_runs_on_fable_at_the_sessions_effort_and_shows_ten_findings(
+def test_the_audit_runs_on_fable_at_the_sessions_effort_and_shows_every_finding(
     home: Path, capsys: pytest.CaptureFixture[str], key: str, default: str
 ) -> None:
     assert main(["config", key]) == 0
@@ -703,3 +703,21 @@ def test_a_model_claude_code_does_not_run_hides_no_other_key(
     assert "squash" in out
     assert "review.passes" in out
     assert "audit.model: 'sol' is no model Claude Code runs" in err
+
+
+def test_a_limit_on_the_audits_findings_is_the_one_set(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _personal(home, "audit: {findings: 10}\n")
+
+    assert main(["config", "audit.findings"]) == 0
+    assert capsys.readouterr().out.strip() == "10"
+
+
+def test_the_docs_and_the_schema_say_every_finding_is_shown_unless_limited() -> None:
+    docs = (SCHEMA.parents[3] / "docs" / "configuration.md").read_text()
+    schema = json.loads(SCHEMA.read_text())["properties"]["audit"]["properties"]
+
+    assert "| `audit.findings` | a number | all of them |" in docs
+    assert "(all of them unless set)" in " ".join(docs.split())
+    assert schema["findings"]["description"].endswith("unset, all of them.")

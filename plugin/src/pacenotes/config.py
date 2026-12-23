@@ -117,7 +117,7 @@ KEYS: tuple[Key, ...] = (
     Key("ideate.ideas", 7, "a number from 1", _number(1)),
     *_models("audit.model", default="fable"),
     Key("audit.effort", None, LEVELS_ALLOWED, _one_of(*LEVELS)),
-    Key("audit.findings", 10, "a number from 1", _number(1)),
+    Key("audit.findings", None, "a number from 1", _number(1)),
     Key("prerelease.native.level", "medium", LEVELS_ALLOWED, _one_of(*LEVELS)),
     *_models("prerelease.native.model"),
     Key("autonomy", False, "true, false", _one_of(True, False), personal=True),

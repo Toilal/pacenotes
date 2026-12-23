@@ -626,17 +626,31 @@ def test_the_audits_agents_run_on_the_configured_model_or_the_sessions() -> None
     assert "say once that the audit runs on it" in body
 
 
-def test_the_audit_shows_the_new_findings_and_opens_only_those_kept() -> None:
+def test_the_audit_shows_every_new_finding_and_opens_only_the_groups_kept() -> None:
     body = _audit()
-    sort, show, choose, open_ = (
-        body.index(f"**{step}**") for step in ("Sort", "Show", "Choose", "Open")
+    sort, group, show, choose, open_ = (
+        body.index(f"**{step}**")
+        for step in ("Sort", "Group", "Show", "Choose", "Open")
     )
 
-    assert sort < show < choose < open_
-    assert "drop it if an issue covers it or turned it down" in body[sort:show]
+    assert sort < group < show < choose < open_
+    assert "return every finding, minor ones included" in body[:sort]
+    assert "drop it if an issue covers it or turned it down" in body[sort:group]
+    assert "each group makes one issue" in body[group:show]
+    assert "one cause, one remedy, or the same part of the code" in body[group:show]
+    assert (
+        "An axis, a criticality or a file in common is not enough" in (body[group:show])
+    )
+    assert "every group, minor ones included" in body[show:choose]
     assert "`pacenotes config audit.findings`" in body[show:choose]
     assert "the most critical first" in body[show:choose]
-    assert "Open** each one kept with the `pacenotes:new` skill" in body
+    assert (
+        "Only when `pacenotes config audit.findings` prints a number"
+        in (body[show:choose])
+    )
+    assert "never cutting a group" in body[show:choose]
+    assert "one issue for each group kept, with the `pacenotes:new`" in body[open_:]
+    assert "every finding of the group" in body[open_:]
 
 
 def test_the_audit_changes_nothing_and_writes_nothing_before_the_user_chose() -> None:

@@ -283,8 +283,8 @@
             "null"
           ],
           "minimum": 1,
-          "default": 10,
-          "description": "How many findings the audit skill shows at most, the most critical first."
+          "default": null,
+          "description": "How many findings the audit skill shows at most, the most critical first; unset, all of them."
         }
       },
       "additionalProperties": false
