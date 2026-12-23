@@ -542,6 +542,22 @@ def test_the_host_a_checkout_at_home_says_decides_for_its_worktrees_once_overrid
     assert isinstance(hosts.find(None), GitHub)
 
 
+def test_setup_files_in_a_worktree_names_the_file_whose_host_decides(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HOME", str(repo))
+    (repo / config.REPO_FILE).write_text("host: gitlab\n", encoding="utf-8")
+    claude = repo / ".claude" / "pacenotes.yaml"
+    claude.parent.mkdir()
+    claude.write_text("host: github\n", encoding="utf-8")
+    monkeypatch.chdir(_tree(repo, None))
+
+    assert main(["setup", "--files"]) == 1
+
+    said = "host: github, set in ~/.claude/pacenotes.yaml, decides for every worktree"
+    assert f"the main checkout {repo}: {said}" in capsys.readouterr().err
+
+
 def test_config_shows_in_a_worktree_the_host_in_force(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -634,7 +650,8 @@ def test_setup_files_in_a_worktree_holds_unless_the_main_checkout_says_another_h
         assert isinstance(hosts.find(None), Files)
     else:
         err = capsys.readouterr().err
-        assert f"{root / config.REPO_FILE}: host: github decides" in err
+        said = "host: github, set in .pacenotes/config.yaml, decides"
+        assert f"the main checkout {root}: {said}" in err
         assert not (root / files.FOLDER).exists()
         assert not (tree / config.REPO_FILE).exists()
 
