@@ -10,7 +10,7 @@ from pacenotes import decisions, inputs
 from pacenotes.config import REPO_FILE, TURNED_OFF
 from pacenotes.decisions import FOLDER, DecisionError
 from pacenotes.host import Host
-from pacenotes.templates import repo_language
+from pacenotes.templates import repo_language, repo_root
 
 ADD_ONLY = ("issue", "title", "why", "ruled_out", "replaces")
 
@@ -25,7 +25,7 @@ def _add(args: argparse.Namespace) -> int:
     if args.issue is None or args.title is None or args.why is None:
         raise DecisionError("add needs --issue, --title and --why")
     cwd = Path.cwd()
-    if not decisions.turned_on(decisions.top(cwd)):
+    if not decisions.turned_on(repo_root(cwd)):
         raise DecisionError(
             f"decisions are {TURNED_OFF}, none is added: see `decisions` in "
             f"{REPO_FILE.as_posix()}"
