@@ -197,7 +197,8 @@ proof, lets an open finding through, or turns `--force` on. Three can be turned 
   is then a combination no check ran on. The `merge` skill brings the branch up to date
   only when `merge` names the `update` skill: the host cannot merge the branch as it
   is, because it conflicts with its base or because the host itself requires it up to
-  date (a protected branch, a fast-forward), which no key changes.
+  date (a protected branch, a fast-forward), which no key changes. That skill reads the key in the issue's
+  checkout: a branch made before the key was set is still brought up to date first.
 
 What keeps them the team's choice:
 
