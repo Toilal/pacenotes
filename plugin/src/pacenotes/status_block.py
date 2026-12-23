@@ -16,6 +16,7 @@ import json
 import os
 import re
 from collections.abc import Iterator, Mapping
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ _MARKER = re.compile(r"^(?:[-\u2022>]|\d+[.)])\s*")
 _LIST_ITEM = re.compile(r"\s*(?:[-*\u2022]|\d+[.)])\s")
 
 
+@cache
 def labels() -> dict[str, tuple[str, ...]]:
     """Each locale's three labels, then its word for nothing."""
     return {

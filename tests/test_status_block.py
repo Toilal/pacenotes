@@ -13,6 +13,7 @@ import pytest
 
 from pacenotes import status_block
 from pacenotes.cli import main
+from pacenotes.locales import read
 from pacenotes.status_block import has_block, labels
 from pacenotes.templates import LAYOUTS
 
@@ -617,3 +618,29 @@ def test_a_hook_called_wrongly_is_refused_with_its_usage(
 
     assert refused.value.code == 2
     assert "usage: pacenotes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("ending", "block"),
+    [
+        ("Done.", False),
+        (BLOCK, True),
+        ("\n".join(f"- item {n}" for n in range(50)), False),
+        (f"{BLOCK}\n" + "\n".join(f"- item {n}" for n in range(50)), True),
+        ("\n".join(f"- item {n}" for n in range(50)) + "\n\nShall I go on?", False),
+    ],
+)
+def test_the_locale_files_are_read_once_whatever_ends_the_message(
+    monkeypatch: pytest.MonkeyPatch, ending: str, block: bool
+) -> None:
+    labels.cache_clear()
+    files: list[str] = []
+
+    def counted(lang: str) -> dict[str, Any]:
+        files.append(lang)
+        return read(lang)
+
+    monkeypatch.setattr(status_block, "read", counted)
+
+    assert has_block(f"Report.\n\n{ending}") is block
+    assert len(files) == len(set(files))
