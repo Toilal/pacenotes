@@ -23,7 +23,9 @@ Run in the checkout on the issue's branch: its worktree, or this one.
 
 1. **Up to date**: the `pacenotes:update` skill (its `SKILL.md` in `<plugin>/codex-skills/update/`), with args `<N>`, plus
    `autonomy` when given, brings the branch up to date, reviews what its conflicts
-   changed, pushes it and waits for its checks to be green.
+   changed, pushes it and waits for its checks to be green. `pacenotes config
+   merge.up_to_date` printing `false`: only its push and its checks, the branch being
+   brought up to date once `pacenotes merge <N>` names that skill, not before.
 2. **Description**: `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
    the sections they make wrong or incomplete, and only those:
    `pacenotes pr <N> --fill ID=FILE` (`--body FILE` when it has no section). A behaviour, a
@@ -36,10 +38,12 @@ Run in the checkout on the issue's branch: its worktree, or this one.
      since the criteria were sealed (the `pacenotes:verify` skill, on each issue it
      names), or the
      review is not clean (the `pacenotes:review` skill). `--force` is the user's call,
-     never yours. It alone tells which of the two the branch the PR targets has turned
+     never yours. It alone tells which gates the branch the PR targets has turned
      off, whatever this one says: report that one as turned off, never as passed.
-   - It refuses a branch behind its base, as when another merge landed meanwhile: back
-     to step 1, once. Refused again: stop, and say the base keeps moving.
+   - It refuses a branch behind its base, as when another merge landed meanwhile, or
+     names the `pacenotes:update` skill for one the host cannot merge as it is, such as
+     a conflict: back to step 1, that skill whole whatever the key says, once. Refused
+     again: stop, and say the base keeps moving.
    - A rule of the repository holds the PR: stop, and say which.
 4. **Clean up**: built in the main checkout, without a worktree, the merge took it
    back to the default branch and deleted the issue's: `merge.worktree` has no effect,

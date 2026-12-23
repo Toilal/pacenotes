@@ -24,7 +24,14 @@ from pacenotes.acceptance import (
 from pacenotes.commands import prototype
 from pacenotes.commands.pr import pull_request
 from pacenotes.commands.set import relabel
-from pacenotes.config import ACCEPTANCE, NONE, REVIEW_MODE, TURNED_OFF, for_checkout
+from pacenotes.config import (
+    ACCEPTANCE,
+    NONE,
+    REVIEW_MODE,
+    TURNED_OFF,
+    UP_TO_DATE,
+    for_checkout,
+)
 from pacenotes.description import closes, commit_message
 from pacenotes.host import (
     CHANGE_REQUESTS,
@@ -34,6 +41,7 @@ from pacenotes.host import (
     ChangeRequest,
     Host,
     HostError,
+    OutdatedBranch,
     Settings,
     need,
 )
@@ -215,6 +223,33 @@ def _way(
     return "; ".join(ways)
 
 
+def _up_to_date(host: Host, pr: ChangeRequest, *, forced: bool, needed: bool) -> None:
+    """Refuses, unless forced, a branch that lacks commits of its base. Not `needed`,
+    one that does, or that cannot be counted, is only said."""
+    name = host.words.of(pr.number)
+    unknown = ""
+    lacking = 0
+    try:
+        lacking = host.behind(pr.number)
+    except HostError as error:
+        if needed and not forced:
+            raise
+        unknown = f"unknown, {error}"
+    commits = f"{lacking or 'no'} commit{'s' if lacking > 1 else ''} of {pr.base}"
+    if not needed:
+        stand = f"behind {pr.base}: {unknown}" if unknown else f"it lacks {commits}"
+        print(f"{name} up-to-date check: {TURNED_OFF} ({stand})")
+    elif unknown:
+        print(f"{name} behind {pr.base}: {unknown} (forced)")
+    elif lacking and not forced:
+        raise HostError(
+            f"{name} lacks {commits}: the `pacenotes:update` "
+            f"skill brings it up to date (--force to merge anyway)"
+        )
+    elif lacking:
+        print(f"{name} lacks {commits} (forced)")
+
+
 def _credits(host: Host, number: int, chosen: str) -> str:
     """The co-authors the host names at the end of the message it would write itself."""
     text = host.merge_message(number, chosen)
@@ -293,10 +328,18 @@ def _submit(
         phase = "checking merge status"
         done = host.state(number)
     except (HostError, json.JSONDecodeError) as error:
+        way = ""
+        if isinstance(error, OutdatedBranch):
+            way = (
+                f"\nThe `pacenotes:update` skill brings it up to date with {pr.base}, "
+                "its conflicts resolved."
+            )
         if recovery:
-            raise HostError(f"{name} error while {phase}: {error}{recovery}") from None
+            raise HostError(
+                f"{name} error while {phase}: {error}{way}{recovery}"
+            ) from None
         if phase == "requesting merge":
-            raise HostError(f"{name} not merged: {error}") from None
+            raise HostError(f"{name} not merged: {error}{way}") from None
         if isinstance(error, json.JSONDecodeError):
             raise HostError(f"{name} error while {phase}: {error}") from None
         raise
@@ -406,21 +449,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     settings = host.settings()
     source = None
     if state != MERGED:
-        try:
-            lacking = host.behind(number)
-        except HostError as error:
-            if not args.force:
-                raise
-            print(f"{host.words.of(number)} behind {base}: unknown, {error} (forced)")
-            lacking = 0
-        if lacking:
-            commits = f"{lacking} commit{'s' if lacking > 1 else ''} of {base}"
-            if not args.force:
-                raise HostError(
-                    f"{host.words.of(number)} lacks {commits}: the `pacenotes:update` "
-                    f"skill brings it up to date (--force to merge anyway)"
-                )
-            print(f"{host.words.of(number)} lacks {commits} (forced)")
+        _up_to_date(host, pr, forced=args.force, needed=bool(target.get(UP_TO_DATE)))
         configured = str(for_checkout(args.repo).get("merge.method"))
         chosen = args.method or (
             method(settings, base, root) if configured == "auto" else configured

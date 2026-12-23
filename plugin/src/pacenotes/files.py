@@ -44,6 +44,7 @@ from pacenotes.host import (
     Inheritance,
     InheritedTemplate,
     Organization,
+    OutdatedBranch,
     Settings,
     Words,
 )
@@ -1247,8 +1248,8 @@ def _holds(root: Path, base: str, head: str, number: int) -> bool:
     """Whether `base` holds change request `number`'s merge already, whatever the
     method: `head` is one of its commits, or a squash of it is, by its subject, and
     `head` has the files of that squash, or of the base it was brought up to date
-    with since. A squash is made of a branch up to date with its base, so it has the
-    branch's files; whatever the base changed after it does not count."""
+    with since, or gives them once merged into the commit the squash was made on.
+    Whatever the base changed after it does not count."""
     if _contains(root, base, head):
         return True
     squash = _squash(root, base, number)
@@ -1259,7 +1260,10 @@ def _holds(root: Path, base: str, head: str, number: int) -> bool:
         files = {_tree(root, squash)}
         if _contains(root, taken, squash):
             files.add(_tree(root, taken))
-        return _tree(root, head) in files
+        if _tree(root, head) in files:
+            return True
+        made = git.run(["merge-tree", "--write-tree", f"{squash}^", head], root)
+        return made.strip() == _tree(root, squash)
     except git.GitError:
         return False
 
@@ -1368,12 +1372,37 @@ def _check_offline_merge(
                     hooks=False,
                 )
                 result = git.run(["write-tree"], preview, hooks=False).strip()
+            except git.GitError as error:
+                raise _unmerged(
+                    preview,
+                    before,
+                    head,
+                    method,
+                    f"{head} cannot be merged into {base}: {error}",
+                ) from None
             finally:
                 with contextlib.suppress(git.GitError):
                     git.run(
                         ["worktree", "remove", "--force", directory], there, hooks=False
                     )
     git.check_publication(there, base, before, result)
+
+
+def _unmerged(
+    there: Path, start: str, head: str, method: str, message: str
+) -> HostError:
+    """The refusal of a merge git could not make in `there`, told apart when `head`
+    has to be brought up to date with `start`."""
+    asked = (
+        ["rev-list", "--max-count=1", f"{head}..{start}"]
+        if method == "rebase"
+        else ["ls-files", "--unmerged"]
+    )
+    try:
+        outdated = bool(git.run(asked, there).strip())
+    except git.GitError:
+        outdated = False
+    return OutdatedBranch(message) if outdated else HostError(message)
 
 
 def _merge_by(
@@ -1503,10 +1532,17 @@ def _merged_by_git(
                 attempted = git.head(working)
             merged = attempted != start
         except git.GitError as error:
+            refusal = _unmerged(
+                working,
+                start,
+                head,
+                method,
+                f"{head} cannot be merged into {base}: {error}",
+            )
             if not candidate:
                 with contextlib.suppress(git.GitError):
                     git.run(["reset", "--merge"], there)
-            raise HostError(f"{head} cannot be merged into {base}: {error}") from None
+            raise refusal from None
         if not candidate:
             return "", merged, ""
         git.check_publication(there, base, before, attempted)

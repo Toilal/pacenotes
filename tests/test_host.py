@@ -25,6 +25,7 @@ from pacenotes.host import (
     HostError,
     Inheritance,
     InheritedTemplate,
+    OutdatedBranch,
     Settings,
 )
 from pacenotes.issues import Comment
@@ -1433,6 +1434,74 @@ def test_how_far_a_change_requests_branch_is_behind_its_base(world: World) -> No
     host = world.host()
 
     assert (host.behind(9), host.behind(10)) == (3, 0)
+
+
+@pytest.mark.parametrize(
+    ("method", "answers", "outdated"),
+    [
+        ("squash", [{"mergeable": False, "mergeable_state": "dirty"}], True),
+        ("squash", [{"mergeable": True, "mergeable_state": "behind"}], True),
+        ("squash", [{"mergeable": True, "mergeable_state": "blocked"}], False),
+        ("squash", [{"mergeable": True, "rebaseable": False}], False),
+        ("rebase", [{"mergeable": True, "rebaseable": False}], True),
+        ("squash", [{"mergeable": None}, {"mergeable": False}], True),
+        ("squash", [{"mergeable": None}] * 4, False),
+        ("squash", ["not JSON"], False),
+    ],
+)
+def test_github_tells_a_merge_refused_for_an_outdated_branch(
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    answers: list[Any],
+    outdated: bool,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    fake_gh.on("pr", "merge", fails="refused")
+    read = iter(answers)
+
+    def api(path: str, repo: str | None, *_: str) -> str:
+        assert path == "pulls/9"
+        answer = next(read)
+        return answer if isinstance(answer, str) else json.dumps(answer)
+
+    monkeypatch.setattr(github.gh, "api", api)
+
+    with pytest.raises(HostError, match="refused") as raised:
+        github.GitHub("o/r").merge(9, method, expected_head=HEAD_SHA)
+
+    assert isinstance(raised.value, OutdatedBranch) == outdated
+    assert next(read, None) is None
+
+
+@pytest.mark.parametrize(
+    ("answers", "outdated"),
+    [
+        ([{"has_conflicts": True, "detailed_merge_status": "not_approved"}], True),
+        ([{"detailed_merge_status": "conflict"}], True),
+        ([{"detailed_merge_status": "need_rebase"}], True),
+        ([{"detailed_merge_status": "not_approved"}], False),
+        ([{"detailed_merge_status": "checking"}, {"has_conflicts": True}], True),
+        ([{"detailed_merge_status": "checking"}] * 4, False),
+    ],
+)
+def test_gitlab_tells_a_merge_refused_for_an_outdated_branch(
+    fake_glab: FakeGlab,
+    monkeypatch: pytest.MonkeyPatch,
+    answers: list[dict[str, Any]],
+    outdated: bool,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    request = f"{GitLabWorld.BASE}/merge_requests/9"
+    read = iter([{"title": "Trips"}, *answers])
+    fake_glab.on("GET", request, returns=lambda _: next(read))
+    fake_glab.on("PUT", f"{request}/merge", fails="refused")
+
+    with pytest.raises(HostError, match="refused") as raised:
+        gitlab.GitLab("o/r", "gitlab.com").merge(9, "merge", expected_head=HEAD_SHA)
+
+    assert isinstance(raised.value, OutdatedBranch) == outdated
+    assert next(read, None) is None
 
 
 def test_a_file_is_read_on_the_branch_named(world: World) -> None:

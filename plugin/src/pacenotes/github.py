@@ -4,8 +4,10 @@ and GitHub's links."""
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import re
+import time
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import PurePosixPath
@@ -25,6 +27,7 @@ from pacenotes.host import (
     Inheritance,
     InheritedTemplate,
     Organization,
+    OutdatedBranch,
     Repository,
     Settings,
     Shared,
@@ -52,6 +55,7 @@ MERGED_FIELDS = (
     "closingIssuesReferences,mergeCommit"
 )
 MERGED_LIMIT = 1000
+MERGEABLE_WAIT = (1, 2, 3)
 ISSUE_PAGE = """
 query($owner:String!, $name:String!, $after:String, $states:[IssueState!]) {
   repository(owner:$owner, name:$name) {
@@ -779,11 +783,34 @@ class GitHub:
             "--match-head-commit",
             expected_head,
         ]
-        if message is None:
-            gh.run(merge, self.repo)
-            return
-        with gh.body_file(message) as path:
-            gh.run([*merge, "--body-file", path], self.repo)
+        try:
+            if message is None:
+                gh.run(merge, self.repo)
+                return
+            with gh.body_file(message) as path:
+                gh.run([*merge, "--body-file", path], self.repo)
+        except gh.GhError as error:
+            if self._outdated(number, method):
+                raise OutdatedBranch(str(error)) from None
+            raise
+
+    def _outdated(self, number: int, method: str) -> bool:
+        """Whether bringing its branch up to date is what a refused merge waits for,
+        asked again while GitHub computes whether the pull request can be merged."""
+        item: Any = None
+        with contextlib.suppress(HostError, json.JSONDecodeError):
+            for delay in (0, *MERGEABLE_WAIT):
+                time.sleep(delay)
+                item = json.loads(gh.api(f"pulls/{number}", self.repo))
+                if not isinstance(item, dict) or item.get("mergeable", "") is not None:
+                    break
+        if not isinstance(item, dict):
+            return False
+        return (
+            item.get("mergeable") is False
+            or item.get("mergeable_state") == "behind"
+            or (method == "rebase" and item.get("rebaseable") is False)
+        )
 
     def comment(self, number: int, body: str) -> str:
         with gh.body_file(body) as path:

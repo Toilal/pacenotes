@@ -314,7 +314,7 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   and the change request is not recorded. Run again, `merge` goes on from where it stopped: a base
   that holds the merge already (the current branch tip is in it, or a commit of its own ends with
   `(change request N)` and the branch has its files, or those of the base it took in
-  since) is not merged again, whatever the method, nor counted behind, and a squash
+  since, or gives them once merged where that commit was made) is not merged again, whatever the method, nor counted behind, and a squash
   that would add nothing commits nothing; it is pushed, then recorded.
 - **No checks**: the files run no CI; `checks` says so and succeeds: the tests run where
   the change is built.
@@ -884,7 +884,11 @@ request whose branch lacks a commit of its base, as the host counts them for wha
 would merge (a fork's branch included): it says how many and that the `update` skill
 brings it up to date (`--force` to merge anyway; it says so). On GitLab, a missing or invalid
 `diverged_commits_count` also stops the merge unless you pass `--force`. The command
-reports when you override an unknown count. On GitHub and GitLab,
+reports when you override an unknown count. With `merge.up_to_date: false` on the target
+branch, neither stops it: `merge` says how many commits the branch lacks and that the
+check is turned off. When the host refuses the merge because the branch conflicts with
+its base, or because the host requires it up to date (a protected branch, a
+fast-forward), the error names the `update` skill. On GitHub and GitLab,
 `merge` requires the original head commit when requesting the merge, even with
 `--force`. It rechecks a draft before marking it ready. If its target branch
 or the set of issues the host says it closes has changed, check the request and
