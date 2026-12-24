@@ -172,6 +172,20 @@ def test_a_claude_md_in_utf_16_does_not_stop_setup(labelled: Path) -> None:
     assert (labelled / "CLAUDE.md").read_bytes() == text
 
 
+def test_a_claude_md_that_imports_another_claude_md_is_not_passed_over(
+    labelled: Path,
+) -> None:
+    (labelled / ".claude").mkdir()
+    (labelled / "CLAUDE.md").write_text("@.claude/CLAUDE.md\n")
+    (labelled / ".claude" / "CLAUDE.md").write_text("# Rules\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    written = (labelled / "CLAUDE.md").read_text()
+    assert written == f"@.claude/CLAUDE.md\n\n{_line()}\n"
+    assert (labelled / ".claude" / "CLAUDE.md").read_text() == "# Rules\n"
+
+
 def test_an_import_of_an_agents_md_that_is_not_there_is_kept(labelled: Path) -> None:
     (labelled / "CLAUDE.md").write_text("@AGENTS.md\n")
 

@@ -32,11 +32,12 @@ def instructions_file(root: Path) -> Path:
     there = [root / name for name in INSTRUCTIONS if (root / name).is_file()]
     if not there:
         return root / INSTRUCTIONS[0]
-    return _only_import(there[0], there[1:]) or there[0]
+    agents = [path for path in there if path.name == "AGENTS.md"]
+    return _only_import(there[0], agents) or there[0]
 
 
-def _only_import(path: Path, others: list[Path]) -> Path | None:
-    """The one of `others` the file imports, when it holds nothing else: blank lines
+def _only_import(path: Path, agents: list[Path]) -> Path | None:
+    """The one of `agents` the file imports, when it holds nothing else: blank lines
     and comments aside, but for the line on the decisions."""
     text = glance(path)
     if TOLD_LINE.search(text):
@@ -45,7 +46,7 @@ def _only_import(path: Path, others: list[Path]) -> Path | None:
     if not left.startswith("@"):
         return None
     imported = os.path.normpath(f"{path.parent}/{left[1:]}")
-    return next((other for other in others if str(other) == imported), None)
+    return next((other for other in agents if str(other) == imported), None)
 
 
 def where_told(root: Path) -> Path | None:
