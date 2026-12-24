@@ -162,6 +162,16 @@ def test_a_claude_md_that_has_the_line_besides_the_import_is_left(
     assert (labelled / "AGENTS.md").read_text() == "# Agents\n"
 
 
+def test_a_claude_md_in_utf_16_does_not_stop_setup(labelled: Path) -> None:
+    text = "@AGENTS.md\n".encode("utf-16-le")
+    (labelled / "CLAUDE.md").write_bytes(text)
+    (labelled / "AGENTS.md").write_text("# Agents\n")
+
+    assert main(["setup"]) == 0
+
+    assert (labelled / "CLAUDE.md").read_bytes() == text
+
+
 def test_an_import_of_an_agents_md_that_is_not_there_is_kept(labelled: Path) -> None:
     (labelled / "CLAUDE.md").write_text("@AGENTS.md\n")
 

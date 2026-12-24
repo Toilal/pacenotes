@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -43,8 +44,8 @@ def _only_import(path: Path, others: list[Path]) -> Path | None:
     left = HTML_COMMENT.sub("", text).strip()
     if not left.startswith("@"):
         return None
-    imported = (path.parent / left[1:]).resolve()
-    return next((other for other in others if other.resolve() == imported), None)
+    imported = os.path.normpath(f"{path.parent}/{left[1:]}")
+    return next((other for other in others if str(other) == imported), None)
 
 
 def where_told(root: Path) -> Path | None:
