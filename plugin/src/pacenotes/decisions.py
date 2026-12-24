@@ -49,11 +49,16 @@ def _only_import(path: Path, agents: list[Path]) -> Path | None:
     return next((other for other in agents if str(other) == imported), None)
 
 
-def where_told(root: Path) -> Path | None:
-    """The first of the repository's instructions files that has the line `setup` adds
-    on where the decisions are: one ending with its marker, even reworded."""
-    there = (root / name for name in INSTRUCTIONS if (root / name).is_file())
-    return next((path for path in there if TOLD_LINE.search(glance(path))), None)
+def where_told(root: Path) -> list[Path]:
+    """The repository's instructions files that have the line `setup` adds on where the
+    decisions are: one ending with its marker, even reworded. A file linked to another
+    of them counts once."""
+    there = {
+        (root / name).resolve(): root / name
+        for name in reversed(INSTRUCTIONS)
+        if (root / name).is_file()
+    }
+    return [p for p in reversed(there.values()) if TOLD_LINE.search(glance(p))]
 
 
 def turned_on(root: Path | None) -> bool:

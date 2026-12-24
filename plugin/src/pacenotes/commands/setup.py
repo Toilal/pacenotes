@@ -72,7 +72,7 @@ def _show_decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
     """Shows what becomes of the line on the decisions in the instructions
     file; what `_decisions_line` has to write, None when there is nothing to."""
     if not turned_on(root):
-        if path := where_told(root):
+        for path in where_told(root):
             print(
                 f"= {path.relative_to(root)} (where the decisions are: of no use any "
                 f"more, they are {config.TURNED_OFF}; left as it is, yours to delete: "
