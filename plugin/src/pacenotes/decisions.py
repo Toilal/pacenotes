@@ -42,7 +42,7 @@ def _only_import(path: Path, agents: list[Path]) -> Path | None:
     text = glance(path)
     if TOLD_LINE.search(text):
         return None
-    left = HTML_COMMENT.sub("", text).strip()
+    left = HTML_COMMENT.sub("", text.removeprefix("\ufeff")).strip()
     if not left.startswith("@"):
         return None
     imported = os.path.normpath(f"{path.parent}/{left[1:]}")
