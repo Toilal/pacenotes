@@ -377,3 +377,22 @@ def test_turned_off_a_line_there_is_left_and_said_of_no_use(
         "off by the configuration; left as it is, yours to delete: an assistant still "
         "reads it)\n"
     ) in capsys.readouterr().out
+
+
+def test_turned_off_each_file_that_has_the_line_is_named(
+    labelled: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _turned_off(labelled)
+    (labelled / ".claude").mkdir()
+    for name in ("CLAUDE.md", "AGENTS.md"):
+        (labelled / name).write_text(f"# Rules\n\n{_line()}\n")
+    (labelled / ".claude" / "CLAUDE.md").symlink_to("../AGENTS.md")
+
+    assert main(["setup"]) == 0
+
+    told = [
+        line.split(" (")[0]
+        for line in capsys.readouterr().out.splitlines()
+        if "of no use any more" in line
+    ]
+    assert told == ["= CLAUDE.md", "= .claude/CLAUDE.md"]
