@@ -232,7 +232,7 @@ module is imported only when it runs.
   `<!-- pacenotes:lang LANG -->`, `<!-- pacenotes:closes -->`,
   `<!-- pacenotes:written COMMIT -->`, `<!-- pacenotes:review -->` (with its
   `pacenotes:review-state` JSON) and `<!-- pacenotes:decisions -->` (the line `setup`
-  adds to a repository's `CLAUDE.md`) are what the skills and the repositories'
+  adds to a repository's `CLAUDE.md` or `AGENTS.md`) are what the skills and the repositories'
   customized templates rely on. Rename a section id or a kind only with a migration
   path for existing issues and templates.
 - **The CLI does the work, the skills decide**: anything mechanical (labels, templates,
