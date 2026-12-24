@@ -83,6 +83,94 @@ def test_a_repository_without_one_gets_a_new_one(labelled: Path) -> None:
     assert (labelled / "CLAUDE.md").read_text() == f"{_line('fr')}\n"
 
 
+@pytest.mark.parametrize("name", ["AGENTS.md", ".claude/AGENTS.md"])
+def test_the_line_goes_to_agents_md_and_no_claude_md_is_made(
+    labelled: Path, capsys: pytest.CaptureFixture[str], fake_git: FakeGit, name: str
+) -> None:
+    fake_git.on("status")
+    agents = labelled / name
+    agents.parent.mkdir(exist_ok=True)
+    agents.write_text("# Agents\n")
+
+    assert main(["setup"]) == 0
+    assert f"+ {name} (where the decisions are)\n" in capsys.readouterr().out
+    assert agents.read_text() == "# Agents\n"
+
+    assert main(["setup", "--apply"]) == 0
+    assert f"decisions are in {name}, not committed." in capsys.readouterr().out
+    assert main(["setup", "--apply"]) == 0
+
+    assert f"= {name} (where the decisions are)\n" in capsys.readouterr().out
+    assert agents.read_text() == f"# Agents\n\n{_line()}\n"
+    assert not (labelled / "CLAUDE.md").exists()
+    assert not (labelled / ".claude" / "CLAUDE.md").exists()
+
+
+@pytest.mark.parametrize(
+    ("claude", "text", "agents"),
+    [
+        ("CLAUDE.md", "@AGENTS.md\n", "AGENTS.md"),
+        ("CLAUDE.md", "\n<!-- shared\nby all -->\n@./AGENTS.md", "AGENTS.md"),
+        ("CLAUDE.md", "@.claude/AGENTS.md\n", ".claude/AGENTS.md"),
+        (".claude/CLAUDE.md", "@../AGENTS.md\n", "AGENTS.md"),
+    ],
+)
+def test_a_claude_md_that_only_imports_agents_md_is_passed_over(
+    labelled: Path, claude: str, text: str, agents: str
+) -> None:
+    (labelled / ".claude").mkdir()
+    (labelled / claude).write_text(text)
+    (labelled / agents).write_text("# Agents\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert (labelled / claude).read_text() == text
+    assert (labelled / agents).read_text() == f"# Agents\n\n{_line()}\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# Rules\n",
+        "@AGENTS.md\n\n# Rules\n",
+        "@docs/rules.md\n",
+        "See AGENTS.md\n",
+    ],
+)
+def test_a_claude_md_with_content_of_its_own_comes_before_agents_md(
+    labelled: Path, text: str
+) -> None:
+    (labelled / "CLAUDE.md").write_text(text)
+    (labelled / "AGENTS.md").write_text(f"# Agents\n\n{_line()}\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert (labelled / "CLAUDE.md").read_text() == f"{text}\n{_line()}\n"
+    assert (labelled / "AGENTS.md").read_text() == f"# Agents\n\n{_line()}\n"
+
+
+def test_a_claude_md_that_has_the_line_besides_the_import_is_left(
+    labelled: Path,
+) -> None:
+    text = f"@AGENTS.md\n\n{MARKER}\n"
+    (labelled / "CLAUDE.md").write_text(text)
+    (labelled / "AGENTS.md").write_text("# Agents\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert (labelled / "CLAUDE.md").read_text() == text
+    assert (labelled / "AGENTS.md").read_text() == "# Agents\n"
+
+
+def test_an_import_of_an_agents_md_that_is_not_there_is_kept(labelled: Path) -> None:
+    (labelled / "CLAUDE.md").write_text("@AGENTS.md\n")
+
+    assert main(["setup", "--apply"]) == 0
+
+    assert (labelled / "CLAUDE.md").read_text() == f"@AGENTS.md\n\n{_line()}\n"
+    assert not (labelled / "AGENTS.md").exists()
+
+
 def test_a_line_reworded_is_found_by_its_marker(labelled: Path) -> None:
     text = f"# Rules\n\nOur own words on decisions. {MARKER}\n"
     (labelled / "CLAUDE.md").write_text(text)
@@ -248,18 +336,19 @@ def test_turned_off_no_line_is_added(
     assert "where the decisions are" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("name", ["CLAUDE.md", "AGENTS.md"])
 def test_turned_off_a_line_there_is_left_and_said_of_no_use(
-    labelled: Path, capsys: pytest.CaptureFixture[str]
+    labelled: Path, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
     _turned_off(labelled)
     text = f"# Rules\n\n{_line()}\n"
-    (labelled / "CLAUDE.md").write_text(text)
+    (labelled / name).write_text(text)
 
     assert main(["setup", "--apply"]) == 0
 
-    assert (labelled / "CLAUDE.md").read_text() == text
+    assert (labelled / name).read_text() == text
     assert (
-        "= CLAUDE.md (where the decisions are: of no use any more, they are turned "
+        f"= {name} (where the decisions are: of no use any more, they are turned "
         "off by the configuration; left as it is, yours to delete: an assistant still "
         "reads it)\n"
     ) in capsys.readouterr().out

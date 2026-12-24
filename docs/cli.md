@@ -90,12 +90,15 @@ all:
   `--lang` other than theirs, the repository's own are written, `(hides WHERE's)`. An
   inherited pull request template counts only when the host fills new pull requests
   with it;
-- one line in the repository's `CLAUDE.md` (the root's, else `.claude/CLAUDE.md`, else a
-  new one at the root), in `LANG`: where the [decisions](#decisions) are, and to ask
-  before going against one. `+` to add, `=` there already: a line that ends with its
+- one line in the repository's instructions for assistants, the first of `CLAUDE.md`,
+  `.claude/CLAUDE.md`, `AGENTS.md` and `.claude/AGENTS.md` there is, else a new
+  `CLAUDE.md`, in `LANG`. A `CLAUDE.md` that only imports one of these `AGENTS.md`
+  (`@AGENTS.md`) is passed over for it, so that every assistant reads the line. None is
+  created next to an `AGENTS.md`: Claude Code would then stop reading it. It says
+  where the [decisions](#decisions) are, and to ask before going against one. `+` to add, `=` there already: a line that ends with its
   invisible marker `<!-- pacenotes:decisions -->`, even reworded. `--apply` appends it
   after a blank line, the rest of the file unchanged, and never commits it: the file is
-  yours, and may hold work of yours not committed. A `CLAUDE.md` not in UTF-8 is left as
+  yours, and may hold work of yours not committed. A file not in UTF-8 is left as
   it is. With [`decisions: false`](configuration.md#keys), none is added, and one there
   already is left, said to be of no use any more and yours to delete;
 - pacenotes' [labels](labels.md), as `labels` lists them;
@@ -121,8 +124,8 @@ pacenotes setup --org [--lang LANG] [--only NAME… | --except NAME…] [--apply
 The organization that owns the checkout's repository at once; without
 `--apply`, the plan of it all. It does the labels and the templates, nothing else:
 rewriting the open issues, mapping a repository's own labels and the line in each
-`CLAUDE.md` stay with `setup` in each repository's checkout, so `--adopt`, `--map`,
-`--no-commit` and `--files` are refused with `--org`.
+`CLAUDE.md` or `AGENTS.md` stay with `setup` in each repository's checkout, so
+`--adopt`, `--map`, `--no-commit` and `--files` are refused with `--org`.
 
 - The repositories: all those the user can see, but the archived ones and the forks
   (`Left out, …`) and the organization's `.github`; `--only` and `--except` choose
@@ -1042,7 +1045,7 @@ pacenotes hook session-start|stop
 What one of Claude Code's hooks answers, from the JSON it gives on stdin; the plugin's
 `hooks/hooks.json` runs it. In a repository set up with pacenotes (its
 `.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the
-line `setup` adds to its `CLAUDE.md`),
+line `setup` adds to its `CLAUDE.md` or `AGENTS.md`),
 `session-start` gives Claude the status block to end each turn that called tools with,
 its three last lines in the language it talks to you in:
 

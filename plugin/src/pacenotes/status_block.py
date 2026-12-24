@@ -25,6 +25,7 @@ from pacenotes.locales import DEFAULT_LANG, languages, read
 PARTS = ("in_progress", "next", "waiting")
 TAIL_BYTES = 8 * 1024 * 1024
 BLOCK_BYTES = 64 * 1024
+INSTRUCTIONS = ("CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md", ".claude/AGENTS.md")
 ISSUE_TEMPLATES = (".github/ISSUE_TEMPLATE", ".gitlab/issue_templates")
 _EMPHASIS = str.maketrans("", "", "*_`")
 _COLON = re.compile("[:\uff1a]")
@@ -157,7 +158,7 @@ def _names_pacenotes(root: Path) -> bool:
     that tell it names pacenotes, wherever in its text."""
     if (root / ".pacenotes").exists():
         return True
-    files = [root / "CLAUDE.md", root / ".claude" / "CLAUDE.md"]
+    files = [root / name for name in INSTRUCTIONS]
     for folder in ISSUE_TEMPLATES:
         files += (root / folder).glob("*.md")
     return any(path.is_file() and b"pacenotes:" in path.read_bytes() for path in files)
@@ -176,20 +177,21 @@ def _set_up(root: Path) -> bool:
 
     if (root / REPO_FILE).is_file():
         return True
-    from pacenotes.decisions import told_in_claude_md
+    from pacenotes.decisions import where_told
     from pacenotes.templates import glance, issue_templates, marked
 
-    return any(
-        marked(glance(path)) for path in issue_templates(root)
-    ) or told_in_claude_md(root)
+    return any(marked(glance(path)) for path in issue_templates(root)) or bool(
+        where_told(root)
+    )
 
 
 def asked_in(cwd: object) -> bool:
     """Whether the block is asked for in a session at `cwd`: a checkout set up with
     pacenotes (its configuration, an issue template of its own carrying pacenotes'
-    marker, or the line `setup` adds to its `CLAUDE.md`, for one that inherits its
-    templates), where neither the configuration in force nor the personal files alone
-    turn it off, so a repository never turns it on for whoever turned it off."""
+    marker, or the line `setup` adds to its `CLAUDE.md` or `AGENTS.md`, for one that
+    inherits its templates), where neither the configuration in force nor the personal
+    files alone turn it off, so a repository never turns it on for whoever turned it
+    off."""
     root = _checkout(cwd)
     if root is None or not _set_up(root):
         return False

@@ -12,30 +12,46 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import git
+from pacenotes.status_block import INSTRUCTIONS
 from pacenotes.templates import glance, locale, locale_for, repo_root
 
 FOLDER = Path(".pacenotes") / "decisions"
 MOST_WORDS = 100
 LONGEST_NAME = 64
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
-CLAUDE_MD_MARKER = "<!-- pacenotes:decisions -->"
-CLAUDE_MD_LINE = re.compile(rf"{re.escape(CLAUDE_MD_MARKER)}[ \t]*\r?$", re.MULTILINE)
+TOLD_MARKER = "<!-- pacenotes:decisions -->"
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+TOLD_LINE = re.compile(rf"{re.escape(TOLD_MARKER)}[ \t]*\r?$", re.MULTILINE)
 
 
-def claude_md(root: Path) -> Path:
-    """The repository's `CLAUDE.md`: the root's, else `.claude/`'s, else a new one at
-    the root."""
-    for path in (root / "CLAUDE.md", root / ".claude" / "CLAUDE.md"):
-        if path.is_file():
-            return path
-    return root / "CLAUDE.md"
+def instructions_file(root: Path) -> Path:
+    """The file `setup` tells assistants in where the decisions are: the first of
+    `INSTRUCTIONS` there is, the `AGENTS.md` it imports for a `CLAUDE.md` that does
+    nothing else, else a new `CLAUDE.md` at the root."""
+    there = [root / name for name in INSTRUCTIONS if (root / name).is_file()]
+    if not there:
+        return root / INSTRUCTIONS[0]
+    return _only_import(there[0], there[1:]) or there[0]
 
 
-def told_in_claude_md(root: Path) -> bool:
-    """Whether the repository's `CLAUDE.md` has the line `setup` adds on where the
-    decisions are: one ending with its marker, even reworded."""
-    path = claude_md(root)
-    return path.is_file() and bool(CLAUDE_MD_LINE.search(glance(path)))
+def _only_import(path: Path, others: list[Path]) -> Path | None:
+    """The one of `others` the file imports, when it holds nothing else: blank lines
+    and comments aside, but for the line on the decisions."""
+    text = glance(path)
+    if TOLD_LINE.search(text):
+        return None
+    left = HTML_COMMENT.sub("", text).strip()
+    if not left.startswith("@"):
+        return None
+    imported = (path.parent / left[1:]).resolve()
+    return next((other for other in others if other.resolve() == imported), None)
+
+
+def where_told(root: Path) -> Path | None:
+    """The first of the repository's instructions files that has the line `setup` adds
+    on where the decisions are: one ending with its marker, even reworded."""
+    there = (root / name for name in INSTRUCTIONS if (root / name).is_file())
+    return next((path for path in there if TOLD_LINE.search(glance(path))), None)
 
 
 def turned_on(root: Path | None) -> bool:

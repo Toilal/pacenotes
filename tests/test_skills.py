@@ -815,10 +815,13 @@ def test_implement_writes_a_decision_with_its_code() -> None:
     assert "Add none when `pacenotes decisions` says they are turned off." in body
 
 
-def test_setup_leaves_the_claude_md_line_to_commit() -> None:
+def test_setup_leaves_the_line_on_the_decisions_to_commit() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "setup" / "SKILL.md").split())
 
-    assert "commit the line written in `CLAUDE.md` when the repository versions" in body
+    assert (
+        "commit the line written in `CLAUDE.md` or `AGENTS.md`, whichever the output "
+        "names, when the repository versions that file" in body
+    )
 
 
 @pytest.mark.parametrize("version", ["skills", "codex-skills"])

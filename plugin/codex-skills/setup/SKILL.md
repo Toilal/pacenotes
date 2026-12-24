@@ -48,7 +48,8 @@ Taken, every step below runs with `--files`.
 4. Apply, and show the output.
 5. Say what is left: push the templates' commit, when there is one, the way the
    repository does, commit the
-   line written in `CLAUDE.md` when the repository versions that file, and for each
+   line written in `CLAUDE.md` or `AGENTS.md`, whichever the output names, when the
+   repository versions that file, and for each
    issue listed without a kind, `pacenotes set <N> --kind bug` (or another) then
    `pacenotes adopt <N> --lang LANG --apply`.
 

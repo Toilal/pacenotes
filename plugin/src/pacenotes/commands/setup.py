@@ -10,11 +10,11 @@ from pacenotes import config, files, git, hosts, label_map
 from pacenotes.acceptance import ACCEPTANCE
 from pacenotes.commands import adopt, labels, prototype
 from pacenotes.decisions import (
-    CLAUDE_MD_LINE,
-    CLAUDE_MD_MARKER,
-    claude_md,
-    told_in_claude_md,
+    TOLD_LINE,
+    TOLD_MARKER,
+    instructions_file,
     turned_on,
+    where_told,
 )
 from pacenotes.host import CHANGE_REQUESTS, Host
 from pacenotes.sections import parse
@@ -53,33 +53,33 @@ OWN_IGNORED = [files.IGNORED, prototype.IGNORED]
 
 
 def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
-    """The `CLAUDE.md` to write and its text with the line on the decisions, or None
-    when it has it: a line ending with its marker, even reworded."""
-    path = claude_md(root)
+    """The instructions file to write and its text with the line on the
+    decisions, or None when it has it: a line ending with its marker, even reworded."""
+    path = instructions_file(root)
     try:
         text = path.read_bytes().decode("utf-8") if path.exists() else ""
     except UnicodeDecodeError:
         raise TemplateError(f"{path} is not UTF-8: convert it first") from None
-    if CLAUDE_MD_LINE.search(text):
+    if TOLD_LINE.search(text):
         return None
     newline = "\r\n" if "\r\n" in text else "\n"
-    line = f"{locale(locale_for(lang))['decisions']['claude_md']} {CLAUDE_MD_MARKER}"
+    line = f"{locale(locale_for(lang))['decisions']['claude_md']} {TOLD_MARKER}"
     before = text.rstrip("\r\n") + newline * 2 if text.strip() else ""
     return path, before + line + newline
 
 
 def _show_decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
-    """Shows what becomes of the line on the decisions in `CLAUDE.md`; what
-    `_decisions_line` has to write, None when there is nothing to."""
-    shown = claude_md(root).relative_to(root)
+    """Shows what becomes of the line on the decisions in the instructions
+    file; what `_decisions_line` has to write, None when there is nothing to."""
     if not turned_on(root):
-        if told_in_claude_md(root):
+        if path := where_told(root):
             print(
-                f"= {shown} (where the decisions are: of no use any more, they are "
-                f"{config.TURNED_OFF}; left as it is, yours to delete: an assistant "
-                f"still reads it)"
+                f"= {path.relative_to(root)} (where the decisions are: of no use any "
+                f"more, they are {config.TURNED_OFF}; left as it is, yours to delete: "
+                f"an assistant still reads it)"
             )
         return None
+    shown = instructions_file(root).relative_to(root)
     try:
         told = _decisions_line(root, lang)
     except TemplateError as error:
