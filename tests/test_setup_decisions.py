@@ -112,6 +112,7 @@ def test_the_line_goes_to_agents_md_and_no_claude_md_is_made(
         ("CLAUDE.md", "@AGENTS.md\n", "AGENTS.md"),
         ("CLAUDE.md", "\n<!-- shared\nby all -->\n@./AGENTS.md", "AGENTS.md"),
         ("CLAUDE.md", "@.claude/AGENTS.md\n", ".claude/AGENTS.md"),
+        ("CLAUDE.md", "\ufeff@AGENTS.md\n", "AGENTS.md"),
         (".claude/CLAUDE.md", "@../AGENTS.md\n", "AGENTS.md"),
     ],
 )
