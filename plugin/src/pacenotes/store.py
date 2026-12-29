@@ -289,7 +289,16 @@ def _moved(folder: Path, head: str) -> bool:
         return False
 
 
+def marked(checkout: Path, marker: str) -> bool:
+    """Whether git left that marker of an operation under way there, `MERGE_HEAD` for
+    a merge. It is a file, read as one: git before 2.44 verifies only a ref under
+    `refs/`."""
+    path = git.run(["rev-parse", "--git-path", marker], checkout).removesuffix("\n")
+    return (checkout / path).exists()
+
+
 def has(root: Path, ref: str) -> bool:
+    """Whether that ref, named whole from `refs/`, is there."""
     try:
         git.run(["show-ref", "--verify", "--quiet", ref], root)
     except git.GitError:

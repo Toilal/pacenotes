@@ -293,7 +293,7 @@ class Notes(store.Store):
             raise HostError(refused)
 
     def _under_way(self) -> bool:
-        return store.has(self.folder, "MERGE_HEAD")
+        return store.marked(self.folder, "MERGE_HEAD")
 
     def _waiting(self) -> str:
         abort = shlex.join(["git", "-C", str(self.folder), "merge", "--abort"])
