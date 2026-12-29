@@ -149,10 +149,10 @@ review:
 - `contribution.enabled` is whether an `upstream` remote puts the checkout in
   [contribution mode](cli.md#contributing-to-another-project), and
   `contribution.integration` the fork's branch that gathers every open pull request,
-  which `pr` never proposes. Both are read from the main checkout, whatever the branch
-  of the worktree. In that mode, a worktree without a `.pacenotes/config.yaml` of its
-  own takes the main checkout's whole: a branch made from upstream does not hold the
-  fork's.
+  which `pr` never proposes. A branch made from upstream does not hold the fork's
+  `.pacenotes/config.yaml`: in that mode, a checkout without one takes the main
+  checkout's, else the one last committed on a branch of the fork, here or on `origin`.
+  These two keys are the fork's even where upstream has a file of its own.
 - `decisions` is whether the repository keeps the [decisions](cli.md#decisions) taken on
   its issues in `.pacenotes/decisions/`. With `false`, for a team that keeps them
   elsewhere or wants none, the skills neither read nor add any, a pass's reviewer is

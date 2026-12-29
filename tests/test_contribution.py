@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import contribution, git, github, gitlab, hosts
+from pacenotes import config, contribution, git, github, gitlab, hosts
 from pacenotes.cli import main
 from pacenotes.host import HostError
 
@@ -31,6 +31,13 @@ def _commit(root: Path, name: str) -> str:
 def _config(root: Path, text: str) -> None:
     (root / ".pacenotes").mkdir(exist_ok=True)
     (root / ".pacenotes" / "config.yaml").write_text(text, encoding="utf-8")
+
+
+def _named(root: Path) -> None:
+    """A faked checkout whose git configuration names an upstream."""
+    (root / ".git").mkdir()
+    text = '[remote "upstream"]\n'
+    (root / ".git" / "config").write_text(text, encoding="utf-8")
 
 
 @pytest.fixture
@@ -150,8 +157,9 @@ def test_without_upstream_nothing_changes(fork: Path) -> None:
 def test_only_another_repository_of_the_same_host_is_an_upstream(
     tmp_path: Path, fake_git: FakeGit, upstream: str, fork: str
 ) -> None:
-    (tmp_path / ".git").mkdir()
+    _named(tmp_path)
     fake_git.on("remote", returns="origin\nupstream\n")
+    fake_git.on("log", "-1", "--format=%H")
     fake_git.on("remote", "get-url", "origin", returns="https://github.com/up/r\n")
     fake_git.on("remote", "get-url", "upstream", returns=f"{upstream}\n")
 
@@ -188,10 +196,78 @@ def test_a_worktree_without_a_configuration_takes_the_main_checkout_s(
     assert mode.integration == "all"
 
     _config(tree, "next: {limit: 2}\n")
-    monkeypatch.setattr("pacenotes.config._loaded", {})
+    _forget(monkeypatch)
     assert main(["config", "next.limit"]) == 0
     assert "2" in capsys.readouterr().out
     assert contribution.at(tree) == mode
+
+
+def _forget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The next command reads the configuration again."""
+    monkeypatch.setattr("pacenotes.config._loaded", {})
+    monkeypatch.setattr("pacenotes.config._contributing", {})
+
+
+def _on_integration(root: Path, text: str, name: str = "all") -> None:
+    """The fork's file, committed on its integration branch alone."""
+    git.run(["switch", "--quiet", "-c", name], root)
+    _config(root, text)
+    git.run(["add", "--force", ".pacenotes"], root)
+    git.run(["commit", "--quiet", "-m", "chore: configuration"], root)
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("linked", [False, True])
+def test_the_fork_s_configuration_holds_on_a_branch_made_from_upstream(
+    fork: Path, monkeypatch: pytest.MonkeyPatch, linked: bool
+) -> None:
+    _on_integration(fork, "next: {limit: 9}\ncontribution: {integration: all}\n")
+    git.fetched_base("main", fork)
+    git.run(["switch", "--quiet", "--no-track", "-c", "x", "upstream/main"], fork)
+    root = fork
+    if linked:
+        root = fork.parent / "tree"
+        git.run(["worktree", "add", "--quiet", str(root)], fork)
+    _forget(monkeypatch)
+
+    assert not (root / ".pacenotes" / "config.yaml").exists()
+    mode = contribution.at(root)
+    assert mode is not None
+    assert mode.integration == "all"
+    assert config.at(root).get("next.limit") == 9
+
+
+@pytest.mark.spawns
+def test_upstream_s_own_configuration_does_not_hide_the_fork_s_branch(
+    fork: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed = fork.parent / "seed"
+    _on_integration(seed, "next: {limit: 3}\n", name="theirs")
+    git.run(["push", "--quiet", str(fork.parent / "up/r"), "HEAD:main"], seed)
+    _on_integration(fork, "contribution: {integration: all}\n")
+    git.fetched_base("main", fork)
+    git.run(["switch", "--quiet", "--no-track", "-c", "x", "upstream/main"], fork)
+    _forget(monkeypatch)
+
+    mode = contribution.at(fork)
+    assert mode is not None
+    assert mode.integration == "all"
+    assert config.at(fork).get("next.limit") == 3
+
+
+@pytest.mark.spawns
+def test_the_mode_turned_off_on_the_fork_s_branch_stays_off(
+    fork: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "next: {limit: 9}\ncontribution: {enabled: false}\n"
+    _on_integration(fork, text)
+    git.fetched_base("main", fork)
+    git.run(["fetch", "--quiet", "upstream"], fork)
+    git.run(["switch", "--quiet", "--no-track", "-c", "x", "upstream/main"], fork)
+    _forget(monkeypatch)
+
+    assert contribution.at(fork) is None
+    assert config.at(fork).get("next.limit") == 5
 
 
 @pytest.mark.spawns
@@ -220,8 +296,9 @@ def test_upstream_is_asked_of_its_own_server(
     name: str,
     server: str,
 ) -> None:
-    (tmp_path / ".git").mkdir()
+    _named(tmp_path)
     fake_git.on("remote", returns="origin\nupstream\n")
+    fake_git.on("log", "-1", "--format=%H")
     for remote, path in (("origin", FORK), ("upstream", UP)):
         address = f"git@{name}:{path}.git\n"
         fake_git.on("remote", "get-url", remote, returns=address)

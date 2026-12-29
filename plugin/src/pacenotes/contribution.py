@@ -10,7 +10,7 @@ from pathlib import Path
 from pacenotes import config, git
 
 ORIGIN, UPSTREAM = "origin", "upstream"
-ENABLED, INTEGRATION = "contribution.enabled", "contribution.integration"
+INTEGRATION = "contribution.integration"
 
 
 @dataclass(frozen=True)
@@ -24,11 +24,13 @@ class Contribution:
     integration: str
 
 
-def _forked(root: Path) -> tuple[str, str, str] | None:
+def forked(root: Path) -> tuple[str, str, str] | None:
     """The address of `upstream`, then its path and origin's, when the two are
     repositories of one host."""
     from pacenotes import hosts
 
+    if not _may_name_upstream(root):
+        return None
     try:
         if not {ORIGIN, UPSTREAM} <= set(git.run(["remote"], root).split()):
             return None
@@ -46,18 +48,32 @@ def _forked(root: Path) -> tuple[str, str, str] | None:
     return address, theirs[1], ours[1]
 
 
+def _may_name_upstream(root: Path) -> bool:
+    """Whether git is worth asking: every command and hook reads the configuration,
+    which must start no program in a checkout that is no fork's."""
+    if not (root / ".git").is_dir():
+        return True
+    try:
+        text = (root / ".git" / "config").read_text("utf-8", errors="replace")
+    except OSError:
+        return False
+    return f'[remote "{UPSTREAM}"]' in text
+
+
 def at(cwd: Path) -> Contribution | None:
     """What the checkout contributes to, None out of contribution mode. Its keys are
-    the main checkout's: a branch made from upstream does not hold the fork's file."""
+    the fork's, whatever the branch checked out."""
     # templates imports configuration, which asks for the mode.
     from pacenotes.templates import repo_root
 
     root = repo_root(cwd)
-    found = _forked(root) if root is not None else None
+    found = forked(root) if root is not None else None
     if found is None:
         return None
     keys = config.of_contribution(root)
-    if not keys.get(ENABLED) or config.of_repository(root).get("host") == "files":
+    if not keys.get(config.CONTRIBUTING):
+        return None
+    if config.of_repository(root).get("host") == "files":
         return None
     return Contribution(*found, integration=str(keys.get(INTEGRATION)))
 
