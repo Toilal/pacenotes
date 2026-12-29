@@ -4,15 +4,15 @@ import argparse
 import json
 from typing import Any
 
-from pacenotes import acceptance, comments, review_place, templates
+from pacenotes import acceptance, comments, notes, review_place, templates
 from pacenotes.commands.next import Holding
-from pacenotes.commands.set import _group
 from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import CHANGE_REQUESTS, Host, HostError
 from pacenotes.issues import Issue
 from pacenotes.links import unlinked
 from pacenotes.review import CLEAN, OFF, Review, ReviewError, verdict
 from pacenotes.review_comment import MARKER, STATE
+from pacenotes.schema import group_of
 from pacenotes.sections import (
     READINESS,
     Section,
@@ -79,6 +79,15 @@ def _reviewed(
     if not (pr or review.passes or review.opened or review.mode == NONE):
         return "", "", review
     return url, verdict(review).replace("**", ""), review
+
+
+def _noted(issue: Issue) -> dict[str, Any]:
+    """Where the fork keeps what upstream does not of the issue, in contribution mode,
+    and since when upstream's text is no longer the one it is about."""
+    if issue.note is None:
+        return {}
+    changed = issue.note.taken if issue.note.outdated else ""
+    return {"note": issue.note.address, "upstream_changed_since": changed}
 
 
 def _next(
@@ -154,12 +163,13 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
         "title": issue.title,
         "state": state,
         "url": issue.url,
+        **_noted(issue),
         "kind": issue.kind,
         "priority": issue.priority,
         "size": issue.size,
         "status": issue.status,
         "waits_on": list(issue.waits_on),
-        "labels": [label for label in issue.labels if _group(label) is None],
+        "labels": [label for label in issue.labels if group_of(label) is None],
         "template": bool(sections),
         "language": templates.said(body) if sections else "",
         "acceptance": stand,
@@ -215,6 +225,13 @@ def _text(found: dict[str, Any]) -> str:
         found["url"],
         " · ".join(fact for fact in facts if fact),
     ]
+    if found.get("note"):
+        lines.append(f"note: {found['note']}, on the fork's {notes.BRANCH} branch")
+    if found.get("upstream_changed_since"):
+        lines.append(
+            f"upstream's text changed since the note was taken, "
+            f"{found['upstream_changed_since']}: read it at {found['url']}"
+        )
     if found["waits_on"]:
         lines.append(f"waits on {', '.join(found['waits_on'])}")
     if found["language"]:

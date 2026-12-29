@@ -345,8 +345,14 @@ class GitHub:
     def may_label(self) -> bool:
         return bool(self._permissions.get("triage"))
 
-    def may_merge(self, number: int) -> bool:
+    def may_push(self) -> bool:
         return bool(self._permissions.get("push"))
+
+    def uses_pacenotes(self) -> bool:
+        return True
+
+    def may_merge(self, number: int) -> bool:
+        return self.may_push()
 
     @cached_property
     def _fork_now(self) -> str:

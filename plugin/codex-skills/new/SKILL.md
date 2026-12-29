@@ -23,9 +23,15 @@ Arguments: what it was given: the args of the skill that runs it, else the user'
 about), then `autonomy` to take the recommended answers and ask only about a decision
 that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
+In contribution mode (`git remote` lists `upstream`, and `pacenotes config
+contribution.enabled` prints `true`), read upstream's `CONTRIBUTING.md`, its templates
+and what it says of AI-assisted contributions, and follow them. A rule that forbids or
+restricts these is told to the user, quoted, before anything is proposed there; one that
+forbids them is a decision that blocks, under `autonomy` too.
 
 1. `pacenotes labels`: the labels and what each means. Any to create (`+`): the
-   repository is not set up, offer the `pacenotes:setup` skill first.
+   repository is not set up, offer the `pacenotes:setup` skill first; in contribution
+   mode, go on: the fork's notes keep those upstream does not take.
 2. `pacenotes search WORDS`: an open issue that already covers it is shown to the user;
    offer to comment on it instead.
 3. Decide, from what the labels mean: the kind, the priority, the size (the largest of
@@ -46,6 +52,13 @@ that blocks.
 ```
 pacenotes new KIND --title TITLE --priority medium --size M --label LABEL --fill ID=FILE --fill ID=FILE
 ```
+
+   When step 4 says that upstream does not use pacenotes, the issue is opened as
+   upstream writes its own: the whole text in one file, on upstream's template when it
+   has one (`.github/ISSUE_TEMPLATE/`, `.gitlab/issue_templates/`), without a section
+   nor a word of pacenotes. Show it to the user as it will be published, and ask whether
+   to open it (under `autonomy`, only show it), then
+   `pacenotes new KIND --title TITLE --body FILE`, with the same labels.
 
 7. **Show** its card: the `pacenotes:card` skill (its `SKILL.md` in `<plugin>/codex-skills/card/`), with args `<N>`.
 

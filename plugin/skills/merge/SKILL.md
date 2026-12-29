@@ -52,6 +52,9 @@ Run in the checkout on the issue's branch: its worktree, or this one.
      again: stop, and give the reason it says: the base keeps moving only when the
      branch lacks commits of it again.
    - A rule of the repository holds the PR: stop, and say which.
+   - From a fork, it says when the PR is upstream's to merge: stop, `pacenotes pr <N>
+     --ready` marks it ready for them once the gates are passed. One that upstream has
+     merged is only cleaned up.
 4. **Clean up**: built in the main checkout, without a worktree, the merge took it
    back to the default branch and deleted the issue's: `merge.worktree` has no effect,
    and nothing is left to do but report what it says it left, with what to run. In a

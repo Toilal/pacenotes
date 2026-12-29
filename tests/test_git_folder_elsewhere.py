@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes import config, files, git, sessions
+from pacenotes import config, files, git, sessions, store
 from pacenotes.cli import main
 from pacenotes.files import Files
 
@@ -278,7 +278,7 @@ def test_issues_in_the_git_folder_are_brought_back_by_the_command_given(
     repo: Path, capsys: pytest.CaptureFixture[str], parent_there: bool
 ) -> None:
     lost = repo.with_name("repo.git") / files.FOLDER
-    git.run(["branch", files.BRANCH, files._first_commit(repo)], repo)
+    git.run(["branch", files.BRANCH, store.first_commit(repo, "start")], repo)
     git.run(["worktree", "add", "--quiet", str(lost), files.BRANCH], repo)
     (lost / "kept.txt").write_text("not committed\n", encoding="utf-8")
     if parent_there:

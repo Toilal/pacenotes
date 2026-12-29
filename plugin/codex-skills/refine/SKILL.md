@@ -25,6 +25,12 @@ Arguments: what it was given: the args of the skill that runs it, else the user'
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 
+In contribution mode (`git remote` lists `upstream`, and `pacenotes config
+contribution.enabled` prints `true`), read upstream's `CONTRIBUTING.md`, its templates
+and what it says of AI-assisted contributions, and follow them. A rule that forbids or
+restricts these is told to the user, quoted, before anything is proposed there; one that
+forbids them is a decision that blocks, under `autonomy` too.
+
 Before going against a decision `pacenotes decisions` lists, say when it was taken, on
 which issue and why, then ask whether to keep it, the recommended answer, or go back on
 it; under `autonomy`, it is kept.
@@ -34,7 +40,8 @@ it; under `autonomy`, it is kept.
    `AGENTS.md`, `CLAUDE.md` files and `CONTRIBUTING.md`, and `pacenotes decisions --path PATH` on the
    files it touches. An issue on no template:
    `pacenotes adopt <N> --lang LANG --apply` first, `LANG` the code of the language it
-   is written in.
+   is written in. When `show` says that upstream's text changed since the note was
+   taken, read it at its link, and take what changed into the sections.
 2. **Settle** each point it leaves open: a behaviour, a migration, a compatibility, the
    edge of the scope. For a bug, find the root cause.
    A technical point reading the code does not settle (whether an approach works, how a

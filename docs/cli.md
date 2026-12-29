@@ -350,11 +350,52 @@ A checkout with a remote named `upstream`, another repository of the same host t
 - `pr` refuses, before it pushes, the integration branch
   (`contribution.integration`), which gathers every open pull request, and a branch
   that holds one of its merges: it would propose the others' work with its own.
-- Labels are written only where you may label (triage on GitHub, Reporter on GitLab)
-  and when upstream has them. Otherwise the command says so and does the rest.
-- `merge` stops before changing anything when you may not merge there.
+- `merge` stops before changing anything when you may not merge there. Once upstream
+  has merged the pull request, it cleans up as usual.
+- `pr NUMBER --ready` marks the pull request ready once it passes the
+  [gates](configuration.md#the-gates) a merge checks. `deliver` and `autopilot` end
+  there.
+- `setup` needs nothing here: it says what the mode does, and writes nothing whatever
+  its options.
 
 Without an `upstream` remote, none of this applies.
+
+### The fork's notes
+
+What upstream does not take is kept on the branch `pacenotes-notes` of the fork, which
+shares no history with its code: an issue's labels, its refined text with its criteria,
+their seal and their proofs, the issues it waits on, and a pull request's review. Titles,
+states and comments stay upstream's. The commands read and write as anywhere else; `show`
+names the note.
+
+- The branch is checked out at `.pacenotes/notes/` of the main checkout, left out of git
+  by the repository's `info/exclude`, never by a file it tracks. It is made with the
+  first note, or taken from `origin` when another clone made it.
+- One file per issue (`issues/N.md`) and per pull request (`pulls/N.md`), one commit per
+  change, pushed to `origin` at once. A push that fails is said, the note is kept, and
+  the next push takes it along; the command ends as it would have.
+- Notes changed on another machine are merged. A note changed on both sides is not: the
+  command says so, neither version is overwritten, and that note takes no change until
+  you merge the branch in `.pacenotes/notes/`. The other notes go on, unpushed until then.
+- `show` says when upstream's text changed since the note was taken (`note` and
+  `upstream_changed_since` in `--json`). A note of labels alone follows upstream's text;
+  one with a text of its own stays about the text it was written from.
+- The notes are as public as the fork.
+
+What goes where depends on whether upstream uses pacenotes: whether its default branch
+has a `.pacenotes/config.yaml`, or a template with pacenotes' marker.
+
+| | Upstream uses pacenotes | It does not |
+|---|---|---|
+| pacenotes' labels | upstream, for those it has, where you may label (triage on GitHub, Reporter on GitLab); else the notes | the notes |
+| an issue's text, its criteria | upstream where you may push; else the notes | the notes |
+| a new issue | on its template, `--fill` | the whole text, `new --body FILE` |
+| the description | on its template, `--fill` | the whole text, `pr --body FILE`, and `Closes #N` |
+| the review | a comment of the pull request | the notes |
+| the gates | those of upstream's configuration | those of the fork's |
+
+On an upstream that does not use it, pacenotes writes no label of its own, no section, no
+hidden comment and no review.
 
 ## Working on issues
 
@@ -497,12 +538,13 @@ The body of a new issue: the repository's own template (in the checkout's
 the one it [inherits](templates.md#inherited-from-an-organization-or-a-group), else
 pacenotes' in `LANG` (by default, the language of the repository's other templates, else
 `en`), on stdout: redirect it to keep it in a file. On stderr: where it came from, its language and the labels it sets. With `pr`, the
-template of the [pull requests](templates.md#the-pull-request).
+template of the [pull requests](templates.md#the-pull-request): none on an upstream
+[that does not use pacenotes](#the-forks-notes) and has none of its own.
 
 ```
 pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {high,medium,low}]
               [--size {XS,S,M,L,XL}] [--label LABEL]… [--fill ID=FILE]…
-              [--blocked-by NUMBER…] [--json]
+              [--body FILE] [--blocked-by NUMBER…] [--json]
 ```
 
 Opens an issue from that template, the sections named filled with the files'
@@ -511,6 +553,8 @@ given: links that fail leave it opened, its number printed. Prints its number an
 `--repo`, the checkout's own templates are used only when one of its remotes is that
 repository, as for `adopt`. Templates and project settings require the full namespace
 and, for a URL, a matching host. Personal settings still apply across repositories.
+`--body FILE` gives the whole text instead, only and always on an upstream
+[that does not use pacenotes](#the-forks-notes), where `--fill` is refused.
 
 ```
 pacenotes set NUMBER [--kind KIND] [--priority PRIORITY] [--size S] [--status STATUS] [--force]
@@ -680,6 +724,7 @@ They run in the checkout of the work's branch (its worktree, or the main checkou
 
 ```
 pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
+pacenotes pr NUMBER --ready
 ```
 
 Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
@@ -704,7 +749,13 @@ does; a link to an issue of another repository, or of another number, does not.
   is left out when the issue is no bug, unless it is given.
 - **`--body FILE`** gives the whole description: for a repository whose template is not
   pacenotes', or a pull request written without sections. `--fill` is refused there, and
-  nothing is pushed.
+  nothing is pushed. Contributing to a project
+  [that does not use pacenotes](#the-forks-notes), it is the only way: `--fill` is
+  refused, a pull request is not opened without `--body`, and the text is published as
+  given, with its closing line and none of pacenotes' hidden comments.
+- **`--ready`** marks the branch's pull request ready and merges nothing. It refuses,
+  naming what is missing, while the review or the acceptance criteria would hold a
+  [merge](#shipping). It pushes nothing and goes with no other option.
 
 A text with a code block or a comment never closed is refused before the push: the host
 would take what follows it for code or a comment.
@@ -1108,8 +1159,8 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
 | `refine` | `show`, `adopt`, `section`, `ac`, `seal`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
-| `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge` |
-| `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
+| `autopilot` | `next`, `show`, `branch`, `base`, `config` | `new`, `refine`, `deliver`, `merge` |
+| `deliver` | `show`, `pr`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |

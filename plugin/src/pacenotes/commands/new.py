@@ -2,25 +2,27 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
+from pacenotes import inputs
 from pacenotes.acceptance import prepared
-from pacenotes.commands.labels import of_template, writable
+from pacenotes.commands.labels import of_template
+from pacenotes.description import whole
 from pacenotes.host import WAITS_ON, Host, HostError, need
 from pacenotes.links import link_sections
 from pacenotes.schema import (
     PRIORITY_PREFIX,
     SIZE_PREFIX,
 )
-from pacenotes.sections import fill, read_fills
-from pacenotes.templates import Inherits, body_for
+from pacenotes.sections import SectionError, fill, read_fills
+from pacenotes.templates import KINDS, Inherits, body_for
 
 
-def run(args: argparse.Namespace, host: Host) -> int:
-    fills = read_fills(args.fill or [])
-    if args.blocked_by:
-        need(host, WAITS_ON, "--blocked-by")
+def _on_template(
+    args: argparse.Namespace, host: Host, fills: dict[str, str]
+) -> tuple[str, list[str]]:
+    """The text of the issue, its sections filled on the template of its kind, and the
+    labels that one sets."""
     inherits = Inherits(host.inherited)
     body, labels, _ = body_for(
         args.kind, args.lang, Path.cwd(), args.repo, host.layout, inherits
@@ -32,16 +34,35 @@ def run(args: argparse.Namespace, host: Host) -> int:
         args.repo,
         Path.cwd(),
     )
-    body = fill(body, contents)
+    return fill(body, contents), labels
+
+
+def run(args: argparse.Namespace, host: Host) -> int:
+    fills = read_fills(args.fill or [])
+    if args.blocked_by:
+        need(host, WAITS_ON, "--blocked-by")
+    if host.uses_pacenotes():
+        if args.body:
+            raise SectionError(
+                "--body gives the whole text of an issue only on an upstream that does "
+                "not use pacenotes: here, --fill gives its sections"
+            )
+        body, labels = _on_template(args, host, fills)
+    else:
+        if fills or not args.body:
+            raise SectionError(
+                "upstream does not use pacenotes: `--body FILE` gives the whole text "
+                "of the issue, on upstream's own template when it has one"
+            )
+        body = whole(inputs.read(args.body, "--body"), "--body")
+        labels = list(KINDS[args.kind].labels)
     wanted = [
         *of_template(labels, host, prioritized=bool(args.priority)),
         *([f"{PRIORITY_PREFIX}{args.priority}"] if args.priority else []),
         *([f"{SIZE_PREFIX}{args.size}"] if args.size else []),
         *(args.label or []),
     ]
-    unique, why = writable(host, list(dict.fromkeys(wanted)))
-    if why:
-        sys.stderr.write(f"pacenotes: {why}\n")
+    unique = list(dict.fromkeys(wanted))
     opened = host.open_issue(args.title, body, unique)
     number, url = opened.number, opened.url
     if args.json:

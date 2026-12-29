@@ -184,6 +184,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     new.add_argument("kind", choices=TEMPLATE_KINDS, help="the template")
     new.add_argument("--title", required=True, help="the issue's title")
+    new.add_argument(
+        "--body",
+        metavar="FILE",
+        help="the whole text, for an upstream that does not use pacenotes",
+    )
     new.add_argument("--priority", choices=PRIORITY_CHOICES)
     new.add_argument("--size", choices=SIZE_CHOICES)
     new.add_argument(
@@ -417,6 +422,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--body",
         metavar="FILE",
         help="the whole description; `Closes #N` is added when missing",
+    )
+    pr.add_argument(
+        "--ready",
+        action="store_true",
+        help="mark it ready, once the gates `merge` checks are passed: the review and "
+        "the criteria; pushes nothing",
     )
 
     ac = _add_command(

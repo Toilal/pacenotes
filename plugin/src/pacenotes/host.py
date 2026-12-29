@@ -209,6 +209,16 @@ class Host(Protocol):
         """Whether the user may label the issues; asked in contribution mode only."""
         ...
 
+    def may_push(self) -> bool:
+        """Whether the user may push to the repository; asked in contribution mode
+        only."""
+        ...
+
+    def uses_pacenotes(self) -> bool:
+        """Whether pacenotes may write there what is its own: its labels, anchors,
+        sections and reviews. Always, but for an upstream that does not use it."""
+        ...
+
     def may_merge(self, number: int) -> bool:
         """Whether the user may merge the change request; asked in contribution mode
         only."""

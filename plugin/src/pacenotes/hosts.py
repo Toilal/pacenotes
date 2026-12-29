@@ -211,8 +211,15 @@ def find(repo: str | None) -> Host:
             f"files, with no issue tracker: `pacenotes setup --files`"
         )
     if kind == GITHUB:
-        return _github(repo, fork, names)
-    return _gitlab(path if given or not repo else repo, _logged_name(names), fork)
+        host = _github(repo, fork, names)
+    else:
+        project = path if given or not repo else repo
+        host = _gitlab(project, _logged_name(names), fork)
+    if not fork or root is None:
+        return host
+    from pacenotes.upstream import Upstream
+
+    return cast("Host", Upstream(host, root))
 
 
 def _forked(repo: str | None, root: Path | None) -> tuple[str | None, str]:

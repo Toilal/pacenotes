@@ -6,7 +6,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
-from pacenotes import config, files, git, hosts, label_map
+from pacenotes import config, contribution, files, git, hosts, label_map, notes
 from pacenotes.acceptance import ACCEPTANCE
 from pacenotes.commands import adopt, labels, prototype
 from pacenotes.decisions import (
@@ -396,8 +396,25 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     return files.Files(folder)
 
 
+def _no_setup(mode: contribution.Contribution) -> str:
+    return (
+        f"This checkout contributes to {mode.upstream} from its fork {mode.fork}: it "
+        f"needs no setup, and nothing is written.\n"
+        f"- Issues and pull requests are upstream's; branches are pushed to the fork.\n"
+        f"- What upstream does not take of pacenotes, labels, refined text, criteria "
+        f"and reviews, is kept in the fork's notes: its {notes.BRANCH} branch, checked "
+        f"out at {notes.PLACE.as_posix()}/ and made with the first one.\n"
+        f"- `{config.CONTRIBUTING}: false` in the configuration turns this off, to set "
+        f"the fork up as a repository of its own."
+    )
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     root = _checkout(args.repo)
+    mode = contribution.at(root)
+    if mode:
+        print(_no_setup(mode))
+        return 0
     if args.org:
         from pacenotes.commands import organization
 

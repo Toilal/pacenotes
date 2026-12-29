@@ -11,36 +11,21 @@ from pacenotes.acceptance import (
     sealing,
     with_seal,
 )
-from pacenotes.commands.labels import writable
 from pacenotes.config import ACCEPTANCE as GATE
 from pacenotes.config import for_checkout
 from pacenotes.host import WAITS_ON, Host, HostError, need
 from pacenotes.schema import (
     KIND_LABELS,
-    PRIORITY_LABELS,
     PRIORITY_PREFIX,
     SIZE_PREFIX,
-    SIZES,
-    STATUS_LABELS,
     STATUS_PREFIX,
     current_name,
+    group_of,
     status_spelling,
 )
 from pacenotes.sections import checks, find, parse, replace
 
 GROUPS = ("kind", "priority", "size", "status")
-
-
-def _group(label: str) -> str | None:
-    if label in KIND_LABELS.values():
-        return "kind"
-    if label in PRIORITY_LABELS:
-        return "priority"
-    if label.startswith(SIZE_PREFIX) and label[len(SIZE_PREFIX) :] in SIZES:
-        return "size"
-    if label.lower() in STATUS_LABELS:
-        return "status"
-    return None
 
 
 def relabel(
@@ -54,8 +39,7 @@ def relabel(
     force: bool = False,
 ) -> list[str]:
     """Sets one label per group given, replacing the issue's other label of that
-    group; `status="none"` removes the status. Returns the changes, `+x` and `-y`, or
-    why upstream's labels are left as they are."""
+    group; `status="none"` removes the status. Returns the changes, `+x` and `-y`."""
     options = {"kind": kind, "priority": priority, "size": size, "status": status}
     given = [group for group in GROUPS if options[group]]
     if not given:
@@ -69,7 +53,7 @@ def relabel(
         "status": None if status in (None, "none") else f"{STATUS_PREFIX}{status}",
     }
     issue = host.issue(number)
-    groups = {label.name: _group(current_name(label)) for label in issue.host_labels}
+    groups = {label.name: group_of(current_name(label)) for label in issue.host_labels}
     accepting = status == "ready" and bool(for_checkout().get(GATE))
     if status == "ready" and not force:
         body = issue.body
@@ -101,10 +85,6 @@ def relabel(
         for x, g in groups.items()
         if g in given and status_spelling(x) != wanted[g or ""]
     ]
-    if add or remove:
-        _, why = writable(host, add)
-        if why:
-            return [why]
     if add or remove:
         host.label(number, add=add, remove=remove)
     sealed = _seal(host, number, issue.body) if accepting else []

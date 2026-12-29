@@ -131,6 +131,11 @@ def _standing(
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    if args.ready:
+        # merge imports this module.
+        from pacenotes.commands import merge
+
+        return merge.hand_over(args, host)
     root = Path.cwd()
     if args.body and args.fill:
         raise SectionError("--body gives the whole description, --fill some sections")
@@ -154,6 +159,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
     mode = contribution.at(root) if host.fork else None
     if mode:
         contribution.refuse_integration(mode, branch, base, root)
+    if not host.uses_pacenotes() and (contents or (given is None and not found)):
+        raise SectionError(
+            "upstream does not use pacenotes: `--body FILE` gives the whole "
+            "description, on upstream's own template when it has one"
+        )
     pull = found[0] if found else None
     issue = None
     bodies = [pull.body if pull else "", *([] if given is None else [given])]

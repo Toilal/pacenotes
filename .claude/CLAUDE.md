@@ -144,6 +144,15 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       `pacenotes-issues`, checked out at `.pacenotes/issues/` of the main checkout,
       one commit per change; a branch's change request is a file there too, merged by
       git; it lacks checks and comments on issues.
+    - `store.py` — a branch of its own that holds Markdown files, checked out as a
+      worktree in the main checkout: its lock, its commits, for `files.py` and
+      `notes.py`.
+    - `notes.py` — a fork's notes, on its branch `pacenotes-notes`, checked out at
+      `.pacenotes/notes/`: one file per issue and per change request, pushed to
+      `origin` at each change, merged with those of another machine.
+    - `upstream.py` — the host in contribution mode: upstream's adapter with the notes
+      laid over it, and what goes to one or the other, by whether upstream uses
+      pacenotes and what the user may do there.
     - `hosts.py` — which adapter a command is given: the files when the repository's
       `host` key says so, else the name of the checkout's remote, else the `host` key,
       else the CLI logged in to that host; a command that writes refuses a `--repo`
