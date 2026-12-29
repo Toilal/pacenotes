@@ -86,7 +86,7 @@ class Upstream:
     def _label_names(self) -> frozenset[str]:
         if not self._there.may_label():
             return frozenset()
-        found = self._there.labels()
+        found = [*self._there.labels(), *self._there.inherited_labels()]
         return frozenset(label.name.lower() for label in found)
 
     def _takes(self, name: str) -> bool:

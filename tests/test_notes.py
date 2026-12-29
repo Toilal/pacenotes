@@ -1051,6 +1051,17 @@ def test_two_labels_shown_of_a_group_are_not_both_removed(fork: Path) -> None:
     assert there.done == [("label", 7, {"add": [], "remove": ["size:L"]})]
 
 
+def test_a_label_of_a_group_further_up_is_upstream_s(fork: Path) -> None:
+    there = _There(_of(7, "size:S"))
+    above = [label for label in LABELS if label.name == "size:M"]
+    there.inherited_labels = lambda: above  # type: ignore[method-assign]
+
+    _over(there, fork).label(7, add=["size:M"], remove=["size:S"])
+
+    given = {"add": ["size:M"], "remove": ["size:S"]}
+    assert there.done == [("label", 7, given)]
+
+
 def test_links_go_upstream_where_it_takes_them(fork: Path) -> None:
     there = _There(_of(7), _of(3))
     host = _over(there, fork)
