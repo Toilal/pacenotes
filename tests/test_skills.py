@@ -1270,6 +1270,8 @@ def test_from_a_fork_a_run_ends_with_the_pull_request_ready(version: str) -> Non
 
     assert (
         "`pacenotes pr <N> --ready`, which checks the same gates and marks the PR "
-        "ready: the run ends there, the merge is upstream's." in deliver
+        "ready: the merge is upstream's, and 5 comes next." in deliver
     )
+    assert "5. `pacenotes:integrate`" in deliver
+    assert "Its `pacenotes:integrate` is left out of those run at once" in autopilot
     assert "nothing is merged, one at a time or several at once" in autopilot

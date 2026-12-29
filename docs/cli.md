@@ -353,8 +353,8 @@ A checkout with a remote named `upstream`, another repository of the same host t
 - `merge` stops before changing anything when you may not merge there. Once upstream
   has merged the pull request, it cleans up as usual.
 - `pr NUMBER --ready` marks the pull request ready once it passes the
-  [gates](configuration.md#the-gates) a merge checks. `deliver` and `autopilot` end
-  there.
+  [gates](configuration.md#the-gates) a merge checks. `deliver` and `autopilot` go no
+  further, but for the integration branch.
 - `setup` needs nothing here: it says what the mode does, and writes nothing whatever
   its options.
 - `integrate` rebuilds the integration branch, below; `pr` says when a push left it

@@ -44,7 +44,7 @@ Run each step by its skill, `pacenotes:<name>` (its `SKILL.md` in `<plugin>/code
 4. `pacenotes:merge`: the checks, the merge, the cleanup.
    In contribution mode (pacenotes prints a `contribution mode:` line), its steps 1 and 2 alone, then
    `pacenotes pr <N> --ready`, which checks the same gates and marks the PR ready: the
-   run ends there, the merge is upstream's. Once upstream has merged it, that skill
+   merge is upstream's, and 5 comes next. Once upstream has merged it, that skill
    whole, for its cleanup.
 
 5. `pacenotes:integrate`, with `autonomy` alone as args when given, in contribution mode
