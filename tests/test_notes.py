@@ -1062,6 +1062,26 @@ def test_a_label_of_a_group_further_up_is_upstream_s(fork: Path) -> None:
     assert there.done == [("label", 7, given)]
 
 
+def test_an_issue_waited_on_that_cannot_be_read_counts_as_open(
+    fork: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Gone(_There):
+        def issue(self, number: int, *, comments: bool = False) -> Issue:
+            if number not in self.found:
+                raise HostError("HTTP 410")
+            return self.found[number]
+
+    there = Gone(_of(7), _of(3), uses=False)
+    _over(there, fork).wait_on(7, add=[3])
+    del there.found[3]
+    host = _over(there, fork)
+
+    assert host.issue(7).waits_on == ("#3",)
+    assert "#3, waited on, is counted open" in capsys.readouterr().err
+    host.wait_on(7, remove=[3])
+    assert host.issue(7).waits_on == ()
+
+
 def test_links_go_upstream_where_it_takes_them(fork: Path) -> None:
     there = _There(_of(7), _of(3))
     host = _over(there, fork)
