@@ -294,6 +294,7 @@ class Build:
         lost = [line[0] for line in left if len(line) != 3]
         if lost:
             raise _named(lost, self.into, self.own, self.main)
+        self.untouched()
         self.drop()
         self.folder.mkdir(parents=True)
         git.ignore(git.exclude_file(self.main), IGNORED)
@@ -531,9 +532,7 @@ class Build:
                 f"still to resolve in {self.tree}, then `git add` or `git rm`: "
                 f"{', '.join(unmerged)}"
             )
-        others = ("ls-files", "-z", "--others", "--exclude-standard")
-        listed = self._git("diff", "--name-only", "-z") + self._git(*others)
-        apart = listed.split("\0")[:-1]
+        apart = self._apart()
         if apart:
             raise git.GitError(
                 f"changed in {self.tree} and not staged, `git add` them or put them "
@@ -558,6 +557,7 @@ class Build:
         found = next((i for i in state.items if i.number == number), None)
         if not number or found is None:
             raise git.GitError(f"{self.sign}{number} is not in the build under way")
+        self.untouched()
         place = state.items.index(found)
         state.skipped[number] = found.commit
         state.items.remove(found)
@@ -570,6 +570,31 @@ class Build:
             self._learn(built, state)
         self._git("reset", "--quiet", "--hard", state.at)
         self._go_on()
+
+    def untouched(self) -> None:
+        """Refuses to go on from a finished build whose worktree holds something else:
+        it would be lost with it."""
+        if self.state is None or self.state.status != BUILT or not self.tree.is_dir():
+            return
+        if git.head(self.tree) != self.state.at:
+            raise git.GitError(
+                f"{self.tree} holds commits made after the build: take them to "
+                f"{self.own}, then `git reset --hard {self.state.at}` there"
+            )
+        apart = self._apart("HEAD")
+        if apart:
+            raise git.GitError(
+                f"{self.tree} holds changes the build does not, which would be lost: "
+                f"{', '.join(apart)}. Take those to keep to {self.own}, then `git "
+                f"restore` or delete them there"
+            )
+
+    def _apart(self, *since: str) -> list[str]:
+        """The files of the worktree changed since that commit, else not staged, or
+        new."""
+        others = ("ls-files", "-z", "--others", "--exclude-standard")
+        listed = self._git("diff", "--name-only", "-z", *since) + self._git(*others)
+        return listed.split("\0")[:-1]
 
     def drop(self) -> None:
         """Removes the build, its worktree and the refs it was fetched under."""
@@ -593,11 +618,7 @@ class Build:
         state = self.under_way()
         if state.status != BUILT:
             raise git.GitError("the build is not finished: nothing to push yet")
-        if git.head(self.tree) != state.at:
-            raise git.GitError(
-                f"{self.tree} holds commits made after the build: take them to "
-                f"{self.own}, then build again"
-            )
+        self.untouched()
         if git.tip(f"refs/heads/{self.into}", self.main) != state.here:
             raise git.GitError(
                 f"{self.into} moved here since the build started: build again"
