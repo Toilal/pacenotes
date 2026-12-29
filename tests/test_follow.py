@@ -573,6 +573,22 @@ def test_a_reply_goes_upstream_as_it_is(there: There, fork: Path, run: Run) -> N
     assert there.fake.body_files == ["Done, see the last commit.\n"]
 
 
+@pytest.mark.parametrize("option", ["--pr", "--issue"])
+@pytest.mark.parametrize("number", [9, 7])
+def test_a_reply_to_the_other_kind_is_not_posted(
+    there: There, fork: Path, run: Run, option: str, number: int
+) -> None:
+    about = {"pull_request": {"url": "x"}} if number == 9 else {}
+    there.fake.on("api", f"repos/{UP}/issues/{number}", returns=about)
+    posted = ("api", f"repos/{UP}/issues/{number}/comments")
+    there.fake.on(*posted, returns={"html_url": HOME})
+
+    code, _, _ = run("reply", str(number), option, "--body", _text(fork))
+
+    right = (option == "--pr") == (number == 9)
+    assert (code == 0, bool(there.fake.body_files)) == (right, right)
+
+
 def test_a_reply_goes_in_its_thread(there: There, fork: Path, run: Run) -> None:
     code, out, _ = run("reply", "9", "--pr", "--thread", "T1", "--body", _text(fork))
 
