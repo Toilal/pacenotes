@@ -78,7 +78,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     first = args.numbers[0]
     issue = host.issue(first)
     opened = [p for p in _linked(issue, host) if p.state == OPEN]
-    pull = max(opened, key=lambda p: p.number, default=None)
+    pull = max(opened, key=lambda p: (not p.from_fork, p.number), default=None)
     if pull:
         if pull.from_fork:
             sys.stderr.write(

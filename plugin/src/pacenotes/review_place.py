@@ -18,7 +18,8 @@ Place = Issue | ChangeRequest
 def pull_request(number: int, item: Issue, host: Host) -> ChangeRequest | None:
     """The change request that keeps the review of issue `number`: the one of the
     branch checked out here when it closes the issue, else the one the host links to
-    the issue, the newest open one or the last merged one; none on a host without."""
+    the issue, the newest open one or the last merged one, the user's own before those
+    of other repositories; none on a host without."""
     if CHANGE_REQUESTS in host.lacks:
         return None
     linked = set(item.closed_by)
@@ -30,8 +31,8 @@ def pull_request(number: int, item: Issue, host: Host) -> ChangeRequest | None:
     opened = [p for p in found if p.state == OPEN]
     merged = [p for p in found if p.state == MERGED]
     if opened:
-        return max(opened, key=lambda p: p.number)
-    return max(merged, key=lambda p: p.merged_at, default=None)
+        return max(opened, key=lambda p: (not p.from_fork, p.number))
+    return max(merged, key=lambda p: (not p.from_fork, p.merged_at), default=None)
 
 
 def _of_branch(host: Host) -> ChangeRequest | None:
