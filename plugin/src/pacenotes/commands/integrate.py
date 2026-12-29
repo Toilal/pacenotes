@@ -67,10 +67,11 @@ def _taken(
     heads: dict[int, str],
     before: dict[int, str],
     given: dict[int, str],
+    up: str,
     cwd: Path,
 ) -> tuple[dict[int, str], list[str]]:
     """The commit each change request of someone else goes in at, and what is left to
-    accept."""
+    accept: the whole change to read, a merge's included, which `git log -p` hides."""
     taken, said = {}, []
     for number, pull in others.items():
         name, head = host.words.of(number), heads[number]
@@ -87,16 +88,21 @@ def _taken(
             continue
         what = (
             f"new commits since the one accepted, {chosen[:12]}, which is kept: "
-            f"`git log -p {chosen}..{head}`"
+            f"`git diff {chosen} {head}`"
             if chosen
-            else "someone else's, never accepted, left out: `git log -p "
-            f"{UPSTREAM}/{pull.base}..{head}`"
+            else "someone else's, never accepted, left out: `git diff "
+            f"{_left_at(up, head, cwd)} {head}`"
         )
         said.append(
             f"{name} ({pull.url}): {what}; once read, "
             f"`pacenotes integrate --accept {number}@{head}`"
         )
     return taken, said
+
+
+def _left_at(up: str, head: str, cwd: Path) -> str:
+    """Where that branch left upstream's default one, whatever branch it targets."""
+    return git.run(["merge-base", up, head], cwd, missing_ok=True).strip() or up
 
 
 def _follow_default(fork: Fork, up: str, others: list[str], cwd: Path) -> list[str]:
@@ -218,7 +224,7 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
         before = {item.number: item.commit for item in kept.items} | kept.left_out
     if ready:
         before |= {item.number: item.commit for item in ready.items} | ready.skipped
-    taken, asked = _taken(host, others, heads, before, given, main)
+    taken, asked = _taken(host, others, heads, before, given, up, main)
     own = integration.own_tip(mode.branch, fork.tips.get(mode.branch, ""), main)
     found = [tip for tip in (lease, here, own) if tip]
     said = [*_follow_default(fork, up, found, main), *said, *asked]
