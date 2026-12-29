@@ -383,7 +383,7 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
         return 0
     if ready and _same(ready, state):
         print("nothing changed since that build")
-    elif ready and not given and (ready.lease, ready.here) == (lease, here):
+    elif ready and not given and not _fixed(ready, state):
         raise git.GitError(
             f"a build is finished in {build.tree} and not pushed, maybe one being "
             f"tested; what it would hold has changed since. `pacenotes integrate "
@@ -402,6 +402,17 @@ def _same(ready: State, state: State) -> bool:
     ) and ready.items == [
         i for i in state.items if ready.skipped.get(i.number) != i.commit
     ]
+
+
+def _fixed(ready: State, state: State) -> bool:
+    """Whether that finished build may be replaced: nothing but the fork's own branch
+    changed since, or it can no longer be pushed."""
+    if (ready.lease, ready.here) != (state.lease, state.here):
+        return True
+    own, now = [[i for i in s.items if not i.number] for s in (ready, state)]
+    return own != now and _same(
+        replace(ready, items=[*ready.items[: len(ready.items) - len(own)], *now]), state
+    )
 
 
 def _move_default(commit: str, host: Host, mode: Contribution, main: Path) -> int:

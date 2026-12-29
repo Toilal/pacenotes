@@ -371,8 +371,10 @@ class Build:
         lost = [line[0] for line in left if len(line) != 3]
         if lost:
             raise _named(lost, self.into, self.own, self.main)
+        built: list[Merge] = []
         if self.state:
             self.untouched()
+            built = _merges(self.state.at, self.state.base, self.into, self.main)
             self.drop()
         self.folder.parent.mkdir(exist_ok=True)
         try:
@@ -390,7 +392,7 @@ class Build:
             git.run(add, self.main, hooks=False)
             named = {merge.sha for merge in merges}
             others = [Merge(sha, a, b) for sha, a, b in left if sha not in named]
-            self._learn([*others, *merges], state)
+            self._learn([*others, *merges, *built], state)
             lost = [
                 fix.merge
                 for fix in state.fixes
