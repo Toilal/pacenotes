@@ -73,8 +73,8 @@ the series starts after it; the others go on.
   prints it. Its task: when
   `pacenotes branch <N>` says the work goes on the branch of the issue's open pull
   request, `git switch` to it there, then `git pull --ff-only` when origin has it;
-  then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge and its
-  `pacenotes:integrate`, and one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
+  then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge, and
+  one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
   question and its recommended answer, or `STOPPED #N` and why.
 - **A decision that blocks**: ask the user, then give the answer to the same subagent<!-- assistant:claude -->
   (`SendMessage`)<!-- /assistant:claude -->, which goes on where it stopped; the others keep running. One
@@ -83,12 +83,11 @@ the series starts after it; the others go on.
   with args `<N> autonomy`, in the issue's worktree<!-- assistant:claude --> (`EnterWorktree` with its path)<!-- /assistant:claude -->.
   Its first step brings the branch up to date with what merged before it, unless
   `merge.up_to_date` is `false`: then only when the merge asks for it.
-- **The integration branch**, here, once, after the merges: the last step of
-  `pacenotes:deliver`, for all the runs, which share one build.
 
 **In contribution mode** (pacenotes prints a `contribution mode:` line), nothing is merged, one at a time or several at
-once: each run is the whole `pacenotes:deliver` skill, which ends with the PR marked
-ready, and its line is `READY #N`. An issue the series starts after another is left until
+once: each run is the `pacenotes:deliver` skill, up to the PR marked ready, and its line
+is `READY #N`. Its `pacenotes:integrate` is left out of those run at once, which share
+one build: run it here, once, after them all. An issue the series starts after another is left until
 upstream has merged that one.
 
 Report one table, a row per issue: its PR, the review (passes, findings fixed), the

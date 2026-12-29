@@ -11,8 +11,9 @@ from typing import Any
 
 import pytest
 
-from pacenotes import config, contribution, git, hosts, integration
+from pacenotes import config, contribution, git, hosts, integration, notes
 from pacenotes.cli import main
+from pacenotes.upstream import Upstream
 
 from . import files_repo
 from .conftest import FakeGh
@@ -1499,6 +1500,50 @@ def test_a_pull_request_merged_in_gives_no_configuration(fork: Fork, own: bool) 
     config._contributing.clear()
 
     assert config.at(fork.root).get("next.limit") == (9 if own else 5)
+
+
+def test_the_change_requests_are_read_over_the_notes_of_the_fork(fork: Fork) -> None:
+    fork.pull(1)
+    fork.pull(2, mine=False)
+    fork.configure("include: [2]")
+    fork.run()
+    host = hosts.find(None)
+
+    assert isinstance(host, Upstream)
+    assert [pull.number for pull in host.my_change_requests()] == [1]
+    assert host.head_ref(2) == "refs/pull/2/head"
+    assert host.change_request(2).head == "b2"
+
+
+def test_the_notes_of_the_fork_are_left_alone(fork: Fork) -> None:
+    kept = notes.Notes.at(fork.root)
+    kept.change_pull(1, "review", lambda note: setattr(note, "review", "read"))
+    at = fork.there(notes.BRANCH)
+    assert at
+    fork.pull(1)
+    fork.rebuild()
+    fork.pull(2, mine=False)
+    fork.configure("include: [2]")
+    fork.run()
+    kept.change_issue(3, "labels", lambda note: note.labels.append("size:S"))
+    fork.pull(1, "later.txt")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b1 (#1) into integration"]
+    assert git.holds(fork.there(notes.BRANCH), at, fork.root)
+    assert notes.Notes.at(fork.root).pull(1)
+    ignored = git.exclude_file(fork.root).read_text().splitlines()
+    assert {notes.IGNORED, integration.IGNORED} <= {*ignored}
+    assert git.run(["status", "--porcelain"], fork.root) == ""
+
+
+@pytest.mark.parametrize("key", ["branch", "integration"])
+def test_the_branch_of_the_notes_is_never_replaced(fork: Fork, key: str) -> None:
+    fork.pull(1)
+    fork.configure(f"{key}: {notes.BRANCH}")
+
+    assert fork.run() == 1
+    assert "keeps the fork's notes" in fork.told
 
 
 @pytest.mark.parametrize("name", ["fork", "integration"])
