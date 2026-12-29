@@ -1653,6 +1653,33 @@ def test_a_file_kept_by_hand_that_became_a_folder_is_asked(
     assert listed == f"{kept}\n"
 
 
+@pytest.mark.parametrize("became", ["nothing", "a folder"])
+@pytest.mark.parametrize("answer", ["again", "git's"])
+def test_the_answer_for_a_file_git_deletes_is_kept_in_the_next_builds(
+    fork: Fork, became: str, answer: str
+) -> None:
+    _settled(fork, "data", "changed", renew=False)
+    git.run(["switch", "--quiet", "--detach", "b2"], fork.seed)
+    git.run(["rm", "--quiet", "data"], fork.seed)
+    fork.commit(fork.seed, "data/in.txt" if became == "a folder" else "other.txt")
+    _push(fork, 2)
+    assert fork.run() == 1
+    if answer == "git's":
+        git.run(["update-index", "--force-remove", "data"], fork.tree)
+    else:
+        git.run(["rm", "-r", "-f", "-q", "--ignore-unmatch", "data/in.txt"], fork.tree)
+        git.run(["checkout", "--quiet", "--theirs", "data"], fork.tree)
+        git.run(["add", "data"], fork.tree)
+    assert fork.run("--continue") == 0, fork.told
+    git.run(["switch", "--quiet", "-c", "fork"], fork.root)
+    fork.commit(fork.root, "own.txt")
+    fork.rebuild()
+
+    listed = git.run(["ls-tree", "-r", "--name-only", fork.there(), "data"], fork.root)
+    folder = "data/in.txt\n" if became == "a folder" else ""
+    assert listed == (folder if answer == "git's" else "data\n")
+
+
 def _submodule(where: Path, at: str) -> None:
     git.run(["update-index", "--add", "--cacheinfo", f"160000,{at},sub"], where)
 
