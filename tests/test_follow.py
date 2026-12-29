@@ -165,6 +165,7 @@ def said(
         "url": f"{HOME}/pull/9#{author}-{when}",
         "body": body,
         "createdAt": when,
+        "publishedAt": when,
         "viewerDidAuthor": author == "me",
         "authorAssociation": "NONE",
         "author": {"__typename": "User", "login": author},
@@ -324,6 +325,40 @@ def test_a_review_that_only_opens_threads_is_told_by_them(
     _, out, _ = run("follow", "--json")
 
     assert [r["thread"] for r in json.loads(out)["requests"]] == ["T1", "T5"]
+
+
+def drafted(author: str, when: str, published: str) -> dict[str, Any]:
+    return said(author, when) | {"publishedAt": published}
+
+
+@pytest.mark.parametrize(
+    ("remarks", "since", "waits"),
+    [
+        ([drafted("ann", at(9), at(11))], at(10), True),
+        ([drafted("ann", at(9), at(11)), said("me", at(10))], at(8), True),
+        ([drafted("ann", at(9), at(9))], at(10), False),
+        ([said("ann", at(9)), drafted("me", at(8), at(10))], at(8), False),
+    ],
+)
+def test_a_remark_drafted_in_a_review_is_dated_when_it_was_sent(
+    there: There, run: Run, remarks: list[dict[str, Any]], since: str, waits: bool
+) -> None:
+    there.add(9, reviewThreads=[thread("T1", *remarks)])
+
+    _, out, _ = run("follow", "--since", since)
+
+    assert ("thread" in out) is waits
+
+
+def test_a_review_is_dated_when_it_was_sent(there: There, run: Run) -> None:
+    drafted = {"createdAt": at(8), "publishedAt": at(8)}
+    there.add(
+        9,
+        comments=[said("me", at(9))],
+        reviews=[review("ann", at(10), "APPROVED") | drafted],
+    )
+
+    assert "@ann" in run("follow", "--since", at(9))[1]
 
 
 def test_failing_checks_and_a_conflict_of_ones_own_wait(there: There, run: Run) -> None:

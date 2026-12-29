@@ -127,7 +127,7 @@ query($search:String!, $after:String) {
 }
 """
 SAID = """
-  id url body createdAt viewerDidAuthor authorAssociation
+  id url body createdAt publishedAt viewerDidAuthor authorAssociation
   author { __typename login }
   reactionGroups { viewerHasReacted }
 """
@@ -317,7 +317,9 @@ def remark_of(item: Mapping[str, Any], kind: str) -> Remark:
     return Remark(
         kind,
         str(author.get("login") or "ghost"),
-        str(item.get("submittedAt") or item["createdAt"]),
+        # Of a review, only `submittedAt` is when it was sent; of its comments,
+        # `publishedAt`; `createdAt` is when either was drafted.
+        str(item.get("submittedAt") or item.get("publishedAt") or item["createdAt"]),
         str(item.get("body") or "").replace("\r\n", "\n"),
         str(item["url"]),
         own=bool(item.get("viewerDidAuthor")),
