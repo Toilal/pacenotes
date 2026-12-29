@@ -334,7 +334,7 @@ class GitHub:
     layout = GITHUB_LAYOUT
 
     def __init__(self, repo: str | None, fork: str = "", hostname: str = "") -> None:
-        gh.hostname = hostname or gh.hostname
+        gh.hostname = gh.server(hostname) or gh.hostname
         self.repo = repo
         self.fork = fork
 
