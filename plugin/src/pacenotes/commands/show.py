@@ -81,13 +81,23 @@ def _reviewed(
     return url, verdict(review).replace("**", ""), review
 
 
+CRITERIA_IN = {
+    "upstream": "in upstream's issue, where its maintainers read them",
+    "note": "in the fork's note",
+}
+
+
 def _noted(issue: Issue) -> dict[str, Any]:
     """Where the fork keeps what upstream does not of the issue, in contribution mode,
     and since when upstream's text is no longer the one it is about."""
     if issue.note is None:
         return {}
     changed = issue.note.taken if issue.note.outdated else ""
-    return {"note": issue.note.address, "upstream_changed_since": changed}
+    return {
+        "note": issue.note.address,
+        "upstream_changed_since": changed,
+        "criteria_in": issue.note.criteria,
+    }
 
 
 def _next(
@@ -232,6 +242,8 @@ def _text(found: dict[str, Any]) -> str:
         )
     if found.get("note"):
         lines.append(f"note: {found['note']}, on the fork's {notes.BRANCH} branch")
+    if found.get("criteria_in") in CRITERIA_IN:
+        lines.append(f"criteria: {CRITERIA_IN[found['criteria_in']]}")
     if found.get("upstream_changed_since"):
         lines.append(
             f"upstream's text changed since the note was taken, "

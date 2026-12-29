@@ -55,9 +55,12 @@ pacenotes new KIND --title TITLE --priority medium --size M --label LABEL --fill
 
    When step 4 says that upstream does not use pacenotes, the issue is opened as
    upstream writes its own: the whole text in one file, on upstream's own template when
-   that step names one, without a section nor a word of pacenotes. Show it to the user as it will be published, and ask whether
-   to open it (under `autonomy`, only show it), then
-   `pacenotes new KIND --title TITLE --body FILE`, with the same labels.
+   that step names one, without a section nor a word of pacenotes. Its criteria alone go
+   in a file of their own, in place of that template's section for them, left empty. Show
+   both to the user as they will be published, and ask whether to open it (under
+   `autonomy`, only show them), then
+   `pacenotes new KIND --title TITLE --lang LANG --body FILE --fill acceptance=FILE`,
+   with the same labels.
 
 7. **Show** its card: the `pacenotes:card` skill (`Skill` tool), with args `<N>`.
 

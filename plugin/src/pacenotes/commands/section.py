@@ -3,7 +3,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes.acceptance import prepared
+from pacenotes import criteria_there
+from pacenotes.acceptance import ACCEPTANCE, prepared
 from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, link_sections, unlinked
 from pacenotes.sections import SectionError, fill, find, parse, read_fills
@@ -23,7 +24,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     body = issue.body
     addresses = host.links(issue.url)
     _, sections = parse(body)
-    if not sections:
+    alone = host.fork and criteria_there.split(body)[1] is not None
+    if not sections or (alone and set(fills) - {ACCEPTANCE}):
         raise SectionError(
             f"#{args.number} has no pacenotes section anchors: "
             f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"

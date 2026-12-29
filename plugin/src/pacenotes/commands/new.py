@@ -5,17 +5,25 @@ import json
 from pathlib import Path
 
 from pacenotes import inputs
-from pacenotes.acceptance import prepared
+from pacenotes.acceptance import ACCEPTANCE, prepared
 from pacenotes.commands.labels import of_template
-from pacenotes.description import whole
+from pacenotes.description import whole, without_anchors
 from pacenotes.host import WAITS_ON, Host, HostError, need
 from pacenotes.links import link_sections
 from pacenotes.schema import (
     PRIORITY_PREFIX,
     SIZE_PREFIX,
 )
-from pacenotes.sections import SectionError, fill, read_fills
-from pacenotes.templates import KINDS, Inherits, body_for
+from pacenotes.sections import Section, SectionError, fill, read_fills, render
+from pacenotes.templates import (
+    DEFAULT_LANG,
+    KINDS,
+    Inherits,
+    asked,
+    body_for,
+    locale,
+    locale_for,
+)
 
 
 def _on_template(
@@ -37,6 +45,19 @@ def _on_template(
     return fill(body, contents), labels
 
 
+def _with_criteria(
+    args: argparse.Namespace, host: Host, body: str, fills: dict[str, str]
+) -> str:
+    """The text followed by its acceptance section, which the host puts where that text
+    has its own place for it."""
+    title = locale(locale_for(asked(args.lang) or DEFAULT_LANG))
+    words = title["sections"][ACCEPTANCE]["title"]
+    criteria = prepared("", fills)
+    written = link_sections(criteria, host.links, host, args.repo, Path.cwd())
+    section = Section(ACCEPTANCE, f"## {words}", written[ACCEPTANCE])
+    return render(body.rstrip() + "\n\n", [section])
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     fills = read_fills(args.fill or [])
     if args.blocked_by:
@@ -49,12 +70,15 @@ def run(args: argparse.Namespace, host: Host) -> int:
             )
         body, labels = _on_template(args, host, fills)
     else:
-        if fills or not args.body:
+        if set(fills) - {ACCEPTANCE} or not args.body:
             raise SectionError(
                 "upstream does not use pacenotes: `--body FILE` gives the whole text "
-                "of the issue, on upstream's own template when it has one"
+                "of the issue, on upstream's own template when it has one, and --fill "
+                f"only its criteria, `{ACCEPTANCE}`"
             )
-        body = whole(inputs.read(args.body, "--body"), "--body")
+        body = without_anchors(whole(inputs.read(args.body, "--body"), "--body"))
+        if fills:
+            body = _with_criteria(args, host, body, fills)
         labels = list(KINDS[args.kind].labels)
     wanted = [
         *of_template(labels, host, prioritized=bool(args.priority)),

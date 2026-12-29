@@ -58,6 +58,13 @@ NOTE = re.compile(r"/-/(issues|merge_requests)/(\d+)#note_(\d+)$")
 RUN = re.compile(r"https://\S+/-/(?:pipelines|jobs)/\d+")
 DESCRIPTION = "%{description}"
 TEMPLATES_BRANCH = "pacenotes-templates"
+EDITABLE_ISSUE = """
+query($path: ID!, $iid: String!) {
+  project(fullPath: $path) {
+    issue(iid: $iid) { description userPermissions { updateIssue } }
+  }
+}
+"""
 REPORTER, DEVELOPER = 20, 30
 TEMPLATES = (
     ("issues", GITLAB_LAYOUT.issues.as_posix(), False),
@@ -323,6 +330,16 @@ class GitLab:
             created_at="",
             url=str(item["web_url"]),
         )
+
+    def editable_body(self, number: int) -> tuple[str, bool]:
+        fields = {"path": self._project["path_with_namespace"], "iid": str(number)}
+        asked = {"query": EDITABLE_ISSUE, "variables": fields}
+        found = glab.send("POST", "graphql", self.hostname, asked) or {}
+        issue = ((found.get("data") or {}).get("project") or {}).get("issue")
+        if not issue:
+            raise HostError(f"#{number} cannot be read to be edited")
+        may = (issue.get("userPermissions") or {}).get("updateIssue")
+        return str(issue["description"] or ""), bool(may)
 
     def edit_body(self, number: int, body: str) -> None:
         self._send("PUT", f"issues/{number}", {"description": body})

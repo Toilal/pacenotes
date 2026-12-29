@@ -4,6 +4,7 @@ does not take."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import sys
 from collections.abc import Callable, Sequence
@@ -12,7 +13,8 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any
 
-from pacenotes import config
+from pacenotes import config, criteria_there, markdown
+from pacenotes.acceptance import ACCEPTANCE
 from pacenotes.description import signed, without_anchors, written_at
 from pacenotes.host import (
     OPEN,
@@ -25,9 +27,13 @@ from pacenotes.host import (
 from pacenotes.issues import Comment, Issue, Noted
 from pacenotes.notes import ISSUES, PLACE, PULLS, IssueNote, Notes, PullNote
 from pacenotes.schema import LABELS, Label, current_name, group_of
+from pacenotes.sections import parse
 from pacenotes.store import now
 from pacenotes.templates import marked
 
+UPSTREAM, NOTE, REMOVED = "upstream", "note", "removed"
+"""Where the acceptance criteria of an issue are: in upstream's issue, in the fork's
+note, or no longer in upstream's issue, where they were."""
 OF_ITS_OWNER = frozenset(
     {
         "carrying",
@@ -43,9 +49,19 @@ OF_ITS_OWNER = frozenset(
 
 
 def digest(text: str) -> str:
-    """The digest of a text, the blanks a host may trim aside."""
-    lines = [line.rstrip() for line in text.replace("\r\n", "\n").strip().split("\n")]
-    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+    """The digest of an issue's text, the criteria pacenotes keeps in it aside, and its
+    blank lines, which a host trims and those criteria bring."""
+    with contextlib.suppress(criteria_there.TornError):
+        text = criteria_there.without(text)
+    lines = [line.rstrip() for line in text.replace("\r\n", "\n").split("\n")]
+    return hashlib.sha256("\n".join(filter(None, lines)).encode()).hexdigest()
+
+
+def digest_of(block: criteria_there.Block | None) -> str:
+    """The digest of the criteria an issue holds, '' for none."""
+    if block is None:
+        return ""
+    return hashlib.sha256(block.content.encode()).hexdigest()
 
 
 class Upstream:
@@ -57,11 +73,17 @@ class Upstream:
         self._root = root
         self._read: dict[int, Issue] = {}
         self._unread: set[int] = set()
+        self._said: set[str] = set()
 
     def __getattr__(self, name: str) -> Any:
         if name in OF_ITS_OWNER:
             raise HostError("setting upstream up is its owner's to do, not a fork's")
         return getattr(self._there, name)
+
+    def _say_once(self, told: str) -> None:
+        if told not in self._said:
+            self._said.add(told)
+            _say(told)
 
     @cached_property
     def _notes(self) -> Notes:
@@ -102,7 +124,14 @@ class Upstream:
     def issue(self, number: int, *, comments: bool = False) -> Issue:
         found = self._there.issue(number, comments=comments)
         self._read[number] = found
-        return self._laid(found, self._notes.issue(number))
+        laid = self._laid(found, self._notes.issue(number))
+        if laid.note and laid.note.criteria == REMOVED:
+            self._say_once(
+                f"#{number}: its acceptance criteria are no longer in upstream's "
+                f"issue, where they were: `pacenotes section {number} --fill "
+                f"acceptance=FILE` writes some again"
+            )
+        return laid
 
     def issues(
         self, *, closed: bool = False, words: str = "", limit: int | None = 500
@@ -136,8 +165,9 @@ class Upstream:
             return True
 
     def _laid(self, found: Issue, note: IssueNote | None) -> Issue:
+        body, criteria = self._body(found, note)
         if note is None:
-            return found
+            return replace(found, body=body)
         groups = {group_of(name) for name in note.labels} - {None}
         theirs = [
             label
@@ -156,13 +186,37 @@ class Upstream:
             host_labels=(*own, *theirs),
             waits_on=tuple(dict.fromkeys(waits)),
             blockers=tuple(dict.fromkeys([*blockers, *note.waits_on])),
-            body=note.body or found.body,
+            body=body,
             note=Noted(
                 self._notes.address(ISSUES, note.number),
                 note.taken,
                 note.upstream != digest(found.body),
+                criteria,
             ),
         )
+
+    def _block(self, found: Issue) -> criteria_there.Block | None:
+        """The criteria upstream's issue holds itself."""
+        try:
+            return criteria_there.find(found.body)
+        except criteria_there.TornError as error:
+            self._say_once(f"#{found.number}: {error}")
+            return None
+
+    def _body(self, found: Issue, note: IssueNote | None) -> tuple[str, str]:
+        """The text the commands read, and where its criteria are: the note's when it
+        has some, else those upstream's issue holds."""
+        block = self._block(found)
+        body = note.body if note else ""
+        if not body:
+            if block is None:
+                return found.body, ""
+            return criteria_there.laid(found.body, block), UPSTREAM
+        if criteria_there.content_of(body):
+            return body, NOTE
+        if block:
+            return criteria_there.filled(body, block.content), UPSTREAM
+        return body, REMOVED if note and note.criteria == UPSTREAM else ""
 
     def _take(self, note: IssueNote) -> None:
         """Marks the note as taken from upstream's text of now, unless it already has
@@ -174,7 +228,11 @@ class Upstream:
 
     def open_issue(self, title: str, body: str, labels: Sequence[str]) -> Issue:
         if not self.uses_pacenotes():
-            body = without_anchors(body.replace("\r\n", "\n"))
+            body, criteria = criteria_there.split(body.replace("\r\n", "\n"))
+            body = without_anchors(body)
+            if criteria and criteria_there.bare(criteria.content):
+                named = criteria_there.title_of(criteria)
+                body = criteria_there.put(body, criteria.content, named)
         given = [name for name in labels if self._takes(name)]
         kept = [name for name in labels if name not in given]
         opened = self._there.open_issue(title, body, given)
@@ -191,8 +249,11 @@ class Upstream:
 
     def edit_body(self, number: int, body: str) -> None:
         note = self._notes.issue(number)
+        if not self.uses_pacenotes():
+            self._edit_plain(number, note, body)
+            return
         own = note is not None and bool(note.body)
-        if not own and self.uses_pacenotes() and self._there.may_push():
+        if not own and self._there.may_push():
             read = self._raw(number)
 
             def renew(note: IssueNote) -> None:
@@ -213,6 +274,73 @@ class Upstream:
             note.body = body
 
         self._notes.change_issue(number, "body", change)
+
+    def _edit_plain(self, number: int, note: IssueNote | None, body: str) -> None:
+        """Keeps in the note the text of an issue whose upstream does not use
+        pacenotes, but its criteria, which go in upstream's issue where the user may
+        edit it."""
+        read = self._raw(number)
+        was = criteria_there.content_of(self._body(read, note)[0])
+        criteria = criteria_there.content_of(body)
+        in_note = note is not None and bool(criteria_there.content_of(note.body))
+        there, known = self._block(read), ""
+        write = None
+        if criteria != was:
+            text, may = self._there.editable_body(number)
+            there = _found(number, text)
+            known = note.criteria if note and in_note else digest_of(self._block(read))
+            if may and digest_of(there) == known:
+                write = self._criteria_written(read, text, body)
+            elif may and in_note:
+                _say(
+                    f"#{number}: its criteria are kept in the fork's notes, upstream's "
+                    f"issue has others, changed since these were written: {read.url}"
+                )
+            elif may:
+                raise HostError(
+                    f"the criteria of #{number} changed in upstream's issue meanwhile, "
+                    f"nothing is written: run the command again"
+                )
+        shared = bool(write) or (criteria == was and not in_note)
+        alone = criteria_there.split(body)[1] is not None
+        if shared and alone and not (note and note.body):
+            if write:
+                write()
+            return
+
+        def change(note: IssueNote) -> None:
+            self._take(note)
+            note.body = body
+            if shared and criteria:
+                note.body = criteria_there.filled(body, "")
+                note.criteria = UPSTREAM
+            elif criteria and not in_note:
+                note.criteria = digest_of(there)
+
+        self._notes.change_issue(number, "body", change, write)
+
+    def _criteria_written(
+        self, read: Issue, text: str, body: str
+    ) -> Callable[[], None]:
+        """What writes the criteria of `body` in upstream's issue, now at `text`."""
+        _, sections = parse(body)
+        section = next(s for s in sections if s.id == ACCEPTANCE)
+        content = criteria_there.bare(section.content)
+        new = criteria_there.put(text, content, criteria_there.title_of(section))
+        block = _found(read.number, new)
+        before = new[: block.start] if block else new
+        if not block or block.content != content or markdown.left_open(before):
+            raise HostError(
+                f"#{read.number}: upstream's text never closes a code block or a "
+                f"comment, which would hide the criteria written after it: {read.url}"
+            )
+
+        def write() -> None:
+            self._there.edit_body(read.number, new)
+            shown = new.replace("\r\n", "\n")
+            self._read[read.number] = replace(read, body=shown)
+
+        return write
 
     def label(
         self, number: int, *, add: Sequence[str] = (), remove: Sequence[str] = ()
@@ -396,6 +524,13 @@ def _noted(comment: Comment) -> int | None:
     """The change request whose note keeps this comment, None for one of upstream's."""
     path = Path(comment.url)
     return int(path.stem) if path.parent == PLACE / PULLS else None
+
+
+def _found(number: int, text: str) -> criteria_there.Block | None:
+    try:
+        return criteria_there.find(text)
+    except criteria_there.TornError as error:
+        raise HostError(f"#{number}: {error}") from None
 
 
 def _say(told: str) -> None:

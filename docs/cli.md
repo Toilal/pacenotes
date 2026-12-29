@@ -363,8 +363,8 @@ Without an `upstream` remote, none of this applies.
 ### The fork's notes
 
 What upstream does not take is kept on the branch `pacenotes-notes` of the fork, which
-shares no history with its code: an issue's labels, its refined text with its criteria,
-their seal and their proofs, the issues it waits on, and a pull request's review. Titles,
+shares no history with its code: an issue's labels, its refined text, its criteria where
+you may not edit the issue, the issues it waits on, and a pull request's review. Titles,
 states and comments stay upstream's. The commands read and write as anywhere else; `show`
 names the note.
 
@@ -394,14 +394,30 @@ has a `.pacenotes/config.yaml`, or a template with pacenotes' marker.
 | | Upstream uses pacenotes | It does not |
 |---|---|---|
 | pacenotes' labels | upstream, for those it has, where you may label (triage on GitHub, Reporter on GitLab); else the notes | the notes |
-| an issue's text, its criteria | upstream where you may push; else the notes | the notes |
-| a new issue | on its template, `--fill` | the whole text, `new --body FILE` |
+| an issue's criteria, their seal and proofs | with its text | upstream's issue where you may edit it, as its author or by your rights; else the notes |
+| the rest of an issue's text | upstream where you may push; else the notes | the notes |
+| a new issue | on its template, `--fill` | the whole text, `new --body FILE`, and `--fill acceptance=FILE` |
 | the description | on its template, `--fill` | the whole text, `pr --body FILE`, and `Closes #N` |
 | the review | a comment of the pull request | the notes |
 | the gates | those of upstream's configuration | those of the fork's |
 
-On an upstream that does not use it, pacenotes writes no label of its own, no section, no
-hidden comment and no review.
+On an upstream that does not use it, pacenotes writes no label of its own, no template, no
+review, nothing hidden in a pull request, and no section but the acceptance criteria:
+
+- They go in the section upstream's issue has for them (*Acceptance criteria*,
+  *Definition of done*…, or that title in one of pacenotes' languages), else at its end
+  under a plain heading in the issue's language, between two hidden anchors,
+  `<!-- pacenotes:criteria -->` and `<!-- pacenotes:criteria-end -->`. The rest of the
+  text is not touched, not even its line ends.
+- The host says whether you may edit the issue, and its text is read again just before
+  the criteria are written. An edit made meanwhile elsewhere in the text is kept; when the
+  criteria themselves changed, nothing is written and the command says to run again.
+- They are in one place at a time, which `show` tells (`criteria:`, `criteria_in` in
+  `--json`). Criteria a note holds count until they next change on an issue you may edit:
+  they then move to it, unless it was given others meanwhile, in which case they stay in
+  the note and the command says so.
+- Removed from upstream's issue, they are missing, which every command that reads the
+  issue says: they are never put back by themselves.
 
 ## Working on issues
 
@@ -562,7 +578,8 @@ given: links that fail leave it opened, its number printed. Prints its number an
 repository, as for `adopt`. Templates and project settings require the full namespace
 and, for a URL, a matching host. Personal settings still apply across repositories.
 `--body FILE` gives the whole text instead, only and always on an upstream
-[that does not use pacenotes](#the-forks-notes), where `--fill` is refused.
+[that does not use pacenotes](#the-forks-notes), where `--fill` takes only `acceptance`,
+the criteria, titled in `LANG`.
 
 ```
 pacenotes set NUMBER [--kind KIND] [--priority PRIORITY] [--size S] [--status STATUS] [--force]
