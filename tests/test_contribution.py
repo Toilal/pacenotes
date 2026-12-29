@@ -63,6 +63,7 @@ def fork(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_gh: FakeGh) -> Pa
     monkeypatch.setattr(hosts, "reached", reached)
     monkeypatch.chdir(root)
     _permissions(fake_gh)
+    _named_now(fake_gh, FORK)
     return root
 
 
@@ -75,6 +76,10 @@ def _permissions(fake: FakeGh, *given: str) -> None:
             "permissions": {name: name in given for name in ("triage", "push")},
         },
     )
+
+
+def _named_now(fake: FakeGh, name: str, now: str = "") -> None:
+    fake.on("api", f"repos/{name}", returns={"full_name": now or name})
 
 
 def _upstream_head(root: Path) -> str:
@@ -434,6 +439,7 @@ def test_the_user_s_own_pull_request_comes_before_a_newer_one(
 ) -> None:
     monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
     fake_git.on("branch", fails="HEAD is detached")
+    _named_now(fake_gh, FORK)
     for number, source in ((9, FORK if own else "a/r"), (20, "b/r")):
         merged = f"2026-12-{number:02d}T00:00:00Z" if state == "MERGED" else None
         pull = _pull(number, source, state=state, mergedAt=merged)
@@ -452,6 +458,7 @@ def test_branch_goes_on_with_the_user_s_own_pull_request(
     monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
     fake_gh.on("pr", "view", "9", returns=_pull(9, FORK))
     fake_gh.on("pr", "view", "20", returns=_pull(20, "b/r", headRefName="theirs"))
+    _named_now(fake_gh, FORK)
     closing = [{"number": n, "url": f"{PULL_URL}/{n}"} for n in (9, 20)]
     item = _item(state="OPEN", closedByPullRequestsReferences=closing)
     fake_gh.on("issue", "view", returns=item)
@@ -531,26 +538,44 @@ def test_a_fork_that_cannot_share_its_branch_is_proposed_all_the_same(
     made = github.GitHub(UP, FORK).open_change_request("main", "x", "T", "B")
 
     assert made.number == 9
-    assert len(calls) == 1 + refused
+    assert len([call for call in calls if "POST" in call]) == 1 + refused
     assert ("maintainer_can_modify=true" in calls[-1]) is not refused
 
 
 def test_another_refusal_of_a_pull_request_is_said(fake_gh: FakeGh) -> None:
     fake_gh.on("api", f"repos/{UP}/pulls", fails="Validation Failed (HTTP 422)")
+    _named_now(fake_gh, FORK)
 
     with pytest.raises(HostError, match="Validation Failed"):
         github.GitHub(UP, FORK).open_change_request("main", "x", "T", "B")
 
-    assert len(fake_gh.calls) == 1
+    assert len([call for call in fake_gh.calls if "POST" in call]) == 1
 
 
 def test_a_fork_of_the_same_owner_is_named(fake_gh: FakeGh) -> None:
     made = {"number": 9, "html_url": f"{PULL_URL}/9"}
     fake_gh.on("api", f"repos/{UP}/pulls", returns=made)
 
+    _named_now(fake_gh, "Up/r-fork")
     github.GitHub(UP, "Up/r-fork").open_change_request("main", "x", "T", "B")
 
     assert "head_repo=r-fork" in _made(fake_gh)
+
+
+def test_a_renamed_fork_is_still_the_user_s(fake_gh: FakeGh) -> None:
+    _named_now(fake_gh, FORK, now="new/name")
+    pulls = [_pull(8, "x/r"), _pull(9, "New/Name"), _pull(10, "")]
+    fake_gh.on("pr", "list", returns=pulls)
+    made = {"number": 11, "html_url": f"{PULL_URL}/11"}
+    fake_gh.on("api", f"repos/{UP}/pulls", returns=made)
+    host = github.GitHub(UP, FORK)
+
+    found = host.change_requests("feat-7-trips")
+    host.open_change_request("main", "x", "T", "B")
+
+    assert [p.number for p in found if not p.from_fork] == [9]
+    assert "head=new:x" in _made(fake_gh)
+    assert fake_gh.calls.count(["api", f"repos/{FORK}"]) == 1
 
 
 # The integration branch
@@ -691,7 +716,7 @@ def test_merge_stops_where_it_may_not(
 def test_the_fork_s_branch_is_where_a_merged_one_is_deleted(fake_gh: FakeGh) -> None:
     host = github.GitHub(UP, FORK)
     _permissions(fake_gh)
-    pull = github.change_request_of(_pull(9, FORK), fork=FORK)
+    pull = github.change_request_of(_pull(9, FORK), is_fork=FORK.__eq__)
 
     assert host.source_url(pull) == f"https://github.com/{FORK}"
     assert host.merged_to(pull, f"https://github.com/{FORK}.git")

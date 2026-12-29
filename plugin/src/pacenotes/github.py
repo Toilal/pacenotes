@@ -8,7 +8,7 @@ import contextlib
 import json
 import re
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, timedelta
 from functools import cached_property
 from pathlib import PurePosixPath
@@ -170,18 +170,15 @@ def issue_of(item: Mapping[str, Any], number: int = 0) -> Issue:
     )
 
 
-def _from_another(item: Mapping[str, Any], fork: str) -> bool:
-    if not fork:
-        return bool(item.get("isCrossRepository"))
-    source = (item.get("headRepository") or {}).get("nameWithOwner")
-    return str(source or "").lower() != fork.lower()
-
-
 def change_request_of(
-    item: Mapping[str, Any], number: int = 0, fork: str = ""
+    item: Mapping[str, Any],
+    number: int = 0,
+    is_fork: Callable[[str], bool] | None = None,
 ) -> ChangeRequest:
-    """The change request gh gives, `number` when it was asked for by it, `fork` the
-    repository the branches are pushed to when it is another."""
+    """The change request gh gives, `number` when it was asked for by it, `is_fork`
+    whether a repository is the one the branches are pushed to, when that is another."""
+    source = str((item.get("headRepository") or {}).get("nameWithOwner") or "")
+    another = bool(item.get("isCrossRepository"))
     url = str(item.get("url", ""))
     issues = f"{url.rsplit('/pull/', 1)[0]}/issues/"
     return ChangeRequest(
@@ -193,7 +190,7 @@ def change_request_of(
         base=str(item.get("baseRefName") or ""),
         head=str(item.get("headRefName") or ""),
         head_commit=str(item.get("headRefOid") or ""),
-        from_fork=_from_another(item, fork),
+        from_fork=another if is_fork is None else not is_fork(source),
         body=str(item.get("body") or "").replace("\r\n", "\n"),
         closes=tuple(
             int(reference["number"])
@@ -350,6 +347,21 @@ class GitHub:
 
     def may_merge(self, number: int) -> bool:
         return bool(self._permissions.get("push"))
+
+    @cached_property
+    def _fork_now(self) -> str:
+        """The fork's present name: GitHub sends the one it had to it, so the address
+        of `origin` may still say that one."""
+        return str(json.loads(gh.api("", self.fork)).get("full_name") or self.fork)
+
+    def _is_fork(self, name: str) -> bool:
+        lowered = name.lower()
+        return bool(name) and (
+            lowered == self.fork.lower() or lowered == self._fork_now.lower()
+        )
+
+    def _request_of(self, item: Mapping[str, Any], number: int = 0) -> ChangeRequest:
+        return change_request_of(item, number, self._is_fork if self.fork else None)
 
     def _fields(self, fields: str) -> str:
         return f"{fields},headRepository" if self.fork else fields
@@ -702,7 +714,7 @@ class GitHub:
             args = [*listed, "--limit", str(limit), "--json", fields]
             found = gh.run_json(args, self.repo)
             if len(found) < limit:
-                return [change_request_of(item, fork=self.fork) for item in found]
+                return [self._request_of(item) for item in found]
             limit *= 2
 
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
@@ -717,7 +729,7 @@ class GitHub:
 
     def change_request(self, number: int) -> ChangeRequest:
         view = ["pr", "view", str(number), "--json", self._fields(PULL_FIELDS)]
-        return change_request_of(gh.run_json(view, self.repo), number, self.fork)
+        return self._request_of(gh.run_json(view, self.repo), number)
 
     def merged_into(
         self, base: str, since: str, *, split: str | None = None
@@ -739,7 +751,7 @@ class GitHub:
                 f"GitHub search reached the limit of {MERGED_LIMIT} merged PRs. "
                 "Results may be incomplete. Use --since REF to review a shorter range."
             )
-        return [change_request_of(item, fork=self.fork) for item in found]
+        return [self._request_of(item) for item in found]
 
     def state(self, number: int) -> str:
         view = ["pr", "view", str(number), "--json", "state"]
@@ -770,7 +782,7 @@ class GitHub:
         """Opens it from the fork through the API: `gh pr create` takes no fork an
         organization owns. Such a fork cannot let the maintainers push to the branch,
         which any other does, as `gh pr create` has it."""
-        owner, name = self.fork.split("/", 1)
+        owner, name = self._fork_now.split("/", 1)
         fields = ["title", title], ["head", f"{owner}:{head}"], ["base", base]
         sent = [arg for key, value in fields for arg in ("-f", f"{key}={value}")]
         if gh.repo_name(self.repo).split("/", 1)[0].lower() == owner.lower():
