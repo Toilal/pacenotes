@@ -615,7 +615,7 @@ its seal, `verify`; otherwise
 `merge`. A review that cannot be read gives no skill. A gate the checkout's
 [configuration](configuration.md#the-gates) turns off is never next: its line says
 "turned off by the configuration", and with the review off, `implement` is next until the
-issue has a pull request. `--json` gives it as
+issue has a pull request, your own in contribution mode. `--json` gives it as
 `"next": {"skill": ..., "why": ...}`, `skill` `null` when there is none to run.
 
 ```

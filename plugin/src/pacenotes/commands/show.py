@@ -7,7 +7,7 @@ from typing import Any
 from pacenotes import acceptance, comments, notes, review_place, templates
 from pacenotes.commands.next import Holding
 from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
-from pacenotes.host import CHANGE_REQUESTS, Host, HostError
+from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError
 from pacenotes.issues import Issue
 from pacenotes.links import unlinked
 from pacenotes.review import CLEAN, OFF, Review, ReviewError, verdict
@@ -61,24 +61,23 @@ def _comments(item: Issue) -> list[dict[str, Any]]:
 
 def _reviewed(
     item: Issue, host: Host, repo: str | None
-) -> tuple[str, str, Review | None]:
-    """The link of the issue's pull request, where its review stands and the review,
-    or why it cannot be read and no review: the issue is shown all the same."""
-    url = ""
+) -> tuple[ChangeRequest | None, str, Review | None]:
+    """The issue's pull request, where its review stands and the review, or why it
+    cannot be read and no review: the issue is shown all the same."""
+    pr = None
     if CHANGE_REQUESTS in host.lacks:
-        return "", "", Review()
+        return None, "", Review()
     try:
         pr = review_place.pull_request(item.number, item, host)
-        url = pr.url if pr else ""
         review = review_place.load(item, pr, repo)
     except (HostError, ReviewError) as error:
         off = Review(mode=str(for_checkout(repo).get(REVIEW_MODE)))
         if isinstance(error, ReviewError) and off.mode == NONE:
-            return url, verdict(off).replace("**", ""), off
-        return url, f"cannot be read, {error}", None
+            return pr, verdict(off).replace("**", ""), off
+        return pr, f"cannot be read, {error}", None
     if not (pr or review.passes or review.opened or review.mode == NONE):
-        return "", "", review
-    return url, verdict(review).replace("**", ""), review
+        return None, "", review
+    return pr, verdict(review).replace("**", ""), review
 
 
 CRITERIA_IN = {
@@ -113,7 +112,8 @@ def _next(
 ) -> dict[str, str | None]:
     """The skill to run now, from the first case that holds, and why. `accepted`: what
     the merge says of the criteria once they hold nothing. `built`: whether the issue
-    has its change request, all that tells of its work with the review turned off."""
+    has its change request, the user's own in contribution mode, all that tells of its
+    work with the review turned off."""
     if state == "closed":
         return {"skill": None, "why": "nothing, the issue is closed"}
     if waits:
@@ -189,7 +189,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
             if seal is not None and accepting
             else ""
         ),
-        "pull_request": pr,
+        "pull_request": pr.url if pr else "",
         "review": reviewed,
         "held_by": hold.as_json() if hold else None,
         "readiness": {
@@ -218,7 +218,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
             issue.waits_on,
             present or not accepting,
             accepted="accepted" if accepting else f"acceptance {TURNED_OFF}",
-            built=bool(pr),
+            built=pr is not None and not (host.fork and pr.from_fork),
         ),
     }
 
