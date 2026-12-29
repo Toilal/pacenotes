@@ -46,7 +46,10 @@ it; under `autonomy`, it is kept.
    instead of reusing it. When it refuses because branches are named for the issue
    without an open pull request: stop and say so, whether their work goes on is the
    user's to tell. Told it does: continue on it as on a pull request's branch. Told it
-   is over: name it as below, with `--new`. Otherwise its name is the one the
+   is over: name it as below, with `--new`. When it says that the issue has an open pull
+   request that is not the user's, the work may be a duplicate: before anything is built,
+   tell the user of it, with its number and address, and ask whether to go on; under
+   `autonomy`, go on, and the report names it. Otherwise its name is the one the
    repository's `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` writes as a rule, else `pacenotes
    branch <N> --desc WORDS`, `WORDS` a few in the repository's language (`pacenotes
    branch <N> OTHER` for several issues on one branch); `git worktree add --no-track -b NAME .claude/worktrees/NAME origin/DEFAULT`, `DEFAULT` the default branch; refused, as the

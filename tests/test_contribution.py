@@ -525,20 +525,81 @@ def test_the_user_s_own_pull_request_comes_before_a_newer_one(
     assert pulled.number == found
 
 
+def _closed_by(
+    fake: FakeGh, monkeypatch: pytest.MonkeyPatch, **sources: dict[str, Any]
+) -> None:
+    """Issue 7 of upstream, which the pull requests given close: `pN` the fields of
+    pull request N, its `source` the repository of its branch."""
+    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
+    _named_now(fake, FORK)
+    closing = []
+    for name, fields in sources.items():
+        number = int(name[1:])
+        fake.on("pr", "view", str(number), returns=_pull(number, **fields))
+        closing.append({"number": number, "url": f"{PULL_URL}/{number}"})
+    item = _item("bug", state="OPEN", closedByPullRequestsReferences=closing)
+    fake.on("issue", "view", returns=item)
+
+
 def test_branch_goes_on_with_the_user_s_own_pull_request(
     fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
-    fake_gh.on("pr", "view", "9", returns=_pull(9, FORK))
-    fake_gh.on("pr", "view", "20", returns=_pull(20, "b/r", headRefName="theirs"))
-    _named_now(fake_gh, FORK)
-    closing = [{"number": n, "url": f"{PULL_URL}/{n}"} for n in (9, 20)]
-    item = _item(state="OPEN", closedByPullRequestsReferences=closing)
-    fake_gh.on("issue", "view", returns=item)
+    theirs = {"source": "b/r", "headRefName": "theirs"}
+    _closed_by(fake_gh, monkeypatch, p9={"source": FORK}, p20=theirs)
 
     assert main(["branch", "7"]) == 0
 
-    assert capsys.readouterr().out == "feat-7-trips\n"
+    out, err = capsys.readouterr()
+    assert out == "feat-7-trips\n"
+    assert "open pull request #9: its work goes on there" in err
+
+
+def test_branch_names_the_user_s_beside_the_pull_requests_of_others(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_git.on("for-each-ref")
+    _closed_by(
+        fake_gh,
+        monkeypatch,
+        p20={"source": "b/r"},
+        p12={"source": UP, "isCrossRepository": False},
+        p8={"source": "b/r", "state": "CLOSED"},
+    )
+
+    assert main(["branch", "7", "--kind", "bug", "--desc", "words"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == "bug-7-words\n"
+    assert err.splitlines() == [
+        f"#7 has an open pull request that is not yours: #{n}, {PULL_URL}/{n}"
+        for n in (12, 20)
+    ]
+
+
+def test_branch_leaves_the_user_s_own_branch_to_them_beside_another_s_pull_request(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_git.on("for-each-ref", returns="refs/heads/bug-7-first-try\n")
+    _closed_by(fake_gh, monkeypatch, p20={"source": "b/r"})
+    asked = ["branch", "7", "--kind", "bug", "--desc", "words"]
+
+    assert main(asked) == 1
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert f"#20, {PULL_URL}/20" in err
+    assert "you have no open pull request for #7, but branches" in err
+    assert "bug-7-first-try" in err
+
+    assert main([*asked, "--new"]) == 0
+
+    assert capsys.readouterr().out == "bug-7-words\n"
 
 
 # Pull requests
