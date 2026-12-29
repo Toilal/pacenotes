@@ -1751,6 +1751,28 @@ def test_a_file_that_git_would_not_convert_back_is_asked(fork: Fork) -> None:
     assert fork.run("--skip", "2") == 0, fork.told
 
 
+@pytest.mark.parametrize("side", ["ours", "theirs"])
+def test_the_versions_of_a_text_asked_again_are_told(fork: Fork, side: str) -> None:
+    now = LINES.replace("one", "uno")
+    mine = LINES.replace("one", "ONE")
+    fork.upstream("new.txt", LINES)
+    fork.conflict()
+    fork.resolve(LINES)
+    fork.resolve(mine, "new.txt")
+    assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+    fork.upstream("new.txt", now)
+    assert fork.run() == 1
+    assert "marked in the file" in fork.told
+    assert f"`git checkout --{side}`" in fork.told
+    git.run(["checkout", "--quiet", f"--{side}", "new.txt"], fork.tree)
+    git.run(["add", "new.txt"], fork.tree)
+
+    assert fork.run("--continue") == 0, fork.told
+    assert fork.run("--push") == 0
+    assert fork.show("new.txt") == (now if side == "ours" else mine)
+
+
 def _submodule(where: Path, at: str) -> None:
     git.run(["update-index", "--add", "--cacheinfo", f"160000,{at},sub"], where)
 

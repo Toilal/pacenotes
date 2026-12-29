@@ -642,6 +642,13 @@ class Build:
             told += "; git merges it alone now, " + _taking(now, path, "as deleted")
         elif not kept:
             told = f"{by} had deleted it: `git rm` it again, or `git add` it to keep it"
+        elif self._marked(path):
+            told = (
+                f"{by} had changed it by hand, which conflicts with what it is now, as "
+                f"marked in the file: resolve it, or take one version whole, `git "
+                f"checkout --ours` the one of now, `git checkout --theirs` the one of "
+                f"then, and `git add` it"
+            )
         else:
             now_as = "`git add` it as git merges it now" if now else "`git rm` it"
             if not now and (self.tree / path).is_dir():
