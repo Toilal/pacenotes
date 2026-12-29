@@ -58,7 +58,8 @@ it; under `autonomy`, it is kept.
    user's to tell. Told it does: continue on it as on a pull request's branch. Told it
    is over: name it as below, with `--new`. When it says that the issue has an open pull
    request that is not the user's, the work may be a duplicate: before anything is built,
-   tell the user of it, with its number and address, and ask whether to go on; under
+   tell the user of it, with its number and address, and ask whether to go on; on a no,
+   `pacenotes set <N> --status ready` when step 1 changed it, and stop; under
    `autonomy`, go on, and the report names it. Otherwise its name is the one the
    repository's `CLAUDE.md` or `CONTRIBUTING.md` writes as a rule, else `pacenotes
    branch <N> --desc WORDS`, `WORDS` a few in the repository's language (`pacenotes

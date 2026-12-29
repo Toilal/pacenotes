@@ -832,7 +832,8 @@ def test_implement_tells_of_another_s_pull_request_before_it_builds(
     said = (
         "an open pull request that is not the user's, the work may be a duplicate: "
         "before anything is built, tell the user of it, with its number and address, "
-        "and ask whether to go on; under `autonomy`, go on, and the report names it."
+        "and ask whether to go on; on a no, `pacenotes set <N> --status ready` when "
+        "step 1 changed it, and stop; under `autonomy`, go on, and the report names it."
     )
     assert 0 < body.index(said) < body.index("3. **Build**")
 
