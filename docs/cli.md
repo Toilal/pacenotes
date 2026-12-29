@@ -359,6 +359,7 @@ A checkout with a remote named `upstream`, another repository of the same host t
   its options.
 - `integrate` rebuilds the integration branch, below; `pr` says when a push left it
   behind.
+- `follow` lists what waits on you upstream, and `reply` answers there, below.
 
 ### The integration branch
 
@@ -428,6 +429,58 @@ or of the first opened of yours: it goes in, and a line says so.
   then resets it to upstream's.
 
 Without an `upstream` remote, none of this applies.
+
+### Upstream's discussions
+
+```
+pacenotes follow [--since TIME] [--json]
+pacenotes reply N [--pr | --issue] [--thread ID] --body FILE
+```
+
+`follow` changes nothing. It reads upstream's open issues and pull requests that you
+opened, commented or reviewed, and the pull requests of `contribution.include`, and
+prints one line for each thing that waits on you: its kind, who asks, how long ago, the
+title and the link. It keeps nothing: what waits is worked out from the host each time.
+
+| Kind | Waits on you |
+|---|---|
+| `comment` | someone else's comment after your last word on that issue or pull request; every comment when you said nothing there |
+| `review` | someone else's review, the same way, until you push to the pull request when it is yours. One that only opens threads is told by them |
+| `thread` | an unresolved review thread whose last word is not yours, whatever you pushed since |
+| `checks` | the checks that failed on an open pull request of yours |
+| `conflict` | an open pull request of yours that conflicts with its base |
+
+- **Your last word** is your last comment or review, or a reaction of yours on someone
+  else's: react to what needs no reply, and it leaves the list with all that came before
+  it. Each review thread is a discussion of its own: an answer in one says nothing of the
+  others, nor of the comments. The review comment pacenotes keeps is not your word.
+- **A push** is yours when the commit or the forced push is, as the host knows them, or
+  when it knows nobody by the commit's addresses. GitHub does not date the other pushes:
+  the date of the commit stands for it, so a review that came between your commit and
+  its push stays listed.
+- **The order**: what those who maintain upstream ask first (who may push there, or
+  belongs to its organization), then the oldest; a conflict has no date and comes last.
+- **Bots** are left out: the accounts the host says are, and those whose name ends in
+  `-bot`, `_bot`, `-robot` or `_robot`.
+- **`--since TIME`** (`2026-01-31T09:00:00Z`) keeps what is from then on, and adds what
+  was merged or closed since. A conflict, without a date, is always kept. The last line,
+  `next_since` in `--json`, gives the time to pass next.
+- **What cannot be read** is named, the command exits with 1, and it never says then that
+  nothing waits; the time to pass next stays the one given.
+- `--json` gives the texts, the id of each review thread and what was merged or closed.
+  What others wrote is printed without control characters.
+- On GitLab, a review is an approval or a request for changes; its summary is a comment.
+  The discussions you wrote on are found in what GitLab keeps of your activity, three
+  years, over all its projects: a long one takes a while to read.
+
+`reply` posts the text of FILE as it is, on issue or pull request N, or in the review
+thread `--thread` names, and prints its address. It is public at once, so it is never
+pre-approved. `--pr` or `--issue` says which N is where they are numbered apart, as on
+GitLab, which refuses a number that is both's without it. In a review you have not
+submitted on GitHub, the reply would be seen by you alone: the command says so and fails.
+
+Out of contribution mode, both say so and change nothing. Issues in files have no
+discussion to follow: both refuse.
 
 ### The fork's notes
 
@@ -1256,6 +1309,7 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `integrate` |
 | `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `integrate` |
 | `integrate` | `integrate`, `config` | |
+| `follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `integrate` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |

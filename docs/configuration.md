@@ -155,7 +155,7 @@ review:
   which `pr` never proposes and [`integrate`](cli.md#the-integration-branch) rebuilds.
   `contribution.branch` is the fork's branch that keeps its own commits, never a default
   one, merged last into it, `contribution.include` the numbers of other contributors' pull requests that go in
-  too, `contribution.exclude` those of the pull requests that do not.
+  too, which [`follow`](cli.md#upstreams-discussions) follows with yours, `contribution.exclude` those of the pull requests that do not.
   A branch made from upstream does not hold the fork's `.pacenotes/config.yaml`: in that
   mode, a checkout without one takes the main checkout's, else the one committed on
   `contribution.branch`, else on the integration branch, else on the fork's default

@@ -22,6 +22,7 @@ CHECKS = "checks"
 OPEN, CLOSED, MERGED = "open", "closed", "merged"
 PASSED, FAILED, PENDING, SKIPPED = "passed", "failed", "pending", "skipped"
 BLOCKED = "blocked"
+COMMENT, REVIEW, THREAD = "comment", "review", "thread"
 
 
 class HostError(Exception):
@@ -169,11 +170,60 @@ class Words:
 @dataclass(frozen=True)
 class Check:
     """A check of a change request: its state one of PASSED, FAILED, PENDING, SKIPPED
-    and BLOCKED, one that waits on someone to start it."""
+    and BLOCKED, one that waits on someone to start it, and when it ended."""
 
     name: str
     state: str
     url: str = ""
+    at: str = ""
+
+
+@dataclass(frozen=True)
+class Remark:
+    """What someone said in a discussion, a COMMENT, a REVIEW with its `verdict`, or a
+    message of a THREAD: whether it is the user's, a bot's, of someone who maintains the
+    repository, None when the host does not let that be read."""
+
+    kind: str
+    author: str
+    at: str
+    body: str
+    url: str
+    own: bool = False
+    bot: bool = False
+    maintainer: bool | None = False
+    verdict: str = ""
+    reacted: bool = False
+
+
+@dataclass(frozen=True)
+class Thread:
+    """A review thread, by the id a reply to it names, its remarks in order."""
+
+    id: str
+    resolved: bool
+    remarks: tuple[Remark, ...]
+
+
+@dataclass(frozen=True)
+class Discussion:
+    """An issue or a change request with what was said there: its `remarks`, those of
+    its review threads aside. `own` whether the user opened it, `ended` when it was
+    closed or merged, `pushed` the user's last push to it, '' for none known,
+    `conflicts` whether an open one of the user's conflicts with its base, None when the
+    host does not say."""
+
+    number: int
+    change_request: bool
+    title: str
+    url: str
+    own: bool = False
+    state: str = OPEN
+    ended: str = ""
+    remarks: tuple[Remark, ...] = ()
+    threads: tuple[Thread, ...] = ()
+    pushed: str = ""
+    conflicts: bool | None = False
 
 
 class Addresses(Protocol):
@@ -429,6 +479,33 @@ class Host(Protocol):
     def checks(self, number: int) -> list[Check] | None:
         """The checks of the change request's last commit: none when nothing shows a
         CI, None when one ran on the change request but not yet on that commit."""
+        ...
+
+    def followed(self, since: str = "") -> list[tuple[int, bool]]:
+        """The open issues and change requests the user opened or wrote on, with
+        `since`, a time in UTC, those closed or merged from then on too: each number
+        with whether it is a change request. HostError when they cannot all be read."""
+        ...
+
+    def discussion(self, number: int, change_request: bool) -> Discussion:
+        """All that was said there; HostError when some of it cannot be read."""
+        ...
+
+    def has_reacted(self, remark: Remark) -> bool:
+        """Whether the user put a reaction on it."""
+        ...
+
+    def reply(
+        self,
+        number: int,
+        body: str,
+        *,
+        change_request: bool | None = None,
+        thread: str = "",
+    ) -> str:
+        """Posts the text on the issue or the change request, in the review thread of
+        that id when given: its address. None when the user did not say which, refused
+        where the number is that of both."""
         ...
 
     def links(self, issue_url: str | None = None) -> Addresses:

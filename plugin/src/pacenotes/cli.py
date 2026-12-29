@@ -420,6 +420,48 @@ def build_parser() -> argparse.ArgumentParser:
         "integration branch is created from it when there is none",
     )
 
+    follow = _add_command(
+        sub,
+        "follow",
+        "In contribution mode, what waits on you upstream, read-only: comments, "
+        "reviews and review threads without your answer, failing checks and conflicts "
+        "of your pull requests; maintainers first, then the oldest.",
+    )
+    follow.add_argument(
+        "--since",
+        metavar="TIME",
+        help="only what is from that time on (ISO 8601), and what was merged or closed "
+        "since",
+    )
+    follow.add_argument("--json", action="store_true", help="print JSON, the texts too")
+
+    reply = _add_command(
+        sub,
+        "reply",
+        "In contribution mode, post a comment upstream, on an issue or a pull request, "
+        "or in one of its review threads.",
+    )
+    reply.add_argument("number", type=int, help="the issue or the pull request")
+    reply.add_argument("--body", metavar="FILE", required=True, help="the text")
+    reply.add_argument(
+        "--thread", metavar="ID", default="", help="the review thread to answer in"
+    )
+    which = reply.add_mutually_exclusive_group()
+    which.add_argument(
+        "--pr",
+        dest="change_request",
+        action="store_true",
+        default=None,
+        help="the number is a pull request's: where issues have numbers of their own",
+    )
+    which.add_argument(
+        "--issue",
+        dest="change_request",
+        action="store_false",
+        default=None,
+        help="the number is an issue's",
+    )
+
     start = _add_command(
         sub,
         "start",
@@ -691,7 +733,10 @@ def _writes(args: argparse.Namespace) -> bool:
     `new` aside, it meets the permission rules."""
     return (
         args.command
-        in ("set", "check", "seal", "start", "pr", "merge", "link", "integrate")
+        in (
+            *("set", "check", "seal", "start", "pr", "merge", "link", "integrate"),
+            "reply",
+        )
         or (args.command == "section" and bool(args.fill))
         or (args.command == "ac" and bool(args.ids or args.format))
         or (args.command == "review" and args.action is not None)
