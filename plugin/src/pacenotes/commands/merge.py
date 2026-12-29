@@ -39,6 +39,7 @@ from pacenotes.host import (
     CLOSED,
     MERGE_METHOD_OVERRIDE,
     MERGED,
+    OPEN,
     ChangeRequest,
     Host,
     HostError,
@@ -49,12 +50,13 @@ from pacenotes.host import (
 from pacenotes.issues import Issue
 from pacenotes.review import Review, ReviewError, verdict
 from pacenotes.review_comment import MARKER
-from pacenotes.templates import Inherits, blank_description
+from pacenotes.templates import Inherits, blank_description, repo_root
 
 METHODS = ("squash", "rebase", "merge")
 TRAILERS = re.compile(r"(?:[A-Za-z][\w-]*: \S.*(?:\n|\Z))+")
 SQUASHED = re.compile(r"\((?:#|change request )\d+\)$")
 CLOSE_WAIT = (1, 2, 3, 4)
+FORCE = "; --force to merge anyway"
 
 
 def method(settings: Settings, base: str, root: Path) -> str:
@@ -130,6 +132,14 @@ def _others(host: Host, number: int, pr: ChangeRequest) -> list[Issue]:
     return [host.issue(n) for n in review_place.issues(number, pr)[1:]]
 
 
+def _rules(host: Host, branch: str) -> tuple[config.Config, str]:
+    """The gates that branch asks for, with why when they cannot be read: the fork's
+    own on an upstream that does not use pacenotes."""
+    if host.uses_pacenotes():
+        return config.at_branch(host, branch)
+    return config.of_contribution(repo_root(Path.cwd())), ""
+
+
 def _reviewed(
     issue: Issue, pr: ChangeRequest, repo: str | None, mode: str, *, held: bool
 ) -> tuple[Review, str]:
@@ -173,7 +183,7 @@ def _unreviewed(
         f"the `pacenotes:review` skill or `pacenotes review {number}`, run on its "
         f"branch {pr.head}, makes the first pass"
     )
-    own, unread = config.at_branch(host, pr.head_commit or pr.head)
+    own, unread = _rules(host, pr.head_commit or pr.head)
     if unread or own.get(REVIEW_MODE) == NONE:
         off = f"{pr.head} turns off the review {pr.base} asks for"
         why = f"{why}, and {unread}" if unread else f"{why}, {off}"
@@ -185,7 +195,9 @@ def _unreviewed(
     return why, way
 
 
-def _accepted(issues: list[Issue], *, forced: bool, needed: bool = True) -> None:
+def _accepted(
+    issues: list[Issue], *, forced: bool, needed: bool = True, way_out: str = FORCE
+) -> None:
     """Refuses, unless forced, while one of the issues has a criterion that holds the
     merge, naming each; else says where the criteria of each stand. Not `needed`, none
     holds it."""
@@ -208,7 +220,7 @@ def _accepted(issues: list[Issue], *, forced: bool, needed: bool = True) -> None
         elif held:
             print(f"#{issue.number}: {held} (forced)")
     if holding:
-        raise AcceptanceError(f"{'); '.join(holding)}; --force to merge anyway)")
+        raise AcceptanceError(f"{'); '.join(holding)}{way_out})")
 
 
 def _way(
@@ -438,6 +450,80 @@ def _delete_local(here: Path, head: str, merged: str | None) -> None:
     print(f"{head} kept here: {why}; {_dropping(head)}")
 
 
+def _closed_by(host: Host, number: int, pr: ChangeRequest) -> Issue:
+    issue = host.issue(number, comments=True)
+    if not closes(pr.body, number, issue.url):
+        raise HostError(
+            f"{host.words.of(pr.number)} does not close #{number}: "
+            f"`pacenotes pr {number}` adds `Closes #{number}`"
+        )
+    return issue
+
+
+def _gates(
+    args: argparse.Namespace,
+    host: Host,
+    pr: ChangeRequest,
+    issue: Issue,
+    *,
+    forced: bool,
+    way_out: str = FORCE,
+) -> tuple[config.Config, list[Issue]]:
+    """Refuses, unless forced or merged already, a change request whose review is not
+    clean or that closes an issue not accepted, `way_out` ending what is said; else
+    says where both stand. Returns the rules it is held to and the issues it closes."""
+    merged = pr.state == MERGED
+    target, unread = _rules(host, pr.base)
+    if unread:
+        print(f"every gate is kept: {unread}")
+    mode = str(target.get(REVIEW_MODE))
+    held = not merged and not forced
+    reviewed, stands = _reviewed(issue, pr, args.repo, mode, held=held)
+    unclean = reviewed.blocking()
+    way = _reviewing(args.number, reviewed, pr) if unclean else ""
+    if held and reviewed.never_run():
+        unclean, way = _unreviewed(args.number, reviewed, pr, host)
+    if unclean and held:
+        raise ReviewError(
+            f"#{args.number} is not reviewed clean: {unclean}, "
+            f"on {host.words.of(pr.number)} ({way}{way_out})"
+        )
+    holding = bool(unclean) or reviewed.never_run()
+    print(
+        f"#{args.number} review: {stands.replace('**', '')}"
+        f"{' (forced)' if forced and not merged and holding else ''}"
+    )
+    closing = [issue, *_others(host, args.number, pr)]
+    _accepted(
+        [issue, *(other for other in closing[1:] if other.state != "closed")],
+        forced=forced or merged,
+        needed=bool(target.get(ACCEPTANCE)),
+        way_out=way_out,
+    )
+    return target, closing
+
+
+def hand_over(args: argparse.Namespace, host: Host) -> int:
+    """`pr N --ready`: the branch's change request marked ready, once it passes the
+    gates of a merge."""
+    if args.body or args.fill or args.title:
+        raise HostError(
+            "--ready only marks it ready: give the title and the description first, "
+            "in a `pacenotes pr` of their own"
+        )
+    need(host, CHANGE_REQUESTS, "pr")
+    pr = pull_request(None, host)
+    name = host.words.of(pr.number)
+    if pr.state != OPEN:
+        raise HostError(f"{name} is {pr.state}: {pr.url}")
+    issue = _closed_by(host, args.number, pr)
+    _gates(args, host, pr, issue, forced=False, way_out="")
+    if pr.draft:
+        host.mark_ready(pr.number)
+    print(f"{name} {'marked' if pr.draft else 'already'} ready, not merged: {pr.url}")
+    return 0
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "merge")
     root = Path.cwd()
@@ -453,40 +539,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"{host.words.of(number)} is upstream's to merge, and you may not merge "
             f"there: nothing was changed, {url}"
         )
-    issue = host.issue(args.number, comments=True)
-    if not closes(pr.body, args.number, issue.url):
-        raise HostError(
-            f"{host.words.of(number)} does not close #{args.number}: "
-            f"`pacenotes pr {args.number}` adds `Closes #{args.number}`"
-        )
-    target, unread = config.at_branch(host, base)
-    if unread:
-        print(f"every gate is kept: {unread}")
-    mode = str(target.get(REVIEW_MODE))
-    held = state != MERGED and not args.force
-    reviewed, stands = _reviewed(issue, pr, args.repo, mode, held=held)
-    unclean = reviewed.blocking()
-    way = _reviewing(args.number, reviewed, pr) if unclean else ""
-    if held and reviewed.never_run():
-        unclean, way = _unreviewed(args.number, reviewed, pr, host)
-    if unclean and held:
-        raise ReviewError(
-            f"#{args.number} is not reviewed clean: {unclean}, "
-            f"on {host.words.of(number)} ({way}; --force to merge anyway)"
-        )
-    holding = bool(unclean) or reviewed.never_run()
-    forced = args.force and state != MERGED and holding
-    print(
-        f"#{args.number} review: {stands.replace('**', '')}"
-        f"{' (forced)' if forced else ''}"
-    )
-    closing = [issue, *_others(host, args.number, pr)]
-    gated = [issue, *(other for other in closing[1:] if other.state != "closed")]
-    _accepted(
-        gated,
-        forced=args.force or state == MERGED,
-        needed=bool(target.get(ACCEPTANCE)),
-    )
+    issue = _closed_by(host, args.number, pr)
+    target, closing = _gates(args, host, pr, issue, forced=args.force)
     settings = host.settings()
     source = None
     if state != MERGED:

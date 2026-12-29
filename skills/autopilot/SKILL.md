@@ -84,7 +84,13 @@ the series starts after it; the others go on.
   Its first step brings the branch up to date with what merged before it, unless
   `merge.up_to_date` is `false`: then only when the merge asks for it.
 
+**In contribution mode** (`git remote` lists `upstream`, and `pacenotes config
+contribution.enabled` prints `true`), nothing is merged, one at a time or several at
+once: each run is the whole `pacenotes:deliver` skill, which ends with the PR marked
+ready, and its line is `READY #N`. An issue the series starts after another is left until
+upstream has merged that one.
+
 Report one table, a row per issue: its PR, the review (passes, findings fixed), the
 criteria (proved, deferred), "turned off" for the one the configuration turns off, the
-outcome (merged, left, or stopped and why). Then what is
+outcome (merged, ready for upstream to merge, left, or stopped and why). Then what is
 left to the user: decisions, criteria to check after deployment, issues filed.

@@ -153,7 +153,16 @@ RESEALS = (
     "autonomy` printing `true`, left unsealed for the merge to refuse. Report each "
     "seal with the criteria it took in."
 )
+CONTRIBUTES = (
+    "In contribution mode (`git remote` lists `upstream`, and `pacenotes config "
+    "contribution.enabled` prints `true`), read upstream's `CONTRIBUTING.md`, its "
+    "templates and what it says of AI-assisted contributions, and follow them. A rule "
+    "that forbids or restricts these is told to the user, quoted, before anything is "
+    "proposed there; one that forbids them is a decision that blocks, under `autonomy` "
+    "too."
+)
 SHARED = {
+    CONTRIBUTES: {"new", "refine", "implement"},
     RESEALS: {"refine", "verify"},
     ASKS: set(PRE_APPROVED),
     UV_MISSING: set(PRE_APPROVED),
@@ -1247,3 +1256,17 @@ def test_the_prerelease_skill_ships_for_both_assistants_and_is_documented() -> N
     for key in ("`prerelease.native.level`", "`prerelease.native.model`"):
         assert key in configuration
     assert "| `/pacenotes:prerelease` |" in readme
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_from_a_fork_a_run_ends_with_the_pull_request_ready(version: str) -> None:
+    deliver, autopilot = (
+        " ".join(_body(PLUGIN / version / name / "SKILL.md").split())
+        for name in ("deliver", "autopilot")
+    )
+
+    assert (
+        "`pacenotes pr <N> --ready`, which checks the same gates and marks the PR "
+        "ready: the run ends there, the merge is upstream's." in deliver
+    )
+    assert "nothing is merged, one at a time or several at once" in autopilot

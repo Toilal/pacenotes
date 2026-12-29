@@ -70,7 +70,9 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   review comment of its pull request. `start`, `pr` and `merge` always ask. Any command reads a file it is given only in
   the checkout or the temporary folder, and writes to no other repository than the
   checkout's, but `new`, which always asks. A fork's checkout has two: its issues and
-  pull requests are those of its `upstream` remote, its branches go to `origin`.
+  pull requests are those of its `upstream` remote, its branches go to `origin`. There,
+  the commands that change an issue or a review also commit to the fork's branch
+  `pacenotes-notes` and push it to `origin`, and those that read an issue fetch it.
 - **Needs** [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17 or newer (`uv self update`): at the first
   run, it downloads Python 3.12 or newer if the machine has none, and the libraries
   the script's header and its lock file `scripts/pacenotes.lock` name, then keeps them
@@ -89,6 +91,10 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `pacenotes-issues`, checked out at `.pacenotes/issues/`, with each branch's change
   request and its review, committed there and never pushed by pacenotes
   ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#issues-in-files)).
+  In a fork's checkout, what upstream does not take is on the fork's branch
+  `pacenotes-notes`, checked out at `.pacenotes/notes/` of the main checkout and left out
+  of git by `info/exclude`
+  ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#the-forks-notes)).
   The `prototype` skill keeps an issue's throwaway code in `.pacenotes/prototype/<N>/`
   of the main checkout, which `.gitignore` or `info/exclude` keeps out of git, until it
   removes it or

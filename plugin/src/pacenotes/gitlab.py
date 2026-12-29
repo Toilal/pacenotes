@@ -207,16 +207,22 @@ class GitLab:
         return GitLab(self.fork, self.hostname)
 
     def may_label(self) -> bool:
+        return self._may(REPORTER)
+
+    def may_push(self) -> bool:
+        return self._may(DEVELOPER)
+
+    def uses_pacenotes(self) -> bool:
+        return True
+
+    def _may(self, role: int) -> bool:
         given = self._project.get("permissions") or {}
         levels = [
             int((given.get(access) or {}).get("access_level") or 0)
             for access in ("project_access", "group_access")
         ]
         # A role given by sharing the project with a group is in neither.
-        return (
-            max(levels) >= REPORTER
-            or self._level_on(int(self._project["id"])) >= REPORTER
-        )
+        return max(levels) >= role or self._level_on(int(self._project["id"])) >= role
 
     def may_merge(self, number: int) -> bool:
         user = self._get(f"merge_requests/{number}").get("user") or {}

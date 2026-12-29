@@ -35,6 +35,9 @@ the checkout has no remote or its host cannot be told, beside adding a remote or
 the `host` key the error names; offer them too when the user wants no issue tracker.
 Taken, every step below runs with `--files`.
 
+**A fork's checkout**, in contribution mode: the plan says that it needs no setup and
+that nothing is written, whatever the options. Show it, and stop.
+
 1. **Language**: `$ARGUMENTS`; else none when the plan without `--lang` shows templates
    the repository inherits of its owner (`= … (from …)`), as a language of its own
    would write copies that hide them; else that of the repository's issues and docs,

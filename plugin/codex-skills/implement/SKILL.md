@@ -20,6 +20,12 @@ Arguments: what it was given: the args of the skill that runs it, else the user'
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 
+In contribution mode (`git remote` lists `upstream`, and `pacenotes config
+contribution.enabled` prints `true`), read upstream's `CONTRIBUTING.md`, its templates
+and what it says of AI-assisted contributions, and follow them. A rule that forbids or
+restricts these is told to the user, quoted, before anything is proposed there; one that
+forbids them is a decision that blocks, under `autonomy` too.
+
 Before going against a decision `pacenotes decisions` lists, say when it was taken, on
 which issue and why, then ask whether to keep it, the recommended answer, or go back on
 it; under `autonomy`, it is kept.
@@ -28,7 +34,9 @@ it; under `autonomy`, it is kept.
    `status:ready` nor `status:doing`: stop, the `pacenotes:refine` skill comes first.
    Its `held by:` line naming a session: say which, and ask whether to go on, the
    recommended answer being to leave it; under `autonomy`, leave it. Then
-   `pacenotes set <N> --status doing`.
+   `pacenotes set <N> --status doing`. When it says that upstream's text changed since
+   the note was taken, read it at its link: a change to the spec goes back to the
+   `pacenotes:refine` skill.
 2. **Worktree**, or this checkout when `pacenotes config implement.worktree` prints
    `false` (the end of this step): `git fetch --prune` (with no remote, nothing is fetched nor pulled,
    and the local `DEFAULT` takes the place of `origin/DEFAULT`; `pacenotes base`
@@ -70,7 +78,8 @@ it; under `autonomy`, it is kept.
      is in another. After later ones, `pacenotes pr <N>` alone pushes them.
    - Its description is written from the issue, as if the change were done:
      `pacenotes template pr` says what each section holds. Leave out those with nothing
-     to say. A template that is not pacenotes' is filled whole, with `--body FILE`.
+     to say. A template that is not pacenotes' is filled whole, with `--body FILE`; so is
+     the description when it says there is none, in upstream's manner.
    - Before the first change, `pacenotes decisions --path PATH` on the files it touches.
    - A choice of the spec that someone could reasonably question later, and that the
      code does not explain, gets its file, committed with its code:

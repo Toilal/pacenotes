@@ -30,7 +30,9 @@ tags and default branch first, and `base` that branch, as `git fetch` does. Whet
 command reads a file it is given only in the checkout or the temporary folder, writes no
 file at a path it is given, and writes to no other repository than the checkout's, but
 `new`, which always asks. A fork's checkout has two, told by its remotes: its issues and
-pull requests are `upstream`'s, its branches are pushed to `origin`.
+pull requests are `upstream`'s, its branches are pushed to `origin`. There, the commands
+that change an issue or a review also commit what upstream does not take to the fork's
+branch `pacenotes-notes` and push it to `origin`, and those that read an issue fetch it.
 
 The reviewer of a review pass, an agent of your session, reads the checkout and runs one
 command that writes: `pacenotes review NUMBER pass FILE`, which records its answer in

@@ -35,6 +35,7 @@ HOSTS_KEYWORD = (
 CLOSING = re.compile(rf"\b{HOSTS_KEYWORD}:?\s+(?:issues?\s+)?{ISSUE}", re.I)
 UNNUMBERED = re.compile(rf"^([ \t]*{KEYWORD}:?[ \t]+#)[ \t]*$", re.I | re.M)
 RULE = re.compile(r"(?:\A|(?<=\n))[ \t]*\n---[ \t]*(?:\n|\Z)")
+OWN = re.compile(r"<!--\s*pacenotes:")
 ANCHOR = re.compile(r"<!-- pacenotes:(?:section ([a-z_]+)|closes) -->")
 
 
@@ -64,6 +65,24 @@ def _without(text: str, put: Callable[[str, bool], str]) -> str:
     for span in markdown.spans(text):
         out += text[at : span.start] + put(text[span.start : span.end], span.code)
         at = span.end
+    return out + text[at:]
+
+
+def without_anchors(text: str) -> str:
+    """The text without the comments that are pacenotes', a line one has for itself
+    included; one shown in code is text."""
+    out, at = "", 0
+    for span in markdown.spans(text):
+        if span.code or not OWN.match(text, span.start):
+            continue
+        start, end = span.start, span.end
+        line = text.rfind("\n", 0, start) + 1
+        rest = text.find("\n", end)
+        after = len(text) if rest < 0 else rest + 1
+        if not text[line:start].strip() and not text[end:after].strip():
+            start, end = line, after
+        out += text[at:start]
+        at = end
     return out + text[at:]
 
 

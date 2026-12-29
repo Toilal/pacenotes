@@ -81,6 +81,12 @@ templates in the language you pick and labels the open issues, asking before eac
 change. The labels and what each means are in
 [docs/labels.md](https://github.com/Toilal/pacenotes/blob/main/docs/labels.md).
 
+To contribute to a project that is not yours, add it as the `upstream` remote of your
+fork's checkout: there is nothing to set up. What upstream does not take of pacenotes
+(labels, refined text, criteria, reviews) is kept on a branch of your fork, and nothing of
+it shows on a project that does not use pacenotes
+([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#contributing-to-another-project)).
+
 What pacenotes does by default, such as how deep each review goes, can be set in a YAML
 file, for yourself or for a repository: see
 [docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md).

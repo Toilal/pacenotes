@@ -78,6 +78,7 @@ def _permissions(fake: FakeGh, *given: str) -> None:
             "permissions": {name: name in given for name in ("triage", "push")},
         },
     )
+    fake.on("api", f"repos/{UP}/git/trees/main?recursive=1", returns={"tree": []})
 
 
 def _named_now(fake: FakeGh, name: str, now: str = "") -> None:
@@ -184,8 +185,8 @@ def test_a_repository_named_is_the_one_reached(
 ) -> None:
     host = hosts.find(repo)
 
-    assert isinstance(host, github.GitHub)
-    assert (host.repo, host.fork) == (repo, forked)
+    assert isinstance(host.sibling(repo), github.GitHub)
+    assert host.fork == forked
 
 
 @pytest.mark.spawns
@@ -557,7 +558,10 @@ def test_pr_pushes_to_the_fork_and_opens_on_upstream(
     made = {"number": 9, "html_url": f"{PULL_URL}/9"}
     fake_gh.on("api", f"repos/{UP}/pulls", returns=made)
 
-    assert main(["pr", "7"]) == 0
+    text = fork / "body.md"
+    text.write_text("What it does.\n", encoding="utf-8")
+
+    assert main(["pr", "7", "--body", str(text)]) == 0
 
     assert _on_origin(fork, "feat-7-trips")
     listed = git.run(["for-each-ref"], fork.parent / "up/r")
@@ -567,7 +571,7 @@ def test_pr_pushes_to_the_fork_and_opens_on_upstream(
     assert "base=main" in call
     assert "draft=true" in call
     assert not any(arg.startswith("head_repo=") for arg in call)
-    assert "Closes #7" in fake_gh.body_files[-1]
+    assert fake_gh.body_files == ["What it does.\n\nCloses #7\n"]
     assert f"PR #9 opened as a draft, closing #7: {PULL_URL}/9" in (
         capsys.readouterr().out
     )
@@ -721,65 +725,6 @@ def test_tags_not_fetched_are_said_of_the_remote_asked(
 
 
 # Rights
-
-
-def _set(fake: FakeGh, *labels: str) -> None:
-    fake.on("issue", "view", returns=_item("type:bug", state="OPEN"))
-    fake.on("label", "list", returns=[{"name": name} for name in labels])
-    fake.on("issue", "edit")
-
-
-@pytest.mark.parametrize(
-    ("given", "there", "told"),
-    [
-        ((), (), "you may not label upstream's issues"),
-        (("triage",), ("type:bug",), "upstream has none of type:feature"),
-        (("triage",), ("type:feature",), "+type:feature -type:bug"),
-    ],
-)
-def test_set_labels_only_where_it_may(
-    fake_gh: FakeGh,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    given: tuple[str, ...],
-    there: tuple[str, ...],
-    told: str,
-) -> None:
-    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
-    _permissions(fake_gh, *given)
-    _set(fake_gh, *there)
-
-    assert main(["set", "7", "--kind", "feature"]) == 0
-
-    out = capsys.readouterr().out
-    assert told in out
-    assert len(out.splitlines()) == 1
-    edited = [c for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
-    assert len(edited) == (2 if told.startswith("+") else 0)
-
-
-@pytest.mark.parametrize(
-    ("given", "labels"), [((), None), (("triage",), "type:feature")]
-)
-def test_new_opens_the_issue_with_the_labels_it_may_give(
-    fake_gh: FakeGh,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    given: tuple[str, ...],
-    labels: str | None,
-) -> None:
-    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
-    _permissions(fake_gh, *given)
-    fake_gh.on("label", "list", returns=[{"name": "type:feature"}])
-    fake_gh.on("issue", "create", returns=f"https://github.com/{UP}/issues/7\n")
-
-    assert main(["new", "feature", "--title", "Trips"]) == 0
-
-    made = next(c for c in fake_gh.calls if c[:2] == ["issue", "create"])
-    assert (made[made.index("--label") + 1] if "--label" in made else None) == labels
-    captured = capsys.readouterr()
-    assert captured.out.startswith("#7 ")
-    assert len(captured.err.splitlines()) == 1
 
 
 def test_merge_stops_where_it_may_not(
