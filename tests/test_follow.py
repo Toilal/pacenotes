@@ -251,7 +251,7 @@ def test_nothing_waiting_is_one_line(there: There, run: Run) -> None:
     assert run("follow") == (
         0,
         "nothing waits on you; next pass: --since 2026-12-20T11:50:00Z\n",
-        "",
+        f"contribution mode: upstream is {UP}, the fork is {FORK}\n",
     )
 
 
