@@ -331,6 +331,44 @@ def test_out_of_the_mode_gh_chooses_the_server(
     assert asked == [None]
 
 
+# Decisions
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("kept", [False, True])
+def test_a_decision_is_added_only_where_upstream_keeps_some(
+    fork: Path, capsys: pytest.CaptureFixture[str], kept: bool
+) -> None:
+    folder = fork / ".pacenotes" / "decisions"
+    if kept:
+        folder.mkdir(parents=True)
+        _commit(folder, "1-old.md")
+    why = fork / "why.txt"
+    why.write_text("Because.\n", encoding="utf-8")
+    add = ["decisions", "add", "--issue", "7", "--title", "One", "--why", str(why)]
+
+    assert main(add) == (0 if kept else 1)
+
+    captured = capsys.readouterr()
+    assert ("written, not committed" in captured.out) is kept
+    assert ("in contribution mode" in captured.err) is not kept
+    assert folder.exists() is kept
+    assert main(["decisions"]) == 0
+    assert ("contribution mode" in capsys.readouterr().out) is not kept
+
+
+@pytest.mark.spawns
+def test_out_of_the_mode_the_first_decision_is_added(
+    fork: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git.run(["remote", "remove", "upstream"], fork)
+    why = fork / "why.txt"
+    why.write_text("Because.\n", encoding="utf-8")
+    add = ["decisions", "add", "--issue", "7", "--title", "One", "--why", str(why)]
+
+    assert main(add) == 0
+
+
 # Branches
 
 

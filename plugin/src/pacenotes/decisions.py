@@ -64,9 +64,23 @@ def where_told(root: Path) -> list[Path]:
 def turned_on(root: Path | None) -> bool:
     """Whether the repository of the checkout at `root`, or none, keeps its decisions
     here."""
-    from pacenotes import config
+    return not why_off(root)
 
-    return bool(config.at(root).get(config.DECISIONS))
+
+def why_off(root: Path | None) -> str:
+    """Why it keeps none, '' when it does. In contribution mode, a branch goes to
+    upstream, which has to keep some itself: the first would be a folder of
+    pacenotes' proposed to a project that never asked for one."""
+    from pacenotes import config, contribution
+
+    if not config.at(root).get(config.DECISIONS):
+        return config.TURNED_OFF
+    if root is None or contribution.at(root) is None:
+        return ""
+    asked = ["ls-tree", "-d", "--name-only", "HEAD", "--", FOLDER.as_posix()]
+    if git.run(asked, root).strip():
+        return ""
+    return "kept only where the branch already has some, in contribution mode"
 
 
 class DecisionError(Exception):

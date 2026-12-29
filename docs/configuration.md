@@ -159,6 +159,8 @@ review:
   given none, and `setup` adds no line on them to `CLAUDE.md` or `AGENTS.md`;
   the files already there are left as they are, and so is a line `setup` added earlier:
   delete it, as an assistant still reads it there. Only the repository's file sets it: in a personal file, the command stops and says where to set it.
+  In [contribution mode](cli.md#contributing-to-another-project), none is read nor added
+  on a branch that holds no `.pacenotes/decisions/`: it would be proposed to upstream.
 - `autonomy: true` counts as the `autonomy` argument given to the skills that take it.
   It is read only from the two personal files: a repository does not decide for whoever
   clones it that they are no longer asked. It goes further in the `refine` skill: given
