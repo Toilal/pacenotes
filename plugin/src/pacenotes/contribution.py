@@ -4,24 +4,27 @@ changes to, and `origin` the fork its branches are pushed to."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pacenotes import config, git
 
 ORIGIN, UPSTREAM = "origin", "upstream"
-INTEGRATION = "contribution.integration"
 
 
 @dataclass(frozen=True)
 class Contribution:
-    """The upstream repository and the fork, by their paths on their host, and the
-    fork's branch that gathers every open change request."""
+    """The upstream repository and the fork, by their paths on their host, the fork's
+    branch that gathers every open change request, the one of its own commits, and the
+    numbers of the change requests that go in the first beside the user's, or not."""
 
     address: str
     upstream: str
     fork: str
     integration: str
+    branch: str = "fork"
+    include: list[int] = field(default_factory=list)
+    exclude: list[int] = field(default_factory=list)
 
 
 def forked(root: Path) -> tuple[str, str, str] | None:
@@ -75,7 +78,13 @@ def at(cwd: Path) -> Contribution | None:
         return None
     if config.of_repository(root).get("host") == "files":
         return None
-    return Contribution(*found, integration=str(keys.get(INTEGRATION)))
+    return Contribution(
+        *found,
+        integration=str(keys.get(config.INTEGRATION)),
+        branch=str(keys.get(config.FORK_BRANCH)),
+        include=keys.get(config.INCLUDE),
+        exclude=keys.get(config.EXCLUDE),
+    )
 
 
 def base_remote(cwd: Path) -> str:
@@ -114,3 +123,16 @@ def refuse_integration(mode: Contribution, branch: str, base: str, cwd: Path) ->
                 f"{UPSTREAM}/{base} LAST {branch}`, LAST the last commit that is not "
                 f"its own"
             )
+
+
+def left_behind(mode: Contribution, number: int, cwd: Path) -> str:
+    """What to do about the integration branch, when there is one, once the change
+    request has commits it lacks; '' when it has them."""
+    name = mode.integration
+    refs = (f"refs/heads/{name}", f"refs/remotes/{ORIGIN}/{name}")
+    held = [ref for ref in refs if git.known(ref, cwd)]
+    if number in mode.exclude or not held:
+        return ""
+    if any(git.is_ancestor("HEAD", cwd, ref) for ref in held):
+        return ""
+    return f"{name}: behind this push, `pacenotes integrate` rebuilds it"

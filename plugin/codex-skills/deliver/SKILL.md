@@ -47,6 +47,11 @@ Run each step by its skill, `pacenotes:<name>` (its `SKILL.md` in `<plugin>/code
    run ends there, the merge is upstream's. Once upstream has merged it, that skill
    whole, for its cleanup.
 
+5. `pacenotes:integrate`, with `autonomy` alone as args when given, in contribution mode
+   (`pacenotes base` prints `upstream/…`), whether 4 merged or left that to upstream, once
+   the branch `pacenotes config contribution.integration` names exists, here or on
+   origin: the fork's branch that gathers every open pull request.
+
 Leave out 2 when `show` says that the review is turned off by the configuration, 3 when
 it says so of the acceptance: the report says "turned off", never clean nor accepted.
 

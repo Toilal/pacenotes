@@ -691,6 +691,12 @@ class Files(store.Store):
             if c.branch == branch and (closed or c.state == OPEN)
         ]
 
+    def my_change_requests(self) -> list[ChangeRequest]:
+        return [self._request(c) for c in self._changes().values() if c.state == OPEN]
+
+    def head_ref(self, number: int) -> str:
+        return f"refs/heads/{self._one_change(number).branch}"
+
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         return ""
 

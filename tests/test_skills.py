@@ -58,7 +58,8 @@ PRE_APPROVED = {
     "merge": ["config:*"],
     "review": ["review:*", "show:*", "config:*"],
     "setup": [],
-    "deliver": ["show:*", "config:*"],
+    "deliver": ["show:*", "config:*", "base"],
+    "integrate": ["config:*"],
     "update": ["checks:*", "base", "config:*"],
     "verify": ["ac:*", "section:*", "seal:*", "config:*"],
 }
@@ -168,6 +169,7 @@ SHARED = {
     UV_SANDBOXED: set(PRE_APPROVED),
     WRITES: {
         "new",
+        "integrate",
         "refine",
         "implement",
         "review",
@@ -179,6 +181,7 @@ SHARED = {
     WRITES_ISSUE: {"new", "refine", "review", "verify", "preview"},
     AUTONOMY: {
         "new",
+        "integrate",
         "refine",
         "prototype",
         "deliver",
@@ -190,6 +193,7 @@ SHARED = {
     },
     CONFIGURED_AUTONOMY: {
         "new",
+        "integrate",
         "refine",
         "prototype",
         "deliver",
@@ -343,7 +347,7 @@ def test_the_plugin_says_what_it_does_to_the_main_checkout() -> None:
         "pulls the main checkout, taken back to the default branch and its merged "
         "branch deleted when it was on it (`merge`)" in told
     )
-    assert "`start`, `pr` and `merge` always ask." in told
+    assert "`start`, `pr`, `merge` and `integrate` always ask." in told
 
 
 def test_the_skills_show_command_lines_to_check() -> None:

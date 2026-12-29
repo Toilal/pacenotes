@@ -1,0 +1,695 @@
+"""The integration branch of a fork: upstream's default branch, one merge commit for
+each open change request, then the fork's own branch. It is built apart, in a worktree
+under `.pacenotes/`, and replaces the branch only once `replace` is asked."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import tempfile
+from collections.abc import Collection, Sequence
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from pacenotes import git
+from pacenotes.contribution import ORIGIN, UPSTREAM
+
+FOLDER = Path(".pacenotes") / "integrate"
+IGNORED = f"/{FOLDER.as_posix()}/"
+PULLS = "refs/pacenotes/integrate"
+BUILDING, STOPPED, BUILT = "building", "stopped", "built"
+RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoupdate=false")
+LEFT_OUT = re.compile(r"^Left-out: [#!](\d+) ([0-9a-f]+)$", re.M)
+MARKERS = re.compile(rb"^(?:<{7}|>{7}) ", re.M)
+
+Entry = tuple[str, str, str]
+"""A path in git's index: its mode, its blob and its stage, 0 when merged."""
+
+
+@dataclass(frozen=True)
+class Item:
+    """What one merge commit brings in: a change request at a commit, or the fork's own
+    branch, whose number is 0."""
+
+    name: str
+    number: int
+    commit: str
+
+    def title(self, sign: str, into: str) -> str:
+        told = f" ({sign}{self.number})" if self.number else ""
+        return f"Merge {self.name}{told} into {into}"
+
+
+@dataclass(frozen=True)
+class Merge:
+    """A merge of an earlier build, or one made by hand, which brings in no `item`."""
+
+    sha: str
+    first: str
+    second: str
+    item: Item | None = None
+
+
+@dataclass(frozen=True)
+class Fix:
+    """What an earlier merge settled for a path: the file as git had merged it alone,
+    and the merge whose version of it was kept, which has none for `kept` None."""
+
+    path: str
+    number: int | None
+    was: tuple[Entry, ...]
+    kept: tuple[str, str] | None
+    merge: str
+
+    @property
+    def conflicted(self) -> bool:
+        return any(stage != "0" for _, _, stage in self.was)
+
+
+@dataclass
+class State:
+    """A build under way, kept beside its worktree: `lease` and `here`, the branch as
+    origin and this clone had it when it started, '' for none; `at`, the commit the
+    next merge is made on; `reason`, why git refused that merge."""
+
+    base: str
+    lease: str
+    here: str
+    items: list[Item]
+    done: int = 0
+    skipped: dict[int, str] = field(default_factory=dict)
+    fixes: list[Fix] = field(default_factory=list)
+    status: str = BUILDING
+    at: str = ""
+    files: list[str] = field(default_factory=list)
+    reason: str = ""
+
+    @property
+    def current(self) -> Item:
+        return self.items[self.done]
+
+    @property
+    def merged(self) -> list[Item]:
+        return self.items[: self.done]
+
+
+def _state(text: str) -> State:
+    data = json.loads(text)
+    data["items"] = [Item(**item) for item in data["items"]]
+    data["skipped"] = {int(number): sha for number, sha in data["skipped"].items()}
+    data["fixes"] = [
+        Fix(
+            **{
+                **fix,
+                "was": tuple((mode, blob, stage) for mode, blob, stage in fix["was"]),
+                "kept": tuple(fix["kept"]) if fix["kept"] else None,
+            }
+        )
+        for fix in data["fixes"]
+    ]
+    return State(**data)
+
+
+# The branch as it was built
+
+
+@dataclass(frozen=True)
+class Chain:
+    """The first-parent history of a build down to upstream: its `base`, what it
+    merged, in order, what it left out, and whether nothing else is in it."""
+
+    base: str
+    items: list[Item]
+    left_out: dict[int, str]
+    whole: bool
+
+
+def _merges(tip: str, start: str, into: str, cwd: Path) -> list[Merge]:
+    """Every commit of the first-parent history, the oldest first, one that is no merge
+    of two parents with '' as its second."""
+    title = re.compile(rf"Merge (\S+)(?: \([#!](\d+)\))? into {re.escape(into)}")
+    log = ["log", "--no-show-signature", "--first-parent", "--reverse"]
+    listed = git.run([*log, "--format=%H%x09%P%x09%s", tip, f"^{start}"], cwd)
+    found = []
+    for line in listed.splitlines():
+        sha, parents, subject = line.split("\t", 2)
+        first, *others = parents.split() or [""]
+        second = others[0] if len(others) == 1 else ""
+        told = title.fullmatch(subject) if second else None
+        item = Item(told[1], int(told[2] or 0), second) if told else None
+        found.append(Merge(sha, first, second, item))
+    return found
+
+
+def chain(tip: str, start: str, into: str, cwd: Path) -> Chain:
+    merges = _merges(tip, start, into, cwd)
+    message = git.run(["log", "-1", "--no-show-signature", "--format=%B", tip], cwd)
+    out = {int(number): sha for number, sha in LEFT_OUT.findall(message)}
+    return Chain(
+        base=merges[0].first if merges else tip,
+        items=[merge.item for merge in merges if merge.item],
+        left_out=out if merges else {},
+        whole=all(merge.item for merge in merges),
+    )
+
+
+def ordered(items: Sequence[tuple[Item, str]], start: str, cwd: Path) -> list[Item]:
+    """The change requests, each given with its target branch, lowest number first, one
+    stacked on another after it. Those with no commit upstream lacks are left out."""
+    under: dict[int, set[int]] = {}
+    kept = []
+    for item, target in sorted(items, key=lambda pair: pair[0].number):
+        held = set(git.run(["rev-list", item.commit, f"^{start}"], cwd).split())
+        if not held:
+            continue
+        kept.append(item)
+        under[item.number] = {
+            other.number
+            for other, _ in items
+            if other.number != item.number
+            and other.commit != item.commit
+            and (other.commit in held or other.name == target)
+        }
+    placed: list[Item] = []
+    while kept:
+        waiting = {item.number for item in kept}
+        free = [item for item in kept if not under[item.number] & waiting]
+        placed.append((free or kept)[0])
+        kept.remove(placed[-1])
+    return placed
+
+
+def _was_at(ref: str, cwd: Path) -> list[str]:
+    """The commits the ref was at, as this clone remembers them."""
+    if not git.known(ref, cwd):
+        return []
+    log = ["log", "-g", "--no-show-signature", "--format=%H", ref]
+    try:
+        return [sha for sha in git.run(log, cwd).split() if git.known(sha, cwd)]
+    except git.GitError:
+        return []
+
+
+@dataclass(frozen=True)
+class Known:
+    """Where a commit of the branch may be found: the present `heads` of upstream, of
+    the change requests and of the fork's own branch, and what they were at `before`."""
+
+    heads: list[str]
+    before: list[str]
+
+
+def _unfound(
+    tips: Collection[str], known: Known, merges: Sequence[Merge], cwd: Path
+) -> list[list[str]]:
+    """The commits of the tips that are neither in those known, by themselves or by the
+    same change, nor merges a build made, nor merged by it from a change request: each
+    sha with its parents."""
+    if not tips:
+        return []
+    built = {merge.sha for merge in merges if merge.item}
+    pulled = [m.second for m in merges if m.item and m.item.number]
+    found = [*known.heads, *known.before, *pulled]
+    asked = ["rev-list", "--parents", *tips, "--not", f"--remotes={UPSTREAM}", *found]
+    lines = [line.split() for line in git.run(asked, cwd).splitlines()]
+    left = [line for line in lines if line[0] not in built]
+    if any(len(line) <= 2 for line in left):
+        same = {
+            line[2:]
+            for sha in known.heads
+            for tip in tips
+            for line in git.run(["cherry", sha, tip], cwd).splitlines()
+            if line.startswith("- ")
+        }
+        left = [line for line in left if line[0] not in same]
+    return left
+
+
+def _named(commits: Sequence[str], into: str, own: str, cwd: Path) -> git.GitError:
+    told = "\n".join(f"  {sha[:12]} {git.subject(sha, cwd)}" for sha in commits)
+    return git.GitError(
+        f"{into} holds commits found neither upstream, nor in a pull request, nor on "
+        f"{own}, which a rebuild would lose:\n{told}\n{into} is as it was: take each "
+        f"to {own} (`git cherry-pick`), or, when none is of use, delete {into}, here "
+        f"and on {ORIGIN}: the next build starts it again"
+    )
+
+
+# The build
+
+
+class Build:
+    """The build of the integration branch `into`, in the main checkout's
+    `.pacenotes/integrate/`; `own`, the fork's own branch."""
+
+    def __init__(self, main: Path, into: str, own: str, sign: str) -> None:
+        self.main, self.into, self.own, self.sign = main, into, own, sign
+        self.folder = main / FOLDER
+        self.tree = self.folder / "tree"
+        self.file = self.folder / "state.json"
+        try:
+            git.check_local_folder(main, self.tree)
+        except OSError as error:
+            raise git.GitError(str(error)) from None
+        self.state = _state(self.file.read_text("utf-8")) if self.started else None
+
+    @property
+    def started(self) -> bool:
+        return self.file.is_file()
+
+    def under_way(self) -> State:
+        if self.state is None:
+            raise git.GitError("no build is under way: run `pacenotes integrate`")
+        return self.state
+
+    def _save(self) -> None:
+        text = json.dumps(asdict(self.under_way()), indent=1)
+        written = self.file.with_suffix(".new")
+        written.write_text(text, encoding="utf-8")
+        written.replace(self.file)
+
+    def _git(self, *args: str) -> str:
+        """Git in the build's worktree, without the repository's hooks: they are the
+        code of what is merged."""
+        return git.run([*RERERE, *args], self.tree, hooks=False)
+
+    def survey(self, state: State, known: Known) -> tuple[list[Merge], list[list[str]]]:
+        """The merges of the branch as it is, origin's last, and its commits that are
+        not `known`."""
+        tips = [tip for tip in dict.fromkeys((state.here, state.lease)) if tip]
+        merges = [
+            merge
+            for tip in tips
+            for merge in _merges(tip, state.base, self.into, self.main)
+        ]
+        return merges, _unfound(tips, known, merges, self.main)
+
+    def start(self, state: State, known: Known) -> None:
+        """Builds the branch, once sure that all the current one holds is `known`."""
+        merges, left = self.survey(state, known)
+        lost = [line[0] for line in left if len(line) != 3]
+        if lost:
+            raise _named(lost, self.into, self.own, self.main)
+        self.drop()
+        self.folder.mkdir(parents=True)
+        git.ignore(git.exclude_file(self.main), IGNORED)
+        self.state = state
+        self._save()
+        try:
+            add = ["worktree", "add", "--quiet", "--detach", str(self.tree), state.base]
+            git.run(add, self.main, hooks=False)
+            named = {merge.sha for merge in merges}
+            others = [Merge(sha, a, b) for sha, a, b in left if sha not in named]
+            self._learn([*others, *merges], state)
+            lost = [
+                fix.merge
+                for fix in state.fixes
+                if fix.merge in {line[0] for line in left} and not fix.conflicted
+            ]
+            if lost:
+                raise _named([*dict.fromkeys(lost)], self.into, self.own, self.main)
+            self._go_on()
+        except BaseException:
+            self.drop()
+            raise
+
+    def _learn(self, merges: Sequence[Merge], state: State) -> None:
+        """Does each merge again to know what was settled in it by hand: git remembers
+        the conflicts it can, the others are kept as fixes."""
+        for merge in merges:
+            if not merge.second:
+                continue
+            self._git("reset", "--quiet", "--hard", merge.first)
+            if self._merge(merge.second):
+                if merge.item is None:
+                    raise _named([merge.sha], self.into, self.own, self.main)
+                continue
+            auto = self._index()
+            kept = self._tree_of(merge.sha)
+            number = merge.item.number if merge.item else None
+            state.fixes += [
+                Fix(path, number, auto.get(path, ()), kept.get(path), merge.sha)
+                for path in sorted({*auto, *kept})
+                if auto.get(path, ()) != _merged(kept.get(path))
+            ]
+            if _unmerged(auto):
+                self._git("read-tree", "--reset", "-u", merge.sha)
+                self._git("rerere")
+        self._git("reset", "--quiet", "--hard", state.base)
+        state.at = state.base
+
+    def _merge(self, commit: str) -> str:
+        """Merges without committing, conflicts left in the index; why git refused to,
+        '' when it did not."""
+        try:
+            self._git("merge", "--quiet", "--no-ff", "--no-commit", commit)
+        except git.GitError as error:
+            if not _unmerged(self._index()):
+                return str(error)
+        return ""
+
+    def _index(self) -> dict[str, tuple[Entry, ...]]:
+        found: dict[str, tuple[Entry, ...]] = {}
+        for line in self._git("ls-files", "--stage", "-z").split("\0")[:-1]:
+            told, _, path = line.partition("\t")
+            mode, blob, stage = told.split()
+            found[path] = (*found.get(path, ()), (mode, blob, stage))
+        return found
+
+    def _tree_of(self, commit: str) -> dict[str, tuple[str, str]]:
+        found = {}
+        for line in self._git("ls-tree", "-r", "-z", commit).split("\0")[:-1]:
+            told, _, path = line.partition("\t")
+            mode, _, blob = told.split()
+            found[path] = (mode, blob)
+        return found
+
+    def _go_on(self) -> None:
+        """Merges what is left, up to the end or to a conflict nothing settles."""
+        state = self.under_way()
+        while state.done < len(state.items):
+            item = state.current
+            state.status, state.files = BUILDING, []
+            state.reason = self._merge(item.commit)
+            if not state.reason:
+                state.files = self._settle(item.number)
+            if state.reason or state.files:
+                state.status = STOPPED
+                self._save()
+                return
+            self._commit(item.title(self.sign, self.into), item.commit)
+            state.done += 1
+            self._save()
+        if state.skipped and state.merged:
+            self._say_left_out(state)
+        state.status = BUILT
+        self._save()
+
+    def _commit(self, message: str, *merged: str) -> None:
+        state = self.under_way()
+        self._git("rerere")
+        tree = self._git("write-tree").strip()
+        parents = [part for sha in (state.at, *merged) for part in ("-p", sha)]
+        made = self._git("commit-tree", tree, *parents, "-m", message).strip()
+        self._git("reset", "--quiet", "--hard", made)
+        state.at = made
+
+    def _say_left_out(self, state: State) -> None:
+        """Writes in the last merge what was left out by hand, for the next build to
+        know that it is no change."""
+        last = state.merged[-1]
+        told = "\n".join(
+            f"Left-out: {self.sign}{number} {sha}"
+            for number, sha in sorted(state.skipped.items())
+        )
+        state.at = git.resolve(f"{state.at}^1", self.main)
+        message = f"{last.title(self.sign, self.into)}\n\n{told}"
+        self._git("reset", "--quiet", "--soft", state.at)
+        self._commit(message, last.commit)
+
+    def _settle(self, number: int) -> list[str]:
+        """Settles what earlier builds settled in the merge under way: the paths left
+        to resolve."""
+        state = self.under_way()
+        index = self._index()
+        latest = {fix.path: fix for fix in state.fixes if fix.number == number}
+        same = {(fix.path, fix.was): fix for fix in state.fixes}
+        left = []
+        if _unmerged(index):
+            remaining = set(self._git("rerere", "remaining").splitlines())
+            for path in _unmerged(index):
+                if fix := same.get((path, index[path])):
+                    self._put(fix)
+                elif path in remaining:
+                    left.append(path)
+                else:
+                    self._git("--literal-pathspecs", "add", "--", path)
+        for path, fix in latest.items():
+            now = index.get(path, ())
+            if fix.conflicted or path in left or now == _merged(fix.kept):
+                continue
+            if any(stage != "0" for _, _, stage in now):
+                continue
+            if now == fix.was:
+                self._put(fix)
+            elif not self._combined(fix, now):
+                left.append(path)
+        return left
+
+    def _put(self, fix: Fix) -> None:
+        act = ["rm", "--quiet", "--force", "--ignore-unmatch"]
+        if fix.kept:
+            act = ["checkout", "--quiet", fix.merge]
+        self._git("--literal-pathspecs", *act, "--", fix.path)
+
+    def _combined(self, fix: Fix, now: tuple[Entry, ...]) -> bool:
+        """Carries what an earlier merge changed in a file git merges alone over to the
+        file as it is merged now; False when the two conflict, left in the worktree."""
+        if not (now and fix.was and fix.kept):
+            return False
+        with tempfile.TemporaryDirectory(dir=self.folder) as folder:
+            names = []
+            for name, blob in (
+                ("now", now[0][1]),
+                ("was", fix.was[0][1]),
+                ("kept", fix.kept[1]),
+            ):
+                made = Path(folder, name)
+                try:
+                    made.write_bytes(git.blob(blob, self.tree))
+                except git.GitError:
+                    return False
+                names.append(str(made))
+            try:
+                labels = ("-L", "merged now", "-L", "merged then", "-L", "kept then")
+                self._git("merge-file", "--quiet", *labels, *names)
+            except git.GitError:
+                if MARKERS.search(Path(names[0]).read_bytes()):
+                    (self.tree / fix.path).write_bytes(Path(names[0]).read_bytes())
+                return False
+            asked = ("hash-object", "-w", "--no-filters", "--", names[0])
+            blob = self._git(*asked).strip()
+        info = f"{now[0][0]},{blob},{fix.path}"
+        self._git("update-index", "--cacheinfo", info)
+        self._git("--literal-pathspecs", "checkout-index", "-f", "--", fix.path)
+        return True
+
+    def resume(self) -> None:
+        """Commits the merge the build stopped at, resolved and staged, and goes on."""
+        state = self.under_way()
+        if state.status != STOPPED:
+            raise git.GitError("no merge waits to be resolved")
+        if not state.reason:
+            self._resolved(state)
+            item = state.current
+            self._commit(item.title(self.sign, self.into), item.commit)
+            state.done += 1
+            self._save()
+        self._go_on()
+
+    def _resolved(self, state: State) -> None:
+        unmerged = _unmerged(self._index())
+        if unmerged:
+            raise git.GitError(
+                f"still to resolve in {self.tree}, then `git add` or `git rm`: "
+                f"{', '.join(unmerged)}"
+            )
+        others = ("ls-files", "-z", "--others", "--exclude-standard")
+        listed = self._git("diff", "--name-only", "-z") + self._git(*others)
+        apart = listed.split("\0")[:-1]
+        if apart:
+            raise git.GitError(
+                f"changed in {self.tree} and not staged, `git add` them or put them "
+                f"back: {', '.join(apart)}"
+            )
+        marked = [path for path in state.files if self._marked(path)]
+        if marked:
+            raise git.GitError(f"conflict markers are left in {', '.join(marked)}")
+
+    def _marked(self, path: str) -> bool:
+        file = self.tree / path
+        if file.is_symlink() or not file.is_file():
+            return False
+        found = len(MARKERS.findall(file.read_bytes()))
+        before = git.file_at(self.under_way().at, path, self.tree) or ""
+        return found > len(MARKERS.findall(before.encode()))
+
+    def skip(self, number: int) -> None:
+        """Leaves that change request out: the build goes on without it, from the start
+        when it was merged already."""
+        state = self.under_way()
+        found = next((i for i in state.items if i.number == number), None)
+        if not number or found is None:
+            raise git.GitError(f"{self.sign}{number} is not in the build under way")
+        place = state.items.index(found)
+        state.skipped[number] = found.commit
+        state.items.remove(found)
+        if place > state.done:
+            self._save()
+            return
+        if place < state.done:
+            built = _merges(state.at, state.base, self.into, self.main)
+            state.done = 0
+            self._learn(built, state)
+        self._git("reset", "--quiet", "--hard", state.at)
+        self._go_on()
+
+    def drop(self) -> None:
+        """Removes the build, its worktree and the refs it was fetched under."""
+        if self.tree.exists():
+            remove = ["worktree", "remove", "--force", "--force", str(self.tree)]
+            try:
+                git.run(remove, self.main)
+            except git.GitError:
+                shutil.rmtree(self.tree, ignore_errors=True)
+        if self.folder.exists():
+            shutil.rmtree(self.folder)
+        git.run(["worktree", "prune"], self.main)
+        listed = git.run(["for-each-ref", "--format=%(refname)", PULLS], self.main)
+        for ref in listed.split():
+            git.run(["update-ref", "-d", ref], self.main)
+        self.state = None
+
+    def replace(self) -> str:
+        """Puts what was built in the branch's place, on origin first, then here: why
+        the one here was not moved, '' when it was."""
+        state = self.under_way()
+        if state.status != BUILT:
+            raise git.GitError("the build is not finished: nothing to push yet")
+        if git.head(self.tree) != state.at:
+            raise git.GitError(
+                f"{self.tree} holds commits made after the build: take them to "
+                f"{self.own}, then build again"
+            )
+        if git.tip(f"refs/heads/{self.into}", self.main) != state.here:
+            raise git.GitError(
+                f"{self.into} moved here since the build started: build again"
+            )
+        push_over(self.into, state.at, state.lease, self.main)
+        kept = move(self.into, state.at, self.main)
+        self.drop()
+        return kept
+
+
+def _merged(kept: tuple[str, str] | None) -> tuple[Entry, ...]:
+    return ((*kept, "0"),) if kept else ()
+
+
+def _unmerged(index: dict[str, tuple[Entry, ...]]) -> list[str]:
+    return [p for p, found in index.items() if any(e[2] != "0" for e in found)]
+
+
+# The branches, here and on origin
+
+
+def push_over(name: str, commit: str, lease: str, cwd: Path) -> None:
+    """Pushes the commit as that branch of origin, only while origin still has it at
+    `lease`, '' for no such branch."""
+    ref = f"refs/heads/{name}"
+    leased = f"--force-with-lease={ref}:{lease}"
+    try:
+        git.run(["push", "--quiet", leased, ORIGIN, f"{commit}:{ref}"], cwd)
+    except git.GitError as error:
+        if "stale info" not in str(error):
+            raise
+        raise git.GitError(
+            f"{name} moved on {ORIGIN} meanwhile: left as it is, `pacenotes integrate` "
+            f"starts again from what it holds now"
+        ) from None
+    git.run(["update-ref", f"refs/remotes/{ORIGIN}/{name}", commit], cwd)
+
+
+def move(name: str, commit: str, cwd: Path) -> str:
+    """Moves the branch of this clone to the commit, made when there is none; why it was
+    left where it is, '' when it was not."""
+    ref = f"refs/heads/{name}"
+    here = git.tip(ref, cwd)
+    if here == commit:
+        return ""
+    places = [
+        Path(entry[0].removeprefix("worktree "))
+        for entry in git.worktrees(cwd)
+        if f"branch {ref}" in entry
+    ]
+    try:
+        if not places:
+            git.run(["branch", "--quiet", "--no-track", "--force", name, commit], cwd)
+            if not here:
+                git.run(["config", f"branch.{name}.remote", ORIGIN], cwd)
+                git.run(["config", f"branch.{name}.merge", ref], cwd)
+            return ""
+        tree = places[0]
+        if not tree.is_dir():
+            return f"its worktree {tree} is missing"
+        if git.holds_changes(tree):
+            return f"{tree} has changes pending"
+        switch = ["switch", "--quiet", "--no-overwrite-ignore", "--no-track"]
+        git.run([*switch, "-C", name, commit], tree)
+    except git.GitError as error:
+        # A post-checkout hook that fails does so once the branch is moved.
+        return "" if git.tip(ref, cwd) == commit else str(error)
+    return ""
+
+
+@dataclass(frozen=True)
+class Fork:
+    """The fork's branches on origin: its default one, and the commit of each asked."""
+
+    default: str
+    tips: dict[str, str]
+
+
+def read_fork(names: Sequence[str], cwd: Path) -> Fork:
+    """Fetches those branches of origin and its default one, those it has."""
+    asked = ["ls-remote", "--symref", ORIGIN, "HEAD"]
+    listed = git.run([*asked, *(f"refs/heads/{name}" for name in names)], cwd)
+    default, held = "", set()
+    for line in listed.splitlines():
+        told, _, ref = line.partition("\t")
+        if told.startswith("ref: refs/heads/") and ref == "HEAD":
+            default = told.removeprefix("ref: refs/heads/")
+        held.add(ref.removeprefix("refs/heads/"))
+    wanted = [name for name in names if name in held]
+    if default and default not in wanted:
+        wanted.append(default)
+    kept = f"refs/remotes/{ORIGIN}/"
+    if wanted:
+        refs = [f"+refs/heads/{name}:{kept}{name}" for name in wanted]
+        git.fetch(refs[0], cwd, ORIGIN, *refs[1:])
+    return Fork(default, {name: git.resolve(f"{kept}{name}", cwd) for name in wanted})
+
+
+def own_tip(name: str, on_origin: str, cwd: Path) -> str:
+    """The commit of the fork's own branch, '' for none: the one, here or on origin,
+    that has the other."""
+    here = git.tip(f"refs/heads/{name}", cwd)
+    if not here or not on_origin or git.holds(on_origin, here, cwd):
+        return on_origin or here
+    if git.holds(here, on_origin, cwd):
+        return here
+    raise git.GitError(f"{name} and {ORIGIN}'s have diverged: settle them first")
+
+
+def fetch_heads(refs: dict[int, str], cwd: Path) -> dict[int, str]:
+    """The last commit of each change request, by its number, fetched by the ref
+    upstream keeps it under."""
+    if not refs:
+        return {}
+    asked = [f"+{ref}:{PULLS}/{number}" for number, ref in refs.items()]
+    git.fetch(asked[0], cwd, UPSTREAM, *asked[1:])
+    return {number: git.resolve(f"{PULLS}/{number}", cwd) for number in refs}
+
+
+def were_at(own: str, base: str, cwd: Path) -> list[str]:
+    """What upstream's default branch and the fork's own one were at, here."""
+    refs = [f"refs/remotes/{UPSTREAM}/{base}"]
+    refs += [f"refs/heads/{own}", f"refs/remotes/{ORIGIN}/{own}"]
+    return [*dict.fromkeys(sha for ref in refs for sha in _was_at(ref, cwd))]
+
+
+def beyond(commit: str, others: Sequence[str], cwd: Path) -> list[str]:
+    """The commits it holds and none of the others does, merges aside, the newest
+    first, one line each."""
+    log = ["log", "--no-show-signature", "--no-merges", "--format=%h %s", commit]
+    return git.run([*log, "--not", *others], cwd).splitlines()

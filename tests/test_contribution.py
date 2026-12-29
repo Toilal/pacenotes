@@ -168,7 +168,8 @@ def test_only_another_repository_of_the_same_host_is_an_upstream(
 ) -> None:
     _named(tmp_path)
     fake_git.on("remote", returns="origin\nupstream\n")
-    fake_git.on("log", "-1", "--format=%H")
+    fake_git.on("symbolic-ref", "--quiet")
+    fake_git.on("for-each-ref")
     fake_git.on("remote", "get-url", "origin", returns="https://github.com/up/r\n")
     fake_git.on("remote", "get-url", "upstream", returns=f"{upstream}\n")
 
@@ -217,8 +218,8 @@ def _forget(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("pacenotes.config._contributing", {})
 
 
-def _on_integration(root: Path, text: str, name: str = "all") -> None:
-    """The fork's file, committed on its integration branch alone."""
+def _on_fork(root: Path, text: str, name: str = "fork") -> None:
+    """The fork's file, committed on its own branch alone."""
     git.run(["switch", "--quiet", "-c", name], root)
     _config(root, text)
     git.run(["add", "--force", ".pacenotes"], root)
@@ -230,7 +231,7 @@ def _on_integration(root: Path, text: str, name: str = "all") -> None:
 def test_the_fork_s_configuration_holds_on_a_branch_made_from_upstream(
     fork: Path, monkeypatch: pytest.MonkeyPatch, linked: bool
 ) -> None:
-    _on_integration(fork, "next: {limit: 9}\ncontribution: {integration: all}\n")
+    _on_fork(fork, "next: {limit: 9}\ncontribution: {integration: all}\n")
     git.fetched_base("main", fork)
     git.run(["switch", "--quiet", "--no-track", "-c", "x", "upstream/main"], fork)
     root = fork
@@ -251,9 +252,9 @@ def test_upstream_s_own_configuration_does_not_hide_the_fork_s_branch(
     fork: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seed = fork.parent / "seed"
-    _on_integration(seed, "next: {limit: 3}\n", name="theirs")
+    _on_fork(seed, "next: {limit: 3}\n", name="theirs")
     git.run(["push", "--quiet", str(fork.parent / "up/r"), "HEAD:main"], seed)
-    _on_integration(fork, "contribution: {integration: all}\n")
+    _on_fork(fork, "contribution: {integration: all}\n")
     git.fetched_base("main", fork)
     git.run(["switch", "--quiet", "--no-track", "-c", "x", "upstream/main"], fork)
     _forget(monkeypatch)
@@ -269,7 +270,7 @@ def test_the_mode_turned_off_on_the_fork_s_branch_stays_off(
     fork: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     text = "next: {limit: 9}\ncontribution: {enabled: false}\n"
-    _on_integration(fork, text)
+    _on_fork(fork, text)
     git.fetched_base("main", fork)
     git.run(["fetch", "--quiet", "upstream"], fork)
     git.run(["switch", "--quiet", "--no-track", "-c", "x", "upstream/main"], fork)
@@ -320,7 +321,8 @@ def test_upstream_is_asked_of_its_own_server(
     monkeypatch.setattr(hosts, "ssh_host", SSH_HOST)
     monkeypatch.setattr(git, "ssh_config", lambda alias: _ssh(ssh_name))
     fake_git.on("remote", returns="origin\nupstream\n")
-    fake_git.on("log", "-1", "--format=%H")
+    fake_git.on("symbolic-ref", "--quiet")
+    fake_git.on("for-each-ref")
     for remote, path in (("origin", FORK), ("upstream", UP)):
         fake_git.on("remote", "get-url", remote, returns=address.format(path))
     asked: list[Any] = []

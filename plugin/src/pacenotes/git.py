@@ -84,12 +84,12 @@ def _base_remote(cwd: Path) -> str:
     return contribution.base_remote(cwd)
 
 
-def fetch(base: str, cwd: Path, remote: str = "origin") -> None:
-    """Fetches `base` from the remote, again when another fetch of the repository, from
-    one of its worktrees, was moving the same refs."""
+def fetch(base: str, cwd: Path, remote: str = "origin", *more: str) -> None:
+    """Fetches `base`, and `more` refs with it, from the remote, again when another
+    fetch of the repository, from one of its worktrees, was moving the same refs."""
     for wait in (*FETCH_WAIT, None):
         try:
-            run(["fetch", "--quiet", remote, base], cwd)
+            run(["fetch", "--quiet", remote, base, *more], cwd)
             return
         except GitError as error:
             if wait is None or not REF_RACE.search(str(error)):
@@ -393,6 +393,16 @@ def indexed(path: str, cwd: Path) -> bytes:
 def blob_id(data: bytes, cwd: Path) -> str:
     """The id of the blob of these bytes, as they are."""
     return _hash_object(data, cwd, "--no-filters")
+
+
+def blob(name: str, cwd: Path) -> bytes:
+    """The bytes of the blob of that id."""
+    done = subprocess.run(
+        ["git", "cat-file", "blob", name], cwd=cwd, capture_output=True, check=False
+    )
+    if done.returncode != 0:
+        raise GitError(done.stderr.decode("utf-8", errors="replace").strip())
+    return done.stdout
 
 
 def _hash_object(data: bytes, cwd: Path, *options: str) -> str:
@@ -815,6 +825,11 @@ def resolve(ref: str, cwd: Path) -> str:
         ).strip()
     except GitError:
         raise GitError(f"{ref} is no commit of this checkout") from None
+
+
+def tip(ref: str, cwd: Path) -> str:
+    """The commit that ref is at, '' when there is none."""
+    return resolve(ref, cwd) if known(ref, cwd) else ""
 
 
 def file_at(commit: str, path: str, cwd: Path) -> str | None:

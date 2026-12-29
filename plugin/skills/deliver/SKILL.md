@@ -2,7 +2,7 @@
 name: deliver
 description: "Deliver a ready issue to its merge: implement it, review and fix it in a loop, prove its acceptance criteria, merge it. 'deliver #12', 'do ticket #12 and merge it', 'resume #12'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes base)"]
 ---
 
 # Deliver a ready issue
@@ -47,6 +47,11 @@ Run each step with the `Skill` tool (`pacenotes:<name>`), with args `<N>`, plus
    `pacenotes pr <N> --ready`, which checks the same gates and marks the PR ready: the
    run ends there, the merge is upstream's. Once upstream has merged it, that skill
    whole, for its cleanup.
+
+5. `pacenotes:integrate`, with `autonomy` alone as args when given, in contribution mode
+   (`pacenotes base` prints `upstream/…`), whether 4 merged or left that to upstream, once
+   the branch `pacenotes config contribution.integration` names exists, here or on
+   origin: the fork's branch that gathers every open pull request.
 
 Leave out 2 when `show` says that the review is turned off by the configuration, 3 when
 it says so of the acceptance: the report says "turned off", never clean nor accepted.

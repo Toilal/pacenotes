@@ -38,7 +38,11 @@ UP_TO_DATE = "merge.up_to_date"
 TURNED_OFF = "turned off by the configuration"
 REPO_FILE = Path(".pacenotes") / "config.yaml"
 DEFAULT = "default"
+ORIGIN_REFS = "refs/remotes/origin/"
 CONTRIBUTING = "contribution.enabled"
+FORK_BRANCH = "contribution.branch"
+INTEGRATION = "contribution.integration"
+INCLUDE, EXCLUDE = "contribution.include", "contribution.exclude"
 
 
 class ConfigError(Exception):
@@ -83,6 +87,11 @@ def _language(value: Any) -> bool:
 
 def _name(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _numbers(value: Any) -> bool:
+    number = _number(1)
+    return isinstance(value, list) and all(number(item) for item in value)
 
 
 def _model(value: Any) -> bool:
@@ -140,7 +149,9 @@ KEYS: tuple[Key, ...] = (
     Key("host", None, ", ".join(HOSTS), _one_of(*HOSTS), repo_values=("files",)),
     Key("base_branch", None, "a branch name", _name),
     Key(CONTRIBUTING, True, "true, false", _one_of(True, False)),
-    Key("contribution.integration", "integration", "a branch name", _name),
+    Key(INTEGRATION, "integration", "a branch name", _name),
+    Key(FORK_BRANCH, "fork", "a branch name", _name),
+    *(Key(name, [], "a list of numbers", _numbers) for name in (INCLUDE, EXCLUDE)),
     Key("next.limit", 5, "a number from 1", _number(1)),
     Key("autopilot.parallel", 3, "a number from 1", _number(1)),
     Key("ideate.ideas", 7, "a number from 1", _number(1)),
@@ -206,9 +217,28 @@ class File:
 def files(root: Path | None) -> list[File]:
     """The files that may set it for a checkout at `root`, or for none, the most
     general first."""
+    found = _personal_files(root)
+    own = _own_file(root, found)
+    if root is not None and own:
+        lent = _lent(root)
+        if lent and _merged([*found, lent], root).get(CONTRIBUTING):
+            return [*found, lent]
+        found.append(own)
+    return found
+
+
+def _own_file(root: Path | None, personal: list[File]) -> File | None:
+    """The file of the checkout itself, none when it is one of the personal ones."""
+    known = {file.path.resolve() for file in personal}
+    if root is None or (root / REPO_FILE).resolve() in known:
+        return None
+    return File(root / REPO_FILE, str(REPO_FILE), of_repository=True)
+
+
+def _personal_files(root: Path | None) -> list[File]:
     home = Path.home()
     claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
-    found = [
+    return [
         File(
             home / REPO_FILE,
             f"~/{REPO_FILE.as_posix()}",
@@ -220,18 +250,11 @@ def files(root: Path | None) -> list[File]:
             claude / "pacenotes.yaml", _shown(claude / "pacenotes.yaml"), personal=True
         ),
     ]
-    personal = {file.path.resolve() for file in found}
-    if root is not None and (root / REPO_FILE).resolve() not in personal:
-        lent = _lent(root)
-        if lent and _merged([*found, lent], root).get(CONTRIBUTING):
-            return [*found, lent]
-        found.append(File(root / REPO_FILE, str(REPO_FILE), of_repository=True))
-    return found
 
 
 def _lent(root: Path) -> File | None:
     """The fork's file, for a checkout of one that has none, as on a branch made from
-    upstream: the main checkout's, else the one of the fork's branches."""
+    upstream: the main checkout's, else the one committed for the fork."""
     from pacenotes import contribution
 
     if (root / REPO_FILE).exists() or (root / REPO_FILE).is_symlink():
@@ -245,20 +268,45 @@ def _lent(root: Path) -> File | None:
 
 
 def _committed(root: Path) -> File | None:
-    """The fork's own file as last committed on any of its branches, here or on origin,
-    None when only upstream has one."""
+    """The fork's own file, on the first of its branches to have one that is not
+    upstream's: its own, the integration branch, its default one, each here then on
+    origin. Any other may be someone else's work, which chooses nothing here."""
     from pacenotes import git
 
     path = REPO_FILE.as_posix()
-    log = ["log", "-1", "--format=%H", "--branches", "--remotes=origin"]
+    log = ["log", "-1", "--no-show-signature", "--format=%H"]
     try:
-        last = git.run([*log, "--not", "--remotes=upstream", "--", path], root).strip()
+        for ref in _fork_refs(root):
+            asked = [*log, ref, "--not", "--remotes=upstream", "--", path]
+            last = git.run(asked, root).strip()
+            text = git.file_at(ref, path, root) if last else None
+            if text is not None:
+                shown = f"{path} of {last[:7]}"
+                return File(REPO_FILE, shown, of_repository=True, text=text)
     except git.GitError:
         return None
-    text = git.file_at(last, path, root) if last else None
-    if text is None:
-        return None
-    return File(REPO_FILE, f"{path} of {last[:7]}", of_repository=True, text=text)
+    return None
+
+
+def _fork_refs(root: Path) -> list[str]:
+    """The refs that may give the fork's file, the first to be read first. The two
+    named by the configuration are named by what is read before that file."""
+    from pacenotes import git
+
+    personal = _personal_files(root)
+    own = _own_file(root, personal)
+    said = _merged([*personal, *([own] if own else [])], root)
+    names = [str(said.get(FORK_BRANCH)), str(said.get(INTEGRATION))]
+    for remote in ("origin", "upstream"):
+        prefix = f"refs/remotes/{remote}/"
+        asked = ["symbolic-ref", "--quiet", f"{prefix}HEAD"]
+        default = git.run(asked, root, missing_ok=True).strip()
+        if default:
+            names.append(default.removeprefix(prefix))
+            break
+    refs = [f"{at}{name}" for name in names for at in ("refs/heads/", ORIGIN_REFS)]
+    listed = git.run(["for-each-ref", "--format=%(refname)", *refs], root).split()
+    return [ref for ref in refs if ref in listed]
 
 
 def _same_file(root: Path | None, home: Path) -> bool:

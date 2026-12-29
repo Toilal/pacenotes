@@ -7,7 +7,7 @@ say. pacenotes gives Claude Code the same notes: the repository's issues, on Git
 GitLab, or as Markdown files in the repository itself, with no issue tracker. An
 issue's description is the spec of a piece of work, with what was decided, its labels say
 what it is and where it stands, and one comment on its pull request keeps how the work
-was reviewed. Seventeen skills read and write them:
+was reviewed. Eighteen skills read and write them:
 
 | Skill | What it does |
 |---|---|
@@ -27,6 +27,7 @@ was reviewed. Seventeen skills read and write them:
 | `/pacenotes:preview` | starts the application on the issue's branch, opens it where the change shows, lists what to check by hand and records the criteria you confirm |
 | `/pacenotes:update` | brings the branch up to date with the default branch: rebase or merge as the history does, the conflicts resolved and their code reviewed, pushed, checks green |
 | `/pacenotes:merge` | lands the pull request: branch up to date through `update`, the acceptance, review and up-to-date gates, merge, cleanup |
+| `/pacenotes:integrate` | on a fork, rebuilds the branch that gathers your open pull requests on the project, with those of others you accepted: conflicts resolved once, tests run, then the branch replaced |
 | `/pacenotes:prerelease` | before a release, reviews everything merged since the last one as one change: what could break in production once it runs together, the criteria to check once deployed, whether the changelog tells what ships; opens an issue for each finding you keep and gives a verdict |
 
 Issues (feature, bug, technical task) and pull requests are written from templates in 14

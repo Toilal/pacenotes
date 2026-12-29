@@ -1,0 +1,757 @@
+"""The integration branch, rebuilt on throwaway repositories: upstream, the fork, the
+fork's checkout, and one contributor's work pushed under upstream's own refs."""
+
+from __future__ import annotations
+
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes import config, contribution, git, hosts, integration
+from pacenotes.cli import main
+
+from . import files_repo
+from .conftest import FakeGh
+
+pytestmark = [pytest.mark.spawns, pytest.mark.real_host]
+UP, FORK = "up/r", "me/r"
+LINES = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n"
+
+
+@dataclass
+class Fork:
+    """`root`, the fork's checkout; `seed`, a clone where everyone else works."""
+
+    root: Path
+    seed: Path
+    gh: FakeGh
+    monkeypatch: pytest.MonkeyPatch
+    capsys: pytest.CaptureFixture[str]
+    pulls: dict[int, dict[str, Any]] = field(default_factory=dict)
+    told: str = ""
+
+    @property
+    def up(self) -> Path:
+        return self.root.parent / UP
+
+    @property
+    def me(self) -> Path:
+        return self.root.parent / FORK
+
+    @property
+    def tree(self) -> Path:
+        return git.main_checkout(self.root) / integration.FOLDER / "tree"
+
+    def commit(self, where: Path, name: str, text: str = "x\n") -> str:
+        file = where / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
+        git.run(["add", "--force", name], where)
+        git.run(["commit", "--quiet", "-m", f"feat: {name}"], where)
+        return git.head(where)
+
+    def upstream(self, name: str, text: str = "x\n") -> str:
+        git.run(["switch", "--quiet", "--detach", "main"], self.seed)
+        made = self.commit(self.seed, name, text)
+        git.run(["branch", "--quiet", "-f", "main", made], self.seed)
+        git.run(["push", "--quiet", str(self.up), "main"], self.seed)
+        return made
+
+    def pull(
+        self,
+        number: int,
+        name: str = "",
+        text: str = "x\n",
+        *,
+        on: str = "main",
+        mine: bool = True,
+        base: str = "main",
+    ) -> str:
+        """A change request open on upstream, of one more commit when it was."""
+        branch = f"b{number}"
+        known = number in self.pulls
+        start = branch if known else on
+        git.run(["switch", "--quiet", "--detach", start], self.seed)
+        made = self.commit(self.seed, name or f"{number}.txt", text)
+        git.run(["branch", "--quiet", "-f", branch, made], self.seed)
+        ref = f"+{made}:refs/pull/{number}/head"
+        git.run(["push", "--quiet", str(self.up), ref], self.seed)
+        self.pulls[number] = {
+            "number": number,
+            "url": f"https://github.com/{UP}/pull/{number}",
+            "state": "OPEN",
+            "isDraft": True,
+            "baseRefName": base,
+            "headRefName": branch,
+            "headRepository": {"nameWithOwner": FORK if mine else "you/r"},
+            "mine": mine,
+        }
+        return made
+
+    def close(self, number: int, state: str = "CLOSED") -> None:
+        self.pulls[number]["state"] = state
+
+    def configure(self, text: str, where: str = "contribution") -> None:
+        file = self.root / ".pacenotes" / "config.yaml"
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(f"{where}: {{{text}}}\n", encoding="utf-8")
+        git.ignore(git.exclude_file(self.root), "/.pacenotes/config.yaml")
+
+    def run(self, *args: str, command: str = "integrate") -> int:
+        listed = [p for p in self.pulls.values() if p["mine"] and p["state"] == "OPEN"]
+        self.gh.on("pr", "list", returns=listed)
+        for number, pull in self.pulls.items():
+            self.gh.on("pr", "view", str(number), returns=pull)
+        self.monkeypatch.setattr("pacenotes.config._loaded", {})
+        self.monkeypatch.setattr("pacenotes.config._contributing", {})
+        code = main([command, *args])
+        captured = self.capsys.readouterr()
+        self.told = captured.out + captured.err
+        return code
+
+    def rebuild(self, *args: str) -> str:
+        assert self.run(*args) == 0, self.told
+        told = self.told
+        assert self.run("--push") == 0, self.told
+        assert self.here() == self.there()
+        return told
+
+    def here(self, name: str = "integration") -> str:
+        return git.tip(f"refs/heads/{name}", self.root)
+
+    def there(self, name: str = "integration") -> str:
+        return git.tip(f"refs/heads/{name}", self.me)
+
+    def merges(self, tip: str = "") -> list[str]:
+        log = ["log", "--first-parent", "--reverse", "--merges", "--format=%s"]
+        start = git.tip("refs/heads/main", self.up)
+        asked = [*log, tip or self.there(), f"^{start}"]
+        git.run(["fetch", "--quiet", str(self.up), "main"], self.root)
+        return git.run(asked, self.root).splitlines()
+
+    def show(self, name: str, tip: str = "") -> str | None:
+        return git.file_at(tip or self.there(), name, self.root)
+
+    def conflict(self, name: str = "text.txt") -> None:
+        """Two change requests that change the same line, the second resolved."""
+        self.upstream(name, LINES)
+        self.pull(1, name, LINES.replace("five", "FIVE"))
+        self.pull(2, name, LINES.replace("five", "cinq"))
+        assert self.run() == 1
+        assert "stopped at b2 (#2), 1 of 2 merged" in self.told
+        assert f"  {name}" in self.told
+
+    def resolve(self, text: str, name: str = "text.txt") -> None:
+        (self.tree / name).write_text(text, encoding="utf-8")
+        git.run(["add", name], self.tree)
+
+    def clone(self) -> None:
+        """Goes on from a new clone, which has resolved nothing."""
+        root = self.root.parent / "clone"
+        git.run(["clone", "--quiet", str(self.me), str(root)], self.root.parent)
+        git.run(["remote", "add", "upstream", str(self.up)], root)
+        shutil.copytree(self.root / ".pacenotes", root / ".pacenotes")
+        self.root = root
+        self.monkeypatch.chdir(root)
+
+
+@pytest.fixture
+def fork(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_gh: FakeGh,
+) -> Fork:
+    files_repo.identity(monkeypatch)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    seed, root = tmp_path / "seed", tmp_path / "repo"
+    git.run(["init", "--quiet", "-b", "main", str(seed)], tmp_path)
+    made = Fork(root, seed, fake_gh, monkeypatch, capsys)
+    made.commit(seed, "code.txt")
+    for name in (UP, FORK):
+        bare = str(tmp_path / name)
+        git.run(["clone", "--quiet", "--bare", str(seed), bare], tmp_path)
+    git.run(["clone", "--quiet", str(made.me), str(root)], tmp_path)
+    git.run(["remote", "add", "upstream", str(made.up)], root)
+
+    def reached(address: str) -> tuple[tuple[str, ...], str]:
+        return ("github.com",), "/".join(Path(address).parts[-2:])
+
+    monkeypatch.setattr(hosts, "reached", reached)
+    monkeypatch.chdir(root)
+    fake_gh.on("api", f"repos/{UP}", returns={"default_branch": "main"})
+    fake_gh.on("api", f"repos/{FORK}", returns={"full_name": FORK})
+    return made
+
+
+# What goes in
+
+
+def test_the_branch_is_upstream_plus_a_merge_for_each_pull_request(fork: Fork) -> None:
+    fork.pull(5)
+    fork.pull(3, on="b5")
+    second = fork.pull(12)
+    fork.pull(7, base="b12")
+    first = fork.pull(4)
+    up = fork.upstream("later.txt")
+    fork.rebuild()
+
+    assert fork.merges() == [
+        "Merge b4 (#4) into integration",
+        "Merge b5 (#5) into integration",
+        "Merge b3 (#3) into integration",
+        "Merge b12 (#12) into integration",
+        "Merge b7 (#7) into integration",
+    ]
+    tip = fork.there()
+    assert git.resolve(f"{tip}~5", fork.root) == up
+    assert git.resolve(f"{tip}~4^2", fork.root) == first
+    assert git.resolve(f"{tip}~1^2", fork.root) == second
+    assert not (fork.root / integration.FOLDER).exists()
+    assert not git.run(["for-each-ref", integration.PULLS], fork.root)
+
+
+def test_a_pull_request_with_nothing_of_its_own_left_still_has_its_merge(
+    fork: Fork,
+) -> None:
+    fork.pull(1)
+    git.run(["push", "--quiet", str(fork.up), "b1:refs/pull/2/head"], fork.seed)
+    fork.pulls[2] = {**fork.pulls[1], "number": 2, "headRefName": "same"}
+    fork.rebuild()
+
+    assert fork.merges() == [
+        "Merge b1 (#1) into integration",
+        "Merge same (#2) into integration",
+    ]
+
+
+def test_include_and_exclude_choose_the_pull_requests(fork: Fork) -> None:
+    fork.pull(1)
+    fork.pull(2)
+    theirs = fork.pull(3, mine=False)
+    fork.pull(4, mine=False)
+    fork.pull(5, mine=False)
+    fork.configure("include: [3, 5], exclude: [2, 5]")
+    fork.rebuild("--accept", f"3@{theirs}")
+
+    assert fork.merges() == [
+        "Merge b1 (#1) into integration",
+        "Merge b3 (#3) into integration",
+    ]
+
+
+@pytest.mark.parametrize("state", ["MERGED", "CLOSED"])
+@pytest.mark.parametrize("mine", [True, False])
+def test_one_no_longer_open_leaves(fork: Fork, state: str, mine: bool) -> None:
+    fork.pull(1)
+    head = fork.pull(2, mine=mine)
+    fork.configure("include: [2]")
+    fork.rebuild(*([] if mine else ["--accept", f"2@{head}"]))
+    assert len(fork.merges()) == 2
+    fork.close(2, state)
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b1 (#1) into integration"]
+    assert fork.show("2.txt") is None
+
+
+def test_the_fork_s_own_branch_comes_last(fork: Fork) -> None:
+    git.run(["switch", "--quiet", "-c", "fork"], fork.root)
+    fork.commit(fork.root, "own.txt")
+    git.run(["switch", "--quiet", "main"], fork.root)
+    fork.pull(1)
+    told = fork.rebuild()
+
+    assert "fork: origin lacks some of its commits, push it" in told
+    assert fork.merges()[-1] == "Merge fork into integration"
+    assert fork.show("own.txt") == "x\n"
+
+
+# Other contributors' code
+
+
+def test_someone_else_s_code_goes_in_only_as_accepted(fork: Fork) -> None:
+    fork.pull(1)
+    old = fork.pull(2, mine=False)
+    fork.configure("include: [2]")
+
+    told = fork.rebuild()
+    assert "never accepted, left out" in told
+    assert f"--accept 2@{old}" in told
+    assert len(fork.merges()) == 1
+
+    fork.rebuild("--accept", f"2@{old}")
+    assert git.resolve(f"{fork.there()}^2", fork.root) == old
+
+    new = fork.pull(2, "more.txt", mine=False)
+    fork.pull(3)
+    told = fork.rebuild()
+    assert f"git log -p {old}..{new}" in told
+    assert fork.merges()[1] == "Merge b2 (#2) into integration"
+    assert fork.show("more.txt") is None
+
+    fork.rebuild("--accept", f"2@{new}")
+    assert fork.show("more.txt") == "x\n"
+
+
+def test_what_was_accepted_stays_after_a_forced_push(fork: Fork) -> None:
+    old = fork.pull(2, mine=False)
+    fork.configure("include: [2]")
+    fork.rebuild("--accept", f"2@{old}")
+    fork.pulls.pop(2)
+    fork.pull(2, "evil.txt", mine=False)
+    fork.pull(1)
+    fork.rebuild()
+
+    assert fork.show("2.txt") == "x\n"
+    assert fork.show("evil.txt") is None
+
+
+@pytest.mark.parametrize(
+    ("given", "said"),
+    [
+        ("2@{short}", "by its full sha"),
+        ("1@{one}", "none of the open ones"),
+        ("2@{one}", "no commit of PR #2"),
+        ("2@" + "0" * 40, "no commit of PR #2"),
+    ],
+)
+def test_only_a_commit_of_that_pull_request_is_accepted(
+    fork: Fork, given: str, said: str
+) -> None:
+    one, two = fork.pull(1), fork.pull(2, mine=False)
+    fork.configure("include: [2]")
+
+    assert fork.run("--accept", given.format(one=one, short=two[:12])) == 1
+    assert said in fork.told
+    assert not fork.tree.exists()
+
+
+# Conflicts
+
+
+@pytest.mark.parametrize("new_clone", [False, True])
+def test_a_conflict_resolved_once_is_not_asked_again(
+    fork: Fork, new_clone: bool
+) -> None:
+    fork.conflict()
+    fork.resolve(LINES.replace("five", "both"))
+    assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+    if new_clone:
+        fork.clone()
+    fork.upstream("text.txt", LINES.replace("nine", "NINE"))
+    fork.pull(3)
+    fork.rebuild()
+
+    assert fork.show("text.txt") == LINES.replace("five", "both").replace(
+        "nine", "NINE"
+    )
+
+
+@pytest.mark.parametrize("new_clone", [False, True])
+def test_a_resolution_git_does_not_remember_is_replayed(
+    fork: Fork, new_clone: bool
+) -> None:
+    fork.upstream("old.txt", LINES)
+    fork.upstream("new.txt", LINES)
+    git.run(["switch", "--quiet", "--detach", "main"], fork.seed)
+    git.run(["rm", "--quiet", "old.txt"], fork.seed)
+    git.run(["commit", "--quiet", "-m", "gone"], fork.seed)
+    git.run(["branch", "--quiet", "gone"], fork.seed)
+    fork.pull(1, "moved.txt", on="gone")
+    fork.pull(2, "old.txt", LINES.replace("one", "ONE"))
+    assert fork.run() == 1
+    git.run(["rm", "--quiet", "old.txt"], fork.tree)
+    fork.resolve(LINES.replace("one", "ONE"), "new.txt")
+    assert fork.run("--continue") == 0, fork.told
+    assert fork.run("--push") == 0
+    if new_clone:
+        fork.clone()
+    fork.upstream("new.txt", LINES.replace("nine", "NINE"))
+    fork.rebuild()
+
+    assert fork.show("old.txt") is None
+    assert fork.show("new.txt") == LINES.replace("one", "ONE").replace("nine", "NINE")
+
+
+def test_a_past_edit_that_conflicts_now_is_asked(fork: Fork) -> None:
+    fork.upstream("new.txt", LINES)
+    fork.conflict()
+    fork.resolve(LINES)
+    fork.resolve(LINES.replace("one", "ONE"), "new.txt")
+    assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+    fork.upstream("new.txt", LINES.replace("one", "uno"))
+
+    assert fork.run() == 1
+    assert "  new.txt" in fork.told
+    assert fork.run("--continue") == 1
+    fork.resolve(LINES.replace("one", "both"), "new.txt")
+    assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+    assert fork.show("new.txt") == LINES.replace("one", "both")
+
+
+def test_a_merge_not_wholly_resolved_does_not_go_on(fork: Fork) -> None:
+    fork.conflict()
+
+    assert fork.run("--continue") == 1
+    assert "still to resolve" in fork.told
+    git.run(["add", "text.txt"], fork.tree)
+    assert fork.run("--continue") == 1
+    assert "conflict markers are left in text.txt" in fork.told
+    fork.resolve(LINES)
+    (fork.tree / "code.txt").write_text("changed\n", encoding="utf-8")
+    assert fork.run("--continue") == 1
+    assert "not staged" in fork.told
+    assert fork.run() == 1
+    assert "a build is under way" in fork.told
+    assert fork.run("--push") == 1
+    assert fork.there() == ""
+
+
+def test_skip_leaves_one_out_and_is_remembered(fork: Fork) -> None:
+    fork.conflict()
+    assert fork.run("--skip", "2") == 0
+    assert fork.run("--push") == 0
+    assert fork.merges() == ["Merge b1 (#1) into integration"]
+
+    assert fork.run() == 0
+    assert "nothing changed" in fork.told
+    fork.pull(3)
+    assert fork.run() == 1
+    assert "stopped at b2 (#2)" in fork.told
+
+
+def test_skip_takes_back_one_already_merged(fork: Fork) -> None:
+    fork.conflict()
+    fork.pull(3)
+    fork.resolve(LINES)
+    assert fork.run("--continue") == 0
+    assert fork.run("--skip", "1") == 0
+    assert fork.run("--push") == 0
+
+    assert fork.merges() == ["Merge b2 (#2) into integration"]
+    assert fork.show("text.txt") == LINES.replace("five", "cinq")
+    assert fork.run("--skip", "1") == 1
+
+
+# The branch kept until the end
+
+
+@pytest.mark.parametrize("ended", ["stopped", "aborted", "built"])
+def test_the_branch_is_unchanged_until_pushed(fork: Fork, ended: str) -> None:
+    fork.pull(3)
+    fork.rebuild()
+    was = fork.there()
+    if ended == "built":
+        fork.pull(4)
+        assert fork.run() == 0
+    else:
+        fork.pull(1, "code.txt", "one\n")
+        fork.pull(2, "code.txt", "two\n")
+        assert fork.run() == 1
+    if ended == "aborted":
+        assert fork.run("--abort") == 0
+        assert not (fork.root / integration.FOLDER).exists()
+
+    assert (fork.here(), fork.there()) == (was, was)
+    assert git.branch(fork.root) == "main"
+    assert not git.changed(fork.root)
+
+
+@pytest.mark.parametrize("on_origin", [True, False])
+def test_a_commit_from_nowhere_known_stops_the_rebuild(
+    fork: Fork, on_origin: bool
+) -> None:
+    fork.pull(1)
+    fork.rebuild()
+    git.run(["switch", "--quiet", "integration"], fork.root)
+    stray = fork.commit(fork.root, "stray.txt")
+    if on_origin:
+        git.run(["push", "--quiet", "origin", "integration"], fork.root)
+    was = fork.there()
+    fork.pull(2)
+
+    assert fork.run() == 1
+    assert f"{stray[:12]} feat: stray.txt" in fork.told
+    assert (fork.here(), fork.there()) == (stray, was)
+    assert not fork.tree.exists()
+
+    git.run(["switch", "--quiet", "-c", "fork", "upstream/main"], fork.root)
+    fork.commit(fork.root, "own.txt")
+    git.run(["cherry-pick", stray], fork.root)
+    fork.rebuild()
+    assert fork.show("stray.txt") == "x\n"
+
+
+def test_the_fork_s_commits_another_clone_never_pushed_are_not_lost(
+    fork: Fork,
+) -> None:
+    git.run(["switch", "--quiet", "-c", "fork"], fork.root)
+    own = fork.commit(fork.root, "own.txt")
+    fork.rebuild()
+    git.run(["commit", "--quiet", "--amend", "-m", "feat: amended"], fork.root)
+    fork.rebuild()
+    own = git.head(fork.root)
+    fork.configure("")
+    fork.clone()
+    fork.pull(1)
+
+    assert fork.run() == 1
+    assert own[:12] in fork.told
+
+
+def test_a_merge_made_by_hand_is_kept_only_when_it_adds_something(fork: Fork) -> None:
+    fork.pull(1)
+    fork.rebuild()
+    git.run(["switch", "--quiet", "integration"], fork.root)
+    two = fork.pull(2)
+    git.run(["fetch", "--quiet", "upstream", "refs/pull/2/head"], fork.root)
+    git.run(["merge", "--quiet", "--no-ff", "-m", "by hand", two], fork.root)
+    fork.rebuild()
+    assert len(fork.merges()) == 2
+
+    three = fork.pull(3)
+    git.run(["fetch", "--quiet", "upstream", "refs/pull/3/head"], fork.root)
+    git.run(["merge", "--quiet", "--no-ff", "--no-commit", three], fork.root)
+    (fork.root / "code.txt").write_text("more\n", encoding="utf-8")
+    git.run(["commit", "--quiet", "-a", "-m", "by hand"], fork.root)
+
+    assert fork.run() == 1
+    assert "by hand" in fork.told
+
+
+def test_nothing_changed_builds_and_pushes_nothing(
+    fork: Fork, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fork.pull(1)
+    fork.rebuild()
+    was = fork.there()
+    pushed: list[str] = []
+    monkeypatch.setattr(integration, "push_over", lambda name, *_: pushed.append(name))
+    monkeypatch.setattr(integration.Build, "start", lambda *_: pytest.fail("built"))
+
+    assert fork.run() == 0
+    assert "nothing changed" in fork.told
+    assert fork.there() == was
+    assert not pushed
+
+
+def test_a_clone_behind_origin_s_is_brought_up_to_it(fork: Fork) -> None:
+    fork.pull(1)
+    fork.rebuild()
+    was = fork.here()
+    fork.pull(2)
+    fork.rebuild()
+    git.run(["branch", "--quiet", "-f", "integration", was], fork.root)
+
+    assert fork.run() == 0
+    assert "nothing changed" in fork.told
+    assert fork.here() == fork.there()
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_a_push_made_meanwhile_is_not_overwritten(fork: Fork, exists: bool) -> None:
+    fork.pull(1)
+    if exists:
+        fork.rebuild()
+        fork.pull(2)
+    was = fork.here()
+    assert fork.run() == 0
+    git.run(["push", "--quiet", str(fork.me), "+main:integration"], fork.seed)
+    theirs = fork.there()
+
+    assert fork.run("--push") == 1
+    assert "moved on origin meanwhile" in fork.told
+    assert (fork.here(), fork.there()) == (was, theirs)
+
+
+def test_a_commit_made_here_meanwhile_is_not_overwritten(fork: Fork) -> None:
+    fork.pull(1)
+    fork.rebuild()
+    fork.pull(2)
+    was = fork.there()
+    assert fork.run() == 0
+    git.run(["switch", "--quiet", "integration"], fork.root)
+    fork.commit(fork.root, "stray.txt")
+
+    assert fork.run("--push") == 1
+    assert "moved here since the build started" in fork.told
+    assert fork.there() == was
+
+
+def test_a_checkout_with_changes_pending_is_not_moved(fork: Fork) -> None:
+    fork.pull(1)
+    fork.rebuild()
+    git.run(["switch", "--quiet", "integration"], fork.root)
+    was = fork.here()
+    (fork.root / "code.txt").write_text("pending\n", encoding="utf-8")
+    fork.pull(2)
+    assert fork.run() == 0
+    assert fork.run("--push") == 0
+
+    assert "not moved here" in fork.told
+    assert "changes pending" in fork.told
+    assert fork.here() == was != fork.there()
+    assert (fork.root / "code.txt").read_text() == "pending\n"
+
+    git.run(["restore", "code.txt"], fork.root)
+    assert fork.run() == 0
+    assert fork.here() == fork.there()
+    assert (fork.root / "2.txt").exists()
+
+
+def test_commits_made_in_the_build_are_not_dropped(fork: Fork) -> None:
+    fork.pull(1)
+    assert fork.run() == 0
+    fork.commit(fork.tree, "fix.txt")
+
+    assert fork.run("--push") == 1
+    assert "holds commits made after the build" in fork.told
+    assert fork.there() == ""
+
+
+# The fork's default branch
+
+
+@pytest.mark.parametrize("checked_out", [True, False])
+def test_the_fork_s_default_branch_follows(fork: Fork, checked_out: bool) -> None:
+    if not checked_out:
+        git.run(["switch", "--quiet", "-c", "other"], fork.root)
+    up = fork.upstream("later.txt")
+
+    assert fork.run() == 0
+    assert (fork.here("main"), fork.there("main")) == (up, up)
+    assert (fork.root / "later.txt").exists() is checked_out
+    assert not git.changed(fork.root)
+
+
+def _gathered(fork: Fork) -> str:
+    """The fork's default branch, holding a pull request and a commit of its own."""
+    one = fork.pull(1)
+    git.run(["fetch", "--quiet", "upstream", "refs/pull/1/head"], fork.root)
+    git.run(["merge", "--quiet", "--no-ff", "-m", "Merge b1", one], fork.root)
+    git.run(["push", "--quiet", "origin", "main"], fork.root)
+    return fork.there("main")
+
+
+def test_a_default_branch_of_its_own_is_left(fork: Fork) -> None:
+    was = _gathered(fork)
+    up = fork.upstream("later.txt")
+
+    assert fork.run() == 0
+    assert (fork.here("main"), fork.there("main")) == (was, was)
+    assert f"--move-default {was}" in fork.told
+
+    for wrong in (up, was[:12]):
+        assert fork.run("--abort") == 0
+        assert fork.run("--move-default", wrong) == 1
+        assert (fork.here("main"), fork.there("main")) == (was, was)
+        assert fork.there() == ""
+
+
+def test_the_default_branch_is_moved_over_once_approved(fork: Fork) -> None:
+    was = _gathered(fork)
+    up = fork.upstream("later.txt")
+
+    assert fork.run("--move-default", was) == 0
+    assert (fork.here("main"), fork.there("main")) == (up, up)
+    assert (fork.here(), fork.there()) == (was, was)
+    assert not git.changed(fork.root)
+    fork.rebuild()
+    assert fork.merges() == ["Merge b1 (#1) into integration"]
+    assert fork.run("--move-default", was) == 0
+    assert "holds nothing upstream lacks" in fork.told
+
+
+def test_a_default_branch_ahead_here_is_not_moved_over(fork: Fork) -> None:
+    was = _gathered(fork)
+    here = fork.commit(fork.root, "mine.txt")
+
+    assert fork.run("--move-default", was) == 1
+    assert (fork.here("main"), fork.there("main")) == (here, was)
+
+
+# The mode, and what other commands say
+
+
+def test_out_of_the_mode_nothing_is_done(fork: Fork) -> None:
+    fork.pull(1)
+    git.run(["remote", "remove", "upstream"], fork.root)
+
+    for args in ([], ["--push"], ["--abort"], ["--move-default", "0" * 40]):
+        assert fork.run(*args) == 1
+        assert "not in contribution mode" in fork.told
+    assert not (fork.root / integration.FOLDER).exists()
+    assert fork.there() == ""
+
+
+@pytest.mark.parametrize("name", ["main", "fork", "--force"])
+def test_a_branch_a_rebuild_would_overwrite_is_refused(fork: Fork, name: str) -> None:
+    fork.configure(f"integration: {name}")
+
+    assert fork.run() == 1
+    assert "contribution.integration" in fork.told or "no branch name" in fork.told
+
+
+def test_pr_says_the_integration_branch_is_behind(fork: Fork) -> None:
+    mode = contribution.at(fork.root)
+    assert mode is not None
+    assert contribution.left_behind(mode, 1, fork.root) == ""
+    fork.pull(1)
+    fork.rebuild()
+    git.run(["switch", "--quiet", "--detach", fork.here()], fork.root)
+    assert contribution.left_behind(mode, 1, fork.root) == ""
+    fork.commit(fork.root, "more.txt")
+    assert "pacenotes integrate" in contribution.left_behind(mode, 1, fork.root)
+    mode.exclude.append(1)
+    assert contribution.left_behind(mode, 1, fork.root) == ""
+
+
+@pytest.mark.parametrize(
+    ("branch", "read"),
+    [("fork", 9), ("integration", 9), ("main", 9), ("feat-8-theirs", 5)],
+)
+@pytest.mark.parametrize("on_origin", [True, False])
+def test_only_the_fork_s_branches_give_its_configuration(
+    fork: Fork, branch: str, read: int, on_origin: bool
+) -> None:
+    git.run(["fetch", "--quiet", "upstream"], fork.root)
+    git.run(["switch", "--quiet", "--detach"], fork.root)
+    fork.commit(fork.root, ".pacenotes/config.yaml", "next: {limit: 9}\n")
+    ref = f"HEAD:refs/heads/{branch}"
+    git.run(["push", "--quiet", "origin" if on_origin else ".", ref], fork.root)
+    git.run(["switch", "--quiet", "--detach", "upstream/main"], fork.root)
+
+    assert fork.run("next.limit", command="config") == 0
+    assert fork.told == f"{read}\n"
+
+
+def test_the_fork_s_own_branch_is_read_before_the_others(fork: Fork) -> None:
+    git.run(["fetch", "--quiet", "upstream"], fork.root)
+    for limit, name in enumerate(("main", "integration", "fork"), start=2):
+        git.run(["switch", "--quiet", "--detach", "upstream/main"], fork.root)
+        text = f"next: {{limit: {limit}}}\n"
+        fork.commit(fork.root, ".pacenotes/config.yaml", text)
+        git.run(["branch", "--force", name], fork.root)
+        git.run(["switch", "--quiet", "--detach", "upstream/main"], fork.root)
+        config._loaded.clear()
+        assert config.at(fork.root).get("next.limit") == limit
+
+
+def test_a_file_the_fork_s_branch_has_from_upstream_is_not_the_fork_s(
+    fork: Fork,
+) -> None:
+    git.run(["switch", "--quiet", "-c", "integration"], fork.root)
+    fork.commit(fork.root, ".pacenotes/config.yaml", "next: {limit: 9}\n")
+    git.run(["switch", "--quiet", "main"], fork.root)
+    fork.upstream(".pacenotes/config.yaml", "next: {limit: 3}\n")
+    git.run(["fetch", "--quiet", "upstream"], fork.root)
+    git.run(["branch", "--quiet", "fork", "upstream/main"], fork.root)
+
+    assert config.at(fork.root).get("next.limit") == 9

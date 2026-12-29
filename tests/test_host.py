@@ -347,6 +347,9 @@ class GitHubWorld:
                 and (listed == "all" or p["state"] == "OPEN")
             ]
             self.fake.on("pr", "list", "--head", head, "--state", listed, returns=found)
+        yours = [p for p in self.pulls.values() if p["state"] == "OPEN"]
+        asked = ("--author", "@me", "--state", "open")
+        self.fake.on("pr", "list", *asked, returns=yours)
         merged = [
             p
             for p in self.pulls.values()
@@ -712,6 +715,9 @@ class GitLabWorld:
         mine = [r for r in self.requests.values() if r["source_branch"] == head]
         opened = [r for r in mine if r["state"] == "opened"]
         self.fake.on("GET", listed, returns=mine)
+        yours = [r for r in self.requests.values() if r["state"] == "opened"]
+        asked = f"{path}?per_page=100&scope=created_by_me&state=opened"
+        self.fake.on("GET", asked, returns=yours)
         self.fake.on("GET", f"{listed}&state=opened", returns=opened)
         since = quote(f"{SINCE}T00:00:00Z")
         merged = f"{path}?per_page=100&target_branch={base}&state=merged"
@@ -1332,6 +1338,21 @@ def test_the_change_requests_of_a_branch_fork_told_apart(world: World) -> None:
         (14, "open", True),
     ]
     assert sorted(p.number for p in opened) == [12, 14]
+
+
+def test_the_user_s_own_open_change_requests(world: World) -> None:
+    world.change_request(9, head="trips", state="closed")
+    world.change_request(12, head="trips", draft=True)
+    world.change_request(20, head="other", base="trips")
+    host = world.host()
+
+    found = host.my_change_requests()
+
+    assert sorted((p.number, p.head, p.base) for p in found) == [
+        (12, "trips", "develop"),
+        (20, "other", "trips"),
+    ]
+    assert "20" in host.head_ref(20) or host.head_ref(20) == "refs/heads/other"
 
 
 def test_the_change_requests_merged_into_a_branch_since_a_day(world: World) -> None:
