@@ -235,7 +235,10 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     said = [*_follow_default(fork, up, found, main), *said, *asked]
     items = integration.ordered(
         [
-            (Item(pull.head, number, taken.get(number, heads[number])), pull.base)
+            (
+                Item(pull.head, number, taken.get(number, heads[number])),
+                "" if pull.base == default else pull.base,
+            )
             for number, pull in pulls.items()
             if number in mine or number in taken
         ],

@@ -157,8 +157,9 @@ def chain(tip: str, start: str, into: str, cwd: Path) -> Chain:
 
 
 def ordered(items: Sequence[tuple[Item, str]], start: str, cwd: Path) -> list[Item]:
-    """The change requests, each given with its target branch, lowest number first, one
-    stacked on another after it. Those with no commit upstream lacks are left out."""
+    """The change requests, each given with the branch it targets, '' for upstream's
+    default one, lowest number first, one stacked on another after it. Those with no
+    commit upstream lacks are left out."""
     under: dict[int, set[int]] = {}
     kept = []
     for item, target in sorted(items, key=lambda pair: pair[0].number):
