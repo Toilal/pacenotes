@@ -200,6 +200,8 @@ mutation($thread:ID!, $body:String!) {
   ) { comment { url state } }
 }
 """
+SITE = "web-flow"
+"""The committer of a commit made on GitHub's site."""
 MAINTAINERS = {"OWNER", "MEMBER", "COLLABORATOR"}
 VERDICTS = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes requested"}
 CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
@@ -349,21 +351,26 @@ def _thread_of(item: Mapping[str, Any]) -> Thread:
 
 
 def _pushed(item: Mapping[str, Any], viewer: str) -> str:
-    """The last push the user is known to have made, at the latest: a forced one, or the
-    commit made last by them, or by nobody GitHub knows."""
-    pushes = [
-        str(event["createdAt"])
+    """The last push the user is known to have made: a forced one, or the last commit
+    of theirs. A forced push by someone else may have made again those before it."""
+    forced = [
+        ((event.get("actor") or {}).get("login"), str(event["createdAt"]))
         for event in (item.get("timelineItems") or {}).get("nodes") or []
-        if (event.get("actor") or {}).get("login") == viewer
     ]
+    redone = max((when for who, when in forced if who != viewer), default="")
+    pushes = [when for who, when in forced if who == viewer]
     for node in (item.get("commits") or {}).get("nodes") or []:
-        commit = node["commit"]
-        people = [
+        commit, when = node["commit"], str(node["commit"]["committedDate"])
+        author, committer = (
             ((commit.get(role) or {}).get("user") or {}).get("login")
             for role in ("author", "committer")
-        ]
-        if viewer in people or not any(people):
-            pushes.append(str(commit["committedDate"]))
+        )
+        known = {author, committer} - {None}
+        by_viewer = committer == viewer or (
+            author == viewer and committer in (None, SITE)
+        )
+        if (by_viewer or not known) and when > redone:
+            pushes.append(when)
     return max(pushes, default="")
 
 

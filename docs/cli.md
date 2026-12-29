@@ -455,7 +455,8 @@ title and the link. It keeps nothing: what waits is worked out from the host eac
   it. Each review thread is a discussion of its own: an answer in one says nothing of the
   others, nor of the comments. The review comment pacenotes keeps is not your word.
 - **A push** is yours when the commit or the forced push is, as the host knows them, or
-  when it knows nobody by the commit's addresses. GitHub does not date the other pushes:
+  when it knows nobody by the commit's addresses. Commits someone else made again, by a
+  rebase of your branch, are theirs. GitHub does not date the other pushes:
   the date of the commit stands for it, so a review that came between your commit and
   its push stays listed.
 - **The order**: what those who maintain upstream ask first (who may push there, or
