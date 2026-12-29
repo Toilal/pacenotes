@@ -1109,6 +1109,22 @@ def test_a_pull_request_merged_in_gives_no_configuration(fork: Fork, own: bool) 
     assert config.at(fork.root).get("next.limit") == (9 if own else 5)
 
 
+@pytest.mark.parametrize("name", ["fork", "integration"])
+def test_the_configuration_is_as_a_merge_settled_it(fork: Fork, name: str) -> None:
+    path = ".pacenotes/config.yaml"
+    git.run(["switch", "--quiet", "-c", name], fork.root)
+    fork.commit(fork.root, path, "next: {limit: 9}\n")
+    fork.upstream(path, "next: {limit: 3}\n")
+    git.run(["fetch", "--quiet", "upstream"], fork.root)
+    with pytest.raises(git.GitError):
+        git.run(["merge", "--quiet", "upstream/main"], fork.root)
+    (fork.root / path).write_text("next: {limit: 7}\n", encoding="utf-8")
+    git.run(["commit", "--quiet", "-a", "-m", "merge upstream"], fork.root)
+    git.run(["switch", "--quiet", "main"], fork.root)
+
+    assert config.at(fork.root).get("next.limit") == 7
+
+
 def test_the_fork_s_own_branch_is_read_before_the_others(fork: Fork) -> None:
     git.run(["fetch", "--quiet", "upstream"], fork.root)
     for limit, name in enumerate(("main", "integration", "fork"), start=2):

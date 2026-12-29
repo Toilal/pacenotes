@@ -270,18 +270,16 @@ def _lent(root: Path) -> File | None:
 def _committed(root: Path) -> File | None:
     """The fork's own file, on the first of its branches to have one that is not
     upstream's: its own, the integration branch, its default one, each here then on
-    origin. Any other may be someone else's work, which chooses nothing here, and so
-    may what the integration branch merged from a pull request."""
-    from pacenotes import git, integration
+    origin. Any other may be someone else's work, which chooses nothing here."""
+    from pacenotes import git
 
     path = REPO_FILE.as_posix()
-    log = ["log", "-1", "--no-show-signature", "--no-merges", "--format=%H"]
+    log = ["log", "-1", "--no-show-signature", "--format=%H"]
     try:
-        for ref in _fork_refs(root):
-            name = ref.removeprefix("refs/heads/").removeprefix(ORIGIN_REFS)
-            others = ["--remotes=upstream", *integration.pulled(ref, name, root)]
-            last = git.run([*log, ref, "--not", *others, "--", path], root).strip()
-            text = git.file_at(last, path, root) if last else None
+        for commit in _fork_commits(root):
+            asked = [*log, commit, "--not", "--remotes=upstream", "--", path]
+            last = git.run(asked, root).strip()
+            text = git.file_at(commit, path, root) if last else None
             if text is not None:
                 shown = f"{path} of {last[:7]}"
                 return File(REPO_FILE, shown, of_repository=True, text=text)
@@ -290,15 +288,18 @@ def _committed(root: Path) -> File | None:
     return None
 
 
-def _fork_refs(root: Path) -> list[str]:
+def _fork_commits(root: Path) -> list[str]:
     """The refs that may give the fork's file, the first to be read first. The two
-    named by the configuration are named by what is read before that file."""
-    from pacenotes import git
+    named by the configuration are named by what is read before that file. For an
+    integration branch that was built, the fork's own branch as it was merged there:
+    the rest is what the pull requests say."""
+    from pacenotes import git, integration
 
     personal = _personal_files(root)
     own = _own_file(root, personal)
     said = _merged([*personal, *([own] if own else [])], root)
-    names = [str(said.get(FORK_BRANCH)), str(said.get(INTEGRATION))]
+    into = str(said.get(INTEGRATION))
+    names = [str(said.get(FORK_BRANCH)), into]
     for remote in ("origin", "upstream"):
         prefix = f"refs/remotes/{remote}/"
         asked = ["symbolic-ref", "--quiet", f"{prefix}HEAD"]
@@ -308,7 +309,11 @@ def _fork_refs(root: Path) -> list[str]:
             break
     refs = [f"{at}{name}" for name in names for at in ("refs/heads/", ORIGIN_REFS)]
     listed = git.run(["for-each-ref", "--format=%(refname)", *refs], root).split()
-    return [ref for ref in refs if ref in listed]
+    found = []
+    for ref in (ref for ref in refs if ref in listed):
+        built = ref in (f"refs/heads/{into}", f"{ORIGIN_REFS}{into}")
+        found += integration.own_side(ref, into, root) if built else [ref]
+    return found
 
 
 def _same_file(root: Path | None, home: Path) -> bool:
