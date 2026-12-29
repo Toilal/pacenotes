@@ -20,12 +20,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if args.action == "set":
         value = fork_config.value_of(name, args.value)
     started = _write(root, name, value)
+    hidden = config.hiding(root, name)
     if started:
+        when = "once no checkout has it" if hidden else "any more"
         print(
             f"{SHOWN} starts from {config.REPO_FILE.as_posix()} of {started}, which is "
-            f"of no use any more and is left there"
+            f"of no use {when} and is left there"
         )
-    hidden = config.hiding(root, name)
     if hidden:
         sys.stderr.write(
             f"pacenotes: {hidden} hides {name} of {SHOWN}: it is read first\n"

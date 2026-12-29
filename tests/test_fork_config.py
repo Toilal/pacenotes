@@ -670,6 +670,23 @@ def test_a_fork_configured_with_its_notes_is_asked_the_status_block(
     assert not status_block.asked_in(str(fork))
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("on", ["fork", "main"])
+def test_the_file_started_from_is_of_no_use_once_no_checkout_has_it(
+    fork: Path, capsys: pytest.CaptureFixture[str], on: str
+) -> None:
+    _own_branch(fork, "next: {limit: 9}\n")
+    git.run(["switch", "--quiet", on], fork)
+
+    assert main(["fork", "set", "review.passes", "3"]) == 0
+
+    captured = capsys.readouterr()
+    assert ("of no use once no checkout has it" in captured.out) == (on == "fork")
+    assert ("of no use any more" in captured.out) == (on == "main")
+    assert ("hides review.passes" in captured.err) == (on == "fork")
+
+
 def test_a_checkout_that_is_no_fork_s_starts_no_program(
     tmp_path: Path, fake_gh: FakeGh
 ) -> None:
