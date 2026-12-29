@@ -13,6 +13,7 @@ import pytest
 
 from pacenotes import config, contribution, git, github, gitlab, hosts, review_place
 from pacenotes.cli import main
+from pacenotes.commands import prerelease
 from pacenotes.host import HostError
 
 from . import files_repo
@@ -629,6 +630,25 @@ def test_a_branch_brought_up_to_date_by_a_merge_is_no_integration(fork: Path) ->
     git.run(["switch", "--quiet", "feat-7-trips"], fork)
 
     contribution.refuse_integration(mode, "feat-7-trips", "main", fork)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("mode", [True, False])
+def test_tags_not_fetched_are_said_of_the_remote_asked(
+    fork: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], mode: bool
+) -> None:
+    if not mode:
+        _config(fork, "contribution: {enabled: false}\n")
+    asked, bare = ("upstream", "up/r") if mode else ("origin", "me/r")
+    git.run(["tag", "v1.0.0", "main"], fork.parent / bare)
+    _commit(fork, "mine.txt")
+    git.run(["tag", "v1.0.0"], fork)
+    _permissions(fake_gh)
+
+    prerelease._range(github.GitHub(UP), fork, None)
+
+    assert f"{asked}'s tags were not fetched" in capsys.readouterr().err
 
 
 # Rights
