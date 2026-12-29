@@ -1062,6 +1062,24 @@ def test_a_label_of_a_group_further_up_is_upstream_s(fork: Path) -> None:
     assert there.done == [("label", 7, given)]
 
 
+@pytest.mark.parametrize(
+    ("name", "uses", "said"),
+    [
+        ("regresion", False, True),
+        ("regresion", True, True),
+        ("size:M", True, True),
+        ("size:M", False, False),
+    ],
+)
+def test_a_label_upstream_could_have_had_is_said_to_be_in_the_notes(
+    fork: Path, capsys: pytest.CaptureFixture[str], name: str, uses: bool, said: bool
+) -> None:
+    _over(_There(_of(7), uses=uses), fork).label(7, add=[name])
+
+    err = capsys.readouterr().err
+    assert ("#7: kept in the fork's notes, not upstream" in err) is said
+
+
 def test_an_issue_waited_on_that_cannot_be_read_counts_as_open(
     fork: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
