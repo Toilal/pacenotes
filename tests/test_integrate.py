@@ -1680,6 +1680,27 @@ def test_the_answer_for_a_file_git_deletes_is_kept_in_the_next_builds(
     assert listed == (folder if answer == "git's" else "data\n")
 
 
+def test_skip_keeps_what_the_branch_had_resolved(fork: Fork) -> None:
+    fork.upstream("text.txt", LINES)
+    fork.pull(2, "text.txt", LINES.replace("five", "FIVE"))
+    fork.pull(3, "text.txt", LINES.replace("five", "cinq"))
+    assert fork.run() == 1
+    fork.resolve(BOTH)
+    assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+    fork.pull(1, "text.txt", LINES.replace("five", "uno").replace("four", "quatro"))
+    assert fork.run() == 1
+    assert "stopped at b2 (#2)" in fork.told
+    fork.resolve("all\n")
+    assert fork.run("--continue") == 1
+    fork.resolve("all of them\n")
+    assert fork.run("--continue") == 0
+
+    assert fork.run("--skip", "1") == 0, fork.told
+    assert fork.run("--push") == 0
+    assert fork.show("text.txt") == BOTH
+
+
 def _submodule(where: Path, at: str) -> None:
     git.run(["update-index", "--add", "--cacheinfo", f"160000,{at},sub"], where)
 
