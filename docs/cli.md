@@ -624,7 +624,10 @@ pacenotes branch NUMBER… [--desc WORDS] [--kind {feature,bug,tech}] [--new]
 
 The name of the branch and the worktree of an issue, and nothing changed. An issue with
 an open pull request goes on with its branch, whatever its name, and stderr says so (one
-from a fork is refused); no other branch is read for whether its work is done. A batch
+from a fork is refused); no other branch is read for whether its work is done. In
+[contribution mode](#contributing-to-another-project), only your own pull request
+counts: stderr gives the number and address of each open one that is not yours, and your
+branch is named as with none. A batch
 is found from its first issue. Otherwise: `<kind>-<number>-<description>`, the kind
 `feat`, `bug` or `tech` (`feat-23-review-two-steps`). Several numbers: the first one,
 then `batch` (`feat-23-batch-review-loop`); only the first issue is read. The

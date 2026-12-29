@@ -823,6 +823,20 @@ def test_the_decisions_on_the_files_touched_are_read_first(name: str) -> None:
     assert "`pacenotes decisions --path PATH` on the files it touches" in body
 
 
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_implement_tells_of_another_s_pull_request_before_it_builds(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "implement" / "SKILL.md").split())
+
+    said = (
+        "an open pull request that is not the user's, the work may be a duplicate: "
+        "before anything is built, tell the user of it, with its number and address, "
+        "and ask whether to go on; under `autonomy`, go on, and the report names it."
+    )
+    assert 0 < body.index(said) < body.index("3. **Build**")
+
+
 def test_implement_writes_a_decision_with_its_code() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "implement" / "SKILL.md").split())
 

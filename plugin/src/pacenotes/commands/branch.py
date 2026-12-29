@@ -1,5 +1,6 @@
 """The name of an issue's branch and worktree: the branch of its open pull request,
-where its work goes on, else `<kind>-<number>-<description>`."""
+where its work goes on, else `<kind>-<number>-<description>`. In contribution mode, only
+the user's own pull request counts: those of others are said."""
 
 from __future__ import annotations
 
@@ -79,7 +80,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     issue = host.issue(first)
     opened = [p for p in _linked(issue, host) if p.state == OPEN]
     pull = max(opened, key=lambda p: (not p.from_fork, p.number), default=None)
-    if pull:
+    others = opened if host.fork and pull and pull.from_fork else []
+    if pull and not others:
         if pull.from_fork:
             sys.stderr.write(
                 f"pacenotes: #{first}'s {host.words.named(pull.number)} is on a fork's "
@@ -92,6 +94,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
             "its work goes on there\n"
         )
         return 0
+    for other in sorted(others, key=lambda p: p.number):
+        sys.stderr.write(
+            f"#{first} has an open {host.words.change_request} that is not yours: "
+            f"{host.words.sign}{other.number}, {other.url}\n"
+        )
     kind = args.kind or issue.kind
     if kind not in PREFIXES:
         sys.stderr.write(
@@ -101,9 +108,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return 1
     unsettled = _unsettled(first)
     if unsettled and not args.new:
+        request = host.words.change_request
+        none = (
+            f"you have no open {request} for #{first}"
+            if others
+            else f"#{first} has no open {request}"
+        )
         sys.stderr.write(
-            f"pacenotes: #{first} has no open {host.words.change_request}, but "
-            f"branches named for it: "
+            f"pacenotes: {none}, but branches named for it: "
             f"{', '.join(unsettled)}; whether their work goes on is yours to tell "
             "(over: --new)\n"
         )
