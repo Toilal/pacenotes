@@ -131,7 +131,8 @@ class There:
             known = given["thread"] == "T1"
             return {"node": {"pullRequest": pull} if known else None}
         if query == github.REPLY:
-            self.mutated.append(given)
+            text = Path(given["body"].removeprefix("@")).read_text(encoding="utf-8")
+            self.mutated.append({**given, "body": text})
             url = f"{HOME}/pull/9#discussion_r5"
             comment = {"url": url, "state": self.reply_state}
             return {"addPullRequestReviewThreadReply": {"comment": comment}}
