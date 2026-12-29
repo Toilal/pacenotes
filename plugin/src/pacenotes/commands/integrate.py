@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from pacenotes import contribution, git, integration
@@ -46,13 +47,16 @@ def _check_names(mode: Contribution, defaults: set[str], cwd: Path) -> None:
         )
 
 
+Requests = dict[int, ChangeRequest]
+
+
 def _requests(
     host: Host, mode: Contribution
-) -> tuple[dict[int, ChangeRequest], dict[int, ChangeRequest], list[str]]:
-    """The user's own open change requests, those of others to include, and what is said
-    of those left out."""
+) -> tuple[Requests, Requests, Requests, list[str]]:
+    """The user's own open change requests, those of others to include, those excluded,
+    and what is said of those left out."""
     mine = {pull.number: pull for pull in host.my_change_requests()}
-    others: dict[int, ChangeRequest] = {}
+    others: Requests = {}
     said = []
     for number in dict.fromkeys(mode.include):
         if number in mine or number in mode.exclude:
@@ -62,13 +66,36 @@ def _requests(
             others[number] = pull
         else:
             said.append(f"{host.words.of(number)}: {pull.state}, left out")
+    excluded = {n: mine.get(n) or host.change_request(n) for n in mode.exclude}
+    excluded = {n: pull for n, pull in excluded.items() if pull.state == OPEN}
     kept = {n: pull for n, pull in mine.items() if n not in mode.exclude}
-    return kept, others, said
+    return kept, others, excluded, said
+
+
+def _plan(
+    pulls: Requests, taken: dict[int, str], heads: dict[int, str], up: str, main: Path
+) -> tuple[list[Item], dict[int, list[int]], list[int]]:
+    """The change requests to merge, in order, `taken` at their commit, what each is
+    stacked on, and those left out for holding commits of one that is not taken, or not
+    as far. That last one is told by its number, negative."""
+    asked = [
+        (Item(pull.head, n, taken.get(n, heads[n])), pull.base)
+        for n, pull in pulls.items()
+    ]
+    ahead = {-n: Item("", -n, heads[n]) for n in taken if taken[n] != heads[n]}
+    asked += [(item, "") for item in ahead.values()]
+    under = integration.bases(asked, up, main)
+    out = integration.with_stacked(
+        {n for n in pulls if n not in taken} | {*ahead}, under
+    )
+    items = [item for item, _ in asked if item.number in under]
+    kept = [item for item in items if item.number not in out]
+    return integration.ordered(kept, under), under, sorted(out & {*taken})
 
 
 def _taken(
     host: Host,
-    others: dict[int, ChangeRequest],
+    others: Requests,
     heads: dict[int, str],
     before: dict[int, str],
     given: dict[int, str],
@@ -180,7 +207,7 @@ def _report(build: Build, mode: Contribution, sign: str) -> int:
         name = f"{sign}{item.number} {item.name}" if item.number else item.name
         print(f"  {name} at {item.commit[:12]}")
     for number in sorted(state.skipped):
-        print(f"  {sign}{number} left out by --skip")
+        print(f"  {sign}{number} left out by --skip, or stacked on one that is")
     print(
         f"{mode.integration} is as it was: test the build in {build.tree}, then "
         f"`pacenotes integrate --push`"
@@ -209,7 +236,7 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     given = _accepted(args.accept or [])
     default = host.settings().default_branch
     _check_names(mode, {default}, main)
-    mine, others, said = _requests(host, mode)
+    mine, others, excluded, said = _requests(host, mode)
     for number in given:
         if number not in others:
             raise git.GitError(
@@ -219,7 +246,10 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     up = git.upstream(default, main)
     fork = integration.read_fork([into, mode.branch], main)
     _check_names(mode, {default, fork.default}, main)
-    pulls = {**mine, **others}
+    pulls = {
+        number: pull if pull.base != default else replace(pull, base="")
+        for number, pull in {**mine, **others, **excluded}.items()
+    }
     refs = {number: host.head_ref(number) for number in pulls}
     heads = integration.fetch_heads(refs, main)
     lease, here = fork.tips.get(into, ""), git.tip(f"refs/heads/{into}", main)
@@ -233,25 +263,20 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     own = integration.own_tip(mode.branch, fork.tips.get(mode.branch, ""), main)
     found = [tip for tip in (lease, here, own) if tip]
     said = [*_follow_default(fork, up, found, main), *said, *asked]
-    items = integration.ordered(
-        [
-            (
-                Item(pull.head, number, taken.get(number, heads[number])),
-                "" if pull.base == default else pull.base,
-            )
-            for number, pull in pulls.items()
-            if number in mine or number in taken
-        ],
-        up,
-        main,
-    )
+    taken |= {number: heads[number] for number in mine}
+    items, under, held = _plan(pulls, taken, heads, up, main)
+    said += [
+        f"{host.words.of(number)}: left out, it is stacked on one that is, or on "
+        f"commits not accepted"
+        for number in held
+    ]
     if own and not git.holds(up, own, main):
         items.append(Item(mode.branch, 0, own))
         if own != fork.tips.get(mode.branch):
             said.append(f"{mode.branch}: {ORIGIN} lacks some of its commits, push it")
     for line in said:
         print(line)
-    state = State(base=up, lease=lease, here=here, items=items)
+    state = State(base=up, lease=lease, here=here, items=items, under=under)
     known = Known(
         heads=[sha for sha in (up, own, *heads.values()) if sha],
         before=integration.were_at(mode.branch, default, main),

@@ -73,12 +73,14 @@ class Fix:
 class State:
     """A build under way, kept beside its worktree: `lease` and `here`, the branch as
     origin and this clone had it when it started, '' for none; `at`, the commit the
-    next merge is made on; `reason`, why git refused that merge."""
+    next merge is made on; `under`, what each change request is stacked on; `reason`,
+    why git refused that merge."""
 
     base: str
     lease: str
     here: str
     items: list[Item]
+    under: dict[int, list[int]] = field(default_factory=dict)
     done: int = 0
     skipped: dict[int, str] = field(default_factory=dict)
     fixes: list[Fix] = field(default_factory=list)
@@ -100,6 +102,7 @@ def _state(text: str) -> State:
     data = json.loads(text)
     data["items"] = [Item(**item) for item in data["items"]]
     data["skipped"] = {int(number): sha for number, sha in data["skipped"].items()}
+    data["under"] = {int(number): on for number, on in data["under"].items()}
     data["fixes"] = [
         Fix(
             **{
@@ -156,28 +159,41 @@ def chain(tip: str, start: str, into: str, cwd: Path) -> Chain:
     )
 
 
-def ordered(items: Sequence[tuple[Item, str]], start: str, cwd: Path) -> list[Item]:
-    """The change requests, each given with the branch it targets, '' for upstream's
-    default one, lowest number first, one stacked on another after it. Those with no
-    commit upstream lacks are left out."""
-    under: dict[int, set[int]] = {}
-    kept = []
-    for item, target in sorted(items, key=lambda pair: pair[0].number):
+def bases(
+    items: Sequence[tuple[Item, str]], start: str, cwd: Path
+) -> dict[int, list[int]]:
+    """The change requests each one is stacked on, by its number: those whose commit it
+    has, or whose branch it targets, given with it, '' for upstream's default one. Those
+    with no commit upstream lacks are left out."""
+    under = {}
+    for item, target in items:
         held = set(git.run(["rev-list", item.commit, f"^{start}"], cwd).split())
-        if not held:
-            continue
-        kept.append(item)
-        under[item.number] = {
-            other.number
-            for other, _ in items
-            if other.number != item.number
-            and other.commit != item.commit
-            and (other.commit in held or other.name == target)
-        }
+        if held:
+            under[item.number] = [
+                other.number
+                for other, _ in items
+                if other.number != item.number
+                and other.commit != item.commit
+                and (other.commit in held or (target and other.name == target))
+            ]
+    return under
+
+
+def with_stacked(out: Collection[int], under: dict[int, list[int]]) -> set[int]:
+    """Those numbers and all that is stacked on them, which would bring them in."""
+    found = set(out)
+    while more := {n for n, on in under.items() if n not in found and found & {*on}}:
+        found |= more
+    return found
+
+
+def ordered(items: Sequence[Item], under: dict[int, list[int]]) -> list[Item]:
+    """The change requests, lowest number first, one stacked on another after it."""
+    kept = sorted(items, key=lambda item: item.number)
     placed: list[Item] = []
     while kept:
         waiting = {item.number for item in kept}
-        free = [item for item in kept if not under[item.number] & waiting]
+        free = [item for item in kept if not waiting & {*under[item.number]}]
         placed.append((free or kept)[0])
         kept.remove(placed[-1])
     return placed
@@ -578,16 +594,18 @@ class Build:
         return found > len(MARKERS.findall(before.encode()))
 
     def skip(self, number: int) -> None:
-        """Leaves that change request out: the build goes on without it, from the start
-        when it was merged already."""
+        """Leaves that change request out, with those stacked on it: the build goes on
+        without them, from the start when one was merged already."""
         state = self.under_way()
         found = next((i for i in state.items if i.number == number), None)
         if not number or found is None:
             raise git.GitError(f"{self.sign}{number} is not in the build under way")
         self.untouched()
-        place = state.items.index(found)
-        state.skipped[number] = found.commit
-        state.items.remove(found)
+        out = with_stacked({number}, state.under)
+        gone = [item for item in state.items if item.number in out]
+        place = min(map(state.items.index, gone))
+        state.skipped |= {item.number: item.commit for item in gone}
+        state.items = [item for item in state.items if item not in gone]
         if place > state.done:
             self._save()
             return
