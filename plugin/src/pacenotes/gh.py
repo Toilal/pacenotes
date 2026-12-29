@@ -61,9 +61,10 @@ def run_json(args: Sequence[str], repo: str | None = None) -> Any:
 
 @contextmanager
 def body_file(text: str) -> Iterator[str]:
+    """A file holding `text` to the byte, its line ends the same on every system."""
     handle, path = tempfile.mkstemp(prefix="pacenotes-", suffix=".md")
     try:
-        with os.fdopen(handle, "w", encoding="utf-8") as out:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="") as out:
             out.write(text)
         yield path
     finally:

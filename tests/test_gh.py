@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -79,3 +81,18 @@ def test_whether_gh_is_logged_in_to_a_host(
 
     assert gh.logged_in("git.example.org") is logged
     assert asked == [["gh", "auth", "status", "--hostname", "git.example.org"]]
+
+
+def test_a_text_is_given_with_its_own_line_ends_on_windows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened = os.fdopen
+
+    def on_windows(handle: int, mode: str, **asked: Any) -> Any:
+        ends = asked.pop("newline", None)
+        return opened(handle, mode, newline="\r\n" if ends is None else ends, **asked)
+
+    monkeypatch.setattr(os, "fdopen", on_windows)
+    text = "Upstream's\r\n\nown text\r\n"
+    with gh.body_file(text) as path:
+        assert Path(path).read_bytes() == text.encode()
