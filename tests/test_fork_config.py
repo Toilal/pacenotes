@@ -394,11 +394,14 @@ def test_what_is_not_allowed_is_refused_and_writes_nothing(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-def test_removing_what_was_never_set_starts_no_notes(fork: Path) -> None:
+def test_removing_what_was_never_set_starts_no_notes(
+    fork: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     refs = git.run(REFS, fork)
 
     assert main(["fork", "unset", "next.limit"]) == 0
 
+    assert capsys.readouterr() == (f"next.limit: not set in {FILE}\n", "")
     assert git.run(REFS, fork) == refs
 
 
