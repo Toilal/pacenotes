@@ -493,7 +493,7 @@ class Build:
             kept = self._tree_of(merge.sha)
             number = merge.item.number if merge.item else None
             asked = {fix.path for fix in state.fixes if last and fix.number == number}
-            for path in sorted({*auto, *kept}):
+            for path in sorted({*auto, *kept, *asked}):
                 was, now = auto.get(path, ()), kept.get(path)
                 if was == _merged(now) and path not in asked:
                     continue
