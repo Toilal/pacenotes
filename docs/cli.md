@@ -380,15 +380,15 @@ leaves at the next build. Out of contribution mode, the command says so and chan
 nothing.
 
 One left out, or not accepted yet, leaves out those that hold its commits, rebased since
-or not, and those that target its branch: the command says which. A commit is known by its
-author, the date it was written and the files it touches, which a rebase or an amend
-keeps. One that several hold is that of the one the others are built on. When that one
-moved since and nothing tells which it is, a commit you wrote is taken as one of your
-pull requests', another as one of someone else's, then as the first opened's: a line says
-when that keeps one in. Yours waits too when you rebased a commit you accepted, which is no longer the one you
-read: base it on that one. A pull request of yours goes in whole: what it holds of a
-pull request neither yours nor in `contribution.include`, or that no pull request has any
-more, goes in with it.
+or not, and those that target its branch: the command says which. A commit is known by
+its author, the date it was written and the files it touches, renamed since or not,
+which a rebase or an amend keeps. One that several hold is that of the one the others
+are built on. When that one moved since and nothing tells which it is, a commit you
+wrote is taken as one of your pull requests', another as one of someone else's, then as
+the first opened's: a line says when that keeps one in. Yours waits too when you rebased
+a commit you accepted, which is no longer the one you read: base it on that one. A pull
+request of yours goes in whole: what it holds of a pull request neither yours nor in
+`contribution.include`, or that no pull request has any more, goes in with it.
 
 - **Someone else's pull request** goes in only at a commit you accepted, given by its
   full sha: `--accept N@COMMIT`. That commit is read back from its merge at the next
@@ -404,8 +404,8 @@ more, goes in with it.
   else `--push` or `--abort` comes first.
 - **A conflict resolved once** is not asked again, a file deleted on one side and an edit
   beside the conflict included. All of it is learnt from the merges of the branch as it
-  is, and of the finished build a new one replaces, so a new clone knows it too, and `git rerere` neither gives nor keeps any of it.
-  `--abort` forgets what was resolved in that build. To resolve again a conflict already
+  is, so a new clone knows it too, and of the finished build a new one replaces; `git
+  rerere` neither gives nor keeps any of it. `--abort` forgets what was resolved in that build. To resolve again a conflict already
   pushed, push a build with the pull request in `contribution.exclude`, then one without.
 - **`--push`** replaces the branch by what was built, on `origin` then here, once you
   tested it in that worktree. It is refused, the branch unchanged, when someone pushed to

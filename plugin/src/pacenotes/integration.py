@@ -202,7 +202,7 @@ def owners(branches: Sequence[Branch], author: str) -> dict[str, int]:
             for branch in having
             if not any(other.has < branch.has for other in having)
         ]
-        yours = origin.partition(" ")[2] == author
+        yours = origin.rpartition(" ")[2] == author
         found[origin] = min(
             whole, key=lambda branch: (branch.yours != yours, branch.item.number)
         ).item.number
