@@ -37,6 +37,8 @@ DECISIONS = "decisions"
 UP_TO_DATE = "merge.up_to_date"
 TURNED_OFF = "turned off by the configuration"
 REPO_FILE = Path(".pacenotes") / "config.yaml"
+NOTES_FILE = Path(".pacenotes") / "notes" / "config.yaml"
+"""The fork's configuration, in the checkout of its notes."""
 DEFAULT = "default"
 ORIGIN_REFS = "refs/remotes/origin/"
 CONTRIBUTING = "contribution.enabled"
@@ -290,8 +292,8 @@ def noted_file(root: Path) -> File | None:
 
     folder = (_main_checkout(root) or root) / notes.PLACE
     if notes.settled(folder) and (folder / notes.CONFIG).is_file():
-        shown = (notes.PLACE / notes.CONFIG).as_posix()
-        return File(folder / notes.CONFIG, shown, of_repository=True)
+        path = folder / notes.CONFIG
+        return File(path, NOTES_FILE.as_posix(), of_repository=True)
     refs = [f"refs/heads/{notes.BRANCH}", notes.TRACKED]
     listed = git.run(["for-each-ref", "--format=%(refname)", *refs], root).split()
     for ref in (ref for ref in refs if ref in listed and notes.is_ours(ref, root)):

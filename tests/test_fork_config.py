@@ -10,7 +10,15 @@ from typing import Any
 
 import pytest
 
-from pacenotes import config, contribution, fork_config, git, notes, store
+from pacenotes import (
+    config,
+    contribution,
+    fork_config,
+    git,
+    notes,
+    status_block,
+    store,
+)
 from pacenotes.cli import main
 from pacenotes.config import ConfigError
 from pacenotes.fork_config import drop, put
@@ -646,6 +654,20 @@ def test_out_of_contribution_mode_nothing_is_changed(
     assert "nothing was changed" in err
     assert (f"`contribution.enabled` is false in {FILE}" in err) == (why == "off")
     assert git.run(REFS, fork) == refs
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_fork_configured_with_its_notes_is_asked_the_status_block(
+    fork: Path,
+) -> None:
+    assert not status_block.asked_in(str(fork))
+
+    assert main(["fork", "set", "next.limit", "9"]) == 0
+    assert status_block.asked_in(str(fork))
+
+    assert main(["fork", "set", "status_block", "false"]) == 0
+    assert not status_block.asked_in(str(fork))
 
 
 def test_a_checkout_that_is_no_fork_s_starts_no_program(
