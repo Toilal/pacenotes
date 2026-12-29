@@ -5,6 +5,7 @@ does not take."""
 from __future__ import annotations
 
 import hashlib
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from functools import cached_property
@@ -55,6 +56,7 @@ class Upstream:
         self._there = there
         self._root = root
         self._read: dict[int, Issue] = {}
+        self._unread: set[int] = set()
 
     def __getattr__(self, name: str) -> Any:
         if name in OF_ITS_OWNER:
@@ -122,6 +124,17 @@ class Upstream:
             self._read[number] = self._there.issue(number)
         return self._read[number]
 
+    def _holds(self, number: int) -> bool:
+        """Whether an issue waited on is open, one that cannot be read counted so."""
+        if number in self._unread:
+            return True
+        try:
+            return self._raw(number).state == OPEN
+        except HostError as error:
+            self._unread.add(number)
+            _say(f"#{number}, waited on, is counted open, it cannot be read: {error}")
+            return True
+
     def _laid(self, found: Issue, note: IssueNote | None) -> Issue:
         if note is None:
             return found
@@ -136,7 +149,7 @@ class Upstream:
         own = [ours.get(name, Label(name, "", "")) for name in note.labels]
         dropped = {f"#{n}" for n in note.not_waits_on}
         waits = [waited for waited in found.waits_on if waited not in dropped]
-        waits += [f"#{n}" for n in note.waits_on if self._raw(n).state == OPEN]
+        waits += [f"#{n}" for n in note.waits_on if self._holds(n)]
         blockers = [n for n in found.blockers if n not in note.not_waits_on]
         return replace(
             found,
@@ -377,6 +390,10 @@ def _noted(comment: Comment) -> int | None:
     """The change request whose note keeps this comment, None for one of upstream's."""
     path = Path(comment.url)
     return int(path.stem) if path.parent == PLACE / PULLS else None
+
+
+def _say(told: str) -> None:
+    sys.stderr.write(f"pacenotes: {told}\n")
 
 
 def _shown(body: str) -> str:
