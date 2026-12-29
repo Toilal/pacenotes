@@ -25,11 +25,12 @@ def _add(args: argparse.Namespace) -> int:
     if args.issue is None or args.title is None or args.why is None:
         raise DecisionError("add needs --issue, --title and --why")
     cwd = Path.cwd()
-    if not decisions.turned_on(repo_root(cwd)):
-        raise DecisionError(
-            f"decisions are {TURNED_OFF}, none is added: see `decisions` in "
-            f"{REPO_FILE.as_posix()}"
+    why = decisions.why_off(repo_root(cwd))
+    if why:
+        see = (
+            f": see `decisions` in {REPO_FILE.as_posix()}" if why == TURNED_OFF else ""
         )
+        raise DecisionError(f"decisions are {why}, none is added{see}")
     path = decisions.add(
         cwd,
         args.issue,
@@ -54,8 +55,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
         raise DecisionError(f"--{option} is add's: pacenotes decisions add …")
     cwd = Path.cwd()
     root = decisions.top(cwd)
-    if not decisions.turned_on(root):
-        said = f"no decisions: they are {TURNED_OFF}"
+    why = decisions.why_off(root)
+    if why:
+        said = f"no decisions: they are {why}"
         print(said, file=sys.stderr if args.json else sys.stdout)
         if args.json:
             print("[]")
