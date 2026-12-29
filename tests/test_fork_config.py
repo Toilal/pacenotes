@@ -731,6 +731,21 @@ def test_a_branch_met_at_the_push_does_not_fail_the_change(
     assert f"the branch {name} on origin" in captured.err
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_only_a_key_that_is_there_or_known_is_removed(
+    fork: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _with_notes(fork, "reveiw: {mode: none}\n")
+
+    assert main(["fork", "unset", "reviwe.mode"]) == 1
+    assert "reviwe.mode is no key" in capsys.readouterr().err
+
+    for name in ("reveiw.mode", "review.native.first", "review", "review.mode"):
+        assert main(["fork", "unset", name]) == 0
+    assert (fork / FILE).read_text(encoding="utf-8") == ""
+
+
 def test_a_checkout_that_is_no_fork_s_starts_no_program(
     tmp_path: Path, fake_gh: FakeGh
 ) -> None:
