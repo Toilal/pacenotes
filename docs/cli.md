@@ -479,7 +479,8 @@ title and the link. It keeps nothing: what waits is worked out from the host eac
 `reply` posts the text of FILE as it is, on issue or pull request N, or in the review
 thread `--thread` names, and prints its address. It is public at once, so it is never
 pre-approved. `--pr` or `--issue` says which N is where they are numbered apart, as on
-GitLab, which refuses a number that is both's without it. In a review you have not
+GitLab, which refuses a number that is both's without it; a number that is not of the
+kind said gets nothing. In a review you have not
 submitted on GitHub, the reply would be seen by you alone: the command says so and fails.
 
 Out of contribution mode, both say so and change nothing. Issues in files have no

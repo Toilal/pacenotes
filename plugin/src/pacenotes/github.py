@@ -1285,8 +1285,15 @@ class GitHub:
         change_request: bool | None = None,
         thread: str = "",
     ) -> str:
+        if thread and change_request is False:
+            raise HostError("a review thread is on a pull request, not on an issue")
         if thread:
             return self._reply_in(number, thread, body)
+        if change_request is not None:
+            about = json.loads(gh.api(f"issues/{number}", self.repo))
+            if bool(about.get("pull_request")) is not change_request:
+                kind = "an issue" if change_request else "a pull request"
+                raise HostError(f"{number} is {kind}: nothing is posted")
         with gh.body_file(body) as path:
             post = ["-X", "POST", "-F", f"body=@{path}"]
             made = gh.api(f"issues/{number}/comments", self.repo, *post)
