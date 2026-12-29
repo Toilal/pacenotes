@@ -1828,7 +1828,7 @@ def test_any_subject_is_read(fork: Fork, mark: str) -> None:
     assert "nothing changed" in fork.told
 
 
-@pytest.mark.parametrize("mark", ["\u2028", "\u0085", "\f"])
+@pytest.mark.parametrize("mark", ["\u2028", "\u0085", "\f", "\r"])
 def test_any_subject_is_counted_once(fork: Fork, mark: str) -> None:
     git.run(["commit", "--quiet", "--allow-empty", "-m", f"a{mark}b"], fork.root)
     git.run(["push", "--quiet", "origin", "main"], fork.root)
