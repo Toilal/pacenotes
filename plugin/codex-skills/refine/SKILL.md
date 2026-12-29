@@ -25,8 +25,7 @@ Arguments: what it was given: the args of the skill that runs it, else the user'
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 
-In contribution mode (`git remote` lists `upstream`, and `pacenotes config
-contribution.enabled` prints `true`), read upstream's `CONTRIBUTING.md`, its templates
+In contribution mode (pacenotes prints a `contribution mode:` line), read upstream's `CONTRIBUTING.md`, its templates
 and what it says of AI-assisted contributions, and follow them. A rule that forbids or
 restricts these is told to the user, quoted, before anything is proposed there; one that
 forbids them is a decision that blocks, under `autonomy` too.

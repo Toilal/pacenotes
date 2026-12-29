@@ -136,8 +136,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     pending = step(host, apply=False)
     if host.fork:
         print(
-            "In contribution mode upstream's labels stay its own: those it does not "
-            "take from you are kept in the fork's notes."
+            "contribution mode: upstream's labels stay its own, those it does not take "
+            "from you are kept in the fork's notes."
         )
     elif pending:
         repo = f" --repo {args.repo}" if args.repo else ""

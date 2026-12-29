@@ -28,8 +28,7 @@ marked on its word, and where it goes against the issue or a test, say so and ke
 the issue, or ask. Without it, go on and say nothing of it; never turn it on, nor ask
 the user to.
 
-In contribution mode (`git remote` lists `upstream`, and `pacenotes config
-contribution.enabled` prints `true`), read upstream's `CONTRIBUTING.md`, its templates
+In contribution mode (pacenotes prints a `contribution mode:` line), read upstream's `CONTRIBUTING.md`, its templates
 and what it says of AI-assisted contributions, and follow them. A rule that forbids or
 restricts these is told to the user, quoted, before anything is proposed there; one that
 forbids them is a decision that blocks, under `autonomy` too.

@@ -163,6 +163,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
         "title": issue.title,
         "state": state,
         "url": issue.url,
+        **({"fork": host.fork} if host.fork else {}),
         **_noted(issue),
         "kind": issue.kind,
         "priority": issue.priority,
@@ -225,6 +226,10 @@ def _text(found: dict[str, Any]) -> str:
         found["url"],
         " · ".join(fact for fact in facts if fact),
     ]
+    if found.get("fork"):
+        lines.append(
+            f"contribution mode: upstream's issue, the fork is {found['fork']}"
+        )
     if found.get("note"):
         lines.append(f"note: {found['note']}, on the fork's {notes.BRANCH} branch")
     if found.get("upstream_changed_since"):
