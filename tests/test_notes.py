@@ -19,6 +19,8 @@ from pacenotes.host import (
     Host,
     HostError,
     IncompleteRead,
+    Inheritance,
+    InheritedTemplate,
 )
 from pacenotes.issues import Issue
 from pacenotes.schema import LABELS
@@ -394,6 +396,32 @@ def test_no_template_of_pacenotes_is_given_for_a_pull_request(
     captured = capsys.readouterr()
     assert "pacenotes:section" in captured.out
     assert "`pacenotes new bug --body FILE`" in captured.err
+    assert "upstream having no template of its own" in captured.err
+    folder = fork / ".github/ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    assert main(["template", "bug"]) == 0
+    assert "templates, in .github/ISSUE_TEMPLATE" in capsys.readouterr().err
+
+
+def test_the_templates_upstream_inherits_are_its_own(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    given = (
+        InheritedTemplate("bug.md", "What broke?\n"),
+        InheritedTemplate("pull_request_template.md", "- [ ] Tested\n", True),
+    )
+    inherited = Inheritance("up/.github", given)
+    monkeypatch.setattr(github.GitHub, "inherited", lambda self: inherited)
+
+    assert main(["template", "pr"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "- [ ] Tested\n"
+    assert "pull_request_template.md of up/.github" in captured.err
+    assert main(["template", "bug"]) == 0
+    assert "upstream inherits of up/.github: bug.md" in capsys.readouterr().err
 
 
 # An upstream that uses it

@@ -376,9 +376,15 @@ names the note.
   the next push takes it along; the command ends as it would have.
 - Notes changed on another machine are merged. A note changed on both sides is not: the
   command says so, neither version is overwritten, and that note takes no change until
-  you merge the branch in `.pacenotes/notes/`. The other notes go on, unpushed until then.
-- `show` says when upstream's text changed since the note was taken (`note` and
-  `upstream_changed_since` in `--json`). A note of labels alone follows upstream's text;
+  you merge the branch in `.pacenotes/notes/`. The other notes go on, unpushed until
+  then. While you merge, the notes are read as last committed and none is written.
+- Where git's folder cannot be written, as in a sandbox, the notes are read as they are
+  here, and the command says so.
+- A label kept in the notes that upstream could have had, one of its own or one of
+  pacenotes' where it uses pacenotes, is said.
+- `show` says that the checkout contributes (`contribution mode:`; `fork` in `--json`)
+  and when upstream's text changed since the note was taken (`note` and
+  `upstream_changed_since`). A note of labels alone follows upstream's text;
   one with a text of its own stays about the text it was written from.
 - The notes are as public as the fork.
 
@@ -538,8 +544,10 @@ The body of a new issue: the repository's own template (in the checkout's
 the one it [inherits](templates.md#inherited-from-an-organization-or-a-group), else
 pacenotes' in `LANG` (by default, the language of the repository's other templates, else
 `en`), on stdout: redirect it to keep it in a file. On stderr: where it came from, its language and the labels it sets. With `pr`, the
-template of the [pull requests](templates.md#the-pull-request): none on an upstream
-[that does not use pacenotes](#the-forks-notes) and has none of its own.
+template of the [pull requests](templates.md#the-pull-request). On an upstream
+[that does not use pacenotes](#the-forks-notes), `pr` gives only upstream's, its own or
+the one it inherits, none when it has none, and the others say on stderr where
+upstream's own issue templates are.
 
 ```
 pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {high,medium,low}]
@@ -1159,7 +1167,7 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
 | `refine` | `show`, `adopt`, `section`, `ac`, `seal`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
-| `autopilot` | `next`, `show`, `branch`, `base`, `config` | `new`, `refine`, `deliver`, `merge` |
+| `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge` |
 | `deliver` | `show`, `pr`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
