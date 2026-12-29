@@ -55,6 +55,9 @@ def _write(root: Path, name: str, value: object) -> str:
         else:
             after = fork_config.put(before, name, value, shown)
         changed = after != before
+        known = config.settable(name) or name in config.GROUPS
+        if removing and not changed and not known:
+            raise config.ConfigError(f"fork unset: {name} is no key")
         if changed or (file.text is None and not removing):
             file.text = after
 
