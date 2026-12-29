@@ -332,6 +332,16 @@ def _named(commits: Sequence[str], into: str, own: str, cwd: Path) -> git.GitErr
     )
 
 
+def _refused(item: Item, sign: str, why: str) -> git.GitError:
+    out = f"leave it out with `pacenotes integrate --skip {item.number}`, "
+    return git.GitError(
+        f"the merge of {item.title(sign, 'the build')[6:]} was made by hand, and git "
+        f"refuses to make it again: {why}\nThe build is as it was: "
+        f"{out if item.number else ''}put it in place with `--push`, or drop it with "
+        f"`--abort`"
+    )
+
+
 # The build
 
 
@@ -482,11 +492,8 @@ class Build:
             if why := self._merge(merge.second):
                 if merge.item is None:
                     raise _named([merge.sha], self.into, self.own, self.main)
-                if last:
-                    raise git.GitError(
-                        f"git refuses to do the merge {merge.sha[:12]} of the build "
-                        f"again, to know what was resolved in it: {why}"
-                    )
+                if last and merge.item.number in {i.number for i in state.items}:
+                    raise _refused(merge.item, self.sign, why)
                 continue
             auto = self._index()
             kept = self._tree_of(merge.sha)

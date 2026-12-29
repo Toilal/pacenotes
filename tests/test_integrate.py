@@ -1701,6 +1701,35 @@ def test_skip_keeps_what_the_branch_had_resolved(fork: Fork) -> None:
     assert fork.show("text.txt") == BOTH
 
 
+@pytest.mark.parametrize("skipped", ["3", "1", "4"])
+def test_a_merge_git_refuses_is_dropped_only_with_its_pull_request(
+    fork: Fork, skipped: str
+) -> None:
+    fork.pull(1)
+    git.run(["switch", "--quiet", "--orphan", "apart"], fork.seed)
+    fork.commit(fork.seed, "apart.txt")
+    fork.pull(3, "3.txt", on="apart")
+    fork.pull(4)
+    assert fork.run() == 1
+    assert "git refuses to merge it" in fork.told
+    three = fork.pulls[3]["headRefName"]
+    given = ["--no-ff", "--quiet", "--allow-unrelated-histories", "-m", "by hand"]
+    git.run(["merge", *given, git.resolve(three, fork.seed)], fork.tree)
+    assert fork.run("--continue") == 0, fork.told
+    built, tree = git.head(fork.tree), fork.tree
+
+    if skipped == "3":
+        assert fork.run("--skip", "3") == 0, fork.told
+        assert fork.run("--push") == 0
+        assert len(fork.merges()) == 2
+        return
+    assert fork.run("--skip", skipped) == 1
+    assert "`pacenotes integrate --skip 3`" in fork.told
+    assert (fork.tree, git.head(tree)) == (tree, built)
+    assert fork.run("--push") == 0
+    assert fork.show("3.txt") == "x\n"
+
+
 def _submodule(where: Path, at: str) -> None:
     git.run(["update-index", "--add", "--cacheinfo", f"160000,{at},sub"], where)
 
