@@ -30,6 +30,7 @@ class GitError(Exception):
     pass
 
 
+ORIGIN_FORMAT = "--format=%H %at %ae"
 REF_RACE = re.compile(
     r"cannot lock ref|incorrect old value provided|Unable to create .*\.lock"
 )
@@ -999,12 +1000,40 @@ def holds(descendant: str, commit: str, cwd: Path) -> bool:
     return True
 
 
+def author(cwd: Path) -> str:
+    """The address git commits with here, '' when none is set."""
+    try:
+        told = run(["var", "GIT_AUTHOR_IDENT"], cwd)
+    except GitError:
+        return ""
+    return told.rpartition(">")[0].rpartition("<")[2]
+
+
+def origins(commits: Collection[str], cwd: Path) -> dict[str, str]:
+    """Who wrote each commit and when, which a rebase and an amend keep, whatever they
+    change in it."""
+    if not commits:
+        return {}
+    shown = subprocess.run(
+        ["git", "log", "--no-walk", "--stdin", "--no-show-signature", ORIGIN_FORMAT],
+        cwd=cwd,
+        input="".join(f"{sha}\n" for sha in commits).encode(),
+        capture_output=True,
+        check=False,
+    )
+    if shown.returncode:
+        raise GitError(shown.stderr.decode("utf-8", errors="replace").strip())
+    lines = shown.stdout.decode("utf-8", errors="replace").split("\n")
+    told = (line.partition(" ") for line in lines if line)
+    return {sha: origin for sha, _, origin in told}
+
+
 def changes(commits: Collection[str], cwd: Path) -> dict[str, str]:
-    """What each commit changes, by its hash: the same for one rebased, whitespace
-    included. The commit itself for a merge, an empty commit, or a git older than
-    2.39."""
+    """The lines each commit changes, by their hash, whitespace included and what is
+    around them left out: the same for one rebased without a conflict. The commit itself
+    for a merge, an empty commit, or a git older than 2.39."""
     asked = "".join(f"{sha}\n" for sha in commits).encode()
-    diff = ["diff-tree", "--stdin", "-p", "--root", "--binary"]
+    diff = ["diff-tree", "--stdin", "-p", "-U0", "--root", "--binary"]
     plain = ["--no-ext-diff", "--no-textconv", "--no-color"]
     shown = subprocess.run(
         ["git", *diff, *plain], cwd=cwd, input=asked, capture_output=True, check=False

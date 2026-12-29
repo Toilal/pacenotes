@@ -75,14 +75,16 @@ class Fix:
 class State:
     """A build under way, kept beside its worktree: `lease` and `here`, the branch as
     origin and this clone had it when it started, '' for none; `at`, the commit the
-    next merge is made on; `under`, what each change request is stacked on; `reason`,
-    why git refused that merge."""
+    next merge is made on; `under`, what each change request is stacked on;
+    `shares`, those that have commits taken as its own; `reason`, why git refused that
+    merge."""
 
     base: str
     lease: str
     here: str
     items: list[Item]
     under: dict[int, list[int]] = field(default_factory=dict)
+    shares: dict[int, list[int]] = field(default_factory=dict)
     done: int = 0
     skipped: dict[int, str] = field(default_factory=dict)
     fixes: list[Fix] = field(default_factory=list)
@@ -104,7 +106,8 @@ def _state(text: str) -> State:
     data = json.loads(text)
     data["items"] = [Item(**item) for item in data["items"]]
     data["skipped"] = {int(number): sha for number, sha in data["skipped"].items()}
-    data["under"] = {int(number): on for number, on in data["under"].items()}
+    for key in ("under", "shares"):
+        data[key] = {int(number): others for number, others in data[key].items()}
     data["fixes"] = [
         Fix(
             **{
@@ -172,13 +175,14 @@ def chain(tip: str, start: str, into: str, cwd: Path) -> Chain:
 @dataclass(frozen=True)
 class Branch:
     """A change request as it may be merged: the branch it targets, '' for upstream's
-    default one, the changes it brings there, and those it has in all, not accepted yet
-    included."""
+    default one, the commits it brings there, and those it has in all, not accepted yet
+    included, each by its origin (`git.origins`); `yours`, whether it is the user's."""
 
     item: Item
     target: str
     brings: frozenset[str]
     has: frozenset[str]
+    yours: bool
 
 
 def lacking(commit: str, starts: Sequence[str], cwd: Path) -> frozenset[str]:
@@ -186,31 +190,51 @@ def lacking(commit: str, starts: Sequence[str], cwd: Path) -> frozenset[str]:
     return frozenset(git.run(["rev-list", commit, "--not", *starts], cwd).split())
 
 
-def owners(branches: Sequence[Branch]) -> dict[str, int]:
-    """The change request each change belongs to, of those that have it: one that is
-    whole in the others, else the first opened, as the base may have moved since."""
+def owners(branches: Sequence[Branch], author: str) -> dict[str, int]:
+    """The change request each commit belongs to, of those that have it: one that is
+    whole in the others. Else the base moved since: one of the user's for a commit by
+    `author`, one of someone else's for any other, the first opened of these."""
     found = {}
-    for change in frozenset().union(*(branch.has for branch in branches)):
-        having = [branch for branch in branches if change in branch.has]
-        found[change] = min(
-            branch.item.number
+    for origin in frozenset().union(*(branch.has for branch in branches)):
+        having = [branch for branch in branches if origin in branch.has]
+        whole = [
+            branch
             for branch in having
             if not any(other.has < branch.has for other in having)
-        )
+        ]
+        yours = origin.partition(" ")[2] == author
+        found[origin] = min(
+            whole, key=lambda branch: (branch.yours != yours, branch.item.number)
+        ).item.number
     return found
 
 
 def bases(branches: Sequence[Branch], owner: dict[str, int]) -> dict[int, list[int]]:
-    """The change requests each one is stacked on, by its number: those whose changes it
+    """The change requests each one is stacked on, by its number: those whose commits it
     brings, or whose branch it targets."""
     under = {}
     for one in branches:
-        on = {owner[change] for change in one.brings}
+        on = {owner[origin] for origin in one.brings}
         on |= {
             b.item.number for b in branches if one.target and b.item.name == one.target
         }
         under[one.item.number] = sorted(on - {one.item.number})
     return under
+
+
+def sharing(branches: Sequence[Branch], owner: dict[str, int]) -> dict[int, list[int]]:
+    """The other change requests that have commits taken as those of each one, by its
+    number, though it is not plain that they are stacked on it."""
+    return {
+        one.item.number: [
+            other.item.number
+            for other in branches
+            if other is not one
+            and not one.has < other.has
+            and any(owner[c] == one.item.number for c in one.brings & other.has)
+        ]
+        for one in branches
+    }
 
 
 def with_stacked(out: Collection[int], under: dict[int, list[int]]) -> set[int]:
