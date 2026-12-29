@@ -13,6 +13,7 @@ from pacenotes.config import (
     ConfigError,
     at,
     checkout,
+    of_contribution,
     of_repository,
 )
 from pacenotes.host import Host
@@ -30,8 +31,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
     root = checkout(args.repo)
     in_force = at(root)
     repository = of_repository(root)
+    contributing = of_contribution(root)
 
     def of(name: str) -> Config:
+        if name.startswith("contribution."):
+            return contributing
         return repository if name in REPOSITORY_KEYS else in_force
 
     refused: list[str] = []

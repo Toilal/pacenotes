@@ -11,6 +11,7 @@ from pacenotes.acceptance import (
     sealing,
     with_seal,
 )
+from pacenotes.commands.labels import writable
 from pacenotes.config import ACCEPTANCE as GATE
 from pacenotes.config import for_checkout
 from pacenotes.host import WAITS_ON, Host, HostError, need
@@ -53,7 +54,8 @@ def relabel(
     force: bool = False,
 ) -> list[str]:
     """Sets one label per group given, replacing the issue's other label of that
-    group; `status="none"` removes the status. Returns the changes, `+x` and `-y`."""
+    group; `status="none"` removes the status. Returns the changes, `+x` and `-y`, or
+    why upstream's labels are left as they are."""
     options = {"kind": kind, "priority": priority, "size": size, "status": status}
     given = [group for group in GROUPS if options[group]]
     if not given:
@@ -99,6 +101,10 @@ def relabel(
         for x, g in groups.items()
         if g in given and status_spelling(x) != wanted[g or ""]
     ]
+    if add or remove:
+        _, why = writable(host, add)
+        if why:
+            return [why]
     if add or remove:
         host.label(number, add=add, remove=remove)
     sealed = _seal(host, number, issue.body) if accepting else []

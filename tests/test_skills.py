@@ -54,12 +54,12 @@ PRE_APPROVED = {
     "prerelease": ["prerelease:*", "search:*"],
     "preview": ["show:*", "ac:*"],
     "autopilot": ["next:*", "show:*"],
-    "implement": ["show:*", "set:*", "branch:*", "config:*", "decisions:*"],
+    "implement": ["show:*", "set:*", "branch:*", "base", "config:*", "decisions:*"],
     "merge": ["config:*"],
     "review": ["review:*", "show:*", "config:*"],
     "setup": [],
     "deliver": ["show:*", "config:*"],
-    "update": ["checks:*", "config:*"],
+    "update": ["checks:*", "base", "config:*"],
     "verify": ["ac:*", "section:*", "seal:*", "config:*"],
 }
 
@@ -405,7 +405,8 @@ def test_implement_resumes_on_the_issues_branch_before_naming_a_new_one() -> Non
         "2. **Worktree**, or this checkout when `pacenotes config implement.worktree` "
         "prints `false` (the end of this step): `git fetch --prune` (with no remote, "
         "nothing is fetched nor pulled, and the local `DEFAULT` takes the place of "
-        "`origin/DEFAULT`), then "
+        "`origin/DEFAULT`; `pacenotes base` printing `upstream/DEFAULT`, that takes "
+        "its place, on every line below), then "
         "`pacenotes branch <N>`, the first issue's number for several. When it says "
         "the work goes on the branch of the issue's open pull request, continue there"
         in body

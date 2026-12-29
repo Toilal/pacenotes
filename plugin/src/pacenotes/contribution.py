@@ -1,0 +1,100 @@
+"""Contribution mode: a checkout whose `upstream` remote is the project it proposes
+changes to, and `origin` the fork its branches are pushed to."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from pacenotes import config, git
+
+ORIGIN, UPSTREAM = "origin", "upstream"
+ENABLED, INTEGRATION = "contribution.enabled", "contribution.integration"
+
+
+@dataclass(frozen=True)
+class Contribution:
+    """The upstream repository and the fork, by their paths on their host, and the
+    fork's branch that gathers every open change request."""
+
+    address: str
+    upstream: str
+    fork: str
+    integration: str
+
+
+def _forked(root: Path) -> tuple[str, str, str] | None:
+    """The address of `upstream`, then its path and origin's, when the two are
+    repositories of one host."""
+    from pacenotes import hosts
+
+    try:
+        if not {ORIGIN, UPSTREAM} <= set(git.run(["remote"], root).split()):
+            return None
+        address, own = (
+            git.run(["remote", "get-url", name], root).strip()
+            for name in (UPSTREAM, ORIGIN)
+        )
+    except git.GitError:
+        return None
+    theirs, ours = hosts.reached(address), hosts.reached(own)
+    if theirs is None or ours is None or not set(theirs[0]) & set(ours[0]):
+        return None
+    if theirs[1].lower() == ours[1].lower():
+        return None
+    return address, theirs[1], ours[1]
+
+
+def at(cwd: Path) -> Contribution | None:
+    """What the checkout contributes to, None out of contribution mode. Its keys are
+    the main checkout's: a branch made from upstream does not hold the fork's file."""
+    # templates imports configuration, which asks for the mode.
+    from pacenotes.templates import repo_root
+
+    root = repo_root(cwd)
+    found = _forked(root) if root is not None else None
+    if found is None:
+        return None
+    keys = config.of_contribution(root)
+    if not keys.get(ENABLED) or config.of_repository(root).get("host") == "files":
+        return None
+    return Contribution(*found, integration=str(keys.get(INTEGRATION)))
+
+
+def base_remote(cwd: Path) -> str:
+    """The remote that has the branches change requests are merged into."""
+    return UPSTREAM if at(cwd) else ORIGIN
+
+
+def refuse_integration(mode: Contribution, branch: str, base: str, cwd: Path) -> None:
+    """Refuses a branch that would propose what the integration branch gathers: that
+    branch, or one made from it. Its merges are told by its own history, and those of
+    an earlier build, which it no longer holds, by their titles."""
+    name = mode.integration
+    if branch == name:
+        raise git.GitError(
+            f"{branch} gathers every open change request: it is never proposed itself, "
+            f"propose a branch made from {UPSTREAM}/{base}"
+        )
+    start = git.upstream(base, cwd)
+    log = ["log", "--no-show-signature", "--merges", "--format=%H%x09%s"]
+    held = git.run([*log, "HEAD", f"^{start}"], cwd).splitlines()
+    if not held:
+        return
+    built: set[str] = set()
+    for ref in (f"refs/heads/{name}", f"refs/remotes/{ORIGIN}/{name}"):
+        if git.known(ref, cwd):
+            chain = ["rev-list", "--first-parent", "--merges", ref, f"^{start}"]
+            built.update(git.run(chain, cwd).split())
+    title = re.compile(rf"Merge .+ \([#!]\d+\) into {re.escape(name)}")
+    for line in held:
+        sha, _, subject = line.partition("\t")
+        if sha in built or title.fullmatch(subject):
+            raise git.GitError(
+                f"{branch} holds a merge of {name}, {sha[:7]} ({subject}): it would "
+                f"propose other change requests with its own. Take its own commits to "
+                f"a branch made from {UPSTREAM}/{base}: `git rebase --onto "
+                f"{UPSTREAM}/{base} LAST {branch}`, LAST the last commit that is not "
+                f"its own"
+            )

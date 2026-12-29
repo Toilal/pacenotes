@@ -62,7 +62,8 @@ the series starts after it; the others go on.
   switch. Here, `git fetch --prune`, again when it fails because a run was
   fetching too: the subagents never fetch, which all share the same refs. With no
   remote, nothing is fetched nor pulled, and the local `DEFAULT` takes the place of
-  `origin/DEFAULT`. Its task: when
+  `origin/DEFAULT`; so does `upstream/DEFAULT` when `pacenotes base`, run here once,
+  prints it. Its task: when
   `pacenotes branch <N>` says the work goes on the branch of the issue's open pull
   request, `git switch` to it there, then `git pull --ff-only` when origin has it;
   then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge, and

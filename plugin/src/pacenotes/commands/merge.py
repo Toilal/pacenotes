@@ -448,6 +448,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
         raise HostError(
             f"{host.words.of(number)} is closed without being merged: {url}"
         )
+    if state != MERGED and host.fork and not host.may_merge(number):
+        raise HostError(
+            f"{host.words.of(number)} is upstream's to merge, and you may not merge "
+            f"there: nothing was changed, {url}"
+        )
     issue = host.issue(args.number, comments=True)
     if not closes(pr.body, args.number, issue.url):
         raise HostError(

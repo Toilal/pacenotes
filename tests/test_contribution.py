@@ -1,0 +1,566 @@
+"""Contribution mode: a fork's checkout, whose issues and pull requests are upstream's
+and whose branches go to origin."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes import contribution, git, github, gitlab, hosts
+from pacenotes.cli import main
+from pacenotes.host import HostError
+
+from . import files_repo
+from .conftest import FakeGh, FakeGit, FakeGlab, issue
+
+UP, FORK = "up/r", "me/r"
+PULL_URL = f"https://github.com/{UP}/pull"
+
+
+def _commit(root: Path, name: str) -> str:
+    (root / name).write_text("x\n", encoding="utf-8")
+    git.run(["add", "--force", name], root)
+    git.run(["commit", "--quiet", "-m", f"feat: {name}"], root)
+    return git.head(root)
+
+
+def _config(root: Path, text: str) -> None:
+    (root / ".pacenotes").mkdir(exist_ok=True)
+    (root / ".pacenotes" / "config.yaml").write_text(text, encoding="utf-8")
+
+
+@pytest.fixture
+def fork(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_gh: FakeGh) -> Path:
+    """The fork's checkout, on `main`, where origin is a commit behind upstream."""
+    files_repo.identity(monkeypatch)
+    seed = tmp_path / "seed"
+    git.run(["init", "--quiet", "-b", "main", str(seed)], tmp_path)
+    _commit(seed, "code.txt")
+    for name in ("up", "me"):
+        bare = tmp_path / name / "r"
+        git.run(["clone", "--quiet", "--bare", str(seed), str(bare)], tmp_path)
+    root = tmp_path / "repo"
+    git.run(["clone", "--quiet", str(tmp_path / "me/r"), str(root)], tmp_path)
+    git.run(["remote", "add", "upstream", str(tmp_path / "up/r")], root)
+    _commit(seed, "later.txt")
+    git.run(["push", "--quiet", str(tmp_path / "up/r"), "main"], seed)
+
+    def reached(address: str) -> tuple[tuple[str, ...], str]:
+        return ("github.com",), "/".join(Path(address).parts[-2:])
+
+    monkeypatch.setattr(hosts, "reached", reached)
+    monkeypatch.chdir(root)
+    _permissions(fake_gh)
+    return root
+
+
+def _permissions(fake: FakeGh, *given: str) -> None:
+    fake.on(
+        *("api", f"repos/{UP}"),
+        returns={
+            "default_branch": "main",
+            "delete_branch_on_merge": True,
+            "permissions": {name: name in given for name in ("triage", "push")},
+        },
+    )
+
+
+def _upstream_head(root: Path) -> str:
+    return git.run(["rev-parse", "main"], root.parent / "up/r").strip()
+
+
+def _on_origin(root: Path, branch: str) -> bool:
+    listed = git.run(["for-each-ref", f"refs/heads/{branch}"], root.parent / "me/r")
+    return bool(listed.strip())
+
+
+def _item(*labels: str, **more: Any) -> dict[str, Any]:
+    url = f"https://github.com/{UP}/issues/7"
+    return {**issue(7, *labels, title="Trips"), "url": url, "body": "Why.", **more}
+
+
+def _pull(number: int, source: str, **more: Any) -> dict[str, Any]:
+    return {
+        "number": number,
+        "url": f"{PULL_URL}/{number}",
+        "state": "OPEN",
+        "isDraft": True,
+        "baseRefName": "main",
+        "headRefName": "feat-7-trips",
+        "isCrossRepository": True,
+        "headRepository": {"nameWithOwner": source},
+        "body": "Text.\n\nCloses #7",
+        **more,
+    }
+
+
+# The mode
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_fork_reads_upstream_by_name(fork: Path, fake_gh: FakeGh) -> None:
+    fake_gh.on("issue", "view", returns=_item(state="OPEN"))
+
+    host = hosts.find(None)
+
+    assert host.fork == FORK
+    assert host.issue(7).title == "Trips"
+    assert host.settings().default_branch == "main"
+    assert fake_gh.calls[0][-2:] == ["--repo", UP]
+    assert fake_gh.calls[1] == ["api", f"repos/{UP}"]
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("text", ["contribution: {enabled: false}\n", "host: files\n"])
+def test_the_mode_turned_off_leaves_origin_the_repository(
+    fork: Path, text: str
+) -> None:
+    _config(fork, text)
+
+    assert contribution.at(fork) is None
+    assert git.fetched_base("main", fork) == "origin/main"
+    if "false" in text:
+        assert isinstance(found := hosts.find(None), github.GitHub)
+        assert (found.repo, found.fork) == (None, "")
+
+
+@pytest.mark.spawns
+def test_without_upstream_nothing_changes(fork: Path) -> None:
+    git.run(["remote", "remove", "upstream"], fork)
+
+    assert contribution.at(fork) is None
+    assert git.fetched_base("main", fork) == "origin/main"
+
+
+@pytest.mark.real_host
+@pytest.mark.parametrize(
+    ("upstream", "fork"),
+    [
+        ("git@github.com:Up/R.git", ""),
+        ("git@gitlab.com:other/r.git", ""),
+        ("git@github.com:other/r.git", "up/r"),
+    ],
+)
+def test_only_another_repository_of_the_same_host_is_an_upstream(
+    tmp_path: Path, fake_git: FakeGit, upstream: str, fork: str
+) -> None:
+    (tmp_path / ".git").mkdir()
+    fake_git.on("remote", returns="origin\nupstream\n")
+    fake_git.on("remote", "get-url", "origin", returns="https://github.com/up/r\n")
+    fake_git.on("remote", "get-url", "upstream", returns=f"{upstream}\n")
+
+    mode = contribution.at(tmp_path)
+
+    assert (mode.fork if mode else "") == fork
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize(("repo", "forked"), [(UP, FORK), (FORK, ""), ("x/y", "")])
+def test_a_repository_named_is_the_one_reached(
+    fork: Path, repo: str, forked: str
+) -> None:
+    host = hosts.find(repo)
+
+    assert isinstance(host, github.GitHub)
+    assert (host.repo, host.fork) == (repo, forked)
+
+
+@pytest.mark.spawns
+def test_a_worktree_without_a_configuration_takes_the_main_checkout_s(
+    fork: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _config(fork, "next: {limit: 9}\ncontribution: {integration: all}\n")
+    tree = fork.parent / "tree"
+    git.run(["worktree", "add", "--quiet", str(tree)], fork)
+    monkeypatch.chdir(tree)
+
+    assert main(["config", "next.limit"]) == 0
+    assert "9" in capsys.readouterr().out
+    mode = contribution.at(tree)
+    assert mode is not None
+    assert mode.integration == "all"
+
+    _config(tree, "next: {limit: 2}\n")
+    monkeypatch.setattr("pacenotes.config._loaded", {})
+    assert main(["config", "next.limit"]) == 0
+    assert "2" in capsys.readouterr().out
+    assert contribution.at(tree) == mode
+
+
+@pytest.mark.spawns
+def test_a_worktree_out_of_the_mode_does_not_take_it(
+    fork: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git.run(["remote", "remove", "upstream"], fork)
+    _config(fork, "next: {limit: 9}\n")
+    tree = fork.parent / "tree"
+    git.run(["worktree", "add", "--quiet", str(tree)], fork)
+    monkeypatch.chdir(tree)
+
+    assert main(["config", "next.limit"]) == 0
+    assert "5" in capsys.readouterr().out
+
+
+# Branches
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("on", ["main", "integration"])
+def test_start_leaves_from_upstream(fork: Path, on: str) -> None:
+    if on != "main":
+        git.run(["switch", "--quiet", "-c", on], fork)
+    _commit(fork, "mine.txt")
+
+    assert main(["start", "feat-7-trips"]) == 0
+
+    assert git.branch(fork) == "feat-7-trips"
+    assert git.head(fork) == _upstream_head(fork)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_base_prints_what_it_fetched(
+    fork: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["base"]) == 0
+
+    assert capsys.readouterr().out == "upstream/main\n"
+    assert git.resolve("upstream/main", fork) == _upstream_head(fork)
+
+
+@pytest.mark.parametrize(
+    ("labels", "given", "named"),
+    [
+        ((), ["--kind", "feature"], "feat-7-trips\n"),
+        (("type:bug",), [], "bug-7-trips\n"),
+        ((), [], ""),
+    ],
+)
+def test_branch_takes_the_kind_no_label_tells(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    labels: tuple[str, ...],
+    given: list[str],
+    named: str,
+) -> None:
+    fake_git.on("for-each-ref")
+    fake_gh.on("issue", "view", returns=_item(*labels, state="OPEN"))
+
+    assert main(["branch", "7", *given]) == (0 if named else 1)
+
+    assert capsys.readouterr().out == named
+
+
+# Pull requests
+
+
+def _made(fake: FakeGh) -> list[str]:
+    return next(c for c in fake.calls if c[:2] == ["api", f"repos/{UP}/pulls"])
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_pr_pushes_to_the_fork_and_opens_on_upstream(
+    fork: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["start", "feat-7-trips"]) == 0
+    _commit(fork, "trips.txt")
+    fake_gh.on("issue", "view", returns=_item(state="OPEN"))
+    fake_gh.on("pr", "list", returns=[_pull(8, "someone/r")])
+    made = {"number": 9, "html_url": f"{PULL_URL}/9"}
+    fake_gh.on("api", f"repos/{UP}/pulls", returns=made)
+
+    assert main(["pr", "7"]) == 0
+
+    assert _on_origin(fork, "feat-7-trips")
+    listed = git.run(["for-each-ref"], fork.parent / "up/r")
+    assert "feat-7-trips" not in listed
+    call = _made(fake_gh)
+    assert "head=me:feat-7-trips" in call
+    assert "base=main" in call
+    assert "draft=true" in call
+    assert not any(arg.startswith("head_repo=") for arg in call)
+    assert "Closes #7" in fake_gh.body_files[-1]
+    assert f"PR #9 opened as a draft, closing #7: {PULL_URL}/9" in (
+        capsys.readouterr().out
+    )
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_pr_finds_the_fork_s_own_again(
+    fork: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["start", "feat-7-trips"]) == 0
+    _commit(fork, "trips.txt")
+    own = _pull(9, "Me/R")
+    fake_gh.on("pr", "list", returns=[_pull(8, "someone/r"), own])
+    fake_gh.on("pr", "view", returns=own)
+
+    assert main(["pr", "7"]) == 0
+
+    assert "PR #9 pushed" in capsys.readouterr().out
+    listed = next(c for c in fake_gh.calls if c[:2] == ["pr", "list"])
+    assert "headRepository" in listed[listed.index("--json") + 1]
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_fork_that_cannot_share_its_branch_is_proposed_all_the_same(
+    fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch, refused: bool
+) -> None:
+    calls: list[list[str]] = []
+
+    def run(args: list[str], repo: str | None = None, accept: Any = ()) -> str:
+        calls.append(list(args))
+        if refused and "maintainer_can_modify=true" in args:
+            raise github.gh.GhError("Fork collab can't be granted (HTTP 422)")
+        return json.dumps({"number": 9, "html_url": f"{PULL_URL}/9"})
+
+    monkeypatch.setattr(github.gh, "run", run)
+
+    made = github.GitHub(UP, FORK).open_change_request("main", "x", "T", "B")
+
+    assert made.number == 9
+    assert len(calls) == 1 + refused
+    assert ("maintainer_can_modify=true" in calls[-1]) is not refused
+
+
+def test_another_refusal_of_a_pull_request_is_said(fake_gh: FakeGh) -> None:
+    fake_gh.on("api", f"repos/{UP}/pulls", fails="Validation Failed (HTTP 422)")
+
+    with pytest.raises(HostError, match="Validation Failed"):
+        github.GitHub(UP, FORK).open_change_request("main", "x", "T", "B")
+
+    assert len(fake_gh.calls) == 1
+
+
+def test_a_fork_of_the_same_owner_is_named(fake_gh: FakeGh) -> None:
+    made = {"number": 9, "html_url": f"{PULL_URL}/9"}
+    fake_gh.on("api", f"repos/{UP}/pulls", returns=made)
+
+    github.GitHub(UP, "Up/r-fork").open_change_request("main", "x", "T", "B")
+
+    assert "head_repo=r-fork" in _made(fake_gh)
+
+
+# The integration branch
+
+
+def _integration(root: Path, name: str = "integration") -> None:
+    """The branch as built: upstream's, then a merge of each pull request."""
+    base = git.fetched_base("main", root)
+    git.run(["switch", "--quiet", "--no-track", "-c", "other", base], root)
+    _commit(root, "other.txt")
+    git.run(["switch", "--quiet", "--no-track", "-C", name, base], root)
+    title = f"Merge other (#3) into {name}"
+    git.run(["merge", "--quiet", "--no-ff", "-m", title, "other"], root)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("case", ["itself", "from it", "from an earlier build", "hand"])
+def test_pr_refuses_what_integration_gathers(
+    fork: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    _integration(fork)
+    if case == "hand":
+        git.run(["commit", "--quiet", "--amend", "-m", "all of them"], fork)
+    if case != "itself":
+        git.run(["switch", "--quiet", "-c", "feat-7-trips"], fork)
+        _commit(fork, "trips.txt")
+    if case == "from an earlier build":
+        git.run(["branch", "--quiet", "-D", "integration"], fork)
+    fake_gh.on("pr", "list", returns=[])
+
+    assert main(["pr", "7"]) == 1
+
+    err = capsys.readouterr().err
+    assert "upstream/main" in err
+    assert ("gathers every open" if case == "itself" else "holds a merge") in err
+    assert not _on_origin(fork, git.branch(fork))
+
+
+@pytest.mark.spawns
+def test_a_branch_brought_up_to_date_by_a_merge_is_no_integration(fork: Path) -> None:
+    mode = contribution.at(fork)
+    assert mode is not None
+    git.run(["switch", "--quiet", "-c", "feat-7-trips"], fork)
+    _commit(fork, "trips.txt")
+    base = git.fetched_base("main", fork)
+    git.run(["merge", "--quiet", "--no-ff", "-m", "Merge main", base], fork)
+    git.run(["switch", "--quiet", "--no-track", "-c", "integration", base], fork)
+    title = "Merge feat-7-trips (#9) into integration"
+    git.run(["merge", "--quiet", "--no-ff", "-m", title, "feat-7-trips"], fork)
+    git.run(["switch", "--quiet", "feat-7-trips"], fork)
+
+    contribution.refuse_integration(mode, "feat-7-trips", "main", fork)
+
+
+# Rights
+
+
+def _set(fake: FakeGh, *labels: str) -> None:
+    fake.on("issue", "view", returns=_item("type:bug", state="OPEN"))
+    fake.on("label", "list", returns=[{"name": name} for name in labels])
+    fake.on("issue", "edit")
+
+
+@pytest.mark.parametrize(
+    ("given", "there", "told"),
+    [
+        ((), (), "you may not label upstream's issues"),
+        (("triage",), ("type:bug",), "upstream has none of type:feature"),
+        (("triage",), ("type:feature",), "+type:feature -type:bug"),
+    ],
+)
+def test_set_labels_only_where_it_may(
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    given: tuple[str, ...],
+    there: tuple[str, ...],
+    told: str,
+) -> None:
+    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
+    _permissions(fake_gh, *given)
+    _set(fake_gh, *there)
+
+    assert main(["set", "7", "--kind", "feature"]) == 0
+
+    out = capsys.readouterr().out
+    assert told in out
+    assert len(out.splitlines()) == 1
+    edited = [c for c in fake_gh.calls if c[:2] == ["issue", "edit"]]
+    assert len(edited) == (2 if told.startswith("+") else 0)
+
+
+@pytest.mark.parametrize(
+    ("given", "labels"), [((), None), (("triage",), "type:feature")]
+)
+def test_new_opens_the_issue_with_the_labels_it_may_give(
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    given: tuple[str, ...],
+    labels: str | None,
+) -> None:
+    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
+    _permissions(fake_gh, *given)
+    fake_gh.on("label", "list", returns=[{"name": "type:feature"}])
+    fake_gh.on("issue", "create", returns=f"https://github.com/{UP}/issues/7\n")
+
+    assert main(["new", "feature", "--title", "Trips"]) == 0
+
+    made = next(c for c in fake_gh.calls if c[:2] == ["issue", "create"])
+    assert (made[made.index("--label") + 1] if "--label" in made else None) == labels
+    captured = capsys.readouterr()
+    assert captured.out.startswith("#7 ")
+    assert len(captured.err.splitlines()) == 1
+
+
+def test_merge_stops_where_it_may_not(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
+    _permissions(fake_gh, "triage")
+    fake_gh.on("pr", "view", returns=_pull(9, FORK, comments=[]))
+
+    assert main(["merge", "7", "--pr", "9"]) == 1
+
+    assert "PR #9 is upstream's to merge" in capsys.readouterr().err
+    assert {tuple(c[:2]) for c in fake_gh.calls} == {
+        ("pr", "view"),
+        ("api", f"repos/{UP}"),
+    }
+
+
+@pytest.mark.spawns
+def test_the_fork_s_branch_is_where_a_merged_one_is_deleted(fake_gh: FakeGh) -> None:
+    host = github.GitHub(UP, FORK)
+    _permissions(fake_gh)
+    pull = github.change_request_of(_pull(9, FORK), fork=FORK)
+
+    assert host.source_url(pull) == f"https://github.com/{FORK}"
+    assert host.merged_to(pull, f"https://github.com/{FORK}.git")
+    assert not host.merged_to(pull, f"https://github.com/{UP}.git")
+    assert not host.settings().deletes_merged
+
+
+# GitLab
+
+
+@pytest.fixture
+def merge_requests(fake_glab: FakeGlab) -> gitlab.GitLab:
+    home = "https://gitlab.com"
+    fake_glab.on(
+        *("GET", "projects/up%2Fr"),
+        returns={
+            "id": 1,
+            "default_branch": "main",
+            "permissions": {"project_access": None, "group_access": None},
+        },
+    )
+    forked = {"id": 2, "web_url": f"{home}/{FORK}", "ssh_url_to_repo": "ssh"}
+    fake_glab.on("GET", "projects/me%2Fr", returns=forked)
+    return gitlab.GitLab(UP, "gitlab.com", FORK)
+
+
+def test_a_merge_request_is_opened_from_the_fork_s_project(
+    merge_requests: gitlab.GitLab, fake_glab: FakeGlab
+) -> None:
+    url = f"https://gitlab.com/{UP}/-/merge_requests/9"
+    made = {"iid": 9, "web_url": url}
+    fake_glab.on("POST", "projects/me%2Fr/merge_requests", returns=made)
+
+    assert merge_requests.open_change_request("main", "x", "T", "B").url == url
+
+    sent = next(sent for method, _, sent in fake_glab.calls if method == "POST")
+    assert sent["target_project_id"] == 1
+    assert (sent["source_branch"], sent["target_branch"]) == ("x", "main")
+
+
+def test_the_fork_s_merge_requests_are_told_from_others(
+    merge_requests: gitlab.GitLab, fake_glab: FakeGlab
+) -> None:
+    url = f"https://gitlab.com/{UP}/-/merge_requests"
+    found = [
+        {
+            "iid": 8 + n,
+            "web_url": f"{url}/{8 + n}",
+            "state": "opened",
+            "source_project_id": source,
+            "target_project_id": 1,
+        }
+        for n, source in enumerate((3, 2, 1))
+    ]
+    fake_glab.on("GET", "projects/up%2Fr/merge_requests", returns=found)
+
+    requests = merge_requests.change_requests("x")
+
+    assert [r.number for r in requests if not r.from_fork] == [9]
+    assert merge_requests.source_url(requests[1]) == f"https://gitlab.com/{FORK}"
+
+
+@pytest.mark.parametrize(("level", "may"), [(None, False), (10, False), (20, True)])
+def test_rights_on_gitlab(
+    merge_requests: gitlab.GitLab, fake_glab: FakeGlab, level: int | None, may: bool
+) -> None:
+    access = {"access_level": level} if level else None
+    given = {"permissions": {"project_access": None, "group_access": access}}
+    fake_glab.on("GET", "projects/up%2Fr", returns={"id": 1, **given})
+    request = {"iid": 9, "user": {"can_merge": may}}
+    fake_glab.on("GET", "projects/up%2Fr/merge_requests/9", returns=request)
+
+    assert merge_requests.may_label() is may
+    assert merge_requests.may_merge(9) is may

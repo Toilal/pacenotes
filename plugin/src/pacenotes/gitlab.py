@@ -108,7 +108,11 @@ def _numbers(items: Sequence[Mapping[str, Any]], within: str) -> tuple[int, ...]
     )
 
 
-def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest:
+def change_request_of(
+    item: Mapping[str, Any], number: int = 0, own: int | None = None
+) -> ChangeRequest:
+    """`own`, the project the branches are pushed to when it is not the target."""
+    pushed_to = item.get("target_project_id") if own is None else own
     return ChangeRequest(
         number=int(item.get("iid") or number),
         url=str(item.get("web_url", "")),
@@ -118,7 +122,7 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
         base=str(item.get("target_branch") or ""),
         head=str(item.get("source_branch") or ""),
         head_commit=str(item.get("sha") or ""),
-        from_fork=item.get("source_project_id") != item.get("target_project_id"),
+        from_fork=item.get("source_project_id") != pushed_to,
         body=_text(item.get("description")),
         merge_commit=_merge_commit(item),
     )
@@ -158,7 +162,8 @@ class GitLabAddresses:
 
 
 class GitLab:
-    """The host through `glab api`: `project`, its full path, on `hostname`."""
+    """The host through `glab api`: `project`, its full path, on `hostname`; `fork`,
+    the project the branches are pushed to when it is another."""
 
     name = "GitLab"
     comment_limit = 1_000_000
@@ -166,9 +171,10 @@ class GitLab:
     words = Words("merge request", "MR", "!")
     layout = GITLAB_LAYOUT
 
-    def __init__(self, project: str, hostname: str) -> None:
+    def __init__(self, project: str, hostname: str, fork: str = "") -> None:
         self.project = project
         self.hostname = hostname
+        self.fork = fork
         self.base = f"projects/{quote(project, safe='')}"
 
     def _get(self, path: str = "", **query: Any) -> Any:
@@ -190,6 +196,27 @@ class GitLab:
     @cached_property
     def _project(self) -> Mapping[str, Any]:
         return dict(self._get())
+
+    @cached_property
+    def _source(self) -> int | None:
+        """The fork's id, None out of contribution mode."""
+        return int(self._forked._project["id"]) if self.fork else None
+
+    @property
+    def _forked(self) -> GitLab:
+        return GitLab(self.fork, self.hostname)
+
+    def may_label(self) -> bool:
+        given = self._project.get("permissions") or {}
+        levels = [
+            int((given.get(access) or {}).get("access_level") or 0)
+            for access in ("project_access", "group_access")
+        ]
+        return max(levels) >= REPORTER
+
+    def may_merge(self, number: int) -> bool:
+        user = self._get(f"merge_requests/{number}").get("user") or {}
+        return bool(user.get("can_merge"))
 
     @cached_property
     def _user(self) -> int:
@@ -688,7 +715,8 @@ class GitLab:
             describing=frozenset(
                 name for name in methods if self._description_commits(name)
             ),
-            deletes_merged=bool(item.get("remove_source_branch_after_merge")),
+            deletes_merged=not self.fork
+            and bool(item.get("remove_source_branch_after_merge")),
             preferred="squash" if squash in ("always", "default_on") else base,
         )
 
@@ -697,7 +725,7 @@ class GitLab:
     ) -> list[ChangeRequest]:
         state = None if closed else "opened"
         found = self._pages("merge_requests", source_branch=branch, state=state)
-        return [change_request_of(item) for item in found]
+        return [change_request_of(item, own=self._source) for item in found]
 
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         source = self
@@ -707,12 +735,15 @@ class GitLab:
             if not project:
                 return ""
             source = GitLab(str(project), self.hostname)
+        elif self.fork:
+            source = self._forked
         elif not ssh:
             return home_of(request.url)
         return str(source._project.get("ssh_url_to_repo" if ssh else "web_url") or "")
 
     def change_request(self, number: int) -> ChangeRequest:
-        found = change_request_of(self._get(f"merge_requests/{number}"), number)
+        item = self._get(f"merge_requests/{number}")
+        found = change_request_of(item, number, self._source)
         within = f"{home_of(found.url)}/-/issues/"
         closing = self._pages(f"merge_requests/{number}/closes_issues")
         notes = self._comments(f"merge_requests/{number}", found.url)
@@ -729,7 +760,7 @@ class GitLab:
         )
         merged = []
         for item in found:
-            request = change_request_of(item)
+            request = change_request_of(item, own=self._source)
             if request.merged_at[:10] < since:
                 continue
             within = f"{home_of(request.url)}/-/issues/"
@@ -746,13 +777,17 @@ class GitLab:
     def open_change_request(
         self, base: str, head: str, title: str, body: str
     ) -> ChangeRequest:
-        fields = {
+        fields: dict[str, Any] = {
             "source_branch": head,
             "target_branch": base,
             "title": f"Draft: {title}",
             "description": body,
         }
-        item = self._send("POST", "merge_requests", fields)
+        source = self
+        if self.fork:
+            source = self._forked
+            fields["target_project_id"] = self._project["id"]
+        item = source._send("POST", "merge_requests", fields)
         return ChangeRequest(
             int(item["iid"]),
             str(item["web_url"]),
@@ -790,9 +825,9 @@ class GitLab:
         return ""
 
     def merged_to(self, request: ChangeRequest, address: str) -> bool:
-        return git.hosted_destination(
-            address, request.url, f"/-/merge_requests/{request.number}"
-        )
+        place = f"/-/merge_requests/{request.number}"
+        url = f"{self.source_url(request)}{place}" if self.fork else request.url
+        return git.hosted_destination(address, url, place)
 
     def merge(
         self,

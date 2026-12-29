@@ -5,7 +5,8 @@ pacenotes [--version] COMMAND …
 ```
 
 The commands that reach the host go through `gh` on GitHub and `glab` on GitLab, with
-your login. The host is the one the name of the checkout's remote says (`origin`, else
+your login. The host is the one the name of the checkout's remote says (`upstream` in
+[contribution mode](#contributing-to-another-project), else `origin`, else
 its only remote; over SSH, its name, else the HostName `ssh -G` gives it, whichever the
 CLI is logged in to first, by its login or by a token in the environment for the host
 it names; logged in to neither, an alias, a name without a dot, goes by its HostName), else the [`host` key](configuration.md), else the one whose CLI alone
@@ -333,6 +334,28 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   Without one, no fetch, push or pull is needed.
 - **No comments on issues**: a comment goes on a change request only.
 
+## Contributing to another project
+
+A checkout with a remote named `upstream`, another repository of the same host than
+`origin`, is in contribution mode: `upstream` is the project changes are proposed to,
+`origin` the fork the branches are pushed to. `contribution.enabled: false`
+([configuration](configuration.md#keys)) turns it off, and so does `host: files`.
+
+- Issues, pull requests, settings and checks are upstream's. The host's CLI is given
+  upstream by name, whichever remote it would choose.
+- `start`, `base`, `pr`, `review`, `merge` and `prerelease` take the base branch, and
+  the tags, from upstream. `start` also leaves from the integration branch.
+- `pr` pushes to `origin` and opens the pull request on upstream, from the fork. Only a
+  pull request from that fork is taken for the branch's.
+- `pr` refuses, before it pushes, the integration branch
+  (`contribution.integration`), which gathers every open pull request, and a branch
+  that holds one of its merges: it would propose the others' work with its own.
+- Labels are written only where you may label (triage on GitHub, Reporter on GitLab)
+  and when upstream has them. Otherwise the command says so and does the rest.
+- `merge` stops before changing anything when you may not merge there.
+
+Without an `upstream` remote, none of this applies.
+
 ## Working on issues
 
 ```
@@ -406,7 +429,7 @@ issue has a pull request. `--json` gives it as
 `"next": {"skill": ..., "why": ...}`, `skill` `null` when there is none to run.
 
 ```
-pacenotes branch NUMBER… [--desc WORDS] [--new]
+pacenotes branch NUMBER… [--desc WORDS] [--kind {feature,bug,tech}] [--new]
 ```
 
 The name of the branch and the worktree of an issue, and nothing changed. An issue with
@@ -422,7 +445,15 @@ words, down to the prefix and the number alone. With no open pull request, branc
 named for the issue here or on origin as last fetched, in any kind and as a worktree's
 too, are refused: whether their work goes on is the user's to tell; `--new` names a
 new one when it is over, unless a branch has that name already. An issue with no
-kind label is refused, with the command that gives it one.
+kind label is refused, with the command that gives it one, unless `--kind` tells it.
+
+```
+pacenotes base
+```
+
+Fetches the branch a new one starts from and prints its ref: `origin/main`, or
+`upstream/main` in [contribution mode](#contributing-to-another-project); the local
+branch with no remote.
 
 ```
 pacenotes start NAME [--resume]
@@ -433,7 +464,7 @@ Puts the main checkout on the branch `NAME`, for an issue built without a worktr
 the local one with no remote. `--resume` goes on with a branch of that name, here or on
 origin, whose commits the one here lacks are brought in; two that have diverged are
 refused. It refuses, and changes nothing, in a worktree, on another branch than the
-default one, with issues in files when neither origin nor `base_branch` tells the
+default one (or the integration branch, in contribution mode), with issues in files when neither origin nor `base_branch` tells the
 default one, with anything not committed (an untracked file included, another issue's
 worktree not), or when an ignored file would be written over. A new `NAME` already taken
 is refused too.
@@ -656,7 +687,7 @@ against the default branch, titled as the issue, its description on the
 [pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
 The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
 neither its other names nor its `+`, which forces every push, are followed.
-A pull request from a fork with the same branch name is ignored. If only a fork
+A pull request from another repository than `origin` with the same branch name is ignored. If only a fork
 matches, the command opens a new draft for this repository’s branch.
 A single-branch clone, whose configuration stays as it is, gets a ref for the branch from
 the first push that goes through, and `merge` drops it with the branch. Without that ref,
@@ -1077,11 +1108,11 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
 | `refine` | `show`, `adopt`, `section`, `ac`, `seal`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
-| `autopilot` | `next`, `show`, `branch` | `new`, `refine`, `deliver`, `merge` |
+| `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge` |
 | `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
-| `implement` | `show`, `set`, `branch`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
+| `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
 | `preview` | `show`, `ac` | `review` |
-| `update` | `pr`, `checks`, `config` | `review` |
+| `update` | `base`, `pr`, `checks`, `config` | `review` |
 | `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |

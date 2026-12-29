@@ -31,7 +31,8 @@ it; under `autonomy`, it is kept.
    `pacenotes set <N> --status doing`.
 2. **Worktree**, or this checkout when `pacenotes config implement.worktree` prints
    `false` (the end of this step): `git fetch --prune` (with no remote, nothing is fetched nor pulled,
-   and the local `DEFAULT` takes the place of `origin/DEFAULT`), then `pacenotes branch <N>`, the first issue's
+   and the local `DEFAULT` takes the place of `origin/DEFAULT`; `pacenotes base`
+   printing `upstream/DEFAULT`, that takes its place, on every line below), then `pacenotes branch <N>`, the first issue's
    number for several. When it says the work goes on the branch of the issue's open pull
    request, continue there: in its worktree (`git worktree list`), else `git worktree add .claude/worktrees/NAME NAME`, where an issue started in either assistant goes on in the other; then `git pull --ff-only` when origin
    has it (stop on a refusal: the two have diverged); checked out anywhere else: say so
