@@ -450,13 +450,7 @@ def _move_default(commit: str, host: Host, mode: Contribution, main: Path) -> in
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
-    mode = contribution.at(Path.cwd())
-    if mode is None:
-        raise git.GitError(
-            f"not in contribution mode: this checkout has no `{UPSTREAM}` remote its "
-            f"`{ORIGIN}` is a fork of, or `contribution.enabled` is false; nothing was "
-            f"changed"
-        )
+    mode = contribution.needed(Path.cwd())
     main = git.main_checkout(Path.cwd())
     if args.move_default is not None:
         return _move_default(args.move_default, host, mode, main)

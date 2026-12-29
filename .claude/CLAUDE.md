@@ -6,7 +6,7 @@ Guidance for Claude Code (and humans) working in this repository.
 
 `pacenotes` makes a repository's issues, on GitHub or GitLab, the database of its
 development. It
-ships as a Claude Code plugin named `pacenotes` (eighteen skills, also slash commands
+ships as a Claude Code plugin named `pacenotes` (nineteen skills, also slash commands
 `/pacenotes:…`), as a Codex plugin with the same skills worded for it, and as a Python CLI (PyPI `pacenotes`) the skills run:
 
 - `setup`: set a repository up (labels, issue and pull request templates, open issues
@@ -40,6 +40,8 @@ ships as a Claude Code plugin named `pacenotes` (eighteen skills, also slash com
 - `verify`: prove each acceptance criterion and record it on the issue;
 - `integrate`: on a fork, rebuild the branch that gathers its open pull requests, have
   others' code accepted, resolve the conflicts, test it, replace it;
+- `follow`: on a fork, what waits on the user upstream, a change proposed and a reply
+  drafted for each, posted only once they approved its text;
 - `update`: bring the branch up to date, its conflicts reviewed, its checks green;
 - `merge`: `update` first, the merge gate, the PR description, the merge, the cleanup.
 
@@ -62,7 +64,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
 - `.claude-plugin/marketplace.json` — a single-plugin marketplace: `plugin/` from
   `main`, a `git-subdir` source over HTTPS. `.agents/plugins/marketplace.json` is
   Codex's, `plugin/` by its local path.
-- `skills/` — the eighteen skills, written once: `pacenotes.skill_versions` converts
+- `skills/` — the nineteen skills, written once: `pacenotes.skill_versions` converts
   each into Claude Code's version and Codex's, in `plugin/`. What only one assistant
   reads is between `<!-- assistant:claude|codex -->` tags (`docs/development.md`).
 - `plugin/` — the plugin, the one folder that ships; every path a skill uses stays
@@ -169,6 +171,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `integration.py` — a fork's integration branch: read back from its merges, built
       in a worktree under `.pacenotes/integrate/`, past resolutions replayed, then put in
       the branch's place, here and on origin.
+    - `following.py` — what waits on the user in the discussions they follow upstream,
+      worked out from what the host holds: whose the last word is, the order.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.
     - `inputs.py` — the files a command is given to read: only inside the checkout

@@ -87,6 +87,18 @@ def at(cwd: Path) -> Contribution | None:
     )
 
 
+def needed(cwd: Path) -> Contribution:
+    """What the checkout contributes to, refused out of contribution mode."""
+    mode = at(cwd)
+    if mode is None:
+        raise git.GitError(
+            f"not in contribution mode: this checkout has no `{UPSTREAM}` remote its "
+            f"`{ORIGIN}` is a fork of, or `contribution.enabled` is false; nothing was "
+            f"changed"
+        )
+    return mode
+
+
 def base_remote(cwd: Path) -> str:
     """The remote that has the branches change requests are merged into."""
     return UPSTREAM if at(cwd) else ORIGIN

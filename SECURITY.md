@@ -20,12 +20,13 @@ steps to reproduce it.
 pacenotes runs on your machine, as you, and reaches GitHub only through `gh`, GitLab
 only through `glab`, with your login. Its skills pre-approve the `pacenotes` commands
 that only read (`labels`, `next`, `issues`, `show`, `search`, `template`, `branch`,
-`base`, `config`, `checks`, `prerelease`), those that change one issue as asked (`set`, `check`,
+`base`, `config`, `checks`, `prerelease`, `follow`), those that change one issue as asked (`set`, `check`,
 `section`, `ac`, `seal`, `review`), `decisions`, which lists the decisions or writes one
 in a file of the checkout, and `prototype`, which makes or removes an issue's folder
 `.pacenotes/prototype/<N>/` in the main checkout, whichever worktree it runs from, and
 adds that folder to the repository's `info/exclude` when `.gitignore` lacks it;
-everything else Claude runs meets your permission rules. `prerelease` fetches origin's
+everything else Claude runs meets your permission rules. `reply` posts in public, a text
+the `follow` skill has you approve first, word for word. `prerelease` fetches origin's
 tags and default branch first, and `base` that branch, as `git fetch` does. Whether pre-approved or not, a
 command reads a file it is given only in the checkout or the temporary folder, writes no
 file at a path it is given, and writes to no other repository than the checkout's, but

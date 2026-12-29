@@ -35,11 +35,13 @@ from pacenotes.host import (
     ORGANIZATIONS,
     ChangeRequest,
     Check,
+    Discussion,
     HostError,
     Inheritance,
     InheritedTemplate,
     Organization,
     OutdatedBranch,
+    Remark,
     Settings,
     Words,
 )
@@ -982,6 +984,25 @@ class Files(store.Store):
 
     def checks(self, number: int) -> list[Check] | None:
         return []
+
+    def followed(self, since: str = "") -> list[tuple[int, bool]]:
+        raise HostError(f"{self.name} has no {DISCUSSIONS}")
+
+    def discussion(self, number: int, change_request: bool) -> Discussion:
+        raise HostError(f"{self.name} has no {DISCUSSIONS}")
+
+    def has_reacted(self, remark: Remark) -> bool:
+        return remark.reacted
+
+    def reply(
+        self,
+        number: int,
+        body: str,
+        *,
+        change_request: bool | None = None,
+        thread: str = "",
+    ) -> str:
+        raise HostError(f"{self.name} has no {DISCUSSIONS}")
 
 
 def create(root: Path) -> list[str]:
