@@ -386,7 +386,9 @@ at the next build. Out of contribution mode, the command says so and changes not
   which `info/exclude` keeps out of git, with none of the repository's hooks. No branch
   checked out is touched. On a conflict, the command stops, prints the files and exits
   with 1: resolve them there, `git add` or `git rm` them, then `--continue`. `--skip N`
-  leaves that pull request out, `--abort` drops the build.
+  leaves that pull request out, `--abort` drops the build. There is one build at a time:
+  a finished one, maybe being tested, is replaced only by the answer of `--accept` or once
+  the branch it was to replace has moved, else `--push` or `--abort` comes first.
 - **A conflict resolved once** is not asked again, a file deleted on one side and an edit
   beside the conflict included. All of it is learnt from the merges of the branch as it
   is, so a new clone knows it too, and `git rerere` neither gives nor keeps any of it.
@@ -1233,8 +1235,9 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
 | `refine` | `show`, `adopt`, `section`, `ac`, `seal`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
-| `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge` |
+| `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `integrate` |
 | `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `integrate` |
+| `integrate` | `integrate`, `config` | |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |

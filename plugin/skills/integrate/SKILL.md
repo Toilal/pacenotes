@@ -54,7 +54,8 @@ commit to it, nor change a pull request's branch from here.
    out with `pacenotes integrate --skip N`, or fix what two of them break together by a commit
    on the fork's own branch, and build again. When no test is named, say so.
 5. **Replace**: `pacenotes integrate --push`, only with the tests green, or with none to
-   run. Refused because the branch moved meanwhile: start again from step 1. Never push it
+   run. Refused because the branch moved meanwhile: start again from step 1. A build another
+   session made is not yours to push nor to abort: ask, or leave it and say so. Never push it
    any other way. Stopped before that, `pacenotes integrate --abort` drops the build; the
    branch is as it was.
 

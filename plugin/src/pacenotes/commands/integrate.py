@@ -151,9 +151,9 @@ def _follow_default(fork: Fork, up: str, others: list[str], cwd: Path) -> list[s
 
 
 def _stopped(build: Build, sign: str) -> str:
-    state = build.under_way()
-    if state.status != STOPPED:
-        return "a build was cut short: `pacenotes integrate --abort` drops it"
+    state = build.state
+    if state is None or state.status != STOPPED:
+        return "still running, or cut short: `pacenotes integrate --abort` drops it"
     item = state.current
     name = f"{item.name} ({sign}{item.number})" if item.number else item.name
     lines = [f"stopped at {name}, {state.done} of {len(state.items)} merged"]
@@ -204,7 +204,7 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     sign, into = host.words.sign, mode.integration
     build = Build(main, into, mode.branch, sign)
     ready = build.state
-    if ready and ready.status != BUILT:
+    if build.started and (ready is None or ready.status != BUILT):
         raise git.GitError(f"a build is under way\n{_stopped(build, sign)}")
     given = _accepted(args.accept or [])
     default = host.settings().default_branch
@@ -265,6 +265,12 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
         return 0
     if ready and _same(ready, state):
         print("nothing changed since that build")
+    elif ready and not given and (ready.lease, ready.here) == (lease, here):
+        raise git.GitError(
+            f"a build is finished in {build.tree} and not pushed, maybe one being "
+            f"tested; what it would hold has changed since. `pacenotes integrate "
+            f"--push` puts it in place, `--abort` drops it: build again after"
+        )
     else:
         build.start(state, known)
     return _report(build, mode, sign)
