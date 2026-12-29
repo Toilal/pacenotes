@@ -52,8 +52,9 @@ commit to it, nor change a pull request's branch from here.
    branch cannot be skipped: ask.
 4. **Test**, in that worktree, once built: set it up as the repository's docs say, and run
    the tests its `CLAUDE.md`, `CONTRIBUTING.md` or `README.md` name, never against real
-   data or services. A failure: find the pull request it comes from, then leave it out
-   with `pacenotes integrate --skip N`, or fix what two of them break together by a commit
+   data or services. A failure: find where it comes from. A conflict resolved wrong in this build:
+   `pacenotes integrate --abort`, then build and resolve again. A pull request: leave it
+   out with `pacenotes integrate --skip N`, or fix what two of them break together by a commit
    on the fork's own branch, and build again. When no test is named, say so.
 5. **Replace**: `pacenotes integrate --push`, only with the tests green, or with none to
    run. Refused because the branch moved meanwhile: start again from step 1. Never push it
