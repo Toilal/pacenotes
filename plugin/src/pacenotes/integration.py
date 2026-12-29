@@ -527,13 +527,29 @@ class Build:
         state = self.under_way()
         if state.status != STOPPED:
             raise git.GitError("no merge waits to be resolved")
-        if not state.reason:
+        item = state.current
+        if state.reason or not self._merging(item.commit):
+            self._git("reset", "--quiet", "--hard", state.at)
+        else:
             self._resolved(state)
-            item = state.current
             self._commit(item.title(self.sign, self.into), item.commit)
             state.done += 1
             self._save()
         self._go_on()
+
+    def _merging(self, commit: str) -> bool:
+        """Whether the merge the build stopped at is still there to be committed, or was
+        by hand; False when it was undone."""
+        head, *parents = self._git("rev-list", "--parents", "-n1", "HEAD").split()
+        at = self.under_way().at
+        if head == at:
+            return git.tip("MERGE_HEAD", self.tree) == commit
+        if parents == [at, commit]:
+            return True
+        raise git.GitError(
+            f"{self.tree} holds commits of its own: take them to {self.own}, then "
+            f"`git reset --hard {at}` there"
+        )
 
     def _resolved(self, state: State) -> None:
         unmerged = _unmerged(self._index())
