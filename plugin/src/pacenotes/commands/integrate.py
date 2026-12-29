@@ -251,6 +251,7 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     if _unchanged(lease, state, into, main) and not (
         here not in ("", lease) and build.survey(state, known)[1]
     ):
+        build.untouched()
         build.drop()
         why = integration.move(into, lease, main) if here else ""
         print(f"{into}: nothing changed, nothing to build")

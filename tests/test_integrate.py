@@ -730,14 +730,36 @@ def test_a_checkout_with_changes_pending_is_not_moved(fork: Fork) -> None:
     assert (fork.root / "2.txt").exists()
 
 
-def test_commits_made_in_the_build_are_not_dropped(fork: Fork) -> None:
+@pytest.mark.parametrize("args", [["--push"], ["--skip", "1"], []])
+@pytest.mark.parametrize("kind", ["commit", "staged", "changed", "new"])
+def test_what_is_done_in_a_finished_build_is_not_dropped(
+    fork: Fork, args: list[str], kind: str
+) -> None:
     fork.pull(1)
     assert fork.run() == 0
-    fork.commit(fork.tree, "fix.txt")
+    file = fork.tree / ("new.txt" if kind == "new" else "code.txt")
+    if kind == "commit":
+        fork.commit(fork.tree, "code.txt", "fix\n")
+    file.write_text("fix\n", encoding="utf-8")
+    if kind == "staged":
+        git.run(["add", "code.txt"], fork.tree)
+    if not args:
+        git.run(["push", "--quiet", str(fork.me), "+main:integration"], fork.seed)
 
-    assert fork.run("--push") == 1
-    assert "holds commits made after the build" in fork.told
-    assert fork.there() == ""
+    assert fork.run(*args) == 1
+    assert "holds commits" in fork.told or f"lost: {file.name}" in fork.told
+    assert file.read_text() == "fix\n"
+    assert git.is_ancestor(fork.there() or "HEAD", fork.root)
+
+
+def test_files_the_tests_left_do_not_reach_the_next_merges(fork: Fork) -> None:
+    fork.conflict()
+    fork.resolve(LINES)
+    assert fork.run("--continue") == 0
+    (fork.tree / "report.xml").write_text("x\n", encoding="utf-8")
+    assert fork.run("--skip", "1") == 1
+    (fork.tree / "report.xml").unlink()
+    assert fork.run("--skip", "1") == 0
 
 
 # The fork's default branch
