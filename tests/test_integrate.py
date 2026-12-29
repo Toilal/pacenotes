@@ -3,6 +3,7 @@ fork's checkout, and one contributor's work pushed under upstream's own refs."""
 
 from __future__ import annotations
 
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -289,12 +290,38 @@ def test_someone_else_s_code_goes_in_only_as_accepted(fork: Fork) -> None:
     new = fork.pull(2, "more.txt", mine=False)
     fork.pull(3)
     told = fork.rebuild()
-    assert f"git log -p {old}..{new}" in told
+    assert f"git diff {old} {new}" in told
     assert fork.merges()[1] == "Merge b2 (#2) into integration"
     assert fork.show("more.txt") is None
 
     fork.rebuild("--accept", f"2@{new}")
     assert fork.show("more.txt") == "x\n"
+
+
+def _read(fork: Fork) -> str:
+    """What the command shown to read the code to accept prints."""
+    [asked] = re.findall(r"`git (diff [^`]+)`", fork.told)
+    return git.run(asked.split(), fork.root)
+
+
+@pytest.mark.parametrize("accepted", [False, True])
+def test_the_code_to_read_holds_what_a_merge_adds(fork: Fork, accepted: bool) -> None:
+    old = fork.pull(2, mine=False, base="release")
+    fork.configure("include: [2]")
+    if accepted:
+        fork.rebuild("--accept", f"2@{old}")
+    git.run(["switch", "--quiet", "--detach", "b2"], fork.seed)
+    fork.upstream("later.txt")
+    git.run(["switch", "--quiet", "--detach", "b2"], fork.seed)
+    git.run(["merge", "--quiet", "--no-ff", "--no-commit", "main"], fork.seed)
+    (fork.seed / "hidden.txt").write_text("evil\n", encoding="utf-8")
+    git.run(["add", "hidden.txt"], fork.seed)
+    git.run(["commit", "--quiet", "-m", "merge"], fork.seed)
+    git.run(["branch", "--quiet", "-f", "b2"], fork.seed)
+    git.run(["push", "--quiet", str(fork.up), "b2:refs/pull/2/head"], fork.seed)
+
+    assert fork.run() == 0
+    assert "+evil" in _read(fork)
 
 
 def test_what_was_accepted_stays_after_a_forced_push(fork: Fork) -> None:
