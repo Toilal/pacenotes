@@ -5,7 +5,7 @@ does not take."""
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from functools import cached_property
 from pathlib import Path
@@ -86,7 +86,8 @@ class Upstream:
     def _label_names(self) -> frozenset[str]:
         if not self._there.may_label():
             return frozenset()
-        return frozenset(label.name.lower() for label in self._there.labels())
+        found = self._there.labels()
+        return frozenset(label.name.lower() for label in found)
 
     def _takes(self, name: str) -> bool:
         """Whether upstream is given the label: one it has, which the user may give,
@@ -180,10 +181,18 @@ class Upstream:
         own = note is not None and bool(note.body)
         if not own and self.uses_pacenotes() and self._there.may_push():
             read = self._raw(number)
-            self._there.edit_body(number, body)
-            self._read[number] = replace(read, body=body)
-            if note is not None:
-                self._notes.change_issue(number, "upstream's text", self._take)
+
+            def renew(note: IssueNote) -> None:
+                note.upstream, note.taken = digest(body), now()[:10]
+
+            def write() -> None:
+                self._there.edit_body(number, body)
+                self._read[number] = replace(read, body=body)
+
+            if note is None:
+                write()
+            else:
+                self._notes.change_issue(number, "upstream's text", renew, write)
             return
 
         def change(note: IssueNote) -> None:
@@ -195,19 +204,32 @@ class Upstream:
     def label(
         self, number: int, *, add: Sequence[str] = (), remove: Sequence[str] = ()
     ) -> None:
-        there = {label.name for label in self._raw(number).host_labels}
+        read = self._raw(number)
+        there = {x.name: group_of(current_name(x)) for x in read.host_labels}
+        laid = self._laid(read, self._notes.issue(number))
+        shown = {label.name for label in laid.host_labels}
+        groups = {there.get(name, group_of(name)) for name in (*add, *remove)} - {None}
+        # One the note took the place of would be back, or stay beside the new one.
+        replaced = [
+            name
+            for name, group in there.items()
+            if group in groups and name not in (*shown, *add, *remove)
+        ]
+        remove = [*remove, *replaced]
         given = [name for name in add if name not in there and self._takes(name)]
         taken = [name for name in remove if name in there and self._takes(name)]
-        if given or taken:
-            self._there.label(number, add=given, remove=taken)
-            read = self._raw(number)
-            left = [x for x in read.host_labels if x.name not in taken]
-            labels = (*left, *(Label(name, "", "") for name in given))
-            self._read[number] = replace(read, host_labels=labels)
         kept = [name for name in add if name not in there and name not in given]
         hidden = [name for name in remove if name in there and name not in taken]
+
+        def write() -> None:
+            self._there.label(number, add=given, remove=taken)
+            left = [label for label in read.host_labels if label.name not in taken]
+            labels = (*left, *(Label(name, "", "") for name in given))
+            self._read[number] = replace(read, host_labels=labels)
+
         told = [*(f"+{name}" for name in add), *(f"-{name}" for name in remove)]
-        self._note_labels(number, kept, hidden, told)
+        upstream = write if given or taken else None
+        self._note_labels(number, kept, hidden, told, upstream)
 
     def _note_labels(
         self,
@@ -215,6 +237,7 @@ class Upstream:
         add: Sequence[str],
         hide: Sequence[str],
         told: Sequence[str],
+        upstream: Callable[[], None] | None = None,
     ) -> None:
         """Keeps in the issue's note the labels to `add` to upstream's and those of its
         own to `hide`, `told` being the whole change asked: a label of it that upstream
@@ -230,7 +253,7 @@ class Upstream:
                 self._take(note)
 
         subject = " ".join(told or [f"+{name}" for name in add])
-        self._notes.change_issue(number, f"labels {subject}", change)
+        self._notes.change_issue(number, f"labels {subject}", change, upstream)
 
     def wait_on(
         self, number: int, *, add: Sequence[int] = (), remove: Sequence[int] = ()
@@ -247,9 +270,15 @@ class Upstream:
             and self.uses_pacenotes()
             and self._there.may_label()
         )
+        upstream = None
         if writes and (given or taken):
-            self._there.wait_on(number, add=given, remove=taken)
-            given, taken = [], []
+            sent: dict[str, Sequence[int]] = {"add": given, "remove": taken}
+
+            def write() -> None:
+                self._there.wait_on(number, **sent)
+                self._read.pop(number)
+
+            upstream, given, taken = write, [], []
         changed = {*add, *remove}
 
         def change(note: IssueNote) -> None:
@@ -260,7 +289,7 @@ class Upstream:
                 self._take(note)
 
         told = " ".join([*(f"+{n}" for n in add), *(f"-{n}" for n in remove)])
-        self._notes.change_issue(number, f"waits on {told}", change)
+        self._notes.change_issue(number, f"waits on {told}", change, upstream)
 
     # change requests
 
@@ -302,15 +331,20 @@ class Upstream:
         shown: str | None = _shown(body)
         if _shown(body).strip() == self._there.change_request(number).body.strip():
             shown = None
-        if title is not None or shown is not None:
-            self._there.edit_change_request(number, title=title, body=shown)
-        self._note_written(number, body)
 
-    def _note_written(self, number: int, body: str) -> None:
+        def write() -> None:
+            if title is not None or shown is not None:
+                self._there.edit_change_request(number, title=title, body=shown)
+
+        self._note_written(number, body, write)
+
+    def _note_written(
+        self, number: int, body: str, upstream: Callable[[], None] | None = None
+    ) -> None:
         def change(note: PullNote) -> None:
             note.written = written_at(body) or note.written
 
-        self._notes.change_pull(number, "description", change)
+        self._notes.change_pull(number, "description", change, upstream)
 
     def comment(self, number: int, body: str) -> str:
         if self.uses_pacenotes():
