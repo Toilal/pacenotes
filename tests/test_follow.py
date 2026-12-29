@@ -196,6 +196,11 @@ def commit(when: str, author: str = "me", committer: str = "me") -> dict[str, An
     return {"nodes": [{"commit": {"committedDate": when, **people}}]}
 
 
+def forced(who: str, when: str) -> dict[str, Any]:
+    nodes = [{"createdAt": when, "actor": {"login": who}}]
+    return {"timelineItems": {"nodes": nodes}}
+
+
 @pytest.fixture
 def there(fork: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch) -> There:
     found = There(fake_gh)
@@ -282,18 +287,14 @@ def test_a_push_answers_a_review_not_a_thread_nor_a_comment(
         ({"commits": commit(at(10), "ann", "me")}, True),
         ({"commits": commit(at(10), "", "")}, True),
         ({"commits": commit(at(10), "", "web-flow")}, False),
+        ({"commits": commit(at(10), "me", "web-flow")}, True),
+        ({"commits": commit(at(10), "me", "")}, True),
+        ({"commits": commit(at(10), "me", "ann")}, False),
+        ({"commits": commit(at(10), "ann", "")}, False),
+        ({"commits": commit(at(10), "me", "web-flow"), **forced("ann", at(11))}, False),
+        ({"commits": commit(at(12), "me", "me"), **forced("ann", at(11))}, True),
         ({"viewerDidAuthor": False, "commits": commit(at(10))}, False),
-        *(
-            (
-                {
-                    "timelineItems": {
-                        "nodes": [{"createdAt": at(10), "actor": {"login": who}}]
-                    }
-                },
-                who == "me",
-            )
-            for who in ("me", "ann")
-        ),
+        *((forced(who, at(10)), who == "me") for who in ("me", "ann")),
     ],
 )
 def test_the_push_that_answers_is_the_users_after_the_review_on_their_own(
