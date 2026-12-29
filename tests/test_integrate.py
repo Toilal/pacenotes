@@ -1040,7 +1040,6 @@ def test_a_pull_request_merged_in_gives_no_configuration(fork: Fork, own: bool) 
         git.run(["switch", "--quiet", "main"], fork.root)
     fork.pull(1, ".pacenotes/other.yaml")
     theirs = fork.pull(2, ".pacenotes/config.yaml", "next: {limit: 3}\n", mine=False)
-    (fork.root.parent / "home").mkdir(exist_ok=True)
     personal = Path.home() / ".pacenotes" / "config.yaml"
     personal.parent.mkdir(parents=True)
     personal.write_text("contribution: {include: [2]}\n", encoding="utf-8")
