@@ -283,6 +283,13 @@ def pull(cwd: Path) -> None:
     run(["merge", "--quiet", "--ff-only", "--no-overwrite-ignore", "FETCH_HEAD"], cwd)
 
 
+def follow_upstream(base: str, cwd: Path) -> None:
+    """Fast-forwards the branch checked out to `base` as `upstream` gives it: in
+    contribution mode, the one it follows is the fork's, which the merge left as is."""
+    ahead = ["merge", "--quiet", "--ff-only", "--no-overwrite-ignore"]
+    run([*ahead, upstream(base, cwd)], cwd)
+
+
 def default_branch(cwd: Path) -> str:
     """The branch the checkout plays as the default one: a bare clone's `HEAD` branch,
     else the main checkout's, wherever `cwd` is."""
