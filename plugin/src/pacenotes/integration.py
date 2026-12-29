@@ -1053,5 +1053,5 @@ def were_at(own: str, base: str, cwd: Path) -> list[str]:
 def beyond(commit: str, others: Sequence[str], cwd: Path) -> list[str]:
     """The commits it holds and none of the others does, merges aside, the newest
     first, one line each."""
-    log = ["log", "--no-show-signature", "--no-merges", "--format=%h %s", commit]
-    return git.run([*log, "--not", *others], cwd).split("\n")[:-1]
+    log = ["log", "-z", "--no-show-signature", "--no-merges", "--format=%h %s"]
+    return git.run([*log, commit, "--not", *others], cwd).split("\0")[:-1]

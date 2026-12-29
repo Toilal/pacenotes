@@ -971,10 +971,11 @@ def commits(start: str | None, end: str, cwd: Path) -> list[tuple[str, str]]:
     """The commits `end` holds and `start` does not, every one for None, the newest
     first: each sha with its subject."""
     reach = f"{start}..{end}" if start else end
-    listed = run(["log", "--no-show-signature", "--format=%H%x09%s", reach], cwd)
+    log = ["log", "-z", "--no-show-signature", "--format=%H%x09%s"]
+    listed = run([*log, reach], cwd)
     return [
         (sha, told)
-        for line in filter(None, listed.split("\n"))
+        for line in listed.split("\0")[:-1]
         for sha, _, told in [line.partition("\t")]
     ]
 
