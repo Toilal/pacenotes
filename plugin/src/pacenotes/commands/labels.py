@@ -133,7 +133,13 @@ def step(host: Host, apply: bool, brief: bool = False) -> int:
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
-    if step(host, apply=False):
+    pending = step(host, apply=False)
+    if host.fork:
+        print(
+            "contribution mode: upstream's labels stay its own, those it does not take "
+            "from you are kept in the fork's notes."
+        )
+    elif pending:
         repo = f" --repo {args.repo}" if args.repo else ""
         print(
             f"`pacenotes setup --apply{repo}` creates or renames (+) and updates (~) "

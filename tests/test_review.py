@@ -1037,6 +1037,7 @@ def _world(
     body: str = "",
     target: str = "develop",
     tip: str = HEAD,
+    state: str = "OPEN",
 ) -> None:
     behind(fake_gh, 0)
     fake_gh.on(
@@ -1057,14 +1058,14 @@ def _world(
             "number": 9,
             "baseRefName": target,
             "url": f"{REPO}/pull/9",
-            "state": "OPEN",
-            "mergedAt": None,
+            "state": state,
+            "mergedAt": "2026-12-10T10:00:00Z" if state == "MERGED" else None,
             "headRefName": "trips",
             "headRefOid": tip,
             "comments": list(comments),
         },
     )
-    listed = {"number": 9, "state": "OPEN", "isCrossRepository": False}
+    listed = {"number": 9, "state": state, "isCrossRepository": False}
     fake_gh.on("pr", "list", returns=[listed])
     fake_gh.on("pr", "comment", returns=f"{REPO}/pull/9#issuecomment-1\n")
     fake_gh.on("api", returns={"default_branch": "develop"})
@@ -1596,6 +1597,145 @@ def test_a_clean_review_is_told_without_git(
     assert "next: none, the review is clean\n" in capsys.readouterr().out
 
 
+def _clean_at(commit: str, base: str = BASE, passes: int = 1) -> Review:
+    review = _reviewed(*([] for _ in range(passes)))
+    review.passes[-1].head, review.passes[-1].base = commit, base
+    return review
+
+
+def _ahead_of(fake_git: FakeGit, commit: str) -> None:
+    fake_git.on("merge-base", "--is-ancestor", commit, "HEAD")
+    fake_git.on("merge-base", "--is-ancestor", "HEAD", commit, fails="ahead")
+
+
+@pytest.mark.parametrize(
+    ("base", "start"), [(BASE, FIX), ("e" * 40, BASE)], ids=["same-base", "rebased"]
+)
+def test_the_commits_made_since_a_clean_review_are_given_their_pass(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    base: str,
+    start: str,
+) -> None:
+    _world(fake_gh, fake_git, _comment(_clean_at(FIX, base)))
+    _ahead_of(fake_git, FIX)
+    native = tmp_path / "native.json"
+    native.write_text("[]")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert (
+        "next: none, the review is clean at `ccccccc`. Commits were made since" in out
+    )
+    assert f'`code-review` skill, args "medium {start}...{HEAD}"\n' in out
+    assert f"`pacenotes review 7 brief FILE --commit {start}...{HEAD}`" in out
+    assert "the user's call" not in out
+
+    span = f"{start}...{HEAD}"
+    assert main(["review", "7", "brief", str(native), "--commit", span]) == 0
+    opened = of_comment(fake_gh.body_files[0]).opened
+    assert opened is not None
+    assert (opened.start, opened.head) == (start, HEAD)
+
+
+def test_past_the_last_pass_the_commits_since_a_clean_review_are_the_users_call(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _world(fake_gh, fake_git, _comment(_clean_at(FIX, passes=MAX_PASSES)))
+    _ahead_of(fake_git, FIX)
+    native = tmp_path / "native.json"
+    native.write_text("[]")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "one more pass, the user's call after 5 passes:\n" in out
+    span = f"{FIX}...{HEAD}"
+    assert f"`pacenotes review 7 brief FILE --commit {span} --extra`" in out
+
+    cmd = ["review", "7", "brief", str(native), "--commit", span]
+    assert main(cmd) == 1
+    assert main([*cmd, "--extra"]) == 0
+
+
+@pytest.mark.parametrize("case", ["reviewed", "elsewhere", "fork", "stale", "merged"])
+def test_a_clean_review_with_no_commit_to_review_here_gives_no_pass(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    case: str,
+) -> None:
+    last = HEAD if case == "reviewed" else FIX
+    tip = NEXT if case == "fork" else HEAD
+    state = "MERGED" if case == "merged" else "OPEN"
+    _world(fake_gh, fake_git, _comment(_clean_at(last)), tip=tip, state=state)
+    _ahead_of(fake_git, FIX)
+    if case == "elsewhere":
+        fake_git.on("branch", "--show-current", returns="develop\n")
+    if case == "fork":
+        fake_git.on("merge-base", "--is-ancestor", NEXT, "HEAD", fails="unrelated")
+    if case == "stale":
+        fake_git.on("merge-base", "--is-ancestor", "HEAD", FIX)
+
+    assert main(["review", "7"]) == 0
+    assert capsys.readouterr().out.endswith("next: none, the review is clean\n")
+
+
+@pytest.mark.parametrize("updated", [False, True])
+def test_a_commit_reviewed_that_is_not_here_tells_a_checkout_left_behind(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    updated: bool,
+) -> None:
+    tip = HEAD if updated else NEXT
+    _world(fake_gh, fake_git, _comment(_clean_at(FIX)), tip=tip)
+    config = ("config", "--default", "", "--get")
+    fake_git.on(*config, "branch.trips.remote", returns="origin")
+    fake_git.on("remote", "get-url", "origin", returns=f"{REPO}.git\n")
+    fake_git.on(
+        *("config", "--null", "--get-all", "branch.trips.merge"),
+        returns="refs/heads/trips\0",
+    )
+    fake_git.on("rev-parse", "--verify", "--quiet", f"{FIX}^{{commit}}", fails="none")
+    fake_git.on("merge-base", "--is-ancestor", fails="not a valid commit name")
+    fake_git.on("merge-base", "--is-ancestor", HEAD, "HEAD")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert ("Commits were made since" in out) == updated
+    assert out.endswith("next: none, the review is clean\n") != updated
+
+
+def test_the_pass_after_a_clean_review_waits_for_the_changes_to_be_committed(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, _comment(_clean_at(FIX)))
+    _ahead_of(fake_git, FIX)
+    fake_git.on("status", returns=" M src/a.py\n")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "the review is clean at `ccccccc`" in out
+    assert "one more pass: commit the changes of the checkout first" in out
+
+
+def test_the_pass_after_a_clean_review_says_what_keeps_it_from_being_told(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, _comment(_clean_at(FIX)))
+    _ahead_of(fake_git, FIX)
+    fake_git.on("fetch", fails="Permission denied (publickey).")
+
+    assert main(["review", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "one more pass: `pacenotes review 7` gives it once this is solved" in out
+
+
 def test_a_pass_starts_over_with_a_native_review_of_the_new_commit(
     fake_gh: FakeGh,
     fake_git: FakeGit,
@@ -1737,7 +1877,7 @@ def test_a_checkout_without_the_change_has_nothing_to_review(
 
     assert main(["review", "7"]) == 0
     out = capsys.readouterr().out
-    assert "at most: run it in the worktree of the issue's branch" in out
+    assert "at most: run it in the checkout on the issue's branch" in out
     assert "code-review" not in out
     for action in (["brief", str(report), *AT], ["pass", str(report)]):
         assert main(["review", "7", *action]) == 1
@@ -1860,7 +2000,7 @@ def test_merge_with_an_open_nonblocking_finding(
 ) -> None:
     from .test_flow import ACCEPTED, _merge_world
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     review = _reviewed([BUG, other] if fixed else [other])
     if fixed:
         review.fix("F1", FIX, test="t::a")
@@ -1902,7 +2042,7 @@ def test_merge_waits_for_a_clean_review(
 ) -> None:
     from .test_flow import ACCEPTED, _merge_world
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     review = _reviewed([BUG])
     fake_gh.on(
         "issue", "view", returns={"body": ACCEPTED, "comments": [_comment(review)]}
@@ -1914,6 +2054,8 @@ def test_merge_waits_for_a_clean_review(
 
     fake_gh.on("pr", "merge", fails="stop here")
     assert main(["merge", "7", "--force", "--repo", "o/r"]) == 1
+    said = "#7 review: In progress, pass 1: F1 to settle. (forced)\n"
+    assert said in capsys.readouterr().out
     assert any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
 
 
@@ -1922,7 +2064,7 @@ def test_merge_waits_for_a_pass_on_a_reopened_minor_fix(
 ) -> None:
     from .test_flow import ACCEPTED, _merge_world
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     fake_gh.on(
         "issue",
         "view",
@@ -1940,7 +2082,7 @@ def test_merge_says_how_the_review_ended(
 ) -> None:
     from .test_flow import ACCEPTED, _merge_world
 
-    _merge_world(fake_gh, fake_git)
+    _merge_world(fake_gh, fake_git, reviewed=False)
     fake_gh.on(
         "issue",
         "view",
@@ -1950,6 +2092,23 @@ def test_merge_says_how_the_review_ended(
 
     assert main(["merge", "7", "--repo", "o/r"]) == 1
     assert "#7 review: Clean at `aaaaaaa` after 1 pass" in capsys.readouterr().out
+
+
+def test_merge_takes_a_review_clean_at_an_older_commit(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from .test_flow import ACCEPTED, _merge_world
+
+    _merge_world(fake_gh, fake_git, reviewed=False)
+    fake_git.on("rev-parse", "HEAD", returns=f"{HEAD}\n")
+    _ahead_of(fake_git, FIX)
+    comments = [_comment(_clean_at(FIX))]
+    fake_gh.on("issue", "view", returns={"body": ACCEPTED, "comments": comments})
+    fake_gh.on("pr", "merge", fails="stop here")
+
+    assert main(["merge", "7", "--repo", "o/r"]) == 1
+    assert "#7 review: Clean at `ccccccc` after 1 pass" in capsys.readouterr().out
+    assert any(call[:2] == ["pr", "merge"] for call in fake_gh.calls)
 
 
 # the configuration
@@ -2329,6 +2488,23 @@ def test_the_brief_names_the_decisions_in_force_on_the_files_changed(
             "its name. **Why**: a repository renames none." in out
         )
         assert "with no decision of the branch that replaces it, is a finding" in out
+
+
+def test_the_brief_names_no_decision_once_they_are_turned_off(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    _decided(tmp_path)
+    (tmp_path / ".pacenotes" / "config.yaml").write_text("decisions: false\n")
+    changed = "src/labels/find.py\0docs/cli.md\0"
+    fake_git.on("diff", "--name-only", "--no-renames", "-z", returns=changed)
+    fake_git.on("show", fails="fatal: path does not exist")
+
+    out, _ = _briefed(fake_gh, fake_git, capsys, tmp_path)
+
+    assert "decision" not in out.lower()
 
 
 def test_the_review_names_the_native_review_after_no_assistant() -> None:

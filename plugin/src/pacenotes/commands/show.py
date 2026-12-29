@@ -4,14 +4,15 @@ import argparse
 import json
 from typing import Any
 
-from pacenotes import acceptance, comments, review_place, templates
+from pacenotes import acceptance, comments, notes, review_place, templates
 from pacenotes.commands.next import Holding
-from pacenotes.commands.set import _group
-from pacenotes.host import CHANGE_REQUESTS, Host, HostError
+from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
+from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError
 from pacenotes.issues import Issue
 from pacenotes.links import unlinked
-from pacenotes.review import CLEAN, Review, ReviewError, verdict
+from pacenotes.review import CLEAN, OFF, Review, ReviewError, verdict
 from pacenotes.review_comment import MARKER, STATE
+from pacenotes.schema import group_of
 from pacenotes.sections import (
     READINESS,
     Section,
@@ -60,21 +61,42 @@ def _comments(item: Issue) -> list[dict[str, Any]]:
 
 def _reviewed(
     item: Issue, host: Host, repo: str | None
-) -> tuple[str, str, Review | None]:
-    """The link of the issue's pull request, where its review stands and the review,
-    or why it cannot be read and no review: the issue is shown all the same."""
-    url = ""
+) -> tuple[ChangeRequest | None, str, Review | None]:
+    """The issue's pull request, where its review stands and the review, or why it
+    cannot be read and no review: the issue is shown all the same."""
+    pr = None
     if CHANGE_REQUESTS in host.lacks:
-        return "", "", Review()
+        return None, "", Review()
     try:
         pr = review_place.pull_request(item.number, item, host)
-        url = pr.url if pr else ""
         review = review_place.load(item, pr, repo)
     except (HostError, ReviewError) as error:
-        return url, f"cannot be read, {error}", None
-    if not (pr or review.passes or review.opened):
-        return "", "", review
-    return url, verdict(review).replace("**", ""), review
+        off = Review(mode=str(for_checkout(repo).get(REVIEW_MODE)))
+        if isinstance(error, ReviewError) and off.mode == NONE:
+            return pr, verdict(off).replace("**", ""), off
+        return pr, f"cannot be read, {error}", None
+    if not (pr or review.passes or review.opened or review.mode == NONE):
+        return None, "", review
+    return pr, verdict(review).replace("**", ""), review
+
+
+CRITERIA_IN = {
+    "upstream": "in upstream's issue, where its maintainers read them",
+    "note": "in the fork's note",
+}
+
+
+def _noted(issue: Issue) -> dict[str, Any]:
+    """Where the fork keeps what upstream does not of the issue, in contribution mode,
+    and since when upstream's text is no longer the one it is about."""
+    if issue.note is None:
+        return {}
+    changed = issue.note.taken if issue.note.outdated else ""
+    return {
+        "note": issue.note.address,
+        "upstream_changed_since": changed,
+        "criteria_in": issue.note.criteria,
+    }
 
 
 def _next(
@@ -84,8 +106,14 @@ def _next(
     held: str,
     waits: tuple[str, ...] = (),
     accepting: bool = True,
+    *,
+    accepted: str = "accepted",
+    built: bool = False,
 ) -> dict[str, str | None]:
-    """The skill to run now, from the first case that holds, and why."""
+    """The skill to run now, from the first case that holds, and why. `accepted`: what
+    the merge says of the criteria once they hold nothing. `built`: whether the issue
+    has its change request, the user's own in contribution mode, all that tells of its
+    work with the review turned off."""
     if state == "closed":
         return {"skill": None, "why": "nothing, the issue is closed"}
     if waits:
@@ -104,9 +132,12 @@ def _next(
         return {"skill": "implement", "why": "ready to build"}
     if review is None:
         return {"skill": None, "why": "cannot tell, the review cannot be read"}
-    if not (review.passes or review.opened):
+    off = review.next_step() == OFF
+    if off and not built:
+        return {"skill": "implement", "why": "not built yet"}
+    if not (off or review.passes or review.opened):
         return {"skill": "implement", "why": "not reviewed yet"}
-    if review.next_step() != CLEAN:
+    if not off and review.next_step() != CLEAN:
         left = review.open()
         if left and not any(f.blocks for f in left):
             why = f"{', '.join(f.id for f in left)} to settle"
@@ -115,7 +146,8 @@ def _next(
         return {"skill": "review", "why": why}
     if held:
         return {"skill": "verify", "why": held}
-    return {"skill": "merge", "why": "reviewed clean and accepted"}
+    reviewed = f"review {TURNED_OFF}" if off else "reviewed clean"
+    return {"skill": "merge", "why": f"{reviewed} and {accepted}"}
 
 
 def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
@@ -128,6 +160,10 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
     boxes = checks(body)
     present, criteria, malformed = acceptance.of_issue(body)
     seal = acceptance.seal_of(body)
+    accepting = bool(for_checkout(repo).get(acceptance.ACCEPTANCE))
+    stand = acceptance.summary(criteria) if criteria else ""
+    if not accepting:
+        stand = f"acceptance {TURNED_OFF}{f' ({stand})' if stand else ''}"
     pr, reviewed, review = _reviewed(issue, host, repo)
     state = issue.state
     doing = state != "closed" and issue.status == "doing"
@@ -137,21 +173,23 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
         "title": issue.title,
         "state": state,
         "url": issue.url,
+        **({"fork": host.fork} if host.fork else {}),
+        **_noted(issue),
         "kind": issue.kind,
         "priority": issue.priority,
         "size": issue.size,
         "status": issue.status,
         "waits_on": list(issue.waits_on),
-        "labels": [label for label in issue.labels if _group(label) is None],
+        "labels": [label for label in issue.labels if group_of(label) is None],
         "template": bool(sections),
         "language": templates.said(body) if sections else "",
-        "acceptance": acceptance.summary(criteria) if criteria else "",
+        "acceptance": stand,
         "seal": (
             acceptance.sealed_state(issue.number, seal, criteria)
-            if seal is not None
+            if seal is not None and accepting
             else ""
         ),
-        "pull_request": pr,
+        "pull_request": pr.url if pr else "",
         "review": reviewed,
         "held_by": hold.as_json() if hold else None,
         "readiness": {
@@ -174,9 +212,13 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
             state,
             issue.status,
             review,
-            acceptance.blocking(present, criteria, malformed, seal),
+            acceptance.blocking(present, criteria, malformed, seal)
+            if accepting
+            else "",
             issue.waits_on,
-            present,
+            present or not accepting,
+            accepted="accepted" if accepting else f"acceptance {TURNED_OFF}",
+            built=pr is not None and not (host.fork and pr.from_fork),
         ),
     }
 
@@ -194,6 +236,19 @@ def _text(found: dict[str, Any]) -> str:
         found["url"],
         " · ".join(fact for fact in facts if fact),
     ]
+    if found.get("fork"):
+        lines.append(
+            f"contribution mode: upstream's issue, the fork is {found['fork']}"
+        )
+    if found.get("note"):
+        lines.append(f"note: {found['note']}, on the fork's {notes.BRANCH} branch")
+    if found.get("criteria_in") in CRITERIA_IN:
+        lines.append(f"criteria: {CRITERIA_IN[found['criteria_in']]}")
+    if found.get("upstream_changed_since"):
+        lines.append(
+            f"upstream's text changed since the note was taken, "
+            f"{found['upstream_changed_since']}: read it at {found['url']}"
+        )
     if found["waits_on"]:
         lines.append(f"waits on {', '.join(found['waits_on'])}")
     if found["language"]:

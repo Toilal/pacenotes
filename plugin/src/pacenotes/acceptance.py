@@ -26,9 +26,9 @@ from dataclasses import dataclass, field, replace
 
 from pacenotes import markdown, proof
 from pacenotes.sections import find, parse, without_hints
+from pacenotes.templates import ACCEPTANCE as ACCEPTANCE
 from pacenotes.templates import with_section
 
-ACCEPTANCE = "acceptance"
 PENDING, VERIFIED, DEFERRED = "pending", "verified", "deferred"
 NOTES = {VERIFIED: "proof", DEFERRED: "after deployment"}
 ITEM = re.compile(

@@ -10,7 +10,10 @@ from typing import Any
 import pytest
 
 from pacenotes import config, gh, git, github, gitlab, glab, hosts
+from pacenotes.github import GitHubAddresses
 from pacenotes.host import Inheritance
+from pacenotes.review import Review
+from pacenotes.review_comment import render
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +30,8 @@ def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     monkeypatch.setattr(config, "_loaded", {})
+    monkeypatch.setattr(config, "_contributing", {})
+    monkeypatch.setattr(gh, "hostname", "")
 
 
 @pytest.fixture(autouse=True)
@@ -74,7 +79,8 @@ Answer = Callable[[list[str]], Any]
 
 @dataclass
 class FakeGh:
-    """Answers `gh` calls by their leading arguments, and records them."""
+    """Answers `gh` calls by their leading arguments, and records them. The repository
+    has no configuration on the host unless one is given."""
 
     answers: dict[tuple[str, ...], Any] = field(default_factory=dict)
     calls: list[list[str]] = field(default_factory=list)
@@ -96,6 +102,9 @@ class FakeGh:
         for arg in args:
             if arg.startswith("body=@"):
                 self.body_files.append(Path(arg[6:]).read_text(encoding="utf-8"))
+        if args[0] == "api" and "/contents/.pacenotes/config.yaml?" in args[1]:
+            if ("api", args[1]) not in self.answers:
+                raise gh.GhError("gh: Not Found (HTTP 404)")
         listed = self.answers.get(("issue", "list"))
         if isinstance(listed, list):
             if (
@@ -158,6 +167,14 @@ def fake_gh(monkeypatch: pytest.MonkeyPatch) -> FakeGh:
     return fake
 
 
+def on_base(
+    fake: FakeGh, text: str = "", base: str = "develop", fails: str | None = None
+) -> None:
+    """The repository's configuration, as that branch of o/r has it on GitHub."""
+    path = f"repos/o/r/contents/.pacenotes/config.yaml?ref={base}"
+    fake.on("api", path, returns=text, fails=fails)
+
+
 @dataclass
 class FakeGit:
     """Answers `git` calls by their leading arguments, and records them."""
@@ -212,6 +229,10 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     fake.on("config", "--default", "", "--get")
     fake.on("config", "--null", "--get-all")
     fake.on("remote", returns="origin\n")
+    fake.on(
+        *("config", "--get-all", "remote.origin.fetch"),
+        returns="+refs/heads/*:refs/remotes/origin/*\n",
+    )
     fake.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
     fake.on("remote", "get-url", "origin", returns="git@github.com:o/r.git\n")
     fake.on(
@@ -221,6 +242,10 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
         "refs/remotes/origin/develop^{commit}",
         returns="f" * 40,
     )
+    fake.on("rev-parse", "--git-dir", returns="/repo/.git/worktrees/trips\n")
+    fake.on("rev-parse", "--git-common-dir", returns="/repo/.git\n")
+    fake.on("--git-dir=/repo/.git")
+    fake.on("--git-dir=/repo/.git", "rev-parse", returns="/repo/.git\n")
     monkeypatch.setattr(git, "run", fake.run)
     gitignore_as_committed(monkeypatch)
     return fake
@@ -229,7 +254,8 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
 @dataclass
 class FakeGlab:
     """Answers `glab api` calls by their method and the leading part of their
-    endpoint, and records them with the fields they send."""
+    endpoint, and records them with the fields they send. The project has no
+    configuration on the host unless one is given."""
 
     answers: dict[tuple[str, str], Any] = field(default_factory=dict)
     calls: list[tuple[str, str, Any]] = field(default_factory=list)
@@ -256,6 +282,8 @@ class FakeGlab:
             for m, p in self.answers
             if m == method and (path == p or path.startswith((f"{p}/", f"{p}?")))
         ]
+        if not known and "/files/.pacenotes%2Fconfig.yaml/raw?" in path:
+            raise glab.GlabError("glab: 404 File Not Found (HTTP 404)")
         if not known:
             raise AssertionError(f"unexpected glab call: {method} {path}")
         answer = self.answers[max(known, key=lambda key: len(key[1]))]
@@ -271,6 +299,18 @@ def fake_glab(monkeypatch: pytest.MonkeyPatch) -> FakeGlab:
     fake = FakeGlab()
     monkeypatch.setattr(glab, "run", fake.run)
     return fake
+
+
+def clean_review(*, mine: bool = True) -> dict[str, Any]:
+    """The comment of a pull request whose review, the user's own or not, has one pass
+    that found nothing."""
+    review = Review()
+    review.record("a" * 40, "b" * 40, "2026-12-10 10:00", [])
+    return {
+        "body": render(review, GitHubAddresses("https://github.com/o/r")),
+        "url": "https://github.com/o/r/pull/9#issuecomment-1",
+        "viewerDidAuthor": mine,
+    }
 
 
 def issue(

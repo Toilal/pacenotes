@@ -23,11 +23,16 @@ personal data, credentials or internal names.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-Run in the worktree of the issue's branch.
+Run in the checkout on the issue's branch: its worktree, or this one.
 
 1. **Up to date**: the `pacenotes:update` skill <!-- assistant:claude -->(`Skill` tool)<!-- /assistant:claude --><!-- assistant:codex -->(its `SKILL.md` in `<plugin>/codex-skills/update/`)<!-- /assistant:codex -->, with args `<N>`, plus
    `autonomy` when given, brings the branch up to date, reviews what its conflicts
-   changed, pushes it and waits for its checks to be green.
+   changed, pushes it and waits for its checks to be green. `pacenotes config
+   merge.up_to_date` printing `false`: only its push and its checks, the branch being
+   brought up to date once `pacenotes merge <N>` names that skill, not before. Its
+   watch of the checks failing with no check on the last commit yet, as on a branch that
+   conflicts, whose checks a host may not run: that skill whole, once. A repository or a
+   host that runs no checks passes that watch: on to step 2.
 2. **Description**: `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
    the sections they make wrong or incomplete, and only those:
    `pacenotes pr <N> --fill ID=FILE` (`--body FILE` when it has no section). A behaviour, a
@@ -39,12 +44,24 @@ Run in the worktree of the issue's branch.
    - It refuses while a criterion of an issue the PR closes is pending, or changed
      since the criteria were sealed (the `pacenotes:verify` skill, on each issue it
      names), or the
-     review is not clean (the `pacenotes:review` skill). `--force` is the user's call,
-     never yours.
-   - It refuses a branch behind its base, as when another merge landed meanwhile: back
-     to step 1, once. Refused again: stop, and say the base keeps moving.
+     review is not clean or has no pass (the `pacenotes:review` skill). It reads only the
+     review of the user running it: told that someone else's is not read, stop and say
+     so, its author can merge, or the user has it reviewed here. `--force` is the user's
+     call, never yours. It alone tells which gates the branch the PR targets has turned
+     off, whatever this one says: report that one as turned off, never as passed.
+   - It refuses a branch behind its base, as when another merge landed meanwhile, or
+     names the `pacenotes:update` skill for one the host cannot merge as it is, such as
+     a conflict: back to step 1, that skill whole whatever the key says, once. Refused
+     again: stop, and give the reason it says: the base keeps moving only when the
+     branch lacks commits of it again.
    - A rule of the repository holds the PR: stop, and say which.
-4. **Clean up**: `pacenotes config merge.worktree` says what becomes of the worktree:
+   - From a fork, it says when the PR is upstream's to merge: stop, `pacenotes pr <N>
+     --ready` marks it ready for them once the gates are passed. One that upstream has
+     merged is only cleaned up.
+4. **Clean up**: built in the main checkout, without a worktree, the merge took it
+   back to the default branch and deleted the issue's: `merge.worktree` has no effect,
+   and nothing is left to do but report what it says it left, with what to run. In a
+   worktree, `pacenotes config merge.worktree` says what becomes of the worktree:
    `ask` to remove it, `remove` it, or `keep` it. Removing it is <!-- assistant:claude -->`ExitWorktree` with
    `remove` (`discard_changes: true` only when all it holds is merged); one entered by its
    path, which `ExitWorktree` does not remove, is left with `keep`, then `git worktree

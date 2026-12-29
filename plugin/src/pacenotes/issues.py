@@ -31,11 +31,24 @@ class Comment:
 
 
 @dataclass(frozen=True)
+class Noted:
+    """The fork's note of an upstream issue: where it is, when it was taken, whether
+    upstream's text changed since, and where the acceptance criteria are: `note`,
+    `upstream`, or `removed` from upstream's issue, where they were."""
+
+    address: str
+    taken: str = ""
+    outdated: bool = False
+    criteria: str = ""
+
+
+@dataclass(frozen=True)
 class Issue:
     """An issue as pacenotes reads it from its host. `waits_on`: its open blockers,
     `#N` in its repository and `owner/repo#N` in another; `blockers`: those of its
     repository, open or closed; `closed_by`: the change requests of its repository
-    that close it; `closed_as`: `done`, `turned down` or `duplicate` once closed."""
+    that close it; `closed_as`: `done`, `turned down` or `duplicate` once closed;
+    `note`: the fork's, in contribution mode."""
 
     number: int
     title: str
@@ -50,6 +63,7 @@ class Issue:
     blockers: tuple[int, ...] = ()
     closed_by: tuple[int, ...] = ()
     comments: tuple[Comment, ...] = ()
+    note: Noted | None = None
 
     @property
     def labels(self) -> tuple[str, ...]:

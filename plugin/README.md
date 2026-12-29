@@ -1,12 +1,12 @@
 # pacenotes
 
-A repository's issues, on GitHub or GitLab, as the database of its development: seventeen skills set a
+A repository's issues, on GitHub or GitLab, as the database of its development: nineteen skills set a
 repository up, look for ideas with you, audit what is fragile or wrong in it, open an
 issue, show it on one screen, refine it with you, settle what reading the code does not
 with a throwaway prototype, pick the next one, build it in a
 worktree, review and fix it in a loop, start it for you to try by hand, prove its
 acceptance criteria, bring its branch up
-to date and merge it, and review what a release ships before it goes; two of them chain the others. Install it from Claude Code:
+to date and merge it, review what a release ships before it goes, keep a fork's branch that gathers its open pull requests, and follow what waits on you there; two of them chain the others. Install it from Claude Code:
 
 ```
 /plugin install pacenotes --marketplace Toilal/pacenotes
@@ -34,17 +34,25 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   to their issues and pull requests, then deletes the old one), writes and commits the
   templates of the issues and of the pull requests into `.github/` (`.gitlab/` on
   GitLab), writes one line in
-  the repository's `CLAUDE.md` saying where the decisions are, committing it never, and,
+  the repository's `CLAUDE.md` or `AGENTS.md` saying where the decisions are (unless
+  `decisions: false`), committing it never, and,
   when asked, gives pacenotes' labels to the open issues carrying one of the repository's own (`setup`), opens issues (`new`), changes an issue's labels (`set`), the sections and readiness
   boxes of its description (`section --fill`, `check`) and the marks on its acceptance
   criteria (`ac`), keeps the review in a comment of its pull request, taking there one
   still on the issue (`review`), rewrites issues on their
   template (`adopt`), writes a decision's file in `.pacenotes/decisions/`, committing
-  nothing (`decisions add`),
+  nothing (`decisions add`), puts the main checkout on an issue's branch when
+  `implement.worktree` is `false` (`start`),
   pushes the current branch and opens or updates its pull request, whose description
   says in a hidden comment the commit it was written at (`pr`), merges it,
-  deletes its branch on origin and pulls the main checkout (`merge`), and reads its
-  checks (`checks`).
+  deletes its branch on origin and pulls the main checkout, taken back to the default
+  branch and its merged branch deleted when it was on it (`merge`), reads its
+  checks (`checks`), and, in a fork's checkout, builds the branch that gathers its open
+  pull requests in a worktree under `.pacenotes/integrate/`, replaces that branch by a
+  forced push to the fork, never over a push it has not seen, and fast-forwards the fork's
+  default branch, or resets it when given the commit to leave (`integrate`), reads what others
+  wrote on the issues and pull requests you take part in upstream (`follow`), and posts
+  there a reply whose text you approved (`reply`).
 - The skills also have Claude run `git` directly, for the commits, as each skill says. When Claude Code's advisor is on, the `refine`,
   `implement` and `review` skills consult it once at the decision each names (unless
   `advisor: false`); none turns it on. The `ideate` skill has it search the web for
@@ -56,16 +64,20 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   the end; it may offer to write how the application starts as a skill of the project,
   for you to commit.
 - **Pre-approves** only these commands: those that only read (`labels`, `next`,
-  `issues`, `show`, `search`, `template`, `branch`, `config`, `checks`, `prerelease`);
+  `issues`, `show`, `search`, `template`, `branch`, `base`, `config`, `checks`,
+  `prerelease`, `follow`);
   `decisions`,
   which lists the decisions or writes one in a file of the checkout, never on the host;
   `prototype`, which makes or removes an issue's folder `.pacenotes/prototype/<N>/` in
   the main checkout, adding it to the repository's `info/exclude` when `.gitignore`
   lacks it; `set`, `check`, `section`, `ac`, `seal` and `review`, which change one
   issue's labels, readiness boxes, sections, acceptance criteria and their seal, or the
-  review comment of its pull request. `pr` and `merge` always ask. Any command reads a file it is given only in
+  review comment of its pull request. `start`, `pr`, `merge`, `integrate` and `reply` always ask. Any command reads a file it is given only in
   the checkout or the temporary folder, and writes to no other repository than the
-  checkout's, but `new`, which always asks.
+  checkout's, but `new`, which always asks. A fork's checkout has two: its issues and
+  pull requests are those of its `upstream` remote, its branches go to `origin`. There,
+  the commands that change an issue or a review also commit to the fork's branch
+  `pacenotes-notes` and push it to `origin`, and those that read an issue fetch it.
 - **Needs** [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17 or newer (`uv self update`): at the first
   run, it downloads Python 3.12 or newer if the machine has none, and the libraries
   the script's header and its lock file `scripts/pacenotes.lock` name, then keeps them
@@ -84,19 +96,25 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `pacenotes-issues`, checked out at `.pacenotes/issues/`, with each branch's change
   request and its review, committed there and never pushed by pacenotes
   ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#issues-in-files)).
+  In a fork's checkout, what upstream does not take is on the fork's branch
+  `pacenotes-notes`, checked out at `.pacenotes/notes/` of the main checkout and left out
+  of git by `info/exclude`
+  ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#the-forks-notes)).
   The `prototype` skill keeps an issue's throwaway code in `.pacenotes/prototype/<N>/`
   of the main checkout, which `.gitignore` or `info/exclude` keeps out of git, until it
   removes it or
-  `merge` does.
+  `merge` does. A build of `integrate` is in `.pacenotes/integrate/` until it is pushed or
+  dropped.
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
   `.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the
-  line `setup` adds to its `CLAUDE.md`): at session
+  line `setup` adds to its `CLAUDE.md` or `AGENTS.md`): at session
   start, `pacenotes hook session-start` asks Claude to end each turn that called tools
   with three lines, what is still running, what comes next and what it waits for from
   you; at each stop, `pacenotes hook stop` reads the end of the session's transcript and,
   when that turn called tools and its last message lacks those lines, asks for them
-  once. Neither runs `gh` nor `glab`, nor stores anything; `status_block: false` turns them off,
-  and without uv they do nothing.
+  once. Neither runs `gh` nor `glab`, nor stores anything. With `status_block: false` they ask
+  for nothing, though the transcript's end is still read, before the configuration;
+  without uv they do nothing.
 - No network request of its own beyond `gh` or `glab` and uv's downloads.
 
 ## In Claude Code's sandbox

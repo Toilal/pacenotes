@@ -11,6 +11,7 @@ from typing import Any
 from pacenotes import acceptance, git
 from pacenotes.acceptance import DEFERRED, PENDING, VERIFIED, Criterion
 from pacenotes.config import for_checkout
+from pacenotes.contribution import base_remote
 from pacenotes.description import closes, closing_numbers
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError
 from pacenotes.models import native_review
@@ -49,8 +50,8 @@ def _range(host: Host, root: Path, since: str | None) -> Range:
             git.fetch_tags(root)
         except git.GitError as error:
             print(
-                f"pacenotes: origin's tags were not fetched ({error}): the local ones "
-                "are read.",
+                f"pacenotes: {base_remote(root)}'s tags were not fetched ({error}): "
+                "the local ones are read.",
                 file=sys.stderr,
             )
     end = git.resolve(git.upstream(base, root), root)

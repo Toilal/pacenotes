@@ -12,8 +12,8 @@ from pathlib import Path
 from string import Template
 
 from pacenotes import git, hosts, inputs, proof, review_place
-from pacenotes.config import for_checkout
-from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError, need
+from pacenotes.config import FULL, NATIVE, REVIEW_MODE, TURNED_OFF, for_checkout
+from pacenotes.host import CHANGE_REQUESTS, MERGED, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
 from pacenotes.links import review_links
 from pacenotes.models import CLAUDE, check, model, native_review, unresolved
@@ -24,6 +24,7 @@ from pacenotes.review import (
     FILED,
     FIXED,
     MINOR,
+    OFF,
     OPEN,
     REVIEWING,
     SETTLE,
@@ -145,7 +146,7 @@ def _to_review(host: Host, root: Path, pr: ChangeRequest) -> tuple[str, str]:
     base, head = _range(host, root, pr)
     if base == head:
         raise ReviewError(
-            "this checkout has no commit to review: run it in the worktree of the "
+            "this checkout has no commit to review: run it in the checkout on the "
             "issue's branch"
         )
     return base, head
@@ -169,13 +170,17 @@ def _size(item: Issue) -> str | None:
     return sizes[0] if sizes else None
 
 
-def _when(review: Review) -> str:
-    return "next" if review.passes else "first"
+def _first(review: Review, *, alone: bool) -> bool:
+    return not review.counting(alone=alone)
+
+
+def _when(first: bool) -> str:
+    return "first" if first else "next"
 
 
 def _level(
     number: int,
-    review: Review,
+    first: bool,
     item: Issue,
     pr: ChangeRequest | None,
     repo: str | None,
@@ -185,13 +190,13 @@ def _level(
     pass 1 or after."""
     others = review_place.issues(number, pr)[1:]
     sizes = [_size(item), *(_size(host.issue(other)) for other in others)]
-    return for_checkout(repo).level(_when(review), sizes)
+    return for_checkout(repo).level(_when(first), sizes)
 
 
-def _agent(review: Review, repo: str | None, assistant: str) -> str:
+def _agent(first: bool, repo: str | None, assistant: str) -> str:
     """The model and effort configured for the reviewer's agent, as `next:` says it."""
     config = for_checkout(repo)
-    when = _when(review)
+    when = _when(first)
     chosen = model(config, f"review.analysis.{when}.model", assistant)
     effort = config.get(f"review.analysis.{when}.effort")
     parts = [
@@ -202,12 +207,16 @@ def _agent(review: Review, repo: str | None, assistant: str) -> str:
     return told + unresolved(chosen)
 
 
-def _start(review: Review, base: str, head: str, root: Path) -> str:
+def _start(
+    review: Review, base: str, head: str, root: Path, *, alone: bool = False
+) -> str:
     """The commit the next pass reads from: the last one reviewed, or the base when the
-    commits since are not all the branch's own."""
-    if not review.passes or review.passes[-1].base != base:
+    commits since are not all the branch's own. `alone`: that pass is the native review
+    alone; one with a reviewer after it reads all that none has read."""
+    passes = review.counting(alone=alone)
+    if not passes or passes[-1].base != base:
         return base
-    last = review.passes[-1].head
+    last = passes[-1].head
     return last if last != head and git.is_ancestor(last, root) else base
 
 
@@ -227,27 +236,35 @@ def _steps(
     base, head = _range(host, root, pr)
     if base == head:
         return (
-            " run it in the worktree of the issue's branch, here is nothing to review"
+            " run it in the checkout on the issue's branch, here is nothing to review"
         )
     if pr:
         try:
             _source(host, pr, root, head, brief=True)
         except ReviewError as error:
             return f" {error}"
-    start = _start(review, base, head, root)
+    alone = review.mode == NATIVE
+    first = _first(review, alone=alone)
+    start = _start(review, base, head, root, alone=alone)
     cli = f"pacenotes review {number}"
-    level = _level(number, review, item, pr, repo, host)
+    level = _level(number, first, item, pr, repo, host)
     native = native_review(
         for_checkout(repo),
         assistant,
         level,
-        f"{'' if review.passes else NATIVE_OPTIONS + ' '}{start}...{head}",
+        f"{NATIVE_OPTIONS + ' ' if first else ''}{start}...{head}",
     )
+    if alone:
+        return f"""
+  1. the native review: {native}
+  2. its findings, all and as they are, as a JSON list to FILE, then \
+`{cli} native FILE --commit {start}...{head}{extra}`: it records the pass, no reviewer \
+after it (review.mode), then says what comes next"""
     return f"""
   1. the native review: {native}
   2. its findings, all and as they are, as a JSON list to FILE, then \
 `{cli} brief FILE --commit {start}...{head}{extra}`: the task of a reviewer with \
-a fresh context{_agent(review, repo, assistant)}
+a fresh context{_agent(first, repo, assistant)}
   3. that reviewer records its answer, with the command its task ends with; \
 then `{cli}` says what comes next"""
 
@@ -278,6 +295,37 @@ def _steps_if_told(
         return f" `pacenotes review {number}` gives it once this is solved: {error}"
 
 
+def _behind(last: str, pr: ChangeRequest, root: Path) -> bool:
+    """Whether the checkout lacks both the commit last reviewed and the branch's
+    published tip: it was not updated since."""
+    try:
+        git.resolve(last, root)
+    except git.GitError:
+        return bool(pr.head_commit) and not git.is_ancestor(pr.head_commit or "", root)
+    return False
+
+
+def _added(review: Review, pr: ChangeRequest | None, host: Host) -> bool:
+    """Whether the branch under review is the one here, with commits its last pass has
+    not read."""
+    root, last = Path.cwd(), review.passes[-1].head
+    try:
+        if pr is None or pr.state == MERGED or git.branch(root) != pr.head:
+            return False
+        if git.is_ancestor("HEAD", root, of=last) or _behind(last, pr, root):
+            return False
+        head = git.head(root)
+    except git.GitError:
+        return False
+    try:
+        _source(host, pr, root, head, brief=True)
+    except ReviewError:
+        return False
+    except (HostError, git.GitError):
+        pass
+    return True
+
+
 def _next(
     number: int,
     review: Review,
@@ -289,8 +337,29 @@ def _next(
 ) -> str:
     step = review.next_step()
     cli = f"pacenotes review {number}"
+    if step == OFF:
+        return f"none, the review is {TURNED_OFF}"
     if step == CLEAN:
-        return "none, the review is clean"
+        if not _added(review, pr, host):
+            return "none, the review is clean"
+        passes = len(review.passes)
+        extra = passes >= review.max_passes
+        call = f", the user's call after {passes} passes" if extra else ""
+        steps = _steps_if_told(
+            number,
+            review,
+            item,
+            pr,
+            repo,
+            host,
+            assistant,
+            " --extra" if extra else "",
+        )
+        return (
+            f"none, the review is clean at `{review.passes[-1].head[:7]}`. Commits "
+            f"were made since: a rebase without conflict and the fixes recorded need "
+            f"no pass; for other code among them, one more pass{call}:{steps}"
+        )
     if step == SETTLE:
         return "; ".join(map(_settle_hint, review.open()))
     if step == REVIEWING:
@@ -299,6 +368,11 @@ def _next(
             f"an answer: `{cli} brief` is its task, for a reviewer with a fresh "
             f"context who has none recorded yet"
         )
+        if review.mode == NATIVE:
+            return (
+                f"{told}. Or, with no reviewer (review.mode), the native review alone:"
+                f"{_steps_if_told(number, review, item, pr, repo, host, assistant)}"
+            )
         if review.opened and not _moved(review.opened):
             return told
         return (
@@ -311,6 +385,11 @@ def _next(
         steps = _steps_if_told(
             number, review, item, pr, repo, host, assistant, " --extra"
         )
+        if not ids:
+            return (
+                f"the user decides, as {review.blocking()}: "
+                f"`pacenotes merge {number} --force`, or one more pass:{steps}"
+            )
         return (
             f"the user decides on the fixes not reviewed again, {ids}: "
             f"`{cli} dismiss ID --reason WHY`, `pacenotes merge {number} --force`, or "
@@ -338,7 +417,7 @@ def _print(
     for f in review.findings:
         where = f" {f.where}" if f.where else ""
         print(f"{f.id} {f.grade}{where} · {f.title} → {f.outcome}")
-    if pr is None and review.next_step() != CLEAN:
+    if pr is None and review.next_step() not in (CLEAN, OFF):
         print(
             f"next: `pacenotes pr {number}` opens the {host.words.change_request} the "
             f"review is kept "
@@ -457,7 +536,9 @@ def _decisions(base: str, head: str, root: Path) -> str:
     from pacenotes.templates import repo_root
 
     top = repo_root(root)
-    kept = decisions.in_force(decisions.read(top)[0]) if top else []
+    if top is None or not decisions.turned_on(top):
+        return ""
+    kept = decisions.in_force(decisions.read(top)[0])
     touched = git.changed_between(base, head, root) if kept else []
     found = [d for d in kept if any(d.covers(path) for path in touched)]
     if not found:
@@ -485,6 +566,7 @@ def _brief(
     assistant: str,
 ) -> str:
     root = Path.cwd()
+    first = _first(review, alone=False)
     file = answer_file(numbers[0], opened.id)
     record = f"{program(assistant)} review {numbers[0]} pass {shlex.quote(str(file))}"
     fixed = [
@@ -512,8 +594,8 @@ def _brief(
     ]
     return BRIEF.substitute(
         brief=opened.id,
-        keeps=LATER_KEEPS if review.passes else KEEPS,
-        looks=LATER_LOOKS if review.passes else LOOKS,
+        keeps=KEEPS if first else LATER_KEEPS,
+        looks=LOOKS if first else LATER_LOOKS,
         branch=git.branch(root),
         issues=" and ".join(f"issue #{n}" for n in numbers),
         specs=_specs(numbers, assistant),
@@ -566,7 +648,7 @@ def _check(
     if not git.is_ancestor(last.head, root):
         raise ReviewError(
             f"this checkout does not hold `{last.head[:7]}`, which pass {last.number} "
-            f"read: run it in the worktree of the issue's branch"
+            f"read: run it in the checkout on the issue's branch"
         )
     if not git.changed(root, leaving=rule_file):
         raise ReviewError(
@@ -622,11 +704,58 @@ def _source(
     raise ReviewError(f"run the review on the source branch `{pr.head}` of {pr.url}")
 
 
+def _read_range(
+    args: argparse.Namespace,
+    host: Host,
+    review: Review,
+    pr: ChangeRequest,
+    *,
+    alone: bool = False,
+) -> tuple[str, str, str, str]:
+    """The base and the head of the branch, where the native review was to start and
+    the branch's name, once `--commit` is checked to be the range it had to read."""
+    number, root = args.number, Path.cwd()
+    if git.dirty(root):
+        raise ReviewError(
+            "the checkout has changes not committed: a pass reviews a commit"
+        )
+    if not args.commit:
+        raise ReviewError("give --commit, the one the native review read")
+    oid = r"([0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?)"
+    span = re.fullmatch(rf"{oid}\.\.\.{oid}", args.commit)
+    if not span:
+        raise ReviewError(
+            f"{args.commit!r} is no review range: give --commit START...SHA "
+            f"from `pacenotes review {number}` and rerun the native review"
+        )
+    base, head = _to_review(host, root, pr)
+    read = span[2].lower()
+    if read != head:
+        raise ReviewError(
+            f"the native review read `{read[:7]}`, and the branch is at "
+            f"`{head[:7]}`: run it again, `pacenotes review {number}` gives "
+            f"its args"
+        )
+    start = _start(review, base, head, root, alone=alone)
+    if span[1].lower() != start:
+        gives = f"`pacenotes review {number}` gives its args"
+        if not alone and review.mode != FULL:
+            gives = f"on `{start}...{head}`"
+        raise ReviewError(
+            f"the review range changed: run the native review again, {gives}"
+        )
+    return base, head, start, _source(host, pr, root, head, brief=True)
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     number, repo, action = args.number, args.repo, args.action
     check(for_checkout(repo), args.assistant, *MODEL_KEYS)
     rule = inputs.read(args.rule, "--rule") if action == "check" else ""
-    given = args.file if action in ("pass", "brief") else None
+    given = args.file if action in ("pass", "brief", "native") else None
     text = inputs.read(given, f"{action} FILE") if given else ""
     need(host, CHANGE_REQUESTS, "review")
     item = host.issue(number, comments=True)
@@ -643,37 +772,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if action == "brief":
         if args.file:
             pr = review_place.needed(number, found, host)
-            root = Path.cwd()
-            if git.dirty(root):
-                raise ReviewError(
-                    "the checkout has changes not committed: a pass reviews a commit"
-                )
-            if not args.commit:
-                raise ReviewError("give --commit, the one the native review read")
-            oid = r"([0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?)"
-            span = re.fullmatch(rf"{oid}\.\.\.{oid}", args.commit)
-            if not span:
-                raise ReviewError(
-                    f"{args.commit!r} is no review range: give --commit START...SHA "
-                    f"from `pacenotes review {number}` and rerun the native review"
-                )
-            data = loads(text)
-            base, head = _to_review(host, root, pr)
-            read = span[2].lower()
-            if read != head:
-                raise ReviewError(
-                    f"the native review read `{read[:7]}`, and the branch is at "
-                    f"`{head[:7]}`: run it again, `pacenotes review {number}` gives "
-                    f"its args"
-                )
-            start = _start(review, base, head, root)
-            if span[1].lower() != start:
-                raise ReviewError(
-                    f"the review range changed: run the native review again, "
-                    f"`pacenotes review {number}` gives its args"
-                )
-            branch = _source(host, pr, root, head, brief=True)
-            review.open_pass(head, base, start, data, branch=branch, extra=args.extra)
+            base, head, start, branch = _read_range(args, host, review, pr)
+            review.open_pass(
+                head, base, start, loads(text), branch=branch, extra=args.extra
+            )
             print(_saved(number, review, item, pr, repo, host), file=sys.stderr)
         elif args.extra or args.commit:
             raise ReviewError(
@@ -689,7 +791,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         if here != review.opened.branch:
             raise ReviewError(
                 f"the pass under way is on `{review.opened.branch}`, and this checkout "
-                f"on `{here}`: run it in the worktree of that branch"
+                f"on `{here}`: run it in the checkout on that branch"
             )
         numbers = review_place.issues(number, found)
         print(_brief(numbers, review, item, review.opened, args.assistant))
@@ -717,10 +819,18 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if action == "pass":
         data = loads(text)
         base, head = ("", "") if review.opened else _to_review(host, root, pr)
-        at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
         if not review.opened:
             _source(host, pr, root, head)
-        review.record(head, base, at, data)
+        review.record(head, base, _now(), data)
+    elif action == "native":
+        if review.mode != NATIVE:
+            raise ReviewError(
+                f"{REVIEW_MODE} is {review.mode}: a pass is recorded from the native "
+                f"review alone only when it is {NATIVE}, `pacenotes review {number}` "
+                f"says what comes next"
+            )
+        base, head, start, _ = _read_range(args, host, review, pr, alone=True)
+        review.record_native(head, base, start, _now(), loads(text), extra=args.extra)
     elif action == "fix":
         if args.same_as:
             fixed = review.fix_same(args.id, args.same_as, args.test or "")

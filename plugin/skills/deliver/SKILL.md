@@ -1,8 +1,8 @@
 ---
 name: deliver
-description: "Deliver a ready issue to its merge: implement it in a worktree, review and fix it in a loop, prove its acceptance criteria, merge it. 'deliver #12', 'do ticket #12 and merge it', 'resume #12'."
+description: "Deliver a ready issue to its merge: implement it, review and fix it in a loop, prove its acceptance criteria, merge it. 'deliver #12', 'do ticket #12 and merge it', 'resume #12'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes base)"]
 ---
 
 # Deliver a ready issue
@@ -26,18 +26,35 @@ which, and ask whether to go on, the recommended answer being to leave it; under
 
 The `next:` line of `pacenotes show <N> --comments none` says where to start:
 
-- one of the four steps below: at that step, in the issue's worktree once started;
+- one of the four steps below: at that step, in the checkout on the issue's branch once
+  started; checked out nowhere, step 2 of `pacenotes:implement`, alone, puts it back first;
 - `refine`: stop, and offer the `pacenotes:refine` skill, or `pacenotes:autopilot` to go
   all the way;
 - no skill: stop, and say why it gives.
 
+With the review turned off by the configuration, a pull request opened does not say that
+the work is finished: check its branch against the issue first, and go on with
+`implement` when some is left.
+
 Run each step with the `Skill` tool (`pacenotes:<name>`), with args `<N>`, plus
 `autonomy` when given. Its rules are in it, not here.
 
-1. `pacenotes:implement`: the worktree, the change and its tests, the draft PR.
+1. `pacenotes:implement`: the branch, the change and its tests, the draft PR.
 2. `pacenotes:review`: the review and its fixes, until it is clean.
 3. `pacenotes:verify`: the proof of each acceptance criterion.
 4. `pacenotes:merge`: the checks, the merge, the cleanup.
+   In contribution mode (pacenotes prints a `contribution mode:` line), its steps 1 and 2 alone, then
+   `pacenotes pr <N> --ready`, which checks the same gates and marks the PR ready: the
+   merge is upstream's, and 5 comes next. Once upstream has merged it, that skill
+   whole, for its cleanup.
+
+5. `pacenotes:integrate`, with `autonomy` alone as args when given, in contribution mode
+   (`pacenotes base` prints `upstream/…`), whether 4 merged or left that to upstream, once
+   the branch `pacenotes config contribution.integration` names exists, here or on
+   origin: the fork's branch that gathers every open pull request.
+
+Leave out 2 when `show` says that the review is turned off by the configuration, 3 when
+it says so of the acceptance: the report says "turned off", never clean nor accepted.
 
 A step that fails or waits on the user stops the run: never skip it. The issue stays
 `status:doing`, to resume later.

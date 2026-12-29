@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from typing import Any, cast
 
-from pacenotes import config, git, templates
+from pacenotes import config, contribution, git, templates
 from pacenotes.host import Host, HostError
 
 GITHUB, GITLAB, FILES = "github", "gitlab", "files"
@@ -17,22 +17,27 @@ ADDRESS = re.compile(
     re.I,
 )
 
+SSH_ONLY = {"ssh.github.com": "github.com", "altssh.gitlab.com": "gitlab.com"}
+"""The names that take only SSH, over the HTTPS port, and the host each one is of."""
+
 
 def where(address: str) -> tuple[str, str] | None:
     """The host's name and the repository's path in a remote's address."""
     found = ADDRESS.match(address.strip())
     if not found or "/" not in found[2]:
         return None
-    return found[1].lower(), found[2]
+    name = found[1].lower()
+    return SSH_ONLY.get(name, name), found[2]
 
 
 def ssh_host(alias: str) -> str:
     """The host an SSH alias stands for, as `ssh -G` reads `~/.ssh/config`, else the
     alias."""
-    return git.ssh_config(alias).get("hostname", alias).lower()
+    name = git.ssh_config(alias).get("hostname", alias).lower()
+    return SSH_ONLY.get(name, name)
 
 
-def _reached(address: str) -> tuple[tuple[str, ...], str] | None:
+def reached(address: str) -> tuple[tuple[str, ...], str] | None:
     """The names the host may go by at that address, the remote's own first, then, over
     SSH, the HostName `ssh -G` gives it; and the repository's path."""
     found = where(address)
@@ -44,9 +49,13 @@ def _reached(address: str) -> tuple[tuple[str, ...], str] | None:
 
 
 def _remote(root: Path | None) -> str:
-    """The address of `origin`, else of the only remote, else ''."""
+    """The address of `upstream` in contribution mode, else of `origin`, else of the
+    only remote, else ''."""
     if root is None:
         return ""
+    mode = contribution.at(root)
+    if mode:
+        return mode.address
     try:
         names = git.run(["remote"], root).split()
         name = "origin" if "origin" in names else names[0] if len(names) == 1 else ""
@@ -70,7 +79,7 @@ def _remotes(cwd: Path) -> list[tuple[tuple[str, ...], str] | None]:
             # Still count this remote when a write requires exactly one.
             found.append(None)
         else:
-            found.append(_reached(address))
+            found.append(reached(address))
     return found
 
 
@@ -179,8 +188,8 @@ def find(repo: str | None) -> Host:
         from pacenotes.files import Files
 
         return Files.at(root)
-    given = _reached(repo) if repo and "://" in repo else None
-    remote = given or _reached(_remote(root))
+    given = reached(repo) if repo and "://" in repo else None
+    remote = given or reached(_remote(root))
     if remote is None:
         if repo and told() == GITLAB:
             return _gitlab(repo, "gitlab.com")
@@ -191,6 +200,7 @@ def find(repo: str | None) -> Host:
             "issues in files, with no issue tracker: `pacenotes setup --files`"
         )
     names, path = remote
+    repo, fork = _forked(repo, root)
     kind = next(filter(None, map(_named, names)), "") or told()
     for name in names:
         kind = kind or _logged_in(name)
@@ -201,21 +211,40 @@ def find(repo: str | None) -> Host:
             f"files, with no issue tracker: `pacenotes setup --files`"
         )
     if kind == GITHUB:
-        return _github(repo)
-    return _gitlab(path if given or not repo else repo, _logged_name(names))
+        host = _github(repo, fork, names)
+    else:
+        project = path if given or not repo else repo
+        host = _gitlab(project, _logged_name(names), fork)
+    if not fork or root is None:
+        return host
+    from pacenotes.upstream import Upstream
+
+    return cast("Host", Upstream(host, root))
 
 
-def _logged_name(names: tuple[str, ...]) -> str:
-    """The first of the host's names its CLI is logged in to, the remote's own first:
+def _forked(repo: str | None, root: Path | None) -> tuple[str | None, str]:
+    """The repository to name to the host's CLI, which would choose one of the remotes
+    by itself, and the fork the branches are pushed to: '' out of contribution mode,
+    or for a `repo` other than upstream."""
+    mode = contribution.at(root) if root is not None else None
+    if mode is None or (repo and not _names(repo, reached(mode.address))):
+        return repo, ""
+    return repo or mode.upstream, mode.fork
+
+
+def _logged_name(names: tuple[str, ...], adapter: Any = None) -> str:
+    """The first of the host's names its CLI, GitLab's by default, is logged in to, the
+    remote's own first:
     an SSH alias stands for its HostName, while a host's own name, sent elsewhere by
     `~/.ssh/config`, stays its. Logged in to none, the remote's when it is a host's
     name, else its HostName: a name without a dot is an alias."""
     if len(names) == 1:
         return names[0]
-    from pacenotes.gitlab import GitLab
+    if adapter is None:
+        from pacenotes.gitlab import GitLab as adapter
 
     unlogged = names[0] if "." in names[0] else names[-1]
-    return next((name for name in names if GitLab.logged_in(name)), unlogged)
+    return next((name for name in names if adapter.logged_in(name)), unlogged)
 
 
 class _Unfound:
@@ -237,13 +266,13 @@ def when_needed(repo: str | None) -> Host:
     return cast("Host", _Unfound(repo))
 
 
-def _github(repo: str | None) -> Host:
+def _github(repo: str | None, fork: str = "", names: tuple[str, ...] = ()) -> Host:
     from pacenotes.github import GitHub
 
-    return GitHub(repo)
+    return GitHub(repo, fork, _logged_name(names, GitHub) if fork else "")
 
 
-def _gitlab(project: str, hostname: str) -> Host:
+def _gitlab(project: str, hostname: str, fork: str = "") -> Host:
     from pacenotes.gitlab import GitLab
 
-    return GitLab(project, hostname)
+    return GitLab(project, hostname, fork)

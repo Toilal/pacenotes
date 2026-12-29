@@ -1,5 +1,6 @@
 """What pacenotes does by default, set in up to three YAML files, from the most general
-to the closest: the closest wins, key by key. The gates are not in it."""
+to the closest: the closest wins, key by key. Which gates a repository has, and whether
+it keeps decisions, is in its own file alone; no key opens a gate it kept."""
 
 from __future__ import annotations
 
@@ -9,9 +10,12 @@ import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from pacenotes import git
+from pacenotes.locales import languages
+
+if TYPE_CHECKING:
+    from pacenotes.host import Host
 
 LEVELS = ("low", "medium", "high", "xhigh", "max")
 LEVELS_ALLOWED = ", ".join(LEVELS)
@@ -26,8 +30,19 @@ MODEL_ALLOWED = (
 METHODS = ("auto", "squash", "rebase", "merge")
 WORKTREE = ("ask", "remove", "keep")
 HOSTS = ("github", "gitlab", "files")
+FULL, NATIVE, NONE = "full", "native", "none"
+REVIEW_MODES = (FULL, NATIVE, NONE)
+ACCEPTANCE, REVIEW_MODE = "acceptance", "review.mode"
+DECISIONS = "decisions"
+UP_TO_DATE = "merge.up_to_date"
+TURNED_OFF = "turned off by the configuration"
 REPO_FILE = Path(".pacenotes") / "config.yaml"
 DEFAULT = "default"
+ORIGIN_REFS = "refs/remotes/origin/"
+CONTRIBUTING = "contribution.enabled"
+FORK_BRANCH = "contribution.branch"
+INTEGRATION = "contribution.integration"
+INCLUDE, EXCLUDE = "contribution.include", "contribution.exclude"
 
 
 class ConfigError(Exception):
@@ -43,6 +58,12 @@ class Key:
     personal: bool = False
     repo_values: tuple[Any, ...] = ()
     """Values only the repository's file gives: they change where its issues are."""
+    of_repository: bool = False
+    """Whether only the repository's file gives it, whatever the value: the team's
+    rule, not one person's."""
+
+    def refused_to_a_person(self, value: Any) -> bool:
+        return value is not None and (self.of_repository or value in self.repo_values)
 
 
 def _one_of(*values: Any) -> Callable[[Any], bool]:
@@ -61,13 +82,16 @@ def _number(low: int, high: int | None = None) -> Callable[[Any], bool]:
 
 
 def _language(value: Any) -> bool:
-    from pacenotes.templates import languages
-
     return value in languages()
 
 
 def _name(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _numbers(value: Any) -> bool:
+    number = _number(1)
+    return isinstance(value, list) and all(number(item) for item in value)
 
 
 def _model(value: Any) -> bool:
@@ -95,6 +119,14 @@ def _levels(name: str, default: Callable[[str], str]) -> list[Key]:
 
 
 KEYS: tuple[Key, ...] = (
+    Key(ACCEPTANCE, True, "true, false", _one_of(True, False), of_repository=True),
+    Key(
+        REVIEW_MODE,
+        FULL,
+        ", ".join(REVIEW_MODES),
+        _one_of(*REVIEW_MODES),
+        of_repository=True,
+    ),
     *_levels("review.native.first", lambda s: "medium" if s in LIGHT else "high"),
     *_levels("review.native.next", lambda s: "medium"),
     *_models("review.native.model"),
@@ -109,19 +141,26 @@ KEYS: tuple[Key, ...] = (
         )
     ),
     Key("review.passes", 5, "a number from 1 to 10", _number(1, 10)),
+    Key("implement.worktree", True, "true, false", _one_of(True, False)),
     Key("merge.method", "auto", ", ".join(METHODS), _one_of(*METHODS)),
+    Key(UP_TO_DATE, True, "true, false", _one_of(True, False), of_repository=True),
     Key("merge.worktree", "ask", ", ".join(WORKTREE), _one_of(*WORKTREE)),
     Key("language", None, "a language pacenotes has words for", _language),
     Key("host", None, ", ".join(HOSTS), _one_of(*HOSTS), repo_values=("files",)),
     Key("base_branch", None, "a branch name", _name),
+    Key(CONTRIBUTING, True, "true, false", _one_of(True, False)),
+    Key(INTEGRATION, "integration", "a branch name", _name),
+    Key(FORK_BRANCH, "fork", "a branch name", _name),
+    *(Key(name, [], "a list of numbers", _numbers) for name in (INCLUDE, EXCLUDE)),
     Key("next.limit", 5, "a number from 1", _number(1)),
     Key("autopilot.parallel", 3, "a number from 1", _number(1)),
     Key("ideate.ideas", 7, "a number from 1", _number(1)),
     *_models("audit.model", default="fable"),
     Key("audit.effort", None, LEVELS_ALLOWED, _one_of(*LEVELS)),
-    Key("audit.findings", 10, "a number from 1", _number(1)),
+    Key("audit.findings", None, "a number from 1", _number(1)),
     Key("prerelease.native.level", "medium", LEVELS_ALLOWED, _one_of(*LEVELS)),
     *_models("prerelease.native.model"),
+    Key(DECISIONS, True, "true, false", _one_of(True, False), of_repository=True),
     Key("autonomy", False, "true, false", _one_of(True, False), personal=True),
     Key("status_block", True, "true, false", _one_of(True, False)),
     Key("advisor", True, "true, false", _one_of(True, False)),
@@ -144,6 +183,8 @@ class Config:
     values: dict[str, Any] = field(default_factory=dict)
     sources: dict[str, str] = field(default_factory=dict)
     ignored: dict[str, str] = field(default_factory=dict)
+    of_repository: set[str] = field(default_factory=set)
+    """The keys the repository's file gives, even when another file wins."""
     warnings: list[str] = field(default_factory=list)
 
     def get(self, name: str) -> Any:
@@ -160,19 +201,129 @@ class Config:
         return str(self.get(f"review.native.{when}.{largest}"))
 
 
-def files(root: Path | None) -> list[tuple[Path, str, bool]]:
-    """The files that may set it, the most general first: each with how it is shown
-    and whether it is the repository's."""
+@dataclass(frozen=True)
+class File:
+    """A file that may set it, and how it is shown. That of a checkout rooted at the
+    home folder is both personal and the repository's."""
+
+    path: Path
+    shown: str
+    personal: bool = False
+    of_repository: bool = False
+    text: str | None = None
+    """What it says, for one read from a commit."""
+
+
+def files(root: Path | None) -> list[File]:
+    """The files that may set it for a checkout at `root`, or for none, the most
+    general first."""
+    found = _personal_files(root)
+    own = _own_file(root, found)
+    if root is not None and own:
+        lent = _lent(root)
+        if lent and _merged([*found, lent], root).get(CONTRIBUTING):
+            return [*found, lent]
+        found.append(own)
+    return found
+
+
+def _own_file(root: Path | None, personal: list[File]) -> File | None:
+    """The file of the checkout itself, none when it is one of the personal ones."""
+    known = {file.path.resolve() for file in personal}
+    if root is None or (root / REPO_FILE).resolve() in known:
+        return None
+    return File(root / REPO_FILE, str(REPO_FILE), of_repository=True)
+
+
+def _personal_files(root: Path | None) -> list[File]:
     home = Path.home()
     claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
-    found = [
-        (home / ".pacenotes" / "config.yaml", "~/.pacenotes/config.yaml", False),
-        (claude / "pacenotes.yaml", str(_shown(claude / "pacenotes.yaml")), False),
+    return [
+        File(
+            home / REPO_FILE,
+            f"~/{REPO_FILE.as_posix()}",
+            personal=True,
+            of_repository=_is_home(root)
+            or (_same_file(root, home) and _is_home(_main_checkout(root))),
+        ),
+        File(
+            claude / "pacenotes.yaml", _shown(claude / "pacenotes.yaml"), personal=True
+        ),
     ]
-    personal = {path.resolve() for path, _, _ in found}
-    if root is not None and (root / REPO_FILE).resolve() not in personal:
-        found.append((root / REPO_FILE, str(REPO_FILE), True))
+
+
+def _lent(root: Path) -> File | None:
+    """The fork's file, for a checkout of one that has none, as on a branch made from
+    upstream: the main checkout's, else the one committed for the fork."""
+    from pacenotes import contribution
+
+    if (root / REPO_FILE).exists() or (root / REPO_FILE).is_symlink():
+        return None
+    if contribution.forked(root) is None:
+        return None
+    main = _main_checkout(root)
+    if main is None or _is_home(main) or not (main / REPO_FILE).is_file():
+        return _committed(root)
+    return File(main / REPO_FILE, str(main / REPO_FILE), of_repository=True)
+
+
+def _committed(root: Path) -> File | None:
+    """The fork's own file, on the first of its branches to have one that is not
+    upstream's: its own, the integration branch, its default one, each here then on
+    origin. Any other may be someone else's work, which chooses nothing here."""
+    from pacenotes import git
+
+    path = REPO_FILE.as_posix()
+    log = ["log", "-1", "--no-show-signature", "--format=%H"]
+    try:
+        for commit in _fork_commits(root):
+            asked = [*log, commit, "--not", "--remotes=upstream", "--", path]
+            last = git.run(asked, root).strip()
+            text = git.file_at(commit, path, root) if last else None
+            if text is not None:
+                shown = f"{path} of {last[:7]}"
+                return File(REPO_FILE, shown, of_repository=True, text=text)
+    except git.GitError:
+        return None
+    return None
+
+
+def _fork_commits(root: Path) -> list[str]:
+    """The refs that may give the fork's file, the first to be read first. The two
+    named by the configuration are named by what is read before that file. For an
+    integration branch that was built, the fork's own branch as it was merged there:
+    the rest is what the pull requests say."""
+    from pacenotes import git, integration
+
+    personal = _personal_files(root)
+    own = _own_file(root, personal)
+    said = _merged([*personal, *([own] if own else [])], root)
+    into = str(said.get(INTEGRATION))
+    names = [str(said.get(FORK_BRANCH)), into]
+    for remote in ("origin", "upstream"):
+        prefix = f"refs/remotes/{remote}/"
+        asked = ["symbolic-ref", "--quiet", f"{prefix}HEAD"]
+        default = git.run(asked, root, missing_ok=True).strip()
+        if default:
+            names.append(default.removeprefix(prefix))
+            break
+    refs = [f"{at}{name}" for name in names for at in ("refs/heads/", ORIGIN_REFS)]
+    listed = git.run(["for-each-ref", "--format=%(refname)", *refs], root).split()
+    found = []
+    for ref in (ref for ref in refs if ref in listed):
+        built = ref in (f"refs/heads/{into}", f"{ORIGIN_REFS}{into}")
+        found += integration.own_side(ref, into, root) if built else [ref]
     return found
+
+
+def _same_file(root: Path | None, home: Path) -> bool:
+    return root is not None and (
+        (root / REPO_FILE).resolve() == (home / REPO_FILE).resolve()
+    )
+
+
+def _is_home(root: Path | None) -> bool:
+    return root is not None and root.resolve() == Path.home().resolve()
 
 
 def _shown(path: Path) -> str:
@@ -184,8 +335,6 @@ def _shown(path: Path) -> str:
 
 def _read(path: Path, shown: str) -> dict[str, Any] | None:
     """The keys the file gives; None when there is no file."""
-    from ruamel.yaml import YAML
-
     try:
         mode = path.stat().st_mode
     except FileNotFoundError:
@@ -196,11 +345,20 @@ def _read(path: Path, shown: str) -> dict[str, Any] | None:
         raise _unreadable(shown, error) from None
     if not stat.S_ISREG(mode):
         raise ConfigError(f"{shown} is not a file")
-    yaml = YAML(typ="safe", pure=True)
     try:
-        data = yaml.load(path.read_text(encoding="utf-8"))
+        return _parse(path.read_text(encoding="utf-8"), shown)
     except OSError as error:
         raise _unreadable(shown, error) from None
+    except UnicodeDecodeError as error:
+        raise ConfigError(f"{shown} is not valid YAML: {error}") from None
+
+
+def _parse(text: str, shown: str) -> dict[str, Any]:
+    from ruamel.yaml import YAML
+
+    yaml = YAML(typ="safe", pure=True)
+    try:
+        data = yaml.load(text)
     except Exception as error:
         # ruamel's constructors raise ValueError, KeyError or RecursionError, not
         # only YAMLError, on some text they cannot build.
@@ -257,31 +415,87 @@ def _check(key: Key, value: Any, shown: str) -> None:
 
 def load(root: Path | None) -> Config:
     """The configuration in force for a checkout at `root`, or for none."""
+    return _merged(files(root), root)
+
+
+def personal(root: Path | None) -> Config:
+    """What the personal files alone say, for a checkout at `root`, or for none."""
+    return _merged([file for file in files(root) if file.personal], root)
+
+
+def _merged(found: list[File], root: Path | None) -> Config:
     config = Config()
-    for path, shown, of_repo in files(root):
-        data = _read(path, shown)
-        if data is None:
-            continue
-        for name, value in _leaves(data, shown, config.warnings):
-            key = BY_NAME[name]
-            _check(key, value, shown)
-            if value in key.repo_values and not of_repo:
-                raise ConfigError(
-                    f"{shown}: {key.name}: {value} is the repository's to choose: "
-                    f"set it in its {REPO_FILE.as_posix()}"
-                )
-            if key.personal and of_repo:
-                config.ignored[name] = shown
-            elif value is None:
-                config.values.pop(name, None)
-                config.sources.pop(name, None)
-            else:
-                config.values[name] = value
-                config.sources[name] = shown
+    for file in found:
+        if file.text is None:
+            data = _read(file.path, file.shown)
+        else:
+            data = _parse(file.text, file.shown)
+        if data is not None:
+            _merge(config, data, file, root)
     return config
 
 
+def _merge(
+    config: Config, data: dict[str, Any], file: File, root: Path | None = None
+) -> None:
+    for name, value in _leaves(data, file.shown, config.warnings):
+        key = BY_NAME[name]
+        _check(key, value, file.shown)
+        if key.refused_to_a_person(value) and not file.of_repository:
+            if _of_main_checkout(file, root):
+                continue
+            raise ConfigError(
+                f"{file.shown}: {key.name}: {_written(value)} is the repository's to "
+                f"choose: set it in its {REPO_FILE.as_posix()}"
+            )
+        if key.personal and not file.personal:
+            config.ignored[name] = file.shown
+            continue
+        given = config.values.get(name) if name in config.of_repository else None
+        if key.refused_to_a_person(given) and not file.of_repository:
+            continue
+        if value is None:
+            config.values.pop(name, None)
+            config.sources.pop(name, None)
+        else:
+            config.values[name] = value
+            config.sources[name] = file.shown
+        if file.of_repository and value is not None:
+            config.of_repository.add(name)
+
+
+def _of_main_checkout(file: File, root: Path | None) -> bool:
+    """Whether the file is the one of the main checkout, rooted at the home folder, of
+    the worktree at `root`: the worktree's own copy gives the repository's keys."""
+    return file.path == Path.home() / REPO_FILE and _is_home(_main_checkout(root))
+
+
+def _written(value: Any) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def at_branch(host: Host, branch: str) -> tuple[Config, str]:
+    """What the repository's file alone says on that branch or commit, as the
+    host has it, for a rule no other branch may change. With why when it cannot be read
+    or is not valid: every key is then at its default."""
+    from pacenotes.host import HostError
+
+    shown = f"{REPO_FILE.as_posix()} of {branch}"
+    config = Config()
+    try:
+        text = host.file(REPO_FILE.as_posix(), branch)
+        if text is not None:
+            file = File(REPO_FILE, shown, of_repository=True)
+            _merge(config, _parse(text, shown), file)
+    except HostError as error:
+        return Config(), f"{shown} cannot be read: {error}"
+    except ConfigError as error:
+        return Config(), str(error)
+    return config, ""
+
+
 _loaded: dict[Path | None, Config] = {}
+_contributing: dict[Path, Config] = {}
 
 
 def at(root: Path | None) -> Config:
@@ -298,6 +512,7 @@ def at(root: Path | None) -> Config:
 def checkout(repo: str | None = None) -> Path | None:
     """The checkout the command runs in; none outside one, or with `repo` naming
     another repository."""
+    from pacenotes import git
     from pacenotes.templates import repo_root
 
     root = repo_root(Path.cwd())
@@ -321,6 +536,26 @@ def of_repository(root: Path | None) -> Config:
     return at(main if main is not None else root)
 
 
+def of_contribution(root: Path | None) -> Config:
+    """The configuration that tells what the checkout at `root` contributes to: its
+    main checkout's, over the fork's own file where upstream has one too, which hides
+    it on a branch made from upstream."""
+    from pacenotes import contribution
+
+    main = _main_checkout(root)
+    root = main if main is not None else root
+    if root is None or contribution.forked(root) is None:
+        return at(root)
+    if root not in _contributing:
+        own = _committed(root)
+        found = files(root)
+        first = len([file for file in found if file.personal])
+        _contributing[root] = _merged(
+            [*found[:first], *([own] if own else []), *found[first:]], root
+        )
+    return _contributing[root]
+
+
 def deciding_checkout(root: Path | None) -> Path | None:
     """The main checkout of the linked worktree at `root` when its file says `host`:
     it then decides for every worktree."""
@@ -331,7 +566,7 @@ def deciding_checkout(root: Path | None) -> Path | None:
         said = at(main)
     except ConfigError as error:
         raise ConfigError(f"the main checkout {main}: {error}") from None
-    return main if said.sources.get("host") == str(REPO_FILE) else None
+    return main if "host" in said.of_repository else None
 
 
 def has_repository_file(root: Path | None) -> bool:
@@ -345,8 +580,24 @@ def _main_checkout(root: Path | None) -> Path | None:
     """The main checkout of the linked worktree at `root`, none for any other."""
     if root is None or not (root / ".git").is_file():
         return None
+    from pacenotes import git
+
     try:
-        main = git.main_checkout(root)
+        if not git.linked(root):
+            return None
+        try:
+            main = git.main_checkout(root)
+        except git.GitError:
+            return Path.home() if _of_home(root) else None
     except git.GitError:
         return None
     return None if main.resolve() == root.resolve() else main
+
+
+def _of_home(root: Path) -> bool:
+    """Whether the worktree at `root` is of the repository rooted at the home folder,
+    asked when its git folder is elsewhere and does not name the main checkout."""
+    from pacenotes import git
+
+    home = Path.home()
+    return (home / ".git").exists() and git.common(home) == git.common(root)

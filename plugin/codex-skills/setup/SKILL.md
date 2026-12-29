@@ -32,6 +32,9 @@ the checkout has no remote or its host cannot be told, beside adding a remote or
 the `host` key the error names; offer them too when the user wants no issue tracker.
 Taken, every step below runs with `--files`.
 
+**A fork's checkout**, in contribution mode: the plan says that it needs no setup and
+that nothing is written, whatever the options. Show it, and stop.
+
 1. **Language**: what it was given: the args of the skill that runs it, else the user's request; else none when the plan without `--lang` shows templates
    the repository inherits of its owner (`= … (from …)`), as a language of its own
    would write copies that hide them; else that of the repository's issues and docs,
@@ -48,7 +51,8 @@ Taken, every step below runs with `--files`.
 4. Apply, and show the output.
 5. Say what is left: push the templates' commit, when there is one, the way the
    repository does, commit the
-   line written in `CLAUDE.md` when the repository versions that file, and for each
+   line written in `CLAUDE.md` or `AGENTS.md`, whichever the output names, when the
+   repository versions that file, and for each
    issue listed without a kind, `pacenotes set <N> --kind bug` (or another) then
    `pacenotes adopt <N> --lang LANG --apply`.
 

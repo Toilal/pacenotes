@@ -27,7 +27,8 @@ nothing changed on the host. A card an issue, one screen at most:
 - `#N — title`, its labels, its link;
 - **Why**: the need or the problem;
 - **What changes**, then **What stays**, for whoever uses it;
-- **Acceptance**: what will be checked, and how many criteria are proved already;
+- **Acceptance**: what will be checked, and how many criteria are proved already; turned
+  off by the configuration: only that;
 - **To decide**: each decision left open, the finding behind it, the recommended answer;
   say so when there is none.
 

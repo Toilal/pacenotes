@@ -51,7 +51,7 @@ Each arrow is the skill that moves the issue on.
   Pacenotes ignores other status labels such as `status:todo` when ranking issues
   and keeps them when changing or clearing its own status.
 - `status:ready`: refined in its description, and validated.
-- `status:doing`: a worktree and a draft pull request are on it.
+- `status:doing`: a branch and a draft pull request are on it.
 - A merged pull request closes the issue (`Closes #N`), and its status is removed.
 - `status:blocked` is for what is outside the issues (an answer, a third party). An
   issue that needs another one first is linked to it on GitHub (*blocked by*:

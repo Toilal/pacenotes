@@ -3,10 +3,16 @@ its links. It goes through `glab api`, with the user's login and host."""
 
 from __future__ import annotations
 
+import contextlib
+import json
 import re
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import UTC, datetime
 from functools import cached_property
+from itertools import count
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -14,24 +20,31 @@ from pacenotes import git, glab
 from pacenotes.host import (
     BLOCKED,
     CLOSED,
+    COMMENT,
     FAILED,
     MERGE_METHOD_OVERRIDE,
     MERGED,
     OPEN,
     PASSED,
     PENDING,
+    REVIEW,
     SKIPPED,
+    THREAD,
     WAITS_ON,
     ChangeRequest,
     Check,
+    Discussion,
     HostError,
     IncompleteRead,
     Inheritance,
     InheritedTemplate,
     Organization,
+    OutdatedBranch,
+    Remark,
     Repository,
     Settings,
     Shared,
+    Thread,
     Words,
 )
 from pacenotes.issues import Comment, Issue
@@ -46,12 +59,32 @@ JOBS = {
     "skipped": SKIPPED,
 }
 RUNNING = {"created", "pending", "running", "preparing", "waiting_for_resource"}
+COMPUTING = {"unchecked", "checking", "preparing"}
+OUTDATED = {"conflict", "need_rebase"}
+MERGEABLE_WAIT = (1, 2, 3)
 DRAFT = re.compile(r"^\s*(?:\[draft\]|\(draft\)|draft:)\s*", re.I)
-NOTE = re.compile(r"/-/(issues|merge_requests)/(\d+)#note_(\d+)$")
+NOTE = re.compile(r"/-/(issues|work_items|merge_requests)/(\d+)#note_(\d+)$")
 RUN = re.compile(r"https://\S+/-/(?:pipelines|jobs)/\d+")
 DESCRIPTION = "%{description}"
 TEMPLATES_BRANCH = "pacenotes-templates"
+EDITABLE_ISSUE = """
+query($path: ID!, $iid: String!) {
+  project(fullPath: $path) {
+    issue(iid: $iid) { description userPermissions { updateIssue } }
+  }
+}
+"""
 REPORTER, DEVELOPER = 20, 30
+VERDICTS = {
+    "approved this merge request": "approved",
+    "requested changes": "changes requested",
+}
+"""What GitLab writes of a review given by itself, in the notes of its own."""
+PUSHED = re.compile(r"added \d+ commits?\b")
+COMMENTED_ON = {"Issue": False, "WorkItem": False, "MergeRequest": True}
+IIDS = 50
+PAGES_AT_ONCE = 8
+MR_PATH = "merge_requests"
 TEMPLATES = (
     ("issues", GITLAB_LAYOUT.issues.as_posix(), False),
     ("merge_requests", MR_FOLDER.as_posix(), True),
@@ -101,7 +134,11 @@ def _numbers(items: Sequence[Mapping[str, Any]], within: str) -> tuple[int, ...]
     )
 
 
-def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest:
+def change_request_of(
+    item: Mapping[str, Any], number: int = 0, own: int | None = None
+) -> ChangeRequest:
+    """`own`, the project the branches are pushed to when it is not the target."""
+    pushed_to = item.get("target_project_id") if own is None else own
     return ChangeRequest(
         number=int(item.get("iid") or number),
         url=str(item.get("web_url", "")),
@@ -111,7 +148,7 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
         base=str(item.get("target_branch") or ""),
         head=str(item.get("source_branch") or ""),
         head_commit=str(item.get("sha") or ""),
-        from_fork=item.get("source_project_id") != item.get("target_project_id"),
+        from_fork=item.get("source_project_id") != pushed_to,
         body=_text(item.get("description")),
         merge_commit=_merge_commit(item),
     )
@@ -126,6 +163,34 @@ def _merge_commit(item: Mapping[str, Any]) -> str:
         item.get("merge_commit_sha") or item.get("squash_commit_sha") or item.get("sha")
     )
     return str(found or "")
+
+
+def _place_of(url: str) -> tuple[str, str, str]:
+    """What a note's address says it is on, the number of that and the note's own."""
+    found = NOTE.search(url)
+    if not found:
+        raise HostError(f"{url} is no comment of GitLab")
+    # GitLab shows an issue as a work item, which its API still names an issue.
+    kind = MR_PATH if found[1] == MR_PATH else "issues"
+    return kind, found[2], found[3]
+
+
+def _ended(item: Mapping[str, Any]) -> str:
+    return str(item.get("merged_at") or item.get("closed_at") or "")
+
+
+def _moment(at: str) -> datetime:
+    """A date of GitLab's, which gives them in the instance's time zone."""
+    return datetime.fromisoformat(at) if at else datetime.min.replace(tzinfo=UTC)
+
+
+@contextlib.contextmanager
+def _as_asked() -> Iterator[None]:
+    """Refuses an answer that lacks what was asked."""
+    try:
+        yield
+    except (KeyError, TypeError, AttributeError, ValueError) as error:
+        raise HostError(f"GitLab's answer is not as asked: {error!r}") from None
 
 
 class GitLabAddresses:
@@ -151,7 +216,8 @@ class GitLabAddresses:
 
 
 class GitLab:
-    """The host through `glab api`: `project`, its full path, on `hostname`."""
+    """The host through `glab api`: `project`, its full path, on `hostname`; `fork`,
+    the project the branches are pushed to when it is another."""
 
     name = "GitLab"
     comment_limit = 1_000_000
@@ -159,10 +225,13 @@ class GitLab:
     words = Words("merge request", "MR", "!")
     layout = GITLAB_LAYOUT
 
-    def __init__(self, project: str, hostname: str) -> None:
+    def __init__(self, project: str, hostname: str, fork: str = "") -> None:
         self.project = project
         self.hostname = hostname
+        self.fork = fork
         self.base = f"projects/{quote(project, safe='')}"
+        self._bots: dict[int, bool] = {}
+        self._maintainers: dict[int, bool | None] = {}
 
     def _get(self, path: str = "", **query: Any) -> Any:
         return glab.get(self._path(path, query), self.hostname)
@@ -178,11 +247,42 @@ class GitLab:
     def _path(self, path: str, query: Mapping[str, Any]) -> str:
         where = f"{self.base}/{path}".rstrip("/")
         given = {key: value for key, value in query.items() if value is not None}
-        return f"{where}?{urlencode(given)}" if given else where
+        return f"{where}?{urlencode(given, doseq=True)}" if given else where
 
     @cached_property
     def _project(self) -> Mapping[str, Any]:
         return dict(self._get())
+
+    @cached_property
+    def _source(self) -> int | None:
+        """The fork's id, None out of contribution mode."""
+        return int(self._forked._project["id"]) if self.fork else None
+
+    @property
+    def _forked(self) -> GitLab:
+        return GitLab(self.fork, self.hostname)
+
+    def may_label(self) -> bool:
+        return self._may(REPORTER)
+
+    def may_push(self) -> bool:
+        return self._may(DEVELOPER)
+
+    def uses_pacenotes(self) -> bool:
+        return True
+
+    def _may(self, role: int) -> bool:
+        given = self._project.get("permissions") or {}
+        levels = [
+            int((given.get(access) or {}).get("access_level") or 0)
+            for access in ("project_access", "group_access")
+        ]
+        # A role given by sharing the project with a group is in neither.
+        return max(levels) >= role or self._level_on(int(self._project["id"])) >= role
+
+    def may_merge(self, number: int) -> bool:
+        user = self._get(f"merge_requests/{number}").get("user") or {}
+        return bool(user.get("can_merge"))
 
     @cached_property
     def _user(self) -> int:
@@ -279,6 +379,16 @@ class GitLab:
             created_at="",
             url=str(item["web_url"]),
         )
+
+    def editable_body(self, number: int) -> tuple[str, bool]:
+        fields = {"path": self._project["path_with_namespace"], "iid": str(number)}
+        asked = {"query": EDITABLE_ISSUE, "variables": fields}
+        found = glab.send("POST", "graphql", self.hostname, asked) or {}
+        issue = ((found.get("data") or {}).get("project") or {}).get("issue")
+        if not issue:
+            raise HostError(f"#{number} cannot be read to be edited")
+        may = (issue.get("userPermissions") or {}).get("updateIssue")
+        return str(issue["description"] or ""), bool(may)
 
     def edit_body(self, number: int, body: str) -> None:
         self._send("PUT", f"issues/{number}", {"description": body})
@@ -638,6 +748,231 @@ class GitLab:
             raise
         return True
 
+    def file(self, path: str, branch: str) -> str | None:
+        raw = f"repository/files/{quote(path, safe='')}/raw"
+        try:
+            return glab.run([self._path(raw, {"ref": branch})], self.hostname)
+        except glab.GlabError as error:
+            if "404" in str(error) and "Commit Not Found" not in str(error):
+                return None
+            raise
+
+    def followed(self, since: str = "") -> list[tuple[int, bool]]:
+        with _as_asked():
+            wrote = self._wrote_on()
+            return [
+                (number, change_request)
+                for path, change_request in (
+                    ("issues", False),
+                    ("merge_requests", True),
+                )
+                for number in self._still(path, wrote[change_request], since)
+            ]
+
+    def _wrote_on(self) -> dict[bool, set[int]]:
+        """The issues and the merge requests, by whether they are the latter, the user
+        commented or approved, as far back as GitLab keeps what someone did."""
+        project = self._project["id"]
+        found: dict[bool, set[int]] = {False: set(), True: set()}
+        for event in self._events("commented"):
+            note = event.get("note") or {}
+            on = COMMENTED_ON.get(str(note.get("noteable_type")))
+            if event["project_id"] == project and on is not None:
+                found[on].add(int(note["noteable_iid"]))
+        for event in self._events("approved"):
+            of_request = event.get("target_type") == "MergeRequest"
+            if event["project_id"] == project and of_request:
+                found[True].add(int(event["target_iid"]))
+        return found
+
+    def _events(self, action: str) -> Iterator[Mapping[str, Any]]:
+        """All the user did of that kind on the host, which tells it for no project
+        alone: the pages by several at once, up to an empty one, as GitLab leaves out of
+        a page what is no longer visible."""
+        events = f"users/{self._user}/events?action={action}&per_page=100"
+
+        def page(number: int) -> list[Any]:
+            return list(glab.get(f"{events}&page={number}", self.hostname))
+
+        with ThreadPoolExecutor(PAGES_AT_ONCE) as pool:
+            for first in count(1, PAGES_AT_ONCE):
+                pages = pool.map(page, range(first, first + PAGES_AT_ONCE))
+                for read in pages:
+                    if not read:
+                        return
+                    yield from read
+
+    def _still(self, path: str, wrote: set[int], since: str) -> list[int]:
+        """Those the user opened or `wrote` on that are open or, with `since`, ended
+        from then on."""
+        numbers = sorted(wrote)
+        asked: list[dict[str, Any]] = [{"scope": "created_by_me"}]
+        asked += [
+            {"scope": "all", "iids[]": numbers[at : at + IIDS]}
+            for at in range(0, len(numbers), IIDS)
+        ]
+        states: list[dict[str, Any]] = [{"state": "opened"}]
+        if since:
+            states.append({"updated_after": since})
+        found = [
+            item
+            for one in asked
+            for state in states
+            for item in self._pages(path, **one, **state)
+        ]
+        kept = [
+            int(item["iid"])
+            for item in found
+            if item["state"] in ("opened", "locked")
+            or _moment(_ended(item)) >= _moment(since)
+        ]
+        return list(dict.fromkeys(kept))
+
+    def discussion(self, number: int, change_request: bool) -> Discussion:
+        with _as_asked():
+            return self._discussion(number, change_request)
+
+    def _discussion(self, number: int, change_request: bool) -> Discussion:
+        path = f"{'merge_requests' if change_request else 'issues'}/{number}"
+        item = self._get(path)
+        url = str(item["web_url"])
+        own = (item.get("author") or {}).get("id") == self._user
+        remarks: list[Remark] = []
+        threads: list[Thread] = []
+        pushed = ""
+        for discussion in self._pages(f"{path}/discussions"):
+            notes = discussion["notes"]
+            said = [note for note in notes if not note.get("system")]
+            for note in notes:
+                if not note.get("system"):
+                    continue
+                verdict = VERDICTS.get(str(note.get("body")).strip(), "")
+                if verdict:
+                    remarks.append(self._remark(note, REVIEW, url, verdict))
+                elif PUSHED.match(str(note.get("body"))) and self._is_own(note):
+                    pushed = max(pushed, str(note["created_at"]), key=_moment)
+            settled = [
+                bool(note.get("resolved")) for note in said if note.get("resolvable")
+            ]
+            if change_request and settled:
+                told = tuple(self._remark(note, THREAD, url) for note in said)
+                threads.append(Thread(str(discussion["id"]), all(settled), told))
+            else:
+                remarks += [self._remark(note, COMMENT, url) for note in said]
+        state = STATES[str(item["state"])]
+        return Discussion(
+            number,
+            change_request,
+            str(item["title"]),
+            url,
+            own=own,
+            state=state,
+            ended=_ended(item),
+            remarks=tuple(remarks),
+            threads=tuple(threads),
+            pushed=pushed,
+            conflicts=change_request
+            and own
+            and state == OPEN
+            and self._conflicts(number, item),
+        )
+
+    def _is_own(self, note: Mapping[str, Any]) -> bool:
+        return bool((note.get("author") or {}).get("id") == self._user)
+
+    def _remark(
+        self, note: Mapping[str, Any], kind: str, url: str, verdict: str = ""
+    ) -> Remark:
+        author, own = note.get("author") or {}, self._is_own(note)
+        who = int(author.get("id") or 0)
+        return Remark(
+            kind,
+            str(author.get("username") or "ghost"),
+            str(note["created_at"]),
+            "" if verdict else _text(note.get("body")),
+            f"{url}#note_{note['id']}",
+            own=own,
+            bot=not own and self._is_bot(who),
+            maintainer=not own and self._maintains(who),
+            verdict=verdict,
+        )
+
+    def _is_bot(self, user: int) -> bool:
+        if user not in self._bots:
+            try:
+                about = glab.get(f"users/{user}", self.hostname) if user else {}
+            except glab.GlabError as error:
+                if "404" not in str(error):
+                    raise
+                about = {}
+            self._bots[user] = bool(about.get("bot"))
+        return self._bots[user]
+
+    def _maintains(self, user: int) -> bool | None:
+        """Whether that user may push to the project, None when it does not say."""
+        if user not in self._maintainers:
+            try:
+                member = self._get(f"members/all/{user}") if user else {}
+                level = int(member.get("access_level") or 0)
+                self._maintainers[user] = level >= DEVELOPER
+            except glab.GlabError as error:
+                self._maintainers[user] = False if "404" in str(error) else None
+        return self._maintainers[user]
+
+    def _conflicts(self, number: int, item: Mapping[str, Any]) -> bool | None:
+        """Whether the merge request conflicts, asked again while GitLab computes it."""
+        for delay in MERGEABLE_WAIT:
+            if item.get("detailed_merge_status") not in COMPUTING:
+                break
+            time.sleep(delay)
+            item = self._get(f"merge_requests/{number}")
+        if item.get("detailed_merge_status") in COMPUTING:
+            return None
+        return bool(item["has_conflicts"])
+
+    def has_reacted(self, remark: Remark) -> bool:
+        if remark.kind == REVIEW:
+            return False
+        kind, number, note = _place_of(remark.url)
+        given = self._pages(f"{kind}/{number}/notes/{note}/award_emoji")
+        return any((one.get("user") or {}).get("id") == self._user for one in given)
+
+    def reply(
+        self,
+        number: int,
+        body: str,
+        *,
+        change_request: bool | None = None,
+        thread: str = "",
+    ) -> str:
+        if thread and change_request is False:
+            raise HostError("a review thread is on a merge request, not on an issue")
+        if thread:
+            change_request = True
+        if change_request is None:
+            issue, request = (self._is_there(x, number) for x in ("issues", MR_PATH))
+            if issue and request:
+                raise HostError(
+                    f"{number} is an issue and a merge request here: say which, "
+                    f"--issue or --pr"
+                )
+            change_request = request
+        kind = MR_PATH if change_request else "issues"
+        path = f"{kind}/{number}"
+        if thread:
+            path += f"/discussions/{quote(thread, safe='')}"
+        note = self._send("POST", f"{path}/notes", {"body": body})
+        return f"{self._project['web_url']}/-/{kind}/{number}#note_{note['id']}"
+
+    def _is_there(self, kind: str, number: int) -> bool:
+        try:
+            self._get(f"{kind}/{number}")
+        except glab.GlabError as error:
+            if "404" in str(error):
+                return False
+            raise
+        return True
+
     def links(self, issue_url: str | None = None) -> GitLabAddresses:
         if issue_url is None:
             return GitLabAddresses(str(self._project["web_url"]))
@@ -672,7 +1007,8 @@ class GitLab:
             describing=frozenset(
                 name for name in methods if self._description_commits(name)
             ),
-            deletes_merged=bool(item.get("remove_source_branch_after_merge")),
+            deletes_merged=not self.fork
+            and bool(item.get("remove_source_branch_after_merge")),
             preferred="squash" if squash in ("always", "default_on") else base,
         )
 
@@ -681,7 +1017,14 @@ class GitLab:
     ) -> list[ChangeRequest]:
         state = None if closed else "opened"
         found = self._pages("merge_requests", source_branch=branch, state=state)
-        return [change_request_of(item) for item in found]
+        return [change_request_of(item, own=self._source) for item in found]
+
+    def my_change_requests(self) -> list[ChangeRequest]:
+        found = self._pages("merge_requests", scope="created_by_me", state="opened")
+        return [change_request_of(item, own=self._source) for item in found]
+
+    def head_ref(self, number: int) -> str:
+        return f"refs/merge-requests/{number}/head"
 
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         source = self
@@ -691,12 +1034,15 @@ class GitLab:
             if not project:
                 return ""
             source = GitLab(str(project), self.hostname)
+        elif self.fork:
+            source = self._forked
         elif not ssh:
             return home_of(request.url)
         return str(source._project.get("ssh_url_to_repo" if ssh else "web_url") or "")
 
     def change_request(self, number: int) -> ChangeRequest:
-        found = change_request_of(self._get(f"merge_requests/{number}"), number)
+        item = self._get(f"merge_requests/{number}")
+        found = change_request_of(item, number, self._source)
         within = f"{home_of(found.url)}/-/issues/"
         closing = self._pages(f"merge_requests/{number}/closes_issues")
         notes = self._comments(f"merge_requests/{number}", found.url)
@@ -713,7 +1059,7 @@ class GitLab:
         )
         merged = []
         for item in found:
-            request = change_request_of(item)
+            request = change_request_of(item, own=self._source)
             if request.merged_at[:10] < since:
                 continue
             within = f"{home_of(request.url)}/-/issues/"
@@ -730,13 +1076,17 @@ class GitLab:
     def open_change_request(
         self, base: str, head: str, title: str, body: str
     ) -> ChangeRequest:
-        fields = {
+        fields: dict[str, Any] = {
             "source_branch": head,
             "target_branch": base,
             "title": f"Draft: {title}",
             "description": body,
         }
-        item = self._send("POST", "merge_requests", fields)
+        source = self
+        if self.fork:
+            source = self._forked
+            fields["target_project_id"] = self._project["id"]
+        item = source._send("POST", "merge_requests", fields)
         return ChangeRequest(
             int(item["iid"]),
             str(item["web_url"]),
@@ -774,9 +1124,9 @@ class GitLab:
         return ""
 
     def merged_to(self, request: ChangeRequest, address: str) -> bool:
-        return git.hosted_destination(
-            address, request.url, f"/-/merge_requests/{request.number}"
-        )
+        place = f"/-/merge_requests/{request.number}"
+        url = f"{self.source_url(request)}{place}" if self.fork else request.url
+        return git.hosted_destination(address, url, place)
 
     def merge(
         self,
@@ -808,7 +1158,28 @@ class GitLab:
         pipeline = item.get("head_pipeline") or {}
         if pipeline.get("status") in RUNNING:
             fields["merge_when_pipeline_succeeds"] = True
-        self._send("PUT", f"merge_requests/{number}/merge", fields)
+        try:
+            self._send("PUT", f"merge_requests/{number}/merge", fields)
+        except glab.GlabError as error:
+            if self._outdated(number):
+                raise OutdatedBranch(str(error)) from None
+            raise
+
+    def _outdated(self, number: int) -> bool:
+        """Whether bringing its branch up to date is what a refused merge waits for,
+        asked again while GitLab computes whether the merge request can be merged."""
+        item: Any = None
+        with contextlib.suppress(HostError, json.JSONDecodeError):
+            for delay in (0, *MERGEABLE_WAIT):
+                time.sleep(delay)
+                item = self._get(f"merge_requests/{number}")
+                status = isinstance(item, dict) and item.get("detailed_merge_status")
+                if status not in COMPUTING:
+                    break
+        return isinstance(item, dict) and (
+            item.get("has_conflicts") is True
+            or item.get("detailed_merge_status") in OUTDATED
+        )
 
     def comment(self, number: int, body: str) -> str:
         url = f"{self._project['web_url']}/-/merge_requests/{number}"
@@ -816,10 +1187,7 @@ class GitLab:
         return f"{url}#note_{note['id']}"
 
     def _note(self, comment: Comment) -> str:
-        found = NOTE.search(comment.url)
-        if not found:
-            raise HostError(f"{comment.url} is no comment of {self.name}")
-        kind, number, note = found.groups()
+        kind, number, note = _place_of(comment.url)
         return f"{kind}/{number}/notes/{note}"
 
     def edit_comment(self, comment: Comment, body: str) -> None:
@@ -868,13 +1236,15 @@ class GitLab:
                 str(job["name"]),
                 _state(_downstream(job), held and not job.get("downstream_pipeline")),
                 str(job.get("web_url") or ""),
+                str(job.get("finished_at") or ""),
             )
             for job in [*jobs, *bridges]
         ]
         state = _state(pipeline, held=False)
         if not checks or (state == FAILED and all(c.state != FAILED for c in checks)):
             url = str(pipeline.get("web_url") or "")
-            checks.append(Check("pipeline", state, url))
+            ended = str(pipeline.get("finished_at") or "")
+            checks.append(Check("pipeline", state, url, ended))
         return checks
 
 

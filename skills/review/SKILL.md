@@ -26,7 +26,7 @@ code, commands and names stay as they are.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-Run in the worktree of the issue's branch.
+Run in the checkout on the issue's branch: its worktree, or this one.
 <!-- assistant:claude -->
 When Claude Code's advisor is available and `pacenotes config advisor` prints `true`,
 consult it at each moment named below, once each time: write in a few lines what you
@@ -43,6 +43,8 @@ review your own fixes, nor grade, translate, reword, filter or drop a finding.
 `pacenotes review <N>` keeps the loop in one comment of the issue's pull request, and ends
 with `next:`, what to do now. Follow it until the review is clean; commit before each
 pass. The first pass finds the defects of the branch; the later ones only check its fixes.
+When it says that the review is turned off by the configuration, there is none to make:
+say so, never that the branch is reviewed, and stop.
 
 **Before the first pass**, check the description. `pacenotes pr <N>` gives the commits made since the PR's description was written. Rewrite
 the sections they make wrong or incomplete, and only those:
@@ -65,6 +67,9 @@ neither the proofs, the findings nor the test results.
   3. That agent records its answer itself, with the command its task ends with: never
      copy, read nor complete it. Then `pacenotes review <N>`. Still under way: <!-- assistant:claude -->ask the
      agent to go on (`SendMessage`), or give the task to a fresh one.<!-- /assistant:claude --><!-- assistant:codex -->give the task to a fresh context.<!-- /assistant:codex -->
+- **A pass with no reviewer**, when `next:` gives `native FILE` where it would give
+  `brief FILE`: the native review as in 1, then that command, which grades its findings
+  and records the pass. It replaces 2 and 3: launch no reviewer.
 - **Settle** each finding:
   - Critical or major, before its commit: write in one sentence the rule the code must
     follow, from the cause and not from the finding's scenario; list every case it has
@@ -97,13 +102,13 @@ neither the proofs, the findings nor the test results.
   `pacenotes review <N> fix F1 --commit SHA --test "tests/test_x.py::test_y"`. Only when
   one change cannot be split: `pacenotes review <N> fix F2 --same-as F1`.
 - **The user decides**, after the last pass allowed, on the fixes not reviewed again:
-  one more pass (`pacenotes review <N> brief FILE --commit START...SHA --extra`), dismiss them
+  one more pass (the command `next:` gives, with its `--extra`), dismiss them
   with their reason, or merge with `--force`. `autonomy` takes none of the three: stop
   there.
 
-Code added after a clean review, such as a conflict solved at the merge, is a pass on the
-whole branch: its native review takes the args `medium BASE...HEAD`, as full shas, `BASE`
-the merge base with the target branch. After the last pass allowed, it is the user's call.
+Code added after a clean review, such as a conflict solved at the merge, is one more pass:
+commit it, then make the pass `pacenotes review <N>` gives for the commits made since, with
+its args, its range and its commands. After the last pass allowed, it is the user's call.
 
 Report the passes, the comment's link, and the findings fixed, dismissed (why) and filed
 (where).

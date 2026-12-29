@@ -61,26 +61,39 @@ the series starts after it; the others go on.
   `EnterWorktree`, which would move the whole session)<!-- /assistant:claude --><!-- assistant:codex -->
   (`git worktree add --detach .claude/worktrees/issue-N origin/DEFAULT` from the main
   checkout, `DEFAULT` the default branch, every command of the subagent run in that
-  folder)<!-- /assistant:codex -->. A worktree already on the issue's branch<!-- assistant:codex -->, or in that
+  folder)<!-- /assistant:codex -->. Each has its own whatever `implement.worktree` says. A worktree already on the issue's branch<!-- assistant:codex -->, or in that
   folder,<!-- /assistant:codex --> (`git worktree list`) is removed when an earlier run of this skill made
   it<!-- assistant:claude --> (`.claude/worktrees/agent-…`)<!-- /assistant:claude -->, `git worktree remove` on its folder, never forced; any other,
   or one git refuses to remove, leaves the issue, the report naming that worktree for
-  the user to remove. Here, `git fetch --prune`, again when it fails because a run was
+  the user to remove. The main checkout on that branch leaves it too, for the user to
+  switch. Here, `git fetch --prune`, again when it fails because a run was
   fetching too: the subagents never fetch, which all share the same refs. With no
   remote, nothing is fetched nor pulled, and the local `DEFAULT` takes the place of
-  `origin/DEFAULT`. Its task: when
+  `origin/DEFAULT`; so does `upstream/DEFAULT` when `pacenotes base`, run here once,
+  prints it. Its task: when
   `pacenotes branch <N>` says the work goes on the branch of the issue's open pull
   request, `git switch` to it there, then `git pull --ff-only` when origin has it;
   then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge, and
   one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
-  question and its recommended answer, or `STOPPED #N` and why.
+  question and its recommended answer, or `STOPPED #N` and why; before it, the
+  number and address of any open pull request for `<N>` that is not the user's.
 - **A decision that blocks**: ask the user, then give the answer to the same subagent<!-- assistant:claude -->
   (`SendMessage`)<!-- /assistant:claude -->, which goes on where it stopped; the others keep running. One
   that cannot be resumed stops there, and the report says why.
 - **The merges**, here, one at a time, as each is ready: the `pacenotes:merge` skill
   with args `<N> autonomy`, in the issue's worktree<!-- assistant:claude --> (`EnterWorktree` with its path)<!-- /assistant:claude -->.
-  Its first step brings the branch up to date with what merged before it.
+  Its first step brings the branch up to date with what merged before it, unless
+  `merge.up_to_date` is `false`: then only when the merge asks for it.
+
+**In contribution mode** (pacenotes prints a `contribution mode:` line), nothing is merged, one at a time or several at
+once: each run is the `pacenotes:deliver` skill, up to the PR marked ready, and its line
+is `READY #N`. Its `pacenotes:integrate` is left out of those run at once, which share
+one build: run it here, once, after them all. An issue the series starts after another is left until
+upstream has merged that one.
 
 Report one table, a row per issue: its PR, the review (passes, findings fixed), the
-criteria (proved, deferred), the outcome (merged, left, or stopped and why). Then what is
-left to the user: decisions, criteria to check after deployment, issues filed.
+criteria (proved, deferred), "turned off" for the one the configuration turns off, the
+outcome (merged, ready for upstream to merge, left, or stopped and why). Then what is
+left to the user: decisions, criteria to check after deployment, issues filed, and each
+open pull request that is not the user's for one of these issues, with its number and
+address, the work may be a duplicate.

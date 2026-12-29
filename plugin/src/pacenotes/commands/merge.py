@@ -3,11 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import time
 from collections import Counter
 from pathlib import Path
 
-from pacenotes import git, review_place
+from pacenotes import comments, config, git, review_place
 from pacenotes.acceptance import (
     PENDING,
     AcceptanceError,
@@ -23,27 +24,39 @@ from pacenotes.acceptance import (
 from pacenotes.commands import prototype
 from pacenotes.commands.pr import pull_request
 from pacenotes.commands.set import relabel
-from pacenotes.config import for_checkout
+from pacenotes.config import (
+    ACCEPTANCE,
+    FULL,
+    NONE,
+    REVIEW_MODE,
+    TURNED_OFF,
+    UP_TO_DATE,
+    for_checkout,
+)
 from pacenotes.description import closes, commit_message
 from pacenotes.host import (
     CHANGE_REQUESTS,
     CLOSED,
     MERGE_METHOD_OVERRIDE,
     MERGED,
+    OPEN,
     ChangeRequest,
     Host,
     HostError,
+    OutdatedBranch,
     Settings,
     need,
 )
 from pacenotes.issues import Issue
-from pacenotes.review import ReviewError, verdict
-from pacenotes.templates import Inherits, blank_description
+from pacenotes.review import Review, ReviewError, verdict
+from pacenotes.review_comment import MARKER
+from pacenotes.templates import Inherits, blank_description, repo_root
 
 METHODS = ("squash", "rebase", "merge")
 TRAILERS = re.compile(r"(?:[A-Za-z][\w-]*: \S.*(?:\n|\Z))+")
 SQUASHED = re.compile(r"\((?:#|change request )\d+\)$")
 CLOSE_WAIT = (1, 2, 3, 4)
+FORCE = "; --force to merge anyway"
 
 
 def method(settings: Settings, base: str, root: Path) -> str:
@@ -119,9 +132,81 @@ def _others(host: Host, number: int, pr: ChangeRequest) -> list[Issue]:
     return [host.issue(n) for n in review_place.issues(number, pr)[1:]]
 
 
-def _accepted(issues: list[Issue], *, forced: bool) -> None:
+def _rules(host: Host, branch: str) -> tuple[config.Config, str]:
+    """The gates that branch asks for, with why when they cannot be read: the fork's
+    own on an upstream that does not use pacenotes."""
+    if host.uses_pacenotes():
+        return config.at_branch(host, branch)
+    return config.of_contribution(repo_root(Path.cwd())), ""
+
+
+def _reviewed(
+    issue: Issue, pr: ChangeRequest, repo: str | None, mode: str, *, held: bool
+) -> tuple[Review, str]:
+    """The review of the change request in that mode, and where it stands. One that
+    cannot be read is refused only when `held`, and not turned off."""
+    try:
+        review = review_place.load(issue, pr, repo)
+    except ReviewError as error:
+        review = Review(mode=mode)
+        if mode == NONE:
+            return review, f"{verdict(review)} The one it has cannot be read: {error}"
+        if held:
+            raise
+        return review, f"cannot be read, {error}"
+    review.mode = mode
+    return review, verdict(review)
+
+
+def _reviewing(number: int, review: Review, pr: ChangeRequest) -> str:
+    """What lets the merge through, for a review that holds it."""
+    unread = review.lacks_reviewer() or not review.passes
+    if unread and not (review.open() or review.opened):
+        capped = len(review.passes) >= review.max_passes
+        extra = " --extra" if capped else ""
+        return (
+            f"`pacenotes review {number} brief FILE --commit START...SHA{extra}` opens "
+            f"{'one more pass, if the user wants it,' if capped else 'a pass'} "
+            f"with one, whatever {REVIEW_MODE} says on {pr.head}"
+        )
+    return f"pacenotes review {number}, run on its branch {pr.head}"
+
+
+def _unreviewed(
+    number: int, review: Review, pr: ChangeRequest, host: Host
+) -> tuple[str, str]:
+    """Why a change request without any review pass is held, and what lets it through.
+    Its own configuration may turn off the review its target asks for, or its reviewer:
+    a pass made by it would hold the merge again."""
+    why = "no pass"
+    way = (
+        f"the `pacenotes:review` skill or `pacenotes review {number}`, run on its "
+        f"branch {pr.head}, makes the first pass"
+    )
+    own, unread = _rules(host, pr.head_commit or pr.head)
+    if unread or own.get(REVIEW_MODE) == NONE:
+        off = f"{pr.head} turns off the review {pr.base} asks for"
+        why = f"{why}, and {unread}" if unread else f"{why}, {off}"
+    if unread or own.get(REVIEW_MODE) not in (FULL, review.mode):
+        way = _reviewing(number, review, pr)
+    if comments.by_another(pr.comments, MARKER):
+        why += ", and the review someone else left there is not read"
+        way = f"its author can merge instead; {way}"
+    return why, way
+
+
+def _accepted(
+    issues: list[Issue], *, forced: bool, needed: bool = True, way_out: str = FORCE
+) -> None:
     """Refuses, unless forced, while one of the issues has a criterion that holds the
-    merge, naming each; else says where the criteria of each stand."""
+    merge, naming each; else says where the criteria of each stand. Not `needed`, none
+    holds it."""
+    if not needed:
+        for issue in issues:
+            _, criteria, _ = of_issue(issue.body)
+            stand = f" ({summary(criteria)})" if criteria else ""
+            print(f"#{issue.number} acceptance: {TURNED_OFF}{stand}")
+        return
     holding: list[str] = []
     for issue in issues:
         present, criteria, malformed = of_issue(issue.body)
@@ -135,7 +220,7 @@ def _accepted(issues: list[Issue], *, forced: bool) -> None:
         elif held:
             print(f"#{issue.number}: {held} (forced)")
     if holding:
-        raise AcceptanceError(f"{'); '.join(holding)}; --force to merge anyway)")
+        raise AcceptanceError(f"{'); '.join(holding)}{way_out})")
 
 
 def _way(
@@ -161,6 +246,33 @@ def _way(
             f"`pacenotes seal {issue.number}` once the criteria changed are approved"
         )
     return "; ".join(ways)
+
+
+def _up_to_date(host: Host, pr: ChangeRequest, *, forced: bool, needed: bool) -> None:
+    """Refuses, unless forced, a branch that lacks commits of its base. Not `needed`,
+    one that does, or that cannot be counted, is only said."""
+    name = host.words.of(pr.number)
+    unknown = ""
+    lacking = 0
+    try:
+        lacking = host.behind(pr.number)
+    except HostError as error:
+        if needed and not forced:
+            raise
+        unknown = f"unknown, {error}"
+    commits = f"{lacking or 'no'} commit{'s' if lacking > 1 else ''} of {pr.base}"
+    if not needed:
+        stand = f"behind {pr.base}: {unknown}" if unknown else f"it lacks {commits}"
+        print(f"{name} up-to-date check: {TURNED_OFF} ({stand})")
+    elif unknown:
+        print(f"{name} behind {pr.base}: {unknown} (forced)")
+    elif lacking and not forced:
+        raise HostError(
+            f"{name} lacks {commits}: the `pacenotes:update` "
+            f"skill brings it up to date (--force to merge anyway)"
+        )
+    elif lacking:
+        print(f"{name} lacks {commits} (forced)")
 
 
 def _credits(host: Host, number: int, chosen: str) -> str:
@@ -241,10 +353,18 @@ def _submit(
         phase = "checking merge status"
         done = host.state(number)
     except (HostError, json.JSONDecodeError) as error:
+        way = ""
+        if isinstance(error, OutdatedBranch):
+            way = (
+                f"\nThe `pacenotes:update` skill brings it up to date with {pr.base}, "
+                "its conflicts resolved."
+            )
         if recovery:
-            raise HostError(f"{name} error while {phase}: {error}{recovery}") from None
+            raise HostError(
+                f"{name} error while {phase}: {error}{way}{recovery}"
+            ) from None
         if phase == "requesting merge":
-            raise HostError(f"{name} not merged: {error}") from None
+            raise HostError(f"{name} not merged: {error}{way}") from None
         if isinstance(error, json.JSONDecodeError):
             raise HostError(f"{name} error while {phase}: {error}") from None
         raise
@@ -258,6 +378,152 @@ def _submit(
     return (pr.head, pr.head_commit) if pr.head_commit else source
 
 
+def _drop_prototypes(root: Path, closing: list[Issue]) -> Path | None:
+    """Removes the issues' prototypes from the main checkout, which it returns; None
+    when git cannot tell it: the merge is done by then, so what is left is only said."""
+    try:
+        main = git.main_checkout(root)
+    except git.GitError as error:
+        kept = ", ".join(f"#{issue.number}" for issue in closing)
+        print(f"prototype of {kept}: not looked for nor removed ({error})")
+        return None
+    for each in closing:
+        found = prototype.folder(main, each.number)
+        try:
+            if prototype.remove(main, each.number):
+                print(f"{found}: removed")
+        except OSError as error:
+            print(f"{found}: not removed ({error.strerror or error})")
+    return main
+
+
+def _built_in(root: Path, head: str) -> Path | None:
+    """The checkout `root` is in, when the work was done there without a worktree."""
+    try:
+        if git.branch(root) != head or git.linked(root):
+            return None
+        return git.top(root)
+    except git.GitError:
+        return None
+
+
+def _dropping(head: str) -> str:
+    return f"`git branch -D {shlex.quote(head)}` once nothing on it is left to keep"
+
+
+def _go_back(here: Path, head: str, default: str) -> bool:
+    """Takes the checkout from the merged branch back to the default one, unless
+    something there is not committed."""
+    way = f"`git switch {shlex.quote(default)}`"
+    if git.has_remote(here):
+        way += ", then `git pull --ff-only`"
+    way += f", then {_dropping(head)}"
+    try:
+        if git.holds_changes(here):
+            print(
+                f"{here}: left on {head}, changes are pending; once they are committed "
+                f"or set aside: {way}"
+            )
+            return False
+        git.switch(default, here, default)
+    except git.GitError as error:
+        print(f"{here}: left on {head} ({error}); once settled: {way}")
+        return False
+    print(f"{here}: back on {default}")
+    return True
+
+
+def _delete_local(here: Path, head: str, merged: str | None) -> None:
+    """Deletes the branch when its last commit is the one merged: any other may be
+    nowhere else."""
+    try:
+        if merged is None:
+            why = "the commit merged is unknown"
+        elif git.resolve(f"refs/heads/{head}", here) != merged:
+            why = "its last commit is not the one merged"
+        else:
+            git.run(["branch", "--quiet", "-D", "--", head], here)
+            print(f"{head} deleted here")
+            return
+    except git.GitError as error:
+        why = str(error)
+    print(f"{head} kept here: {why}; {_dropping(head)}")
+
+
+def _closed_by(host: Host, number: int, pr: ChangeRequest) -> Issue:
+    issue = host.issue(number, comments=True)
+    if not closes(pr.body, number, issue.url):
+        raise HostError(
+            f"{host.words.of(pr.number)} does not close #{number}: "
+            f"`pacenotes pr {number}` adds `Closes #{number}`"
+        )
+    return issue
+
+
+def _gates(
+    args: argparse.Namespace,
+    host: Host,
+    pr: ChangeRequest,
+    issue: Issue,
+    *,
+    forced: bool,
+    way_out: str = FORCE,
+) -> tuple[config.Config, list[Issue]]:
+    """Refuses, unless forced or merged already, a change request whose review is not
+    clean or that closes an issue not accepted, `way_out` ending what is said; else
+    says where both stand. Returns the rules it is held to and the issues it closes."""
+    merged = pr.state == MERGED
+    target, unread = _rules(host, pr.base)
+    if unread:
+        print(f"every gate is kept: {unread}")
+    mode = str(target.get(REVIEW_MODE))
+    held = not merged and not forced
+    reviewed, stands = _reviewed(issue, pr, args.repo, mode, held=held)
+    unclean = reviewed.blocking()
+    way = _reviewing(args.number, reviewed, pr) if unclean else ""
+    if held and reviewed.never_run():
+        unclean, way = _unreviewed(args.number, reviewed, pr, host)
+    if unclean and held:
+        raise ReviewError(
+            f"#{args.number} is not reviewed clean: {unclean}, "
+            f"on {host.words.of(pr.number)} ({way}{way_out})"
+        )
+    holding = bool(unclean) or reviewed.never_run()
+    print(
+        f"#{args.number} review: {stands.replace('**', '')}"
+        f"{' (forced)' if forced and not merged and holding else ''}"
+    )
+    closing = [issue, *_others(host, args.number, pr)]
+    _accepted(
+        [issue, *(other for other in closing[1:] if other.state != "closed")],
+        forced=forced or merged,
+        needed=bool(target.get(ACCEPTANCE)),
+        way_out=way_out,
+    )
+    return target, closing
+
+
+def hand_over(args: argparse.Namespace, host: Host) -> int:
+    """`pr N --ready`: the branch's change request marked ready, once it passes the
+    gates of a merge."""
+    if args.body or args.fill or args.title:
+        raise HostError(
+            "--ready only marks it ready: give the title and the description first, "
+            "in a `pacenotes pr` of their own"
+        )
+    need(host, CHANGE_REQUESTS, "pr")
+    pr = pull_request(None, host)
+    name = host.words.of(pr.number)
+    if pr.state != OPEN:
+        raise HostError(f"{name} is {pr.state}: {pr.url}")
+    issue = _closed_by(host, args.number, pr)
+    _gates(args, host, pr, issue, forced=False, way_out="")
+    if pr.draft:
+        host.mark_ready(pr.number)
+    print(f"{name} {'marked' if pr.draft else 'already'} ready, not merged: {pr.url}")
+    return 0
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "merge")
     root = Path.cwd()
@@ -268,43 +534,17 @@ def run(args: argparse.Namespace, host: Host) -> int:
         raise HostError(
             f"{host.words.of(number)} is closed without being merged: {url}"
         )
-    issue = host.issue(args.number, comments=True)
-    if not closes(pr.body, args.number, issue.url):
+    if state != MERGED and host.fork and not host.may_merge(number):
         raise HostError(
-            f"{host.words.of(number)} does not close #{args.number}: "
-            f"`pacenotes pr {args.number}` adds `Closes #{args.number}`"
+            f"{host.words.of(number)} is upstream's to merge, and you may not merge "
+            f"there: nothing was changed, {url}"
         )
-    reviewed = review_place.load(issue, pr, args.repo)
-    unclean = reviewed.blocking()
-    if unclean and state != MERGED and not args.force:
-        raise ReviewError(
-            f"#{args.number} is not reviewed clean: {unclean}, "
-            f"on {host.words.of(number)} "
-            f"(pacenotes review {args.number}, run on its branch {head}; --force to "
-            f"merge anyway)"
-        )
-    print(f"#{args.number} review: {verdict(reviewed).replace('**', '')}")
-    closing = [issue, *_others(host, args.number, pr)]
-    gated = [issue, *(other for other in closing[1:] if other.state != "closed")]
-    _accepted(gated, forced=args.force or state == MERGED)
+    issue = _closed_by(host, args.number, pr)
+    target, closing = _gates(args, host, pr, issue, forced=args.force)
     settings = host.settings()
     source = None
     if state != MERGED:
-        try:
-            lacking = host.behind(number)
-        except HostError as error:
-            if not args.force:
-                raise
-            print(f"{host.words.of(number)} behind {base}: unknown, {error} (forced)")
-            lacking = 0
-        if lacking:
-            commits = f"{lacking} commit{'s' if lacking > 1 else ''} of {base}"
-            if not args.force:
-                raise HostError(
-                    f"{host.words.of(number)} lacks {commits}: the `pacenotes:update` "
-                    f"skill brings it up to date (--force to merge anyway)"
-                )
-            print(f"{host.words.of(number)} lacks {commits} (forced)")
+        _up_to_date(host, pr, forced=args.force, needed=bool(target.get(UP_TO_DATE)))
         configured = str(for_checkout(args.repo).get("merge.method"))
         chosen = args.method or (
             method(settings, base, root) if configured == "auto" else configured
@@ -321,17 +561,16 @@ def run(args: argparse.Namespace, host: Host) -> int:
     else:
         print(f"{host.words.of(number)} already merged: {url}")
     _close(host, closing, pr.body)
-    main = git.main_checkout(root)
-    for each in closing:
-        found = prototype.folder(main, each.number)
-        try:
-            if prototype.remove(main, each.number):
-                print(f"{found}: removed")
-        except OSError as error:
-            print(f"{found}: not removed ({error.strerror or error})")
+    main = _drop_prototypes(root, closing)
+    merged = source[1] if source is not None and source[0] == head else None
+    default = settings.default_branch
+    here = None if pr.from_fork or head == default else _built_in(root, head)
     if not git.has_remote(root):
         print(f"{base}: nothing pushed nor pulled, the repository has no remote")
+        if here and _go_back(here, head, default):
+            _delete_local(here, head, merged)
         return 0
+    gone = settings.deletes_merged and not pr.from_fork and head != default
     if not (settings.deletes_merged or pr.from_fork):
         # A retry cannot use the current branch tip as proof of what merged.
         if source is None or source[0] != head:
@@ -346,12 +585,29 @@ def run(args: argparse.Namespace, host: Host) -> int:
                     try:
                         git.delete_merged(root, head, source[1], address)
                         print(f"{head} deleted on origin")
+                        gone = True
                     except git.GitError as error:
                         print(f"{head} not deleted on origin: {error}")
+    if gone:
+        try:
+            git.forget(head, root)
+        except git.GitError as error:
+            print(f"origin's {head} still known here: {error}")
+    back = here is not None and _go_back(here, head, default)
+    pulled, branch = (here, default) if here and back else (main, base)
+    if pulled is None:
+        print(f"{base}: not pulled in the main checkout")
+        return 0
     try:
-        if git.branch(main) == base:
-            git.run(["pull", "--ff-only", "--quiet"], main)
-            print(f"{main}: {base} pulled")
+        if git.branch(pulled) == branch:
+            if host.fork:
+                git.follow_upstream(branch, pulled)
+                print(f"{pulled}: {branch} brought up to upstream's")
+            else:
+                git.pull(pulled)
+                print(f"{pulled}: {branch} pulled")
     except git.GitError as error:
-        print(f"{main}: not pulled ({error})")
+        print(f"{pulled}: not pulled ({error})")
+    if here and back:
+        _delete_local(here, head, merged)
     return 0

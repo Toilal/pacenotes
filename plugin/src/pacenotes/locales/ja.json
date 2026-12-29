@@ -86,7 +86,8 @@
     "kept": "採用",
     "merged": "他と統合",
     "ruled_out": "レビュアーが却下",
-    "reviewing": "実行中のパス"
+    "reviewing": "実行中のパス",
+    "off": "設定により無効"
   },
   "status": {"in_progress": "進行中", "next": "次", "waiting": "あなたへの依頼", "nothing": "なし"},
   "decisions": {"why": "理由", "ruled_out": "却下した案", "claude_md": "このリポジトリの issue で決めたことは `.pacenotes/decisions/` に1件1ファイルで置かれている。変更する箇所に関わるものを読み、どれかに反する前に確認すること。"}

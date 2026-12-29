@@ -8,12 +8,30 @@
     "null"
   ],
   "properties": {
+    "acceptance": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": true,
+      "description": "Whether the issues hold acceptance criteria, which the merge waits for. Only the repository's file sets it; the merge reads it on the branch the pull request targets."
+    },
     "review": {
       "type": [
         "object",
         "null"
       ],
       "properties": {
+        "mode": {
+          "enum": [
+            "full",
+            "native",
+            "none",
+            null
+          ],
+          "default": "full",
+          "description": "How a branch is reviewed: `full`, the assistant's native review then a reviewer with a fresh context; `native`, the native review alone, its findings graded from their severity; `none`, no review, and the merge waits for none. Only the repository's file sets it; the merge reads it on the branch the pull request targets."
+        },
         "native": {
           "type": [
             "object",
@@ -130,6 +148,23 @@
       },
       "additionalProperties": false
     },
+    "implement": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "worktree": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": true,
+          "description": "Whether an issue is built in a worktree of its own; false: on its branch in the checkout, when nothing is pending there."
+        }
+      },
+      "additionalProperties": false
+    },
     "merge": {
       "type": [
         "object",
@@ -146,6 +181,14 @@
           ],
           "default": "auto",
           "description": "How pull requests are merged; auto: the one the history uses most."
+        },
+        "up_to_date": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": true,
+          "description": "Whether the merge refuses a branch behind its base. Only the repository's file sets it; the merge reads it on the branch the pull request targets."
         },
         "worktree": {
           "enum": [
@@ -198,6 +241,66 @@
       ],
       "default": null,
       "description": "With `host: files`, the branch change requests are opened against and merged into when the remote names no default branch, as with no remote at all. `pacenotes setup --files` writes the branch checked out then; unset, the branch of the main checkout."
+    },
+    "contribution": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "A fork's checkout, whose `upstream` remote is the project it proposes changes to.",
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": true,
+          "description": "Whether an `upstream` remote, another repository than `origin`, puts the checkout in contribution mode: issues and pull requests on upstream, branches pushed to origin."
+        },
+        "integration": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "default": "integration",
+          "description": "The fork's branch that gathers every open pull request, never proposed itself: `pacenotes integrate` rebuilds it."
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "default": "fork",
+          "description": "The fork's branch that keeps its own commits, its `.pacenotes/config.yaml` included, merged last into the integration branch when it exists. Renamed, a personal file or the main checkout's says so: it is read before the branch is."
+        },
+        "include": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "default": [],
+          "description": "The numbers of other contributors' pull requests that go in the integration branch too, each at the commit accepted with `pacenotes integrate --accept`."
+        },
+        "exclude": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "default": [],
+          "description": "The numbers of the pull requests that stay out of the integration branch."
+        }
+      },
+      "additionalProperties": false
     },
     "next": {
       "type": [
@@ -283,8 +386,8 @@
             "null"
           ],
           "minimum": 1,
-          "default": 10,
-          "description": "How many findings the audit skill shows at most, the most critical first."
+          "default": null,
+          "description": "How many findings the audit skill shows before it stops, the most critical first and its last group whole; unset, all of them."
         }
       },
       "additionalProperties": false
@@ -318,6 +421,14 @@
         }
       },
       "additionalProperties": false
+    },
+    "decisions": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": true,
+      "description": "Whether the skills read the decisions kept in .pacenotes/decisions/ and add new ones. Only the repository's file sets it."
     },
     "autonomy": {
       "type": [

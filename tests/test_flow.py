@@ -17,7 +17,7 @@ from pacenotes.host import Settings
 from pacenotes.sections import fill, parse, tick
 from pacenotes.templates import render, split_meta
 
-from .conftest import FakeGh, FakeGit, behind, issue
+from .conftest import FakeGh, FakeGit, behind, clean_review, issue
 
 FEATURE = split_meta(render("feature"))[1]
 ACCEPTED = fill(
@@ -320,7 +320,8 @@ def test_pr_pushes_and_opens_a_draft_closing_the_issue(
 
     assert main(["pr", "7"]) == 0
 
-    assert ["push", "--force-with-lease", "-u", "origin", "trips"] in fake_git.calls
+    refspec = "refs/heads/trips:refs/heads/trips"
+    assert ["push", "--force-with-lease", "-u", "origin", refspec] in fake_git.calls
     create = next(c for c in fake_gh.calls if c[:2] == ["pr", "create"])
     assert create[2:8] == ["--draft", "--base", "develop", "--head", "trips", "--title"]
     [body] = fake_gh.body_files
@@ -434,6 +435,7 @@ _PR = {
     "headRefName": "trips",
     "headRefOid": "a" * 40,
     "body": "Closes #7",
+    "comments": [clean_review()],
 }
 
 
@@ -444,19 +446,32 @@ def _merge_call(method: str) -> list[str]:
     return ["pr", "merge", "9", method, "--match-head-commit", "a" * 40]
 
 
-def _merge_world(fake_gh: FakeGh, fake_git: FakeGit, body: str = "Closes #7") -> None:
+def _merge_world(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    body: str = "Closes #7",
+    *,
+    reviewed: bool = True,
+) -> None:
     behind(fake_gh, 0)
     fake_git.on("branch", "--show-current", returns="trips\n")
     fake_git.on("fetch")
     fake_git.on("log", returns="a\tfeat: x\n")
     fake_git.on("push")
     fake_git.on("worktree", "list", returns="worktree /repo\0HEAD abc\0\0")
-    fake_git.on("pull")
+    fetched = Path.cwd() / "FETCH_HEAD"
+    fetched.write_text("abc\t\tbranch 'develop' of o/r\n", encoding="utf-8")
+    fake_git.on(
+        *("rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"),
+        returns=f"{fetched}\n",
+    )
+    fake_git.on("merge", "--quiet", "--ff-only")
     fake_gh.on("api", returns=REPO)
     fake_gh.on("repo", "view", returns=VIEW)
     listed = {"number": 9, "state": "OPEN", "isCrossRepository": False}
     fake_gh.on("pr", "list", returns=[listed])
-    fake_gh.on("pr", "view", returns={**_PR, "body": body})
+    comments = _PR["comments"] if reviewed else []
+    fake_gh.on("pr", "view", returns={**_PR, "body": body, "comments": comments})
     fake_gh.on("pr", "ready")
     fake_gh.on("pr", "merge")
     fake_gh.on("issue", "view", returns={"body": ACCEPTED, "state": "OPEN"})
@@ -509,6 +524,7 @@ def test_merge_merges_closes_and_cleans_up(
     if fetch.startswith("https:"):
         options.extend(["-c", "http.followRedirects=false"])
     fake_git.on("config", "--get-all", "remote.origin.fetch")
+    fake_git.on("update-ref", "-d", "refs/remotes/origin/trips")
     fake_git.on(*options, "push")
     fake_git.on("remote", "get-url", "origin", returns=fetch + "\n")
     fake_git.on("remote", "get-url", "--push", "--all", "origin", returns=push + "\n")
@@ -576,7 +592,7 @@ def test_merge_refuses_a_branch_behind_its_base_and_names_the_update_skill(
     )
     written = {("pr", "ready"), ("pr", "merge"), ("issue", "edit")}
     assert not any(tuple(call[:2]) in written for call in fake_gh.calls)
-    assert not any(call[0] in {"push", "pull"} for call in fake_git.calls)
+    assert not any(call[0] in {"push", "merge"} for call in fake_git.calls)
 
 
 def test_merge_force_merges_a_branch_behind_its_base_and_says_so(
@@ -1030,7 +1046,7 @@ def test_merge_leaves_the_branch_to_github_and_reports_a_failed_pull(
     fake_gh.on("pr", "view", returns={**_PR, "state": "MERGED"})
     fake_gh.on("issue", "view", returns={"state": "CLOSED", "labels": [], "body": ""})
     fake_git.on("branch", "--show-current", returns="develop\n")
-    fake_git.on("pull", fails="Not possible to fast-forward")
+    fake_git.on("merge", "--quiet", "--ff-only", fails="Not possible to fast-forward")
 
     assert main(["merge", "7", "--pr", "9"]) == 0
 
@@ -1070,7 +1086,7 @@ def test_merge_pulls_only_a_main_checkout_on_the_base_branch(
 
     assert main(["merge", "7"]) == 0
 
-    assert not any(call[0] == "pull" for call in fake_git.calls)
+    assert not any(call[0] == "merge" for call in fake_git.calls)
     assert not any("--delete" in call for call in fake_git.calls)
     assert "trips not deleted on origin: merged head unknown" in capsys.readouterr().out
 

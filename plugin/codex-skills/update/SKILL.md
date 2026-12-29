@@ -19,10 +19,11 @@ personal data, credentials or internal names.
 Arguments: what it was given: the args of the skill that runs it, else the user's request: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-Run in the worktree of the issue's branch.
+Run in the checkout on the issue's branch: its worktree, or this one.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
-   merge it; origin's, or the local one in a repository with no origin. A pull request that targets another branch brings in that one, the base
+   merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a
+   fork, or the local one with no remote. A pull request that targets another branch brings in that one, the base
    the merge counts against and names when it refuses. A conflict is resolved by what
    each side meant, read from its commits and its issue; one that only the user can
    settle is asked, even under `autonomy`.

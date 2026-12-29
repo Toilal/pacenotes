@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import errno
+import fnmatch
 import getopt
 import getpass
 import hashlib
@@ -20,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -34,6 +35,7 @@ REF_RACE = re.compile(
 )
 RELEASE = re.compile(r"v?\d+\.\d+\.\d+")
 FETCH_WAIT = (0.5, 1, 2)
+UNKNOWN = "unknown"
 
 
 def run(
@@ -45,8 +47,10 @@ def run(
     hooks: bool = True,
     index: Path | None = None,
     env: Mapping[str, str] | None = None,
+    given: str = "",
 ) -> str:
-    """Runs git; without `hooks`, none of the repository's hooks runs."""
+    """Runs git, which reads `given` when there is some; without `hooks`, none of the
+    repository's hooks runs."""
     if index:
         env = {**(os.environ if env is None else env), "GIT_INDEX_FILE": str(index)}
     options = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
@@ -63,6 +67,7 @@ def run(
         command,
         cwd=cwd,
         env=env,
+        input=given or None,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -75,12 +80,19 @@ def run(
     return done.stdout
 
 
-def fetch(base: str, cwd: Path) -> None:
-    """Fetches `base` from origin, again when another fetch of the repository, from
-    one of its worktrees, was moving the same refs."""
+def _base_remote(cwd: Path) -> str:
+    # contribution imports git.
+    from pacenotes import contribution
+
+    return contribution.base_remote(cwd)
+
+
+def fetch(base: str, cwd: Path, remote: str = "origin", *more: str) -> None:
+    """Fetches `base`, and `more` refs with it, from the remote, again when another
+    fetch of the repository, from one of its worktrees, was moving the same refs."""
     for wait in (*FETCH_WAIT, None):
         try:
-            run(["fetch", "--quiet", "origin", base], cwd)
+            run(["fetch", "--quiet", remote, base, *more], cwd)
             return
         except GitError as error:
             if wait is None or not REF_RACE.search(str(error)):
@@ -146,15 +158,139 @@ def main_checkout(cwd: Path) -> Path:
     clone, which has none, the worktree on the bare repository's `HEAD` branch, else
     the first one listed: git lists them by path, so the first changes as worktrees
     are added, while the default branch's stays."""
-    first, *others = worktrees(cwd)
+    first, *others = _listed(cwd)
     if "bare" not in first:
-        return _worktree_path(first)
+        return _main_working_tree(first, cwd)
     trees = [entry for entry in others if _worktree_path(entry).is_dir()]
     if not trees:
         raise GitError(f"{_worktree_path(first)} is bare, with no working tree")
     head = f"branch {_head_branch(_worktree_path(first))}"
     on_head = [entry for entry in trees if head in entry]
     return _worktree_path((on_head or trees)[0])
+
+
+def _main_working_tree(first: list[str], cwd: Path) -> Path:
+    """The main checkout of a repository that is not bare, `first` being the entry git
+    lists it with: the git folder, where that one is kept elsewhere."""
+    if not linked(cwd):
+        with contextlib.suppress(GitError):
+            return top(cwd)
+    shared = common(cwd)
+    named = _named_working_tree(shared)
+    if named:
+        return named
+    listed = _worktree_path(first)
+    if listed.resolve() != shared and not _lacks_its_files(listed, shared):
+        return listed
+    raise GitError(
+        f"the git folder of this repository is kept elsewhere, in {shared}, and its "
+        f"`core.worktree` names no checkout of it: run this from the main checkout, or "
+        f"name that one with `{_naming(shared)}`"
+    )
+
+
+def _lacks_its_files(listed: Path, shared: Path) -> bool:
+    """Whether none of the files the main checkout tracks is in that folder: git lists
+    the parent of any git folder named `.git`, also of one kept elsewhere. With no file
+    tracked, nothing tells the two apart."""
+    asked = [f"--git-dir={shared}", f"--work-tree={listed}", "ls-files", "-z"]
+    try:
+        tracked = run(asked, listed).split("\0")[:-1]
+    except GitError:
+        return False
+    return bool(tracked) and not any(os.path.lexists(listed / name) for name in tracked)
+
+
+def _named_working_tree(shared: Path) -> Path | None:
+    """The main checkout `core.worktree` names in that git folder, None without one.
+    Git, given the folder from inside it, answers the folder itself when the key is
+    unset."""
+    try:
+        asked = [f"--git-dir={shared}", "rev-parse", "--show-toplevel"]
+        named = Path(run(asked, shared).removesuffix("\n"))
+        if named.resolve() == shared or not named.is_dir():
+            return None
+        if common(named) == shared and not linked(named):
+            return named
+    except GitError:
+        pass
+    return None
+
+
+def _naming(shared: Path) -> str:
+    """The command that names the main checkout in that git folder. Under
+    `extensions.worktreeConfig`, the shared file would name it for every worktree."""
+    options = ["config"]
+    asked = ["config", "--type=bool", "--get", "extensions.worktreeConfig"]
+    if run([f"--git-dir={shared}", *asked], shared, missing_ok=True).strip() == "true":
+        options.append("--worktree")
+    git_dir = shlex.quote(f"--git-dir={shared}")
+    return f"git {git_dir} {' '.join(options)} core.worktree MAIN_CHECKOUT"
+
+
+def misplaced(folder: Path, cwd: Path) -> Path | None:
+    """Where the worktree that belongs in that folder of the main checkout is, when it
+    is in the folder git lists in place of that checkout; None otherwise."""
+    first, *others = _listed(cwd)
+    listed = _worktree_path(first)
+    if "bare" in first or listed.resolve() == main_checkout(cwd).resolve():
+        return None
+    found = (listed / folder).resolve()
+    there = [_worktree_path(entry) for entry in others]
+    return next((at for at in there if at.resolve() == found and at.is_dir()), None)
+
+
+def top(cwd: Path) -> Path:
+    """The root of the checkout `cwd` is in."""
+    return Path(run(["rev-parse", "--show-toplevel"], cwd).removesuffix("\n"))
+
+
+def _git_folder(option: str, cwd: Path) -> Path:
+    """The folder that option of `git rev-parse` asks for. Git before 2.31 gives it
+    from `cwd`, and has no option for an absolute one."""
+    return Path(cwd, run(["rev-parse", option], cwd).removesuffix("\n")).resolve()
+
+
+def common(cwd: Path) -> Path:
+    """The git folder every worktree of the repository shares."""
+    return _git_folder("--git-common-dir", cwd)
+
+
+def linked(cwd: Path) -> bool:
+    """Whether `cwd` is in a worktree added to the repository, not in its main
+    checkout."""
+    return _git_folder("--git-dir", cwd) != common(cwd)
+
+
+def switch(name: str, cwd: Path, *options: str) -> None:
+    """Checks the branch out, writing over no ignored file. Which one is checked out
+    tells whether it was done: git also fails for a post-checkout hook that does,
+    once the branch is switched."""
+    try:
+        run(["switch", "--quiet", "--no-overwrite-ignore", *options], cwd)
+    except GitError:
+        if run(["branch", "--show-current"], cwd).strip() != name:
+            raise
+
+
+def pull(cwd: Path) -> None:
+    """Fast-forwards the branch checked out to the one it follows, writing over no
+    ignored file, which `git pull` would."""
+    run(["fetch", "--quiet"], cwd)
+    asked = ["rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"]
+    file = Path(run(asked, cwd).removesuffix("\n"))
+    fetched = file.read_text(encoding="utf-8", errors="replace")
+    # With nothing to merge in FETCH_HEAD, `git merge` says it is up to date.
+    if all("\tnot-for-merge\t" in line for line in fetched.splitlines()):
+        raise GitError(f"{branch(cwd)} follows no branch origin has")
+    run(["merge", "--quiet", "--ff-only", "--no-overwrite-ignore", "FETCH_HEAD"], cwd)
+
+
+def follow_upstream(base: str, cwd: Path) -> None:
+    """Fast-forwards the branch checked out to `base` as `upstream` gives it: in
+    contribution mode, the one it follows is the fork's, which the merge left as is."""
+    ahead = ["merge", "--quiet", "--ff-only", "--no-overwrite-ignore"]
+    run([*ahead, upstream(base, cwd)], cwd)
 
 
 def default_branch(cwd: Path) -> str:
@@ -170,10 +306,24 @@ def default_branch(cwd: Path) -> str:
 
 
 def worktrees(cwd: Path) -> list[list[str]]:
-    """The repository's worktrees, each the lines git lists it with, its path whole:
-    `-z` keeps a newline in a path. A git older than 2.36 refuses it, in the words of
-    the user's locale: the listing is then read without it, and a real failure is
-    raised by that second call."""
+    """The repository's worktrees, each the lines git lists it with, the main checkout
+    by its own path wherever its git folder is; when nothing names it, by what git
+    gives, with the line `UNKNOWN`."""
+    first, *others = _listed(cwd)
+    if "bare" not in first:
+        try:
+            main = _main_working_tree(first, cwd)
+            first = [f"worktree {main}", *first[1:]]
+        except GitError:
+            first = [*first, UNKNOWN]
+    return [first, *others]
+
+
+def _listed(cwd: Path) -> list[list[str]]:
+    """The worktrees as git lists them, each path whole: `-z` keeps a newline in a
+    path. A git older than 2.36 refuses it, in the words of the user's locale: the
+    listing is then read without it, and a real failure is raised by that second
+    call."""
     try:
         listed = run(["worktree", "list", "--porcelain", "-z"], cwd)
     except GitError:
@@ -246,6 +396,16 @@ def indexed(path: str, cwd: Path) -> bytes:
 def blob_id(data: bytes, cwd: Path) -> str:
     """The id of the blob of these bytes, as they are."""
     return _hash_object(data, cwd, "--no-filters")
+
+
+def blob(name: str, cwd: Path) -> bytes:
+    """The bytes of the blob of that id."""
+    done = subprocess.run(
+        ["git", "cat-file", "blob", name], cwd=cwd, capture_output=True, check=False
+    )
+    if done.returncode != 0:
+        raise GitError(done.stderr.decode("utf-8", errors="replace").strip())
+    return done.stdout
 
 
 def _hash_object(data: bytes, cwd: Path, *options: str) -> str:
@@ -553,11 +713,70 @@ def has_remote(cwd: Path) -> bool:
 def upstream(base: str, cwd: Path) -> str:
     """Pin the fetched commit even in a single-branch clone, where fetching by
     name can leave origin/<base> missing or stale. Use the local base offline."""
+    ref = fetched_base(base, cwd)
+    return resolve(f"refs/remotes/{ref}", cwd) if ref != base else base
+
+
+def fetched_base(base: str, cwd: Path) -> str:
+    """The base's ref, up to date: `origin/BASE`, `upstream/BASE` in contribution
+    mode, or the local branch with no remote."""
     if not has_remote(cwd):
         return base
-    remote = f"refs/remotes/origin/{base}"
-    fetch(f"+refs/heads/{base}:{remote}", cwd)
-    return resolve(remote, cwd)
+    remote = _base_remote(cwd)
+    fetch(f"+refs/heads/{base}:refs/remotes/{remote}/{base}", cwd, remote)
+    return f"{remote}/{base}"
+
+
+def push(branch: str, cwd: Path) -> None:
+    """Pushes the branch to origin, over its history there only when origin still has
+    what this clone last knew of it. A clone that fetches other branches alone keeps
+    no such record: git is told where to write it for this push. Nothing else
+    refreshes it, so a commit taken from origin since then is looked for. Both sides
+    are named: git maps a branch named alone through `remote.origin.push`, whose `+`
+    forces the push whatever the lease says."""
+    pushed = ["-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}"]
+    if _fetches(branch, cwd):
+        run(["push", "--force-with-lease", *pushed], cwd)
+        return
+    ref = f"refs/remotes/origin/{branch}"
+    refspec = f"+refs/heads/{branch}:{ref}"
+    push = ["-c", f"remote.origin.fetch={refspec}", "push"]
+    lease = ["--force-with-lease"] if known(ref, cwd) else []
+    try:
+        run([*push, *lease, *pushed], cwd)
+    except GitError as error:
+        if "[rejected]" not in str(error):
+            raise
+        listed = run(["ls-remote", "origin", f"refs/heads/{branch}"], cwd)
+        tip = listed.partition("\t")[0]
+        if tip and holds(tip, ref, cwd) and is_ancestor(tip, cwd):
+            run([*push, f"--force-with-lease={branch}:{tip}", *pushed], cwd)
+            return
+        way = shlex.join(
+            ["fetch", "origin", refspec] if tip else ["update-ref", "-d", ref]
+        )
+        raise GitError(
+            f"{error}\nthis clone does not follow {branch}: once nothing origin has is "
+            f"missing here, `git {way}` lets the push through"
+        ) from None
+
+
+def forget(branch: str, cwd: Path) -> None:
+    """Drops the ref `push` had git write for a branch origin no longer has, which
+    `git fetch --prune` leaves in a clone that does not follow that branch."""
+    if not _fetches(branch, cwd):
+        run(["update-ref", "-d", f"refs/remotes/origin/{branch}"], cwd)
+
+
+def _fetches(branch: str, cwd: Path) -> bool:
+    """Whether the clone's own refspecs keep a ref for that branch of origin."""
+    asked = ["config", "--get-all", "remote.origin.fetch"]
+    for refspec in run(asked, cwd, missing_ok=True).splitlines():
+        source, _, kept = refspec.removeprefix("+").partition(":")
+        # A ref's name holds none of the other wildcards `fnmatch` reads.
+        if kept and fnmatch.fnmatchcase(f"refs/heads/{branch}", source):
+            return True
+    return False
 
 
 def is_checkout_of(repo: str, root: Path) -> bool:
@@ -611,6 +830,11 @@ def resolve(ref: str, cwd: Path) -> str:
         raise GitError(f"{ref} is no commit of this checkout") from None
 
 
+def tip(ref: str, cwd: Path) -> str:
+    """The commit that ref is at, '' when there is none."""
+    return resolve(ref, cwd) if known(ref, cwd) else ""
+
+
 def file_at(commit: str, path: str, cwd: Path) -> str | None:
     """A file as it is in a commit, None when it is not there."""
     try:
@@ -639,8 +863,7 @@ def changed(cwd: Path, leaving: Path | None = None) -> bool:
 
     `git status` names paths from the repository's top, wherever it runs.
     """
-    status = run(["status", "--porcelain", "-z", "--untracked-files=all"], cwd)
-    paths = {entry[3:] for entry in status.split("\0") if len(entry) > 3}
+    paths = _pending(cwd)
     if leaving is not None:
         top = Path(run(["rev-parse", "--show-toplevel"], cwd).strip()).resolve()
         with contextlib.suppress(ValueError):
@@ -649,10 +872,26 @@ def changed(cwd: Path, leaving: Path | None = None) -> bool:
     return bool(paths)
 
 
-def is_ancestor(commit: str, cwd: Path) -> bool:
-    """Whether HEAD's history has that commit."""
+def _pending(cwd: Path) -> set[str]:
+    status = run(["status", "--porcelain", "-z", "--untracked-files=all"], cwd)
+    return {entry[3:] for entry in status.split("\0") if len(entry) > 3}
+
+
+def holds_changes(cwd: Path) -> bool:
+    """Anything not committed in the checkout, but the repository's own worktrees,
+    which git lists as new folders where no ignore file names them."""
+    root = top(cwd).resolve()
+    trees = {_worktree_path(entry).resolve() for entry in worktrees(cwd)}
+    return any(
+        not path.endswith("/") or (root / path).resolve() not in trees
+        for path in _pending(cwd)
+    )
+
+
+def is_ancestor(commit: str, cwd: Path, of: str = "HEAD") -> bool:
+    """Whether the history of `of` has that commit."""
     try:
-        run(["merge-base", "--is-ancestor", commit, "HEAD"], cwd)
+        run(["merge-base", "--is-ancestor", commit, of], cwd)
     except GitError:
         return False
     return True
@@ -665,11 +904,11 @@ def merge_base(base: str, cwd: Path) -> str:
 
 def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
     """The subjects of the commits made here since `start`, all of them for '', the
-    oldest first: neither the merges nor what `base` has on origin, or here with no
-    origin. `FETCH_HEAD` is there even in a clone that tracks no other branch than its
+    oldest first: neither the merges nor what `base` has on its remote, or here with no
+    remote. `FETCH_HEAD` is there even in a clone that tracks no other branch than its
     own."""
     if has_remote(cwd):
-        fetch(base, cwd)
+        fetch(base, cwd, _base_remote(cwd))
         base = "FETCH_HEAD"
     log = ["log", "--no-show-signature", "--no-merges", "--reverse", "--format=%s"]
     since = [f"^{start}"] if start else []
@@ -677,10 +916,12 @@ def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
 
 
 def fetch_tags(cwd: Path) -> None:
-    """Fetches origin's tags, again when another fetch was moving the same refs."""
+    """Fetches the tags of the remote that has the base, again when another fetch was
+    moving the same refs."""
+    remote = _base_remote(cwd)
     for wait in (*FETCH_WAIT, None):
         try:
-            run(["fetch", "--quiet", "--tags", "origin"], cwd)
+            run(["fetch", "--quiet", "--tags", remote], cwd)
             return
         except GitError as error:
             if wait is None or not REF_RACE.search(str(error)):
@@ -730,10 +971,11 @@ def commits(start: str | None, end: str, cwd: Path) -> list[tuple[str, str]]:
     """The commits `end` holds and `start` does not, every one for None, the newest
     first: each sha with its subject."""
     reach = f"{start}..{end}" if start else end
-    listed = run(["log", "--no-show-signature", "--format=%H%x09%s", reach], cwd)
+    log = ["log", "-z", "--no-show-signature", "--format=%H%x09%s"]
+    listed = run([*log, reach], cwd)
     return [
         (sha, told)
-        for line in listed.splitlines()
+        for line in listed.split("\0")[:-1]
         for sha, _, told in [line.partition("\t")]
     ]
 
@@ -759,6 +1001,40 @@ def holds(descendant: str, commit: str, cwd: Path) -> bool:
     except GitError:
         return False
     return True
+
+
+def addresses(cwd: Path) -> set[str]:
+    """The addresses the user commits with: the one here, and those configured."""
+    found = run(["config", "--get-all", "user.email"], cwd, missing_ok=True).split()
+    with contextlib.suppress(GitError):
+        told = run(["var", "GIT_AUTHOR_IDENT"], cwd)
+        found.append(told.rpartition(">")[0].rpartition("<")[2])
+    return {address.lower() for address in found if address}
+
+
+def written(commits: Collection[str], cwd: Path) -> dict[str, tuple[str, str, str]]:
+    """When each commit was written, to the second, and its author's address, which a
+    rebase and an amend keep whatever they change in it; then the address of who
+    committed it, which they do not."""
+    if not commits:
+        return {}
+    log = ["log", "--no-walk", "--stdin", "--no-show-signature"]
+    shown = subprocess.run(
+        ["git", *log, "--format=%H %at %x00%ae%x00%ce"],
+        cwd=cwd,
+        input="".join(f"{sha}\n" for sha in commits).encode(),
+        capture_output=True,
+        check=False,
+    )
+    if shown.returncode:
+        raise GitError(shown.stderr.decode("utf-8", errors="replace").strip())
+    lines = shown.stdout.decode("utf-8", errors="replace").split("\n")
+    found = {}
+    for line in filter(None, lines):
+        made, author, committer = line.split("\0")
+        sha, date = made.split()
+        found[sha] = (date, author.lower(), committer.lower())
+    return found
 
 
 def known(commit: str, cwd: Path) -> bool:

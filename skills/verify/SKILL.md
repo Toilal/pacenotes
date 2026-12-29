@@ -26,10 +26,11 @@ code, commands and names stay as they are.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-Run in the worktree of the issue's branch.
+Run in the checkout on the issue's branch: its worktree, or this one.
 
 `pacenotes ac <N>` lists the criteria and where each stands; lines it reports out of
-format: `pacenotes ac <N> --format`. For each one pending:
+format: `pacenotes ac <N> --format`. When it says that acceptance is turned off by the
+configuration, there is nothing to prove: say so, and stop. For each one pending:
 
 - **The branch proves it**, by a test that fails without the change, a command and its
   output, or a check run:
@@ -54,6 +55,10 @@ format: `pacenotes ac <N> --format`. For each one pending:
   under `autonomy`, a decision that blocks, and with `pacenotes config autonomy`
   printing `true`, left unsealed for the merge to refuse. Report each seal with the
   criteria it took in.
+
+In contribution mode, criteria and proofs may be in upstream's issue (a `criteria:` line
+says so when the issue is shown): write them for its maintainers, who know nothing of
+pacenotes.
 
 Never mark one to get past the merge; `pacenotes ac <N> AC-1 --reset` undoes a mark.
 

@@ -52,6 +52,20 @@ LABELS = (
 OLD_NAMES = {"P1": "priority:high", "P2": "priority:medium", "P3": "priority:low"}
 
 
+def group_of(name: str) -> str | None:
+    """What a label of pacenotes says of an issue, which has one of each at most: None
+    for one of the repository's own."""
+    if name in KIND_LABELS.values():
+        return "kind"
+    if name in PRIORITY_LABELS:
+        return "priority"
+    if name.startswith(SIZE_PREFIX) and name[len(SIZE_PREFIX) :] in SIZES:
+        return "size"
+    if name.lower() in STATUS_LABELS:
+        return "status"
+    return None
+
+
 def current_name(label: Label) -> str:
     """The name of a label as its host gives it, or the one that replaces it. Only its
     description tells pacenotes' `P1` from one of the repository's own."""

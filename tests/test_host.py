@@ -6,7 +6,7 @@ from __future__ import annotations
 import inspect
 import json
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
@@ -18,12 +18,17 @@ from pacenotes import files, git, github, gitlab, host, hosts, proof
 from pacenotes.cli import main
 from pacenotes.host import (
     CHANGE_REQUESTS,
+    COMMENT,
     DISCUSSIONS,
+    THREAD,
     WAITS_ON,
     Check,
     Host,
+    HostError,
     Inheritance,
     InheritedTemplate,
+    OutdatedBranch,
+    Remark,
     Settings,
 )
 from pacenotes.issues import Comment
@@ -92,6 +97,10 @@ class World(Protocol):
 
     def commit(self, sha: str, there: bool) -> None: ...
 
+    def file(self, path: str, branch: str, text: str) -> None:
+        """The repository has that file on that branch, and no other one there."""
+        ...
+
     def run_link(self) -> str: ...
 
     def settings(self, settings: Settings) -> None: ...
@@ -127,6 +136,15 @@ class World(Protocol):
 
     def behind(self, number: int, lacking: int) -> None:
         """The change request's branch lacks that many commits of its base."""
+        ...
+
+    def discussion(self, number: int, *remarks: Remark) -> None:
+        """The user's own open change request, the only thing they follow, with what
+        was said there: each remark of a review thread in one of its own, unresolved."""
+        ...
+
+    def replies(self, number: int) -> Callable[[], list[str]]:
+        """Takes replies on the change request: gives those sent, in their order."""
         ...
 
     def ran_before(self, number: int) -> None:
@@ -341,6 +359,9 @@ class GitHubWorld:
                 and (listed == "all" or p["state"] == "OPEN")
             ]
             self.fake.on("pr", "list", "--head", head, "--state", listed, returns=found)
+        yours = [p for p in self.pulls.values() if p["state"] == "OPEN"]
+        asked = ("--author", "@me", "--state", "open")
+        self.fake.on("pr", "list", *asked, returns=yours)
         merged = [
             p
             for p in self.pulls.values()
@@ -378,6 +399,15 @@ class GitHubWorld:
         else:
             self.fake.on("pr", "checks", str(number), fails="no checks reported")
             self.earlier_checks(None)
+
+    def file(self, path: str, branch: str, text: str) -> None:
+        there = f"repos/o/r/contents/{path}?ref={branch.replace('/', '%2F')}"
+        self.fake.on("api", there, returns=text)
+        other = f"repos/o/r/contents/other.yaml?ref={branch.replace('/', '%2F')}"
+        self.fake.on("api", other, fails="gh: Not Found (HTTP 404)")
+        gone = f"repos/o/r/contents/{path}?ref=gone"
+        no_branch = "gh: No commit found for the ref gone (HTTP 404)"
+        self.fake.on("api", gone, fails=no_branch)
 
     def behind(self, number: int, lacking: int) -> None:
         path = f"repos/o/r/compare/develop...{self.pulls[number]['headRefOid']}"
@@ -464,6 +494,61 @@ class GitHubWorld:
                     where = self.comment_urls[path.rsplit("/", 1)[-1]]
                     found.append(("delete comment", where))
         return found
+
+    def _graphql(self, query: str, data: dict[str, Any]) -> None:
+        asked = ("api", "graphql", "-f", f"query={query}")
+        self.fake.on(*asked, returns={"data": data})
+
+    def discussion(self, number: int, *remarks: Remark) -> None:
+        def page(nodes: list[Any]) -> dict[str, Any]:
+            return {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": ""}}
+
+        def node(remark: Remark) -> dict[str, Any]:
+            return {
+                "id": remark.url,
+                "url": remark.url,
+                "body": remark.body,
+                "createdAt": remark.at,
+                "viewerDidAuthor": remark.own,
+                "author": {"login": remark.author},
+                "authorAssociation": "MEMBER" if remark.maintainer else "NONE",
+                "reactionGroups": [{"viewerHasReacted": remark.reacted}],
+            }
+
+        def thread(remark: Remark) -> dict[str, Any]:
+            said = {"nodes": [node(remark)]}
+            return {"id": f"T{remark.url}", "isResolved": False, "comments": said}
+
+        self._graphql(github.UPSTREAM_NOW, {"repository": {"nameWithOwner": "o/r"}})
+        found = [{"__typename": "PullRequest", "number": number}]
+        self._graphql(github.SEARCH, {"search": {"issueCount": 1, **page(found)}})
+        item = {
+            "__typename": "PullRequest",
+            "title": "Trips",
+            "url": f"{self.URL}/pull/{number}",
+            "state": "OPEN",
+            "closedAt": None,
+            "viewerDidAuthor": True,
+            "mergeable": "MERGEABLE",
+            "comments": page([node(r) for r in remarks if r.kind == COMMENT]),
+            "reviews": page([]),
+            "reviewThreads": page([thread(r) for r in remarks if r.kind == THREAD]),
+        }
+        repository = {"issueOrPullRequest": item}
+        data = {"viewer": {"login": "me"}, "repository": repository}
+        self._graphql(github.DISCUSSION, data)
+
+    def replies(self, number: int) -> Callable[[], list[str]]:
+        self._graphql(github.UPSTREAM_NOW, {"repository": {"nameWithOwner": "o/r"}})
+        about = {"pull_request": {"url": "x"}, "html_url": "https://h/1"}
+        self.fake.on("api", f"repos/o/r/issues/{number}", returns=about)
+        self.fake.on("api", f"repos/o/r/issues/{number}/comments", returns=about)
+        pull = {"number": number, "repository": {"nameWithOwner": "o/r"}}
+        self._graphql(github.THREAD_OF, {"node": {"pullRequest": pull}})
+        comment = {"url": "https://h/2", "state": "SUBMITTED"}
+        answer = {"addPullRequestReviewThreadReply": {"comment": comment}}
+        self._graphql(github.REPLY, answer)
+        return lambda: self.fake.body_files
 
 
 class GitLabWorld:
@@ -697,6 +782,9 @@ class GitLabWorld:
         mine = [r for r in self.requests.values() if r["source_branch"] == head]
         opened = [r for r in mine if r["state"] == "opened"]
         self.fake.on("GET", listed, returns=mine)
+        yours = [r for r in self.requests.values() if r["state"] == "opened"]
+        asked = f"{path}?per_page=100&scope=created_by_me&state=opened"
+        self.fake.on("GET", asked, returns=yours)
         self.fake.on("GET", f"{listed}&state=opened", returns=opened)
         since = quote(f"{SINCE}T00:00:00Z")
         merged = f"{path}?per_page=100&target_branch={base}&state=merged"
@@ -736,6 +824,15 @@ class GitLabWorld:
         self.fake.on("GET", f"{self.BASE}/merge_requests/{number}", returns=item)
         self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/jobs", returns=jobs)
         self.fake.on("GET", f"{self.BASE}/pipelines/{pipeline}/bridges", returns=[])
+
+    def file(self, path: str, branch: str, text: str) -> None:
+        raw = f"{self.BASE}/repository/files/{path.replace('/', '%2F')}/raw"
+        ref = branch.replace("/", "%2F")
+        self.fake.on("GET", f"{raw}?ref={ref}", returns=text)
+        other = f"{self.BASE}/repository/files/other.yaml/raw?ref={ref}"
+        self.fake.on("GET", other, fails="glab: 404 File Not Found (HTTP 404)")
+        no_branch = "glab: 404 Commit Not Found (HTTP 404)"
+        self.fake.on("GET", f"{raw}?ref=gone", fails=no_branch)
 
     def behind(self, number: int, lacking: int) -> None:
         item = {**self.requests[number], "diverged_commits_count": lacking}
@@ -813,6 +910,49 @@ class GitLabWorld:
 
     def _base(self) -> str:
         return "rebase" if self.project["merge_method"] == "ff" else "merge"
+
+    def discussion(self, number: int, *remarks: Remark) -> None:
+        path = f"{self.BASE}/merge_requests/{number}"
+        item = {
+            "iid": number,
+            "title": "Trips",
+            "web_url": f"{self.URL}/-/merge_requests/{number}",
+            "state": "opened",
+            "author": {"id": self.USER},
+            "detailed_merge_status": "mergeable",
+            "has_conflicts": False,
+        }
+        self.fake.on("GET", path, returns=item)
+        self.fake.on("GET", f"{self.BASE}/merge_requests", returns=[item])
+        self.project["id"] = 50
+        self.fake.on("GET", f"users/{self.USER}/events", returns=[])
+        told = []
+        for id, remark in enumerate(remarks, 1):
+            who = self.USER if remark.own else 10 + id
+            self.fake.on("GET", f"users/{who}", returns={"bot": False})
+            level = 40 if remark.maintainer else 0
+            member = f"{self.BASE}/members/all/{who}"
+            self.fake.on("GET", member, returns={"access_level": level})
+            given = [{"user": {"id": self.USER}}] if remark.reacted else []
+            self.fake.on("GET", f"{path}/notes/{id}/award_emoji", returns=given)
+            note = {
+                "id": id,
+                "author": {"id": who, "username": remark.author},
+                "created_at": remark.at,
+                "body": remark.body,
+                "resolvable": remark.kind == THREAD,
+                "resolved": False,
+            }
+            told.append({"id": f"d{id}", "notes": [note]})
+        self.fake.on("GET", f"{path}/discussions", returns=told)
+
+    def replies(self, number: int) -> Callable[[], list[str]]:
+        path = f"{self.BASE}/merge_requests/{number}"
+        self.fake.on("POST", f"{path}/notes", returns={"id": 1})
+        self.fake.on("POST", f"{path}/discussions", returns={"id": 2})
+        return lambda: [
+            sent["body"] for method, _, sent in self.fake.calls if method == "POST"
+        ]
 
 
 class FilesWorld:
@@ -933,6 +1073,14 @@ class FilesWorld:
     def checks(self, number: int, *checks: Check) -> None:
         pytest.skip("the files run no checks")
 
+    def file(self, path: str, branch: str, text: str) -> None:
+        git.run(["switch", "--quiet", "-c", branch], self.root)
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(text, encoding="utf-8")
+        git.run(["add", "--force", path], self.root)
+        git.run(["commit", "--quiet", "-m", "file"], self.root)
+        git.run(["switch", "--quiet", "-"], self.root)
+
     def behind(self, number: int, lacking: int) -> None:
         head = self.files._one_change(number).branch
         if not files_repo.has(self.root, "develop"):
@@ -951,6 +1099,12 @@ class FilesWorld:
 
     def ran_before(self, number: int) -> None:
         pytest.skip("the files run no checks")
+
+    def discussion(self, number: int, *remarks: Remark) -> None:
+        pass
+
+    def replies(self, number: int) -> Callable[[], list[str]]:
+        return list
 
     def _at(self, sha: str, path: str) -> str:
         return git.run(["show", f"{sha}:{path}"], self.folder)
@@ -1055,6 +1209,52 @@ def test_an_issue_is_read_in_pacenotes_words(world: World) -> None:
         (c.author, c.created_at, c.body, c.own) for c in told
     ]
     assert all(c.url for c in found.comments)
+
+
+REMARKS = (
+    Remark(COMMENT, "ann", "2026-02-03T04:05:06Z", "a\nb", "u1", maintainer=True),
+    Remark(COMMENT, "me", "2026-02-04T04:05:06Z", "c", "u2", own=True),
+    Remark(COMMENT, "bob", "2026-02-05T04:05:06Z", "d", "u3", reacted=True),
+    Remark(THREAD, "bob", "2026-02-05T04:05:06Z", "e", "u4"),
+)
+
+
+def test_a_discussion_is_read_in_pacenotes_words(world: World) -> None:
+    world.discussion(9, *REMARKS)
+    host = world.host()
+    if DISCUSSIONS in host.lacks:
+        for asked in (host.followed, lambda: host.discussion(9, True)):
+            with pytest.raises(HostError, match=DISCUSSIONS):
+                asked()
+        return
+
+    found = host.discussion(9, True)
+
+    assert host.followed() == [(9, True)]
+    assert (found.title, found.state, found.ended) == ("Trips", "open", "")
+    assert (found.own, found.change_request, found.conflicts) == (True, True, False)
+    assert [thread.resolved for thread in found.threads] == [False]
+    read = [*found.remarks, *found.threads[0].remarks]
+    assert [replace(r, url="", reacted=False) for r in read] == [
+        replace(r, url="", reacted=False) for r in REMARKS
+    ]
+    assert [host.has_reacted(r) for r in read] == [r.reacted for r in REMARKS]
+
+
+def test_a_reply_is_posted_where_it_is_said(world: World) -> None:
+    sent = world.replies(9)
+    host = world.host()
+    if DISCUSSIONS in host.lacks:
+        with pytest.raises(HostError, match=DISCUSSIONS):
+            host.reply(9, "Done.", change_request=True)
+        return
+
+    with pytest.raises(HostError, match="not on an issue"):
+        host.reply(9, "Done.", change_request=False, thread="d1")
+    assert sent() == []
+    assert host.reply(9, "Done.", change_request=True)
+    assert host.reply(9, "There.", thread="d1")
+    assert sent() == ["Done.", "There."]
 
 
 def test_a_closed_issue_says_so(world: World) -> None:
@@ -1302,6 +1502,21 @@ def test_the_change_requests_of_a_branch_fork_told_apart(world: World) -> None:
     assert sorted(p.number for p in opened) == [12, 14]
 
 
+def test_the_user_s_own_open_change_requests(world: World) -> None:
+    world.change_request(9, head="trips", state="closed")
+    world.change_request(12, head="trips", draft=True)
+    world.change_request(20, head="other", base="trips")
+    host = world.host()
+
+    found = host.my_change_requests()
+
+    assert sorted((p.number, p.head, p.base) for p in found) == [
+        (12, "trips", "develop"),
+        (20, "other", "trips"),
+    ]
+    assert "20" in host.head_ref(20) or host.head_ref(20) == "refs/heads/other"
+
+
 def test_the_change_requests_merged_into_a_branch_since_a_day(world: World) -> None:
     world.change_request(
         9,
@@ -1402,6 +1617,84 @@ def test_how_far_a_change_requests_branch_is_behind_its_base(world: World) -> No
     host = world.host()
 
     assert (host.behind(9), host.behind(10)) == (3, 0)
+
+
+@pytest.mark.parametrize(
+    ("method", "answers", "outdated"),
+    [
+        ("squash", [{"mergeable": False, "mergeable_state": "dirty"}], True),
+        ("squash", [{"mergeable": True, "mergeable_state": "behind"}], True),
+        ("squash", [{"mergeable": True, "mergeable_state": "blocked"}], False),
+        ("squash", [{"mergeable": True, "rebaseable": False}], False),
+        ("rebase", [{"mergeable": True, "rebaseable": False}], True),
+        ("squash", [{"mergeable": None}, {"mergeable": False}], True),
+        ("squash", [{"mergeable": None}] * 4, False),
+        ("squash", ["not JSON"], False),
+    ],
+)
+def test_github_tells_a_merge_refused_for_an_outdated_branch(
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    answers: list[Any],
+    outdated: bool,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    fake_gh.on("pr", "merge", fails="refused")
+    read = iter(answers)
+
+    def api(path: str, repo: str | None, *_: str) -> str:
+        assert path == "pulls/9"
+        answer = next(read)
+        return answer if isinstance(answer, str) else json.dumps(answer)
+
+    monkeypatch.setattr(github.gh, "api", api)
+
+    with pytest.raises(HostError, match="refused") as raised:
+        github.GitHub("o/r").merge(9, method, expected_head=HEAD_SHA)
+
+    assert isinstance(raised.value, OutdatedBranch) == outdated
+    assert next(read, None) is None
+
+
+@pytest.mark.parametrize(
+    ("answers", "outdated"),
+    [
+        ([{"has_conflicts": True, "detailed_merge_status": "not_approved"}], True),
+        ([{"detailed_merge_status": "conflict"}], True),
+        ([{"detailed_merge_status": "need_rebase"}], True),
+        ([{"detailed_merge_status": "not_approved"}], False),
+        ([{"detailed_merge_status": "checking"}, {"has_conflicts": True}], True),
+        ([{"detailed_merge_status": "checking"}] * 4, False),
+    ],
+)
+def test_gitlab_tells_a_merge_refused_for_an_outdated_branch(
+    fake_glab: FakeGlab,
+    monkeypatch: pytest.MonkeyPatch,
+    answers: list[dict[str, Any]],
+    outdated: bool,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    request = f"{GitLabWorld.BASE}/merge_requests/9"
+    read = iter([{"title": "Trips"}, *answers])
+    fake_glab.on("GET", request, returns=lambda _: next(read))
+    fake_glab.on("PUT", f"{request}/merge", fails="refused")
+
+    with pytest.raises(HostError, match="refused") as raised:
+        gitlab.GitLab("o/r", "gitlab.com").merge(9, "merge", expected_head=HEAD_SHA)
+
+    assert isinstance(raised.value, OutdatedBranch) == outdated
+    assert next(read, None) is None
+
+
+def test_a_file_is_read_on_the_branch_named(world: World) -> None:
+    world.file("conf/a.yaml", "release/1", "é: 1\n")
+    host = world.host()
+
+    assert host.file("conf/a.yaml", "release/1") == "é: 1\n"
+    assert host.file("other.yaml", "release/1") is None
+    with pytest.raises(HostError):
+        host.file("conf/a.yaml", "gone")
 
 
 def _sources() -> Iterator[tuple[str, str]]:

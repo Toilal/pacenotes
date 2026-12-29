@@ -4,30 +4,41 @@ and GitHub's links."""
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+import time
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import date, timedelta
+from functools import cached_property
 from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlsplit
 
 from pacenotes import gh, git
 from pacenotes.host import (
+    COMMENT,
     FAILED,
+    OPEN,
     PASSED,
     PENDING,
+    REVIEW,
     SKIPPED,
+    THREAD,
     ChangeRequest,
     Check,
+    Discussion,
     HostError,
     IncompleteRead,
     Inheritance,
     InheritedTemplate,
     Organization,
+    OutdatedBranch,
+    Remark,
     Repository,
     Settings,
     Shared,
+    Thread,
     Words,
 )
 from pacenotes.issues import Comment, Issue
@@ -52,6 +63,14 @@ MERGED_FIELDS = (
     "closingIssuesReferences,mergeCommit"
 )
 MERGED_LIMIT = 1000
+MERGEABLE_WAIT = (1, 2, 3)
+EDITABLE_ISSUE = """
+query($owner:String!, $name:String!, $number:Int!) {
+  repository(owner:$owner, name:$name) {
+    issue(number:$number) { body viewerCanUpdate }
+  }
+}
+"""
 ISSUE_PAGE = """
 query($owner:String!, $name:String!, $after:String, $states:[IssueState!]) {
   repository(owner:$owner, name:$name) {
@@ -87,6 +106,104 @@ EARLIER_CHECKS = (
     "totalCount pageInfo{hasPreviousPage startCursor} nodes{commit{oid "
     "statusCheckRollup{state}}}}}}}"
 )
+TOOK_PART = ("author:@me", "commenter:@me", "reviewed-by:@me")
+SEARCHED = 1000
+UPSTREAM_NOW = """
+query($owner:String!, $name:String!) {
+  repository(owner:$owner, name:$name) { nameWithOwner }
+}
+"""
+SEARCH = """
+query($search:String!, $after:String) {
+  search(query:$search, type:ISSUE, first:100, after:$after) {
+    issueCount
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      __typename
+      ... on Issue { number }
+      ... on PullRequest { number }
+    }
+  }
+}
+"""
+SAID = """
+  id url body createdAt publishedAt viewerDidAuthor authorAssociation
+  author { __typename login }
+  reactionGroups { viewerHasReacted }
+"""
+DISCUSSION = f"""
+query($owner:String!, $name:String!, $number:Int!, $comments:String,
+      $reviews:String, $reviewThreads:String) {{
+  viewer {{ login }}
+  repository(owner:$owner, name:$name) {{
+    issueOrPullRequest(number:$number) {{
+      __typename
+      ... on Issue {{
+        title url state closedAt viewerDidAuthor
+        comments(first:100, after:$comments) {{
+          pageInfo {{ hasNextPage endCursor }}
+          nodes {{ {SAID} }}
+        }}
+      }}
+      ... on PullRequest {{
+        title url state closedAt viewerDidAuthor mergeable
+        comments(first:100, after:$comments) {{
+          pageInfo {{ hasNextPage endCursor }}
+          nodes {{ {SAID} }}
+        }}
+        reviews(first:100, after:$reviews) {{
+          pageInfo {{ hasNextPage endCursor }}
+          nodes {{ {SAID} state submittedAt authorCanPushToRepository }}
+        }}
+        reviewThreads(first:50, after:$reviewThreads) {{
+          pageInfo {{ hasNextPage endCursor }}
+          nodes {{ id isResolved comments(last:50) {{ nodes {{ {SAID} state }} }} }}
+        }}
+        timelineItems(last:50, itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT]) {{
+          nodes {{
+            ... on HeadRefForcePushedEvent {{ createdAt actor {{ login }} }}
+          }}
+        }}
+        commits(last:100) {{
+          nodes {{
+            commit {{
+              committedDate
+              author {{ user {{ login }} }}
+              committer {{ user {{ login }} }}
+            }}
+          }}
+        }}
+      }}
+    }}
+  }}
+}}
+"""
+MERGEABLE = """
+query($owner:String!, $name:String!, $number:Int!) {
+  repository(owner:$owner, name:$name) { pullRequest(number:$number) { mergeable } }
+}
+"""
+CONFLICTS = {"CONFLICTING": True, "MERGEABLE": False}
+THREAD_OF = """
+query($thread:ID!) {
+  node(id:$thread) {
+    ... on PullRequestReviewThread {
+      pullRequest { number repository { nameWithOwner } }
+    }
+  }
+}
+"""
+REPLY = """
+mutation($thread:ID!, $body:String!) {
+  addPullRequestReviewThreadReply(
+    input:{pullRequestReviewThreadId:$thread, body:$body}
+  ) { comment { url state } }
+}
+"""
+SITE = "web-flow"
+"""The committer of a commit made on GitHub's site."""
+MAINTAINERS = {"OWNER", "MEMBER", "COLLABORATOR"}
+VERDICTS = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes requested"}
 CLOSED_AS = {"NOT_PLANNED": "turned down", "DUPLICATE": "duplicate"}
 RUN = re.compile(r"https://\S+/actions/runs/\d+")
 BUCKETS = {"pass": PASSED, "fail": FAILED, "cancel": FAILED, "skipping": SKIPPED}
@@ -165,8 +282,15 @@ def issue_of(item: Mapping[str, Any], number: int = 0) -> Issue:
     )
 
 
-def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest:
-    """The change request gh gives, `number` when it was asked for by it."""
+def change_request_of(
+    item: Mapping[str, Any],
+    number: int = 0,
+    is_fork: Callable[[str], bool] | None = None,
+) -> ChangeRequest:
+    """The change request gh gives, `number` when it was asked for by it, `is_fork`
+    whether a repository is the one the branches are pushed to, when that is another."""
+    source = str((item.get("headRepository") or {}).get("nameWithOwner") or "")
+    another = bool(item.get("isCrossRepository"))
     url = str(item.get("url", ""))
     issues = f"{url.rsplit('/pull/', 1)[0]}/issues/"
     return ChangeRequest(
@@ -178,7 +302,7 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
         base=str(item.get("baseRefName") or ""),
         head=str(item.get("headRefName") or ""),
         head_commit=str(item.get("headRefOid") or ""),
-        from_fork=bool(item.get("isCrossRepository")),
+        from_fork=another if is_fork is None else not is_fork(source),
         body=str(item.get("body") or "").replace("\r\n", "\n"),
         closes=tuple(
             int(reference["number"])
@@ -188,6 +312,66 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
         comments=tuple(comment_of(comment) for comment in item.get("comments") or []),
         merge_commit=str((item.get("mergeCommit") or {}).get("oid") or ""),
     )
+
+
+def remark_of(item: Mapping[str, Any], kind: str) -> Remark:
+    author = item.get("author") or {}
+    return Remark(
+        kind,
+        str(author.get("login") or "ghost"),
+        # Of a review, only `submittedAt` is when it was sent; of its comments,
+        # `publishedAt`; `createdAt` is when either was drafted.
+        str(item.get("submittedAt") or item.get("publishedAt") or item["createdAt"]),
+        str(item.get("body") or "").replace("\r\n", "\n"),
+        str(item["url"]),
+        own=bool(item.get("viewerDidAuthor")),
+        bot=author.get("__typename") == "Bot",
+        maintainer=item.get("authorAssociation") in MAINTAINERS
+        or bool(item.get("authorCanPushToRepository")),
+        verdict=VERDICTS.get(str(item.get("state")), "") if kind == REVIEW else "",
+        reacted=any(
+            group.get("viewerHasReacted") for group in item.get("reactionGroups") or []
+        ),
+    )
+
+
+def _said_in_reviews(reviews: Iterable[Mapping[str, Any]]) -> Iterator[Remark]:
+    """The reviews that say something by themselves: one that only opens threads is told
+    by them, one not submitted yet is nobody's word."""
+    for item in reviews:
+        remark = remark_of(item, REVIEW)
+        if item.get("state") != "PENDING" and (remark.verdict or remark.body.strip()):
+            yield remark
+
+
+def _thread_of(item: Mapping[str, Any]) -> Thread:
+    said = [x for x in item["comments"]["nodes"] if x.get("state") != "PENDING"]
+    remarks = tuple(remark_of(x, THREAD) for x in said)
+    return Thread(str(item["id"]), bool(item["isResolved"]), remarks)
+
+
+def _pushed(item: Mapping[str, Any], viewer: str) -> str:
+    """The last push the user is known to have made: a forced one, or the last commit
+    of theirs. A forced push by someone else may have made again those before it."""
+    forced = [
+        ((event.get("actor") or {}).get("login"), str(event["createdAt"]))
+        for event in (item.get("timelineItems") or {}).get("nodes") or []
+    ]
+    redone = max((when for who, when in forced if who != viewer), default="")
+    pushes = [when for who, when in forced if who == viewer]
+    for node in (item.get("commits") or {}).get("nodes") or []:
+        commit, when = node["commit"], str(node["commit"]["committedDate"])
+        author, committer = (
+            ((commit.get(role) or {}).get("user") or {}).get("login")
+            for role in ("author", "committer")
+        )
+        known = {author, committer} - {None}
+        by_viewer = committer == viewer or (
+            author == viewer and committer in (None, SITE)
+        )
+        if (by_viewer or not known) and when > redone:
+            pushes.append(when)
+    return max(pushes, default="")
 
 
 def inherited_paths(paths: Iterable[str]) -> list[tuple[str, bool]]:
@@ -312,7 +496,8 @@ class GitHubAddresses:
 
 class GitHub:
     """The host through `gh`, with the user's login: `repo`, OWNER/NAME, else the
-    repository gh finds from the current directory."""
+    repository gh finds from the current directory; `fork`, the one the branches are
+    pushed to when it is another, both on `hostname`."""
 
     name = "GitHub"
     comment_limit = 262_144
@@ -320,8 +505,44 @@ class GitHub:
     words = Words("pull request", "PR", "#")
     layout = GITHUB_LAYOUT
 
-    def __init__(self, repo: str | None) -> None:
+    def __init__(self, repo: str | None, fork: str = "", hostname: str = "") -> None:
+        gh.hostname = hostname or gh.hostname
         self.repo = repo
+        self.fork = fork
+
+    @cached_property
+    def _permissions(self) -> Mapping[str, Any]:
+        return dict(json.loads(gh.api("", self.repo)).get("permissions") or {})
+
+    def may_label(self) -> bool:
+        return bool(self._permissions.get("triage"))
+
+    def may_push(self) -> bool:
+        return bool(self._permissions.get("push"))
+
+    def uses_pacenotes(self) -> bool:
+        return True
+
+    def may_merge(self, number: int) -> bool:
+        return self.may_push()
+
+    @cached_property
+    def _fork_now(self) -> str:
+        """The fork's present name: GitHub sends the one it had to it, so the address
+        of `origin` may still say that one."""
+        return str(json.loads(gh.api("", self.fork)).get("full_name") or self.fork)
+
+    def _is_fork(self, name: str) -> bool:
+        lowered = name.lower()
+        return bool(name) and (
+            lowered == self.fork.lower() or lowered == self._fork_now.lower()
+        )
+
+    def _request_of(self, item: Mapping[str, Any], number: int = 0) -> ChangeRequest:
+        return change_request_of(item, number, self._is_fork if self.fork else None)
+
+    def _fields(self, fields: str) -> str:
+        return f"{fields},headRepository" if self.fork else fields
 
     @staticmethod
     def logged_in(hostname: str) -> bool:
@@ -411,6 +632,17 @@ class GitHub:
                 raise gh.missing_label_hint(error) from None
         number = int(url.rstrip("/").rsplit("/", 1)[-1])
         return Issue(number=number, title=title, host_labels=(), created_at="", url=url)
+
+    def editable_body(self, number: int) -> tuple[str, bool]:
+        target = urlsplit(gh.repo_url(self.repo))
+        owner, name = target.path.strip("/").split("/")
+        asked = ["api", "graphql", "--hostname", target.netloc]
+        asked += ["-f", f"query={EDITABLE_ISSUE}", "-f", f"owner={owner}"]
+        found = gh.run_json([*asked, "-f", f"name={name}", "-F", f"number={number}"])
+        issue = ((found.get("data") or {}).get("repository") or {}).get("issue")
+        if not issue:
+            raise HostError(f"#{number} cannot be read to be edited")
+        return str(issue["body"] or ""), bool(issue["viewerCanUpdate"])
 
     def edit_body(self, number: int, body: str) -> None:
         gh.edit_body(number, body, self.repo)
@@ -634,6 +866,15 @@ class GitHub:
     def has_commit(self, sha: str) -> bool:
         return gh.has_commit(sha, self.repo)
 
+    def file(self, path: str, branch: str) -> str | None:
+        there = f"contents/{quote(path)}?ref={quote(branch, safe='')}"
+        try:
+            return gh.api(there, self.repo, "-H", RAW)
+        except gh.GhError as error:
+            if "HTTP 404" in str(error) and "No commit found" not in str(error):
+                return None
+            raise
+
     def links(self, issue_url: str | None = None) -> GitHubAddresses:
         if issue_url is None:
             return GitHubAddresses(gh.repo_url(self.repo))
@@ -647,35 +888,44 @@ class GitHub:
             describing=frozenset(
                 name for name, key in MESSAGES.items() if item.get(key) == "PR_BODY"
             ),
-            deletes_merged=bool(item.get("delete_branch_on_merge")),
+            deletes_merged=not self.fork and bool(item.get("delete_branch_on_merge")),
         )
 
     def change_requests(
         self, branch: str, *, closed: bool = False
     ) -> list[ChangeRequest]:
-        state = "all" if closed else "open"
-        listed = ["pr", "list", "--head", branch, "--state", state]
         # Forks can fill the entire result before the repository's own branch.
+        return self._listed("--head", branch, "--state", "all" if closed else "open")
+
+    def my_change_requests(self) -> list[ChangeRequest]:
+        return self._listed("--author", "@me", "--state", "open")
+
+    def head_ref(self, number: int) -> str:
+        return f"refs/pull/{number}/head"
+
+    def _listed(self, *asked: str) -> list[ChangeRequest]:
         limit = 100
+        fields = self._fields(BRANCH_FIELDS)
         while True:
-            args = [*listed, "--limit", str(limit), "--json", BRANCH_FIELDS]
+            args = ["pr", "list", *asked, "--limit", str(limit), "--json", fields]
             found = gh.run_json(args, self.repo)
             if len(found) < limit:
-                return [change_request_of(item) for item in found]
+                return [self._request_of(item) for item in found]
             limit *= 2
 
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         home = request.url.rsplit("/pull/", 1)[0]
+        root = home.rsplit("/", 2)[0]
         if not request.from_fork:
-            return home
+            return f"{root}/{self.fork}" if self.fork else home
         view = ["pr", "view", str(request.number), "--json", "headRepository"]
         source = gh.run_json(view, self.repo).get("headRepository") or {}
         path = source.get("nameWithOwner")
-        return f"{home.rsplit('/', 2)[0]}/{path}" if path else ""
+        return f"{root}/{path}" if path else ""
 
     def change_request(self, number: int) -> ChangeRequest:
-        view = ["pr", "view", str(number), "--json", PULL_FIELDS]
-        return change_request_of(gh.run_json(view, self.repo), number)
+        view = ["pr", "view", str(number), "--json", self._fields(PULL_FIELDS)]
+        return self._request_of(gh.run_json(view, self.repo), number)
 
     def merged_into(
         self, base: str, since: str, *, split: str | None = None
@@ -690,13 +940,14 @@ class GitHub:
     def _merged(self, base: str, dates: str) -> list[ChangeRequest]:
         listed = ["pr", "list", "--base", base, "--state", "merged"]
         searched = ["--search", f"merged:{dates}", "--limit", str(MERGED_LIMIT)]
-        found = gh.run_json([*listed, *searched, "--json", MERGED_FIELDS], self.repo)
+        fields = self._fields(MERGED_FIELDS)
+        found = gh.run_json([*listed, *searched, "--json", fields], self.repo)
         if len(found) >= MERGED_LIMIT:
             raise HostError(
                 f"GitHub search reached the limit of {MERGED_LIMIT} merged PRs. "
                 "Results may be incomplete. Use --since REF to review a shorter range."
             )
-        return [change_request_of(item) for item in found]
+        return [self._request_of(item) for item in found]
 
     def state(self, number: int) -> str:
         view = ["pr", "view", str(number), "--json", "state"]
@@ -712,11 +963,37 @@ class GitHub:
     def open_change_request(
         self, base: str, head: str, title: str, body: str
     ) -> ChangeRequest:
+        if self.fork:
+            return self._open_from_fork(base, head, title, body)
         create = ["pr", "create", "--draft", "--base", base, "--head", head]
         with gh.body_file(body) as path:
             made = gh.run([*create, "--title", title, "--body-file", path], self.repo)
         url = made.strip().splitlines()[-1]
         number = int(url.rstrip("/").rsplit("/", 1)[-1])
+        return ChangeRequest(number, url, draft=True, base=base, head=head, body=body)
+
+    def _open_from_fork(
+        self, base: str, head: str, title: str, body: str
+    ) -> ChangeRequest:
+        """Opens it from the fork through the API: `gh pr create` takes no fork an
+        organization owns. Such a fork cannot let the maintainers push to the branch,
+        which any other does, as `gh pr create` has it."""
+        owner, name = self._fork_now.split("/", 1)
+        fields = ["title", title], ["head", f"{owner}:{head}"], ["base", base]
+        sent = [arg for key, value in fields for arg in ("-f", f"{key}={value}")]
+        if gh.repo_name(self.repo).split("/", 1)[0].lower() == owner.lower():
+            sent += ["-f", f"head_repo={name}"]
+        with gh.body_file(body) as path:
+            post = ["-X", "POST", *sent, "-F", f"body=@{path}", "-F", "draft=true"]
+            try:
+                shared = [*post, "-F", "maintainer_can_modify=true"]
+                made = gh.api("pulls", self.repo, *shared)
+            except gh.GhError as error:
+                if "fork collab" not in str(error).lower():
+                    raise
+                made = gh.api("pulls", self.repo, *post)
+        item = json.loads(made)
+        number, url = int(item["number"]), str(item["html_url"])
         return ChangeRequest(number, url, draft=True, base=base, head=head, body=body)
 
     def edit_change_request(
@@ -748,7 +1025,10 @@ class GitHub:
         return text.replace("\r\n", "\n")
 
     def merged_to(self, request: ChangeRequest, address: str) -> bool:
-        return git.hosted_destination(address, request.url, f"/pull/{request.number}")
+        url = request.url
+        if self.fork:
+            url = f"{self.source_url(request)}/pull/{request.number}"
+        return git.hosted_destination(address, url, f"/pull/{request.number}")
 
     def merge(
         self,
@@ -770,11 +1050,34 @@ class GitHub:
             "--match-head-commit",
             expected_head,
         ]
-        if message is None:
-            gh.run(merge, self.repo)
-            return
-        with gh.body_file(message) as path:
-            gh.run([*merge, "--body-file", path], self.repo)
+        try:
+            if message is None:
+                gh.run(merge, self.repo)
+                return
+            with gh.body_file(message) as path:
+                gh.run([*merge, "--body-file", path], self.repo)
+        except gh.GhError as error:
+            if self._outdated(number, method):
+                raise OutdatedBranch(str(error)) from None
+            raise
+
+    def _outdated(self, number: int, method: str) -> bool:
+        """Whether bringing its branch up to date is what a refused merge waits for,
+        asked again while GitHub computes whether the pull request can be merged."""
+        item: Any = None
+        with contextlib.suppress(HostError, json.JSONDecodeError):
+            for delay in (0, *MERGEABLE_WAIT):
+                time.sleep(delay)
+                item = json.loads(gh.api(f"pulls/{number}", self.repo))
+                if not isinstance(item, dict) or item.get("mergeable", "") is not None:
+                    break
+        if not isinstance(item, dict):
+            return False
+        return (
+            item.get("mergeable") is False
+            or item.get("mergeable_state") == "behind"
+            or (method == "rebase" and item.get("rebaseable") is False)
+        )
 
     def comment(self, number: int, body: str) -> str:
         with gh.body_file(body) as path:
@@ -854,7 +1157,7 @@ class GitHub:
             before = ["-f", f"before={cursor}"]
 
     def checks(self, number: int) -> list[Check] | None:
-        listed = ["pr", "checks", str(number), "--json", "name,bucket,link"]
+        listed = ["pr", "checks", str(number), "--json", "name,bucket,link,completedAt"]
         try:
             found = gh.run(listed, self.repo, accept={CHECKS_FAILING, CHECKS_PENDING})
         except gh.GhError as error:
@@ -866,6 +1169,173 @@ class GitHub:
                 str(item["name"]),
                 BUCKETS.get(str(item.get("bucket")), PENDING),
                 str(item.get("link") or ""),
+                _ended(str(item.get("completedAt") or "")),
             )
             for item in json.loads(found)
         ]
+
+    def _ask(self, query: str, *sent: str, **given: str | int) -> Any:
+        """GraphQL's answer, whole or refused; `sent` arguments as gh takes them."""
+        fields = [
+            arg
+            for key, value in given.items()
+            if value != ""
+            for arg in ("-F" if isinstance(value, int) else "-f", f"{key}={value}")
+        ]
+        answer = gh.run_json(["api", "graphql", "-f", f"query={query}", *sent, *fields])
+        if answer.get("errors") or not answer.get("data"):
+            raise HostError(f"GitHub did not answer whole: {answer.get('errors')}")
+        return answer["data"]
+
+    @cached_property
+    def _named(self) -> tuple[str, str]:
+        """The repository's present owner and name: a search by a former one finds
+        nothing, without a word."""
+        owner, name = gh.repo_name(self.repo).split("/", 1)
+        found = self._ask(UPSTREAM_NOW, owner=owner, name=name)["repository"]
+        owner, name = str(found["nameWithOwner"]).split("/", 1)
+        return owner, name
+
+    def followed(self, since: str = "") -> list[tuple[int, bool]]:
+        states = ["is:open", *([f"is:closed closed:>={since}"] if since else [])]
+        found: dict[tuple[int, bool], None] = {}
+        with _as_asked():
+            for state in states:
+                for part in TOOK_PART:
+                    searched = f"repo:{'/'.join(self._named)} {state} {part}"
+                    found |= dict.fromkeys(self._search(searched))
+        return list(found)
+
+    def _search(self, searched: str) -> Iterator[tuple[int, bool]]:
+        after = ""
+        while True:
+            page = self._ask(SEARCH, search=searched, after=after)["search"]
+            if page["issueCount"] > SEARCHED:
+                raise HostError(
+                    f"GitHub's search stops at {SEARCHED} results and "
+                    f"`{searched}` has {page['issueCount']}"
+                )
+            for node in page["nodes"]:
+                yield int(node["number"]), node["__typename"] == "PullRequest"
+            info = page["pageInfo"]
+            if not info["hasNextPage"]:
+                return
+            after = _following(info, after)
+
+    def discussion(self, number: int, change_request: bool) -> Discussion:
+        with _as_asked():
+            return self._discussion(number)
+
+    def _discussion(self, number: int) -> Discussion:
+        owner, name = self._named
+        parts = ("comments", "reviews", "reviewThreads")
+        read: dict[str, dict[str, Any]] = {part: {} for part in parts}
+        after = dict.fromkeys(parts, "")
+        more = True
+        while more:
+            data = self._ask(DISCUSSION, owner=owner, name=name, number=number, **after)
+            item, more = data["repository"]["issueOrPullRequest"], False
+            pull = item["__typename"] == "PullRequest"
+            for part in parts if pull else parts[:1]:
+                page = item[part]
+                read[part] |= {node["id"]: node for node in page["nodes"]}
+                info = page["pageInfo"]
+                if info["hasNextPage"]:
+                    after[part], more = _following(info, after[part]), True
+                else:
+                    after[part] = info["endCursor"] or after[part]
+        own, state = bool(item["viewerDidAuthor"]), str(item["state"]).lower()
+        comments = [remark_of(x, COMMENT) for x in read["comments"].values()]
+        return Discussion(
+            number,
+            pull,
+            str(item["title"]),
+            str(item["url"]),
+            own=own,
+            state=state,
+            ended=str(item["closedAt"] or ""),
+            remarks=(*comments, *_said_in_reviews(read["reviews"].values())),
+            threads=tuple(map(_thread_of, read["reviewThreads"].values())),
+            pushed=_pushed(item, str(data["viewer"]["login"])),
+            conflicts=pull
+            and own
+            and state == OPEN
+            and self._conflicts(number, str(item["mergeable"])),
+        )
+
+    def _conflicts(self, number: int, mergeable: str) -> bool | None:
+        """Whether the pull request conflicts, asked again while GitHub computes it."""
+        owner, name = self._named
+        for delay in MERGEABLE_WAIT:
+            if mergeable in CONFLICTS:
+                break
+            time.sleep(delay)
+            asked = self._ask(MERGEABLE, owner=owner, name=name, number=number)
+            mergeable = str(asked["repository"]["pullRequest"]["mergeable"])
+        return CONFLICTS.get(mergeable)
+
+    def has_reacted(self, remark: Remark) -> bool:
+        return remark.reacted
+
+    def reply(
+        self,
+        number: int,
+        body: str,
+        *,
+        change_request: bool | None = None,
+        thread: str = "",
+    ) -> str:
+        if thread and change_request is False:
+            raise HostError("a review thread is on a pull request, not on an issue")
+        if thread:
+            return self._reply_in(number, thread, body)
+        if change_request is not None:
+            about = json.loads(gh.api(f"issues/{number}", self.repo))
+            if bool(about.get("pull_request")) is not change_request:
+                kind = "an issue" if change_request else "a pull request"
+                raise HostError(f"{number} is {kind}: nothing is posted")
+        with gh.body_file(body) as path:
+            post = ["-X", "POST", "-F", f"body=@{path}"]
+            made = gh.api(f"issues/{number}/comments", self.repo, *post)
+        return str(json.loads(made)["html_url"])
+
+    def _reply_in(self, number: int, thread: str, body: str) -> str:
+        pull = (self._ask(THREAD_OF, thread=thread)["node"] or {}).get("pullRequest")
+        where = "/".join(self._named).lower()
+        if (
+            not pull
+            or pull["number"] != number
+            or pull["repository"]["nameWithOwner"].lower() != where
+        ):
+            raise HostError(f"{thread} is no review thread of {self.words.of(number)}")
+        with gh.body_file(body) as path:
+            made = self._ask(REPLY, "-F", f"body=@{path}", thread=thread)
+        comment = made["addPullRequestReviewThreadReply"]["comment"]
+        if comment["state"] == "PENDING":
+            raise HostError(
+                f"the reply is in the review you have not submitted, where only you "
+                f"see it: submit that review on {comment['url']}"
+            )
+        return str(comment["url"])
+
+
+def _ended(at: str) -> str:
+    """When a check ended, '' for the date gh gives one that has none."""
+    return "" if at.startswith("0001-") else at
+
+
+@contextlib.contextmanager
+def _as_asked() -> Iterator[None]:
+    """Refuses an answer that lacks what was asked."""
+    try:
+        yield
+    except (KeyError, TypeError, AttributeError, ValueError) as error:
+        raise HostError(f"GitHub's answer is not as asked: {error!r}") from None
+
+
+def _following(info: Mapping[str, Any], after: str) -> str:
+    """The cursor of the page after the one read from `after`."""
+    cursor = str(info["endCursor"] or "")
+    if not cursor or cursor == after:
+        raise HostError("GitHub gives no next page of a list it says goes on")
+    return cursor

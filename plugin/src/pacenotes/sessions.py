@@ -132,11 +132,13 @@ def _rebasing(folder: Path) -> str:
 class Worktree:
     """A folder git lists for the checkout, with the branch checked out or being
     rebased there, '' for none. `present`: its folder is there and is still a
-    worktree; git goes on listing one whose folder is gone, prunable or locked."""
+    worktree; git goes on listing one whose folder is gone, prunable or locked.
+    `known`: git tells which folder it is, not only its git folder kept elsewhere."""
 
     folder: Path
     branch: str
     present: bool
+    known: bool = True
 
 
 def worktrees(cwd: Path) -> list[Worktree]:
@@ -158,7 +160,7 @@ def worktrees(cwd: Path) -> list[Worktree]:
         )
         if present and not branch and "detached" in lines:
             branch = _rebasing(folder)
-        found.append(Worktree(folder, branch, present))
+        found.append(Worktree(folder, branch, present, git.UNKNOWN not in lines))
     return found
 
 
@@ -243,4 +245,7 @@ class Holders:
         holding = tuple(s for s in self.sessions if _deepest(s.cwd, everywhere) in mine)
         if holding:
             return Hold(HELD, sessions=holding, folders=tuple(mine))
+        if any(w.folder in mine for w in self.folders if not w.known):
+            why = "its branch is in the main checkout, whose folder git does not know"
+            return Hold(CANNOT_TELL, why=why)
         return Hold(LEFT, folders=tuple(mine))

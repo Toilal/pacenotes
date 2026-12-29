@@ -26,6 +26,8 @@ from pacenotes.acceptance import (
     summary,
     with_seal,
 )
+from pacenotes.config import ACCEPTANCE as GATE
+from pacenotes.config import TURNED_OFF, for_checkout
 from pacenotes.host import Addresses, Host
 from pacenotes.issues import Issue
 from pacenotes.sections import find, parse, replace, without_hints
@@ -90,7 +92,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
     )
     present, criteria, malformed = of_issue(body)
     seal = seal_of(body)
-    if not present:
+    needed = bool(for_checkout(args.repo).get(GATE))
+    without = not (present or needed or given or args.format)
+    if without and not args.json:
+        print(f"#{args.number}: no criteria, acceptance is {TURNED_OFF}")
+        return 0
+    if not (present or without):
         way = adding_it(args.number, body, issue.labels)
         raise AcceptanceError(f"#{args.number} has no acceptance section: {way}")
     if args.format and (malformed or any(c.note and not c.shown for c in criteria)):
@@ -129,7 +136,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 {
                     "criteria": [c.as_json() for c in criteria],
                     "malformed": malformed,
-                    "blocking": blocking(present, criteria, malformed, seal),
+                    "blocking": (
+                        blocking(present, criteria, malformed, seal) if needed else ""
+                    ),
                     "sealed": seal is not None,
                     "changed_since_seal": changed(seal, criteria),
                 },
@@ -139,6 +148,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return 0
     print(f"#{args.number} {summary(criteria)}")
     print(f"language: {said(body)}")
+    if not needed:
+        print(f"acceptance is {TURNED_OFF}: they hold nothing")
     if seal is not None:
         print(f"seal: {sealed_state(args.number, seal, criteria)}")
     width = max((len(c.id) for c in criteria), default=0)

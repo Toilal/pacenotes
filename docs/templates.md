@@ -134,7 +134,9 @@ it reads as a checklist; the anchor keeps its id whatever the words.
   say so; `pacenotes seal NUMBER` takes the criteria in as they are.
 - Gates: `set --status ready` waits for the section and criteria in format; `merge`
   waits for every criterion verified or deferred, and for the criteria to match their
-  seal when the issue has one.
+  seal when the issue has one. A repository can do without them:
+  [`acceptance: false`](configuration.md#the-gates), and pacenotes' templates have neither
+  the section nor its box.
 
 ## Languages
 
@@ -212,7 +214,8 @@ issues it opens from it and leaves out of their body. pacenotes reads only the t
 of the repository's host: on GitHub, those in `.gitlab/` are not the repository's, nor
 those in `.github/` on GitLab. Keep the anchors of the sections
 you keep; the skills fill the ones they find. An issue opened from a template without
-the acceptance section cannot go `status:ready` nor be merged:
+the acceptance section cannot go `status:ready` nor be merged, unless the repository
+[turned acceptance off](configuration.md#the-gates):
 `pacenotes section NUMBER --fill acceptance=FILE` adds the section to it, as pacenotes'
 template places it. `setup --apply` adds the language comment
 to a template that lacks only that; add the line yourself to one you customized.

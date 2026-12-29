@@ -6,7 +6,7 @@ Guidance for Claude Code (and humans) working in this repository.
 
 `pacenotes` makes a repository's issues, on GitHub or GitLab, the database of its
 development. It
-ships as a Claude Code plugin named `pacenotes` (seventeen skills, also slash commands
+ships as a Claude Code plugin named `pacenotes` (nineteen skills, also slash commands
 `/pacenotes:…`), as a Codex plugin with the same skills worded for it, and as a Python CLI (PyPI `pacenotes`) the skills run:
 
 - `setup`: set a repository up (labels, issue and pull request templates, open issues
@@ -14,8 +14,8 @@ ships as a Claude Code plugin named `pacenotes` (seventeen skills, also slash co
 - `ideate`: find ideas with the user, sort them and dig into the ones kept, then open
   them through `new`;
 - `audit`: read the project for what is fragile or wrong, technically and
-  functionally, one agent per axis on the model `audit.model` names, sort the findings
-  with the user, open the ones kept through `new`;
+  functionally, one agent per axis on the model `audit.model` names, group the
+  findings that make one issue, open the groups the user keeps through `new`;
 - `prerelease`: before a release, review what it ships since the last one: the
   production risks the native review finds, the criteria to check once deployed, the
   changelog; open the findings kept through `new`;
@@ -31,11 +31,17 @@ ships as a Claude Code plugin named `pacenotes` (seventeen skills, also slash co
 - `autopilot`: run issues all the way without stopping: `refine`, then `deliver`,
   several at once (`autopilot.parallel`), each in a subagent and a worktree of its own,
   merged one at a time;
-- `deliver`: take a ready issue to its merge, through the four skills below;
-- `implement`: build it in a Claude worktree, with tests and a draft PR;
+- `deliver`: take a ready issue to its merge, through `implement`, `review`, `verify`
+  and `merge`, then `integrate` on a fork;
+- `implement`: build it in a Claude worktree, or in the checkout
+  (`implement.worktree: false`), with tests and a draft PR;
 - `review`: the review loop: at each pass, Claude Code's native `code-review`,
   then a fresh reviewer who sorts its findings, all in one comment of the pull request;
 - `verify`: prove each acceptance criterion and record it on the issue;
+- `integrate`: on a fork, rebuild the branch that gathers its open pull requests, have
+  others' code accepted, resolve the conflicts, test it, replace it;
+- `follow`: on a fork, what waits on the user upstream, a change proposed and a reply
+  drafted for each, posted only once they approved its text;
 - `update`: bring the branch up to date, its conflicts reviewed, its checks green;
 - `merge`: `update` first, the merge gate, the PR description, the merge, the cleanup.
 
@@ -58,7 +64,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
 - `.claude-plugin/marketplace.json` — a single-plugin marketplace: `plugin/` from
   `main`, a `git-subdir` source over HTTPS. `.agents/plugins/marketplace.json` is
   Codex's, `plugin/` by its local path.
-- `skills/` — the seventeen skills, written once: `pacenotes.skill_versions` converts
+- `skills/` — the nineteen skills, written once: `pacenotes.skill_versions` converts
   each into Claude Code's version and Codex's, in `plugin/`. What only one assistant
   reads is between `<!-- assistant:claude|codex -->` tags (`docs/development.md`).
 - `plugin/` — the plugin, the one folder that ships; every path a skill uses stays
@@ -89,10 +95,14 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       `locales/<lang>.json` (every locale has `en.json`'s keys:
       `tests/test_templates.py`), rendered with an invisible anchor per section; and
       the repository's own template, found by its `pacenotes:template` marker.
+    - `locales.py` — the locale files read, for `templates.py` and for the hooks, which
+      import nothing slow (`tests/test_status_block.py`).
     - `sections.py` — an issue body cut at its anchors: a section read or replaced
       alone.
     - `config.py` — the configuration: up to three YAML files merged key by key, each
-      value checked; `config.schema.json` its schema (`docs/configuration.md`).
+      value checked; `config.schema.json` its schema (`docs/configuration.md`). A key
+      `of_repository` is only the repository's file's to give; `at_branch` reads that
+      file on another branch through the host, as `merge` does for the gates.
     - `models.py` — the model a step runs on, for the assistant running the CLI
       (`--assistant`): Claude Code's aliases; Codex's families, the newest model of each
       `codex debug models` lists, and their equivalents for Claude Code's aliases; the
@@ -112,7 +122,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `proof.py` — a proof as its host shows it: the emoji of its kind, its tests as
       links, and back to what was given.
     - `review.py` — a branch's review: its passes, its findings and how each was
-      settled, what the loop does next.
+      settled, what the loop does next, in the mode the repository chose.
     - `review_comment.py` — that review as one comment, with its state:
       `review_comment.md` is its layout, the locales' `review` its words.
     - `review_place.py` — where that comment is: the pull request that closes the
@@ -122,7 +132,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `issues.py` — an issue and its comments as pacenotes reads them, its labels
       decoded, and the order to take them in.
     - `decisions.py` — the decisions taken on the issues, one file each in
-      `.pacenotes/decisions/`: read, written, those in force, those about a file.
+      `.pacenotes/decisions/`: read, written, those in force, those about a file;
+      whether the repository keeps any (`decisions` in its configuration).
     - `host.py` — the port to the git host: what pacenotes asks of it about issues,
       change requests, the repository's settings and what it inherits of its owner,
       in its own words; what a host
@@ -138,10 +149,30 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       `pacenotes-issues`, checked out at `.pacenotes/issues/` of the main checkout,
       one commit per change; a branch's change request is a file there too, merged by
       git; it lacks checks and comments on issues.
+    - `store.py` — a branch of its own that holds Markdown files, checked out as a
+      worktree in the main checkout: its lock, its commits, for `files.py` and
+      `notes.py`.
+    - `notes.py` — a fork's notes, on its branch `pacenotes-notes`, checked out at
+      `.pacenotes/notes/`: one file per issue and per change request, pushed to
+      `origin` at each change, merged with those of another machine.
+    - `upstream.py` — the host in contribution mode: upstream's adapter with the notes
+      laid over it, and what goes to one or the other, by whether upstream uses
+      pacenotes and what the user may do there.
+    - `criteria_there.py` — the acceptance criteria in the text of an upstream issue on
+      no template of pacenotes: their block found, written and cut out, the rest of the
+      text left as it is.
     - `hosts.py` — which adapter a command is given: the files when the repository's
       `host` key says so, else the name of the checkout's remote, else the `host` key,
       else the CLI logged in to that host; a command that writes refuses a `--repo`
       that is not the checkout's only remote (`refuse_other`).
+    - `contribution.py` — contribution mode: whether the checkout is a fork's, its
+      `upstream` remote the project it proposes changes to; the guard that keeps the
+      integration branch out of a pull request.
+    - `integration.py` — a fork's integration branch: read back from its merges, built
+      in a worktree under `.pacenotes/integrate/`, past resolutions replayed, then put in
+      the branch's place, here and on origin.
+    - `following.py` — what waits on the user in the discussions they follow upstream,
+      worked out from what the host holds: whose the last word is, the order.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.
     - `inputs.py` — the files a command is given to read: only inside the checkout
@@ -224,9 +255,11 @@ module is imported only when it runs.
   format around it, `docs/templates.md`), `<!-- pacenotes:ac-sealed AC-n=… -->` (the
   seal of the criteria), `<!-- pacenotes:template KIND -->`,
   `<!-- pacenotes:lang LANG -->`, `<!-- pacenotes:closes -->`,
+  `<!-- pacenotes:criteria -->` and `<!-- pacenotes:criteria-end -->` (around the
+  criteria in an issue on no template),
   `<!-- pacenotes:written COMMIT -->`, `<!-- pacenotes:review -->` (with its
   `pacenotes:review-state` JSON) and `<!-- pacenotes:decisions -->` (the line `setup`
-  adds to a repository's `CLAUDE.md`) are what the skills and the repositories'
+  adds to a repository's `CLAUDE.md` or `AGENTS.md`) are what the skills and the repositories'
   customized templates rely on. Rename a section id or a kind only with a migration
   path for existing issues and templates.
 - **The CLI does the work, the skills decide**: anything mechanical (labels, templates,

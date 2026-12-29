@@ -22,10 +22,16 @@ CHECKS = "checks"
 OPEN, CLOSED, MERGED = "open", "closed", "merged"
 PASSED, FAILED, PENDING, SKIPPED = "passed", "failed", "pending", "skipped"
 BLOCKED = "blocked"
+COMMENT, REVIEW, THREAD = "comment", "review", "thread"
 
 
 class HostError(Exception):
     pass
+
+
+class OutdatedBranch(HostError):
+    """The merge was refused for what bringing the branch up to date settles: it
+    conflicts with its base, or the host requires the commits it lacks."""
 
 
 class IncompleteRead(HostError):
@@ -40,7 +46,9 @@ class IncompleteRead(HostError):
 @dataclass(frozen=True)
 class ChangeRequest:
     """A change request, a pull request on GitHub, as pacenotes reads it: its state
-    one of OPEN, CLOSED and MERGED, `closes` the issues of the repository it closes."""
+    one of OPEN, CLOSED and MERGED, `closes` the issues of the repository it closes,
+    `from_fork` whether its branch is of another repository than the one the user's
+    branches are pushed to."""
 
     number: int
     url: str
@@ -64,7 +72,8 @@ class Settings:
     merge commit, whether that description keeps its lines closing issues, whether it
     deletes a branch once merged, the method it offers first ('' when it says none).
     The closing lines are left out where the host's numbers are not those the remote's
-    host would read in a commit."""
+    host would read in a commit. The default branch is `guessed` when nothing tells it
+    but the branch the main checkout is on."""
 
     default_branch: str
     methods: frozenset[str] = frozenset()
@@ -72,6 +81,7 @@ class Settings:
     deletes_merged: bool = False
     preferred: str = ""
     closing_in_commit: bool = True
+    guessed: bool = False
 
 
 @dataclass(frozen=True)
@@ -160,11 +170,60 @@ class Words:
 @dataclass(frozen=True)
 class Check:
     """A check of a change request: its state one of PASSED, FAILED, PENDING, SKIPPED
-    and BLOCKED, one that waits on someone to start it."""
+    and BLOCKED, one that waits on someone to start it, and when it ended."""
 
     name: str
     state: str
     url: str = ""
+    at: str = ""
+
+
+@dataclass(frozen=True)
+class Remark:
+    """What someone said in a discussion, a COMMENT, a REVIEW with its `verdict`, or a
+    message of a THREAD: whether it is the user's, a bot's, of someone who maintains the
+    repository, None when the host does not let that be read."""
+
+    kind: str
+    author: str
+    at: str
+    body: str
+    url: str
+    own: bool = False
+    bot: bool = False
+    maintainer: bool | None = False
+    verdict: str = ""
+    reacted: bool = False
+
+
+@dataclass(frozen=True)
+class Thread:
+    """A review thread, by the id a reply to it names, its remarks in order."""
+
+    id: str
+    resolved: bool
+    remarks: tuple[Remark, ...]
+
+
+@dataclass(frozen=True)
+class Discussion:
+    """An issue or a change request with what was said there: its `remarks`, those of
+    its review threads aside. `own` whether the user opened it, `ended` when it was
+    closed or merged, `pushed` the user's last push to it, '' for none known,
+    `conflicts` whether an open one of the user's conflicts with its base, None when the
+    host does not say."""
+
+    number: int
+    change_request: bool
+    title: str
+    url: str
+    own: bool = False
+    state: str = OPEN
+    ended: str = ""
+    remarks: tuple[Remark, ...] = ()
+    threads: tuple[Thread, ...] = ()
+    pushed: str = ""
+    conflicts: bool | None = False
 
 
 class Addresses(Protocol):
@@ -192,6 +251,28 @@ class Host(Protocol):
     lacks: frozenset[str]
     words: Words
     layout: Layout
+    fork: str
+    """The repository the branches are pushed to when it is not this one, by its path:
+    contribution mode. '' otherwise."""
+
+    def may_label(self) -> bool:
+        """Whether the user may label the issues; asked in contribution mode only."""
+        ...
+
+    def may_push(self) -> bool:
+        """Whether the user may push to the repository; asked in contribution mode
+        only."""
+        ...
+
+    def uses_pacenotes(self) -> bool:
+        """Whether pacenotes may write there what is its own: its labels, anchors,
+        sections and reviews. Always, but for an upstream that does not use it."""
+        ...
+
+    def may_merge(self, number: int) -> bool:
+        """Whether the user may merge the change request; asked in contribution mode
+        only."""
+        ...
 
     def issue(self, number: int, *, comments: bool = False) -> Issue: ...
 
@@ -208,6 +289,11 @@ class Host(Protocol):
         ...
 
     def edit_body(self, number: int, body: str) -> None: ...
+
+    def editable_body(self, number: int) -> tuple[str, bool]:
+        """The issue's text as the host has it now, its line ends included, and whether
+        the user may edit it, as the host says."""
+        ...
 
     def label(
         self, number: int, *, add: Sequence[str] = (), remove: Sequence[str] = ()
@@ -293,13 +379,28 @@ class Host(Protocol):
 
     def has_commit(self, sha: str) -> bool: ...
 
+    def file(self, path: str, branch: str) -> str | None:
+        """A file of the repository as that branch or commit of it has it, None
+        when it has none there; HostError when it cannot be read."""
+        ...
+
     def settings(self) -> Settings: ...
 
     def change_requests(
         self, branch: str, *, closed: bool = False
     ) -> list[ChangeRequest]:
         """The change requests from the branch, the open ones, with `closed` the
-        others too; a fork's branch of that name included, told apart."""
+        others too; one of that name of another repository than the branches are
+        pushed to included, told apart by `from_fork`."""
+        ...
+
+    def my_change_requests(self) -> list[ChangeRequest]:
+        """The user's own open change requests, drafts included."""
+        ...
+
+    def head_ref(self, number: int) -> str:
+        """The ref the repository keeps the change request's last commit under,
+        whatever repository its branch is in."""
         ...
 
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
@@ -363,7 +464,8 @@ class Host(Protocol):
         closure themselves must check expected_closes before merging and
         before recording. Remote hosts require expected_head and condition
         the merge on that commit. Local Git returns the source branch and
-        commit it actually merged, or None when resuming an existing merge."""
+        commit it actually merged, or None when resuming an existing merge.
+        Raises OutdatedBranch when refused for a branch to bring up to date."""
         ...
 
     def comment(self, number: int, body: str) -> str:
@@ -377,6 +479,33 @@ class Host(Protocol):
     def checks(self, number: int) -> list[Check] | None:
         """The checks of the change request's last commit: none when nothing shows a
         CI, None when one ran on the change request but not yet on that commit."""
+        ...
+
+    def followed(self, since: str = "") -> list[tuple[int, bool]]:
+        """The open issues and change requests the user opened or wrote on, with
+        `since`, a time in UTC, those closed or merged from then on too: each number
+        with whether it is a change request. HostError when they cannot all be read."""
+        ...
+
+    def discussion(self, number: int, change_request: bool) -> Discussion:
+        """All that was said there; HostError when some of it cannot be read."""
+        ...
+
+    def has_reacted(self, remark: Remark) -> bool:
+        """Whether the user put a reaction on it."""
+        ...
+
+    def reply(
+        self,
+        number: int,
+        body: str,
+        *,
+        change_request: bool | None = None,
+        thread: str = "",
+    ) -> str:
+        """Posts the text on the issue or the change request, in the review thread of
+        that id when given: its address. None when the user did not say which, refused
+        where the number is that of both."""
         ...
 
     def links(self, issue_url: str | None = None) -> Addresses:

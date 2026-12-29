@@ -6,10 +6,18 @@ from pathlib import Path
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
-from pacenotes import config, files, git, hosts, label_map
+from pacenotes import config, contribution, files, git, hosts, label_map, notes
+from pacenotes.acceptance import ACCEPTANCE
 from pacenotes.commands import adopt, labels, prototype
-from pacenotes.decisions import CLAUDE_MD_LINE, CLAUDE_MD_MARKER, claude_md
+from pacenotes.decisions import (
+    TOLD_LINE,
+    TOLD_MARKER,
+    instructions_file,
+    turned_on,
+    where_told,
+)
 from pacenotes.host import CHANGE_REQUESTS, Host
+from pacenotes.sections import parse
 from pacenotes.templates import (
     DEFAULT_LANG,
     KINDS,
@@ -17,11 +25,13 @@ from pacenotes.templates import (
     Inherits,
     Layout,
     TemplateError,
+    accepts,
     asked,
     foreign_pr_template,
     glance,
     inherited,
     inherited_language,
+    issue_templates,
     lang_comment,
     language_name,
     locale,
@@ -43,19 +53,40 @@ OWN_IGNORED = [files.IGNORED, prototype.IGNORED]
 
 
 def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
-    """The `CLAUDE.md` to write and its text with the line on the decisions, or None
-    when it has it: a line ending with its marker, even reworded."""
-    path = claude_md(root)
+    """The instructions file to write and its text with the line on the
+    decisions, or None when it has it: a line ending with its marker, even reworded."""
+    path = instructions_file(root)
     try:
         text = path.read_bytes().decode("utf-8") if path.exists() else ""
     except UnicodeDecodeError:
         raise TemplateError(f"{path} is not UTF-8: convert it first") from None
-    if CLAUDE_MD_LINE.search(text):
+    if TOLD_LINE.search(text):
         return None
     newline = "\r\n" if "\r\n" in text else "\n"
-    line = f"{locale(locale_for(lang))['decisions']['claude_md']} {CLAUDE_MD_MARKER}"
+    line = f"{locale(locale_for(lang))['decisions']['claude_md']} {TOLD_MARKER}"
     before = text.rstrip("\r\n") + newline * 2 if text.strip() else ""
     return path, before + line + newline
+
+
+def _show_decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
+    """Shows what becomes of the line on the decisions in the instructions
+    file; what `_decisions_line` has to write, None when there is nothing to."""
+    if not turned_on(root):
+        for path in where_told(root):
+            print(
+                f"= {path.relative_to(root)} (where the decisions are: of no use any "
+                f"more, they are {config.TURNED_OFF}; left as it is, yours to delete: "
+                f"an assistant still reads it)"
+            )
+        return None
+    shown = instructions_file(root).relative_to(root)
+    try:
+        told = _decisions_line(root, lang)
+    except TemplateError as error:
+        print(f"~ {shown} (where the decisions are: {error}, left as it is)")
+        return None
+    print(f"{'+' if told else '='} {shown} (where the decisions are)")
+    return told
 
 
 def _checkout(repo: str | None) -> Path:
@@ -127,6 +158,37 @@ def _keep_inherited(
     return kept, hiding
 
 
+def _wanted(root: Path, path: Path, kind: str, lang: str, layout: Layout) -> str:
+    """pacenotes' template to have at `path`: with acceptance turned off, one without
+    its section, unless the one installed has it already."""
+    whole = render(kind, lang, layout)
+    if kind == PR or accepts(root):
+        return whole
+    unsaid = whole.replace(lang_comment(lang) + "\n", "", 1)
+    if path.exists() and glance(path) in (whole, unsaid):
+        return whole
+    return render(kind, lang, layout, accepting=False)
+
+
+def _say_unused(root: Path, layout: Layout, replaced: list[Path]) -> None:
+    """Names the issue templates left as they are whose acceptance section holds
+    nothing."""
+    if accepts(root):
+        return
+    unused = [
+        path.name
+        for path in issue_templates(root, layout)
+        if path not in replaced
+        and marked(glance(path))
+        and any(section.id == ACCEPTANCE for section in parse(glance(path))[1])
+    ]
+    if unused:
+        print(
+            f"Acceptance is {config.TURNED_OFF}: the acceptance section of "
+            f"{', '.join(unused)} holds nothing, left as it is"
+        )
+
+
 def _templates(
     root: Path,
     lang: str,
@@ -151,7 +213,7 @@ def _templates(
         kinds[repo_template(root, PR, layout) or root / layout.change_request] = PR
     kept, hiding = _keep_inherited(root, kinds, asked_lang, layout, inherits)
     wanted = {
-        path: render(kind, lang, layout)
+        path: _wanted(root, path, kind, lang, layout)
         for path, kind in kinds.items()
         if path not in kept
     }
@@ -175,6 +237,7 @@ def _templates(
             print(f"~ {name} (differs: customized, or another language)")
             if force:
                 to_write.append(path)
+    _say_unused(root, layout, to_write)
     others = sorted(
         path.name
         for path in folder.glob("*.md")
@@ -186,13 +249,7 @@ def _templates(
         print(
             f"Pull request template kept: {foreign.relative_to(root)} (not pacenotes')"
         )
-    shown = claude_md(root).relative_to(root)
-    try:
-        told = _decisions_line(root, lang)
-        print(f"{'+' if told else '='} {shown} (where the decisions are)")
-    except TemplateError as error:
-        told = None
-        print(f"~ {shown} (where the decisions are: {error}, left as it is)")
+    told = _show_decisions_line(root, lang)
     to_commit = [path for path in wanted if path in to_write or path in left]
     committed = [p for p in to_commit if (left[p] if p in left else p.exists())]
     message = UPDATED if committed else ADDED
@@ -215,6 +272,7 @@ def _templates(
     if told and apply:
         told[0].parent.mkdir(parents=True, exist_ok=True)
         told[0].write_text(told[1], encoding="utf-8", newline="")
+        shown = told[0].relative_to(root)
         print(f"Wrote where the decisions are in {shown}, not committed.")
     hidden = {kinds[path] for path in hiding}
     return len(to_write) + len(left) + (1 if told else 0) + ignore_commits, hidden
@@ -294,9 +352,11 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     `base_branch`, the main checkout's branch. Returns the files' adapter."""
     main = config.deciding_checkout(root)
     if main is not None and config.at(main).get("host") != files.Files.name.lower():
+        said = config.at(main)
         raise config.ConfigError(
-            f"{main / config.REPO_FILE}: host: {config.at(main).get('host')} decides "
-            f"for every worktree: run `pacenotes setup --files` in {main}"
+            f"the main checkout {main}: host: {said.get('host')}, set in "
+            f"{said.source('host')}, decides for every worktree: run `pacenotes setup "
+            f"--files` in {main}"
         )
     path = root / config.REPO_FILE
     yaml = YAML()
@@ -336,8 +396,25 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
     return files.Files(folder)
 
 
+def _no_setup(mode: contribution.Contribution) -> str:
+    return (
+        f"This checkout contributes to {mode.upstream} from its fork {mode.fork}: it "
+        f"needs no setup, and nothing is written.\n"
+        f"- Issues and pull requests are upstream's; branches are pushed to the fork.\n"
+        f"- What upstream does not take of pacenotes, labels, refined text, criteria "
+        f"and reviews, is kept in the fork's notes: its {notes.BRANCH} branch, checked "
+        f"out at {notes.PLACE.as_posix()}/ and made with the first one.\n"
+        f"- `{config.CONTRIBUTING}: false` in the configuration turns this off, to set "
+        f"the fork up as a repository of its own."
+    )
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
     root = _checkout(args.repo)
+    mode = contribution.at(root)
+    if mode:
+        print(_no_setup(mode))
+        return 0
     if args.org:
         from pacenotes.commands import organization
 

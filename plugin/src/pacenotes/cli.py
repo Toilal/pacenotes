@@ -13,6 +13,7 @@ STATUS_CHOICES = ("refine", "ready", "doing", "blocked", "none")
 TEMPLATE_KINDS = ("feature", "bug", "tech")
 PRIORITY_CHOICES = ("high", "medium", "low")
 SIZE_CHOICES = ("XS", "S", "M", "L", "XL")
+HOOK_EVENTS = ("session-start", "stop")
 
 
 def _add_command(
@@ -183,6 +184,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     new.add_argument("kind", choices=TEMPLATE_KINDS, help="the template")
     new.add_argument("--title", required=True, help="the issue's title")
+    new.add_argument(
+        "--body",
+        metavar="FILE",
+        help="the whole text, for an upstream that does not use pacenotes",
+    )
     new.add_argument("--priority", choices=PRIORITY_CHOICES)
     new.add_argument("--size", choices=SIZE_CHOICES)
     new.add_argument(
@@ -366,6 +372,111 @@ def build_parser() -> argparse.ArgumentParser:
         help="a new name although branches are named for the issue, their work over",
     )
 
+    branch.add_argument(
+        "--kind", choices=TEMPLATE_KINDS, help="the kind, when no label tells it"
+    )
+
+    _add_command(
+        sub,
+        "base",
+        "The ref a new branch starts from, fetched: the default branch of origin, or "
+        "of upstream in contribution mode.",
+    )
+
+    integrate = _add_command(
+        sub,
+        "integrate",
+        "In contribution mode, rebuild the fork's integration branch, in a worktree "
+        "of its own: upstream's default branch, the open pull requests, the fork's "
+        "own branch; --push replaces it.",
+    )
+    step = integrate.add_mutually_exclusive_group()
+    step.add_argument(
+        "--accept",
+        action="append",
+        metavar="N@COMMIT",
+        help="build with someone else's pull request N at that commit, read before "
+        "(repeatable)",
+    )
+    step.add_argument(
+        "--continue",
+        dest="resume",
+        action="store_true",
+        help="go on once the conflict is resolved and staged",
+    )
+    step.add_argument(
+        "--skip", type=int, metavar="N", help="leave pull request N out of the build"
+    )
+    step.add_argument("--abort", action="store_true", help="drop the build")
+    step.add_argument(
+        "--push",
+        action="store_true",
+        help="replace the integration branch by what was built, on origin and here",
+    )
+    step.add_argument(
+        "--move-default",
+        metavar="COMMIT",
+        help="reset the fork's default branch, now at that commit, to upstream's; the "
+        "integration branch is created from it when there is none",
+    )
+
+    follow = _add_command(
+        sub,
+        "follow",
+        "In contribution mode, what waits on you upstream, read-only: comments, "
+        "reviews and review threads without your answer, failing checks and conflicts "
+        "of your pull requests; maintainers first, then the oldest.",
+    )
+    follow.add_argument(
+        "--since",
+        metavar="TIME",
+        help="only what is from that time on (ISO 8601), and what was merged or closed "
+        "since",
+    )
+    follow.add_argument("--json", action="store_true", help="print JSON, the texts too")
+
+    reply = _add_command(
+        sub,
+        "reply",
+        "In contribution mode, post a comment upstream, on an issue or a pull request, "
+        "or in one of its review threads.",
+    )
+    reply.add_argument("number", type=int, help="the issue or the pull request")
+    reply.add_argument("--body", metavar="FILE", required=True, help="the text")
+    reply.add_argument(
+        "--thread", metavar="ID", default="", help="the review thread to answer in"
+    )
+    which = reply.add_mutually_exclusive_group()
+    which.add_argument(
+        "--pr",
+        dest="change_request",
+        action="store_true",
+        default=None,
+        help="the number is a pull request's: where issues have numbers of their own",
+    )
+    which.add_argument(
+        "--issue",
+        dest="change_request",
+        action="store_false",
+        default=None,
+        help="the number is an issue's",
+    )
+
+    start = _add_command(
+        sub,
+        "start",
+        "Put the checkout on an issue's branch, created from the up-to-date default "
+        "branch, for work without a worktree; refused, nothing changed, when it is "
+        "not on the default branch with nothing pending.",
+        repo,
+    )
+    start.add_argument("name", metavar="NAME", help="the branch, as `branch` names it")
+    start.add_argument(
+        "--resume",
+        action="store_true",
+        help="go on with the branch of that name, here or on origin",
+    )
+
     config = _add_command(
         sub,
         "config",
@@ -390,6 +501,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--body",
         metavar="FILE",
         help="the whole description; `Closes #N` is added when missing",
+    )
+    pr.add_argument(
+        "--ready",
+        action="store_true",
+        help="mark it ready, once the gates `merge` checks are passed: the review and "
+        "the criteria; pushes nothing",
     )
 
     ac = _add_command(
@@ -466,6 +583,26 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="one more pass than the loop allows: the user's call",
     )
+    native = actions.add_parser(
+        "native",
+        parents=[late_repo],
+        help="record a pass of the native review alone, with review.mode native, "
+        "each finding graded from its severity",
+    )
+    native.add_argument(
+        "file", metavar="FILE", help="the native review's findings, a JSON list"
+    )
+    native.add_argument(
+        "--commit",
+        metavar="START...SHA",
+        required=True,
+        help="the range the native review read",
+    )
+    native.add_argument(
+        "--extra",
+        action="store_true",
+        help="one more pass than the loop allows: the user's call",
+    )
     fix = actions.add_parser(
         "fix", parents=[late_repo], help="a finding fixed, by a commit of its own"
     )
@@ -528,7 +665,7 @@ def build_parser() -> argparse.ArgumentParser:
         "What one of Claude Code's hooks answers, from its JSON input on stdin: the "
         "status block that ends a working turn in a pacenotes repository.",
     )
-    hook.add_argument("event", choices=("session-start", "stop"), help="the hook")
+    hook.add_argument("event", choices=HOOK_EVENTS, help="the hook")
 
     prerelease = _add_command(
         sub,
@@ -595,7 +732,11 @@ def _writes(args: argparse.Namespace) -> bool:
     """Whether the command, with these arguments, writes to the host or the checkout:
     `new` aside, it meets the permission rules."""
     return (
-        args.command in ("set", "check", "seal", "pr", "merge", "link")
+        args.command
+        in (
+            *("set", "check", "seal", "start", "pr", "merge", "link", "integrate"),
+            "reply",
+        )
         or (args.command == "section" and bool(args.fill))
         or (args.command == "ac" and bool(args.ids or args.format))
         or (args.command == "review" and args.action is not None)
@@ -605,8 +746,14 @@ def _writes(args: argparse.Namespace) -> bool:
 
 def main(argv: Sequence[str] | None = None) -> int:
     _streams_in_utf8()
+    given = sys.argv[1:] if argv is None else list(argv)
+    if len(given) == 2 and given[0] == "hook" and given[1] in HOOK_EVENTS:
+        # A session waits for its hooks: building the parser would double their time.
+        from pacenotes.commands import hook
+
+        return hook.answer(given[1])
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(given)
     if not getattr(args, "command", None):
         parser.print_help()
         return 2

@@ -86,7 +86,8 @@
     "kept": "mantido",
     "merged": "unido a outro",
     "ruled_out": "Descartados pelo revisor",
-    "reviewing": "Passagem em andamento"
+    "reviewing": "Passagem em andamento",
+    "off": "Desativada pela configuração"
   },
   "status": {"in_progress": "Em andamento", "next": "A seguir", "waiting": "Aguardando você", "nothing": "nada"},
   "decisions": {"why": "Porquê", "ruled_out": "Descartado", "claude_md": "As decisões tomadas nas issues deste repositório estão em `.pacenotes/decisions/`, um arquivo cada: leia as que tratam do que você muda e pergunte antes de ir contra uma delas."}

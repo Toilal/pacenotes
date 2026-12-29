@@ -5,7 +5,8 @@ pacenotes [--version] COMMAND …
 ```
 
 The commands that reach the host go through `gh` on GitHub and `glab` on GitLab, with
-your login. The host is the one the name of the checkout's remote says (`origin`, else
+your login. The host is the one the name of the checkout's remote says (`upstream` in
+[contribution mode](#contributing-to-another-project), else `origin`, else
 its only remote; over SSH, its name, else the HostName `ssh -G` gives it, whichever the
 CLI is logged in to first, by its login or by a token in the environment for the host
 it names; logged in to neither, an alias, a name without a dot, goes by its HostName), else the [`host` key](configuration.md), else the one whose CLI alone
@@ -15,6 +16,12 @@ the main checkout's `.pacenotes/config.yaml` when it says one, else from the
 worktree's: whatever the branch checked out, the issues are where the repository keeps
 them. The main checkout is the repository's first worktree; in a bare clone, which has
 none, the worktree on the bare repository's `HEAD` branch, else the first one listed.
+With a git folder kept elsewhere (`git init --separate-git-dir`, a submodule), it is
+the checkout itself, and from a linked worktree the one `core.worktree` names in that
+git folder. When that key names none, as after `--separate-git-dir`, git keeps no trace
+of it: a command that needs the main checkout refuses there and gives the command that
+sets the key, which pacenotes never writes itself. A git folder kept elsewhere under
+the name `.git` is told by its parent holding none of the files tracked.
 They take
 `--repo OWNER/NAME`, a GitLab project by its full path or its address (default: the
 checkout's). Those that
@@ -84,13 +91,17 @@ all:
   `--lang` other than theirs, the repository's own are written, `(hides WHERE's)`. An
   inherited pull request template counts only when the host fills new pull requests
   with it;
-- one line in the repository's `CLAUDE.md` (the root's, else `.claude/CLAUDE.md`, else a
-  new one at the root), in `LANG`: where the [decisions](#decisions) are, and to ask
-  before going against one. `+` to add, `=` there already: a line that ends with its
+- one line in the repository's instructions for assistants, the first of `CLAUDE.md`,
+  `.claude/CLAUDE.md`, `AGENTS.md` and `.claude/AGENTS.md` there is, else a new
+  `CLAUDE.md`, in `LANG`. A `CLAUDE.md` that only imports one of these `AGENTS.md`
+  (`@AGENTS.md`) is passed over for it, so that every assistant reads the line. None is
+  created next to an `AGENTS.md`: Claude Code would then stop reading it. It says
+  where the [decisions](#decisions) are, and to ask before going against one. `+` to add, `=` there already: a line that ends with its
   invisible marker `<!-- pacenotes:decisions -->`, even reworded. `--apply` appends it
   after a blank line, the rest of the file unchanged, and never commits it: the file is
-  yours, and may hold work of yours not committed. A `CLAUDE.md` not in UTF-8 is left as
-  it is;
+  yours, and may hold work of yours not committed. A file not in UTF-8 is left as
+  it is. With [`decisions: false`](configuration.md#keys), none is added, and one there
+  already is left, said to be of no use any more and yours to delete;
 - pacenotes' [labels](labels.md), as `labels` lists them;
 - with `--map OLD=NEW` (repeatable), pacenotes' label `NEW` given to the open issues
   that carry the repository's `OLD` (its case aside), pull requests aside. They keep
@@ -114,8 +125,8 @@ pacenotes setup --org [--lang LANG] [--only NAME… | --except NAME…] [--apply
 The organization that owns the checkout's repository at once; without
 `--apply`, the plan of it all. It does the labels and the templates, nothing else:
 rewriting the open issues, mapping a repository's own labels and the line in each
-`CLAUDE.md` stay with `setup` in each repository's checkout, so `--adopt`, `--map`,
-`--no-commit` and `--files` are refused with `--org`.
+`CLAUDE.md` or `AGENTS.md` stay with `setup` in each repository's checkout, so
+`--adopt`, `--map`, `--no-commit` and `--files` are refused with `--org`.
 
 - The repositories: all those the user can see, but the archived ones and the forks
   (`Left out, …`) and the organization's `.github`; `--only` and `--except` choose
@@ -217,7 +228,8 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   issue set to `doing` in one is `doing` everywhere. The code's branches leave the
   folder out (`.gitignore`, else the repository's `info/exclude` while `setup` leaves
   `.gitignore` to the user): none carries the issues, and they never conflict at a
-  merge.
+  merge. Found in the git folder instead, when that one is kept elsewhere, they are not
+  moved: the command refuses and gives the `git worktree move` that brings them back.
 - **An issue** is one file, `<number>-<words>.md`, readable and editable by hand: a YAML
   front matter (`number`, `title`, `state` `open` or `closed`, `labels`, `waits_on`
   issue numbers, `created`, `updated`, and once closed `closed`), then its body, as on
@@ -313,7 +325,7 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   and the change request is not recorded. Run again, `merge` goes on from where it stopped: a base
   that holds the merge already (the current branch tip is in it, or a commit of its own ends with
   `(change request N)` and the branch has its files, or those of the base it took in
-  since) is not merged again, whatever the method, nor counted behind, and a squash
+  since, or gives them once merged where that commit was made) is not merged again, whatever the method, nor counted behind, and a squash
   that would add nothing commits nothing; it is pushed, then recorded.
 - **No checks**: the files run no CI; `checks` says so and succeeds: the tests run where
   the change is built.
@@ -321,6 +333,230 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
   the base up to date from it first, then pushes it and deletes the branch there.
   Without one, no fetch, push or pull is needed.
 - **No comments on issues**: a comment goes on a change request only.
+
+## Contributing to another project
+
+A checkout with a remote named `upstream`, another repository of the same host than
+`origin`, is in contribution mode: `upstream` is the project changes are proposed to,
+`origin` the fork the branches are pushed to. `contribution.enabled: false`
+([configuration](configuration.md#keys)) turns it off, and so does `host: files`.
+
+- Issues, pull requests, settings and checks are upstream's. The host's CLI is given
+  upstream by name, whichever remote it would choose.
+- `start`, `base`, `pr`, `review`, `merge` and `prerelease` take the base branch, and
+  the tags, from upstream. `start` also leaves from the integration branch.
+- `pr` pushes to `origin` and opens the pull request on upstream, from the fork. Only a
+  pull request from that fork is taken for the branch's.
+- `pr` refuses, before it pushes, the integration branch
+  (`contribution.integration`), which gathers every open pull request, and a branch
+  that holds one of its merges: it would propose the others' work with its own.
+- `merge` stops before changing anything when you may not merge there. Once upstream
+  has merged the pull request, it cleans up as usual.
+- `pr NUMBER --ready` marks the pull request ready once it passes the
+  [gates](configuration.md#the-gates) a merge checks. `deliver` and `autopilot` go no
+  further, but for the integration branch.
+- `setup` needs nothing here: it says what the mode does, and writes nothing whatever
+  its options.
+- `integrate` rebuilds the integration branch, below; `pr` says when a push left it
+  behind.
+- `follow` lists what waits on you upstream, and `reply` answers there, below.
+
+### The integration branch
+
+```
+pacenotes integrate [--accept N@COMMIT ...]
+pacenotes integrate --continue | --skip N | --abort
+pacenotes integrate --push
+pacenotes integrate --move-default COMMIT
+```
+
+Rebuilds the branch `contribution.integration` names (`integration`), to use every open
+pull request at once: upstream's default branch, then one merge commit for each pull
+request, `Merge BRANCH (#N) into integration`, lowest number first, a stacked one after
+the one it is based on, then the fork's own branch (`contribution.branch`, `fork`) when
+it exists. The branch is generated: never commit to it, the fork's own commits go on its
+own branch. The pull requests are yours, drafts included, plus those of
+`contribution.include`, less those of `contribution.exclude`. One merged or closed
+leaves at the next build. Out of contribution mode, the command says so and changes
+nothing.
+
+One left out by `contribution.exclude` or `--skip` leaves out those stacked on it: those
+that target its branch or have its commits, rebased or amended since or not, which the
+author and the second they were written at tell. The command says which, and one that
+only happens to be written at the same second is told apart by
+`git commit --amend --date=now`. When two share commits and nothing tells which is based on the other, as
+after a new push to both, the commits you wrote are taken as those of your pull request,
+or of the first opened of yours: it goes in, and a line says so.
+
+- **Code you did not write** goes in only at a commit you accepted, given by its full
+  sha: `--accept N@COMMIT`. That commit is read back from its merge at the next builds.
+  - Someone else's pull request: new commits, or one never accepted, are shown with the
+    command to read them; meanwhile the accepted one stays in, or the pull request out.
+  - Yours goes in as it is when each of its commits that upstream's default branch lacks
+    is one you accepted, with that pull request or another, or one of yours: its author
+    and its committer are addresses of git's `user.email`. Else it is left out whole, and
+    shown the same way: one built on someone else's, or on another branch of upstream
+    ahead of its default one, one where you rebased a commit you accepted, one with a
+    commit made on the host's site, or by a maintainer over yours. git does not prove
+    who made a commit: read what you take from others.
+- **The build** happens in a worktree under `.pacenotes/integrate/` of the main checkout,
+  which `info/exclude` keeps out of git, with none of the repository's hooks. No branch
+  checked out is touched. On a conflict, the command stops, prints the files and exits
+  with 1: resolve them there, `git add` or `git rm` them, then `--continue`. `--skip N`
+  leaves that pull request out, `--abort` drops the build. There is one build at a time:
+  a finished one, maybe being tested, is replaced only by the answer of `--accept`, by a
+  commit made on the fork's own branch, or once the branch it was to replace has moved,
+  else `--push` or `--abort` comes first. The one that replaces it is made in a worktree
+  beside it: the finished one stays, to be pushed, until the new one is finished or
+  stopped at a conflict, and when it fails. A build cut short after a conflict was
+  resolved goes on with `--continue`.
+- **A conflict resolved once** is not asked again, a file deleted on one side and an edit
+  beside the conflict included. All of it is learnt from the merges of the branch as it
+  is, so a new clone knows it too, and of the finished build a new one replaces;
+  `git rerere` neither gives nor keeps any of it. `--abort` forgets what was resolved in
+  that build.
+- **An edit that cannot be replayed** is asked again: when git merges alone a file an
+  earlier merge had deleted, or changed and it is binary or a submodule, the file is put
+  in conflict and listed with what that merge had done. `--continue` waits until `git add`
+  or `git rm` settles it, for git's version too.
+- **`--skip N` keeps what is resolved**: stopped at a conflict with files already resolved
+  or changed, it refuses and names them. Finish that merge and `--continue`, then skip,
+  which replays it; or drop them with the `git reset` it gives.
+- **To resolve again** a conflict already pushed, push a build with the pull request in
+  `contribution.exclude`, then one without.
+- **`--push`** replaces the branch by what was built, on `origin` then here, once you
+  tested it in that worktree. It is refused, the branch unchanged, when someone pushed to
+  it since the build started. A checkout of the branch with changes pending is not moved,
+  and the command says so.
+- **Nothing is lost**: a commit of the branch found neither upstream, nor in a pull
+  request, nor on the fork's own branch, by its sha or by the same change, stops the
+  rebuild and is named. So does a merge made by hand that changes more than what it
+  merges.
+- **Nothing changed** since the last build: nothing is built nor pushed. A pull request
+  left out by `--skip` counts as unchanged until something else is: the last merge says
+  so, and a build left with none forgets it.
+- **The fork's default branch** is fast-forwarded to upstream's, here and on `origin`. One
+  that holds commits upstream lacks is left as it is, and said. `--move-default COMMIT`,
+  with the commit it is at, creates the integration branch from it when there is none,
+  then resets it to upstream's.
+
+Without an `upstream` remote, none of this applies.
+
+### Upstream's discussions
+
+```
+pacenotes follow [--since TIME] [--json]
+pacenotes reply N [--pr | --issue] [--thread ID] --body FILE
+```
+
+`follow` changes nothing. It reads upstream's open issues and pull requests that you
+opened, commented or reviewed, and the pull requests of `contribution.include`, and
+prints one line for each thing that waits on you: its kind, who asks, how long ago, the
+title and the link. It keeps nothing: what waits is worked out from the host each time.
+
+| Kind | Waits on you |
+|---|---|
+| `comment` | someone else's comment after your last word on that issue or pull request; every comment when you said nothing there |
+| `review` | someone else's review, the same way, until you push to the pull request when it is yours. One that only opens threads is told by them |
+| `thread` | an unresolved review thread whose last word is not yours, whatever you pushed since |
+| `checks` | the checks that failed on an open pull request of yours |
+| `conflict` | an open pull request of yours that conflicts with its base |
+
+- **Your last word** is your last comment or review, or a reaction of yours on someone
+  else's: react to what needs no reply, and it leaves the list with all that came before
+  it. Each review thread is a discussion of its own: an answer in one says nothing of the
+  others, nor of the comments. The review comment pacenotes keeps is not your word.
+- **A push** is yours when the commit or the forced push is, as the host knows them, or
+  when it knows nobody by the commit's addresses. Commits someone else made again, by a
+  rebase of your branch, are theirs. GitHub does not date the other pushes:
+  the date of the commit stands for it, so a review that came between your commit and
+  its push stays listed.
+- **The order**: what those who maintain upstream ask first (who may push there, or
+  belongs to its organization), then the oldest; what has no date comes last.
+- **Bots** are left out: the accounts the host says are, and those whose name ends in
+  `-bot`, `_bot`, `-robot` or `_robot`.
+- **`--since TIME`** (`2026-01-31T09:00:00Z`) keeps what is from then on, and adds what
+  was merged or closed since. What has no date is always kept: a
+  conflict, checks when the host does not say when one of them ended. The last line,
+  `next_since` in `--json`, gives the time to pass next: ten minutes before this pass,
+  for a clock ahead of the host's or a search that lags, so what came in between is
+  told twice.
+- **What cannot be read** is named, the command exits with 1, and it never says then that
+  nothing waits; the time to pass next stays the one given.
+- `--json` gives the texts, the id of each review thread and what was merged or closed.
+  What others wrote is printed without control characters.
+- On GitLab, a review is an approval or a request for changes; its summary is a comment.
+  The discussions you wrote on are found in what GitLab keeps of your activity, three
+  years, over all its projects: a long one takes a while to read.
+
+`reply` posts the text of FILE as it is, on issue or pull request N, or in the review
+thread `--thread` names, and prints its address. It is public at once, so it is never
+pre-approved. `--pr` or `--issue` says which N is where they are numbered apart, as on
+GitLab, which refuses a number that is both's without it; a number that is not of the
+kind said gets nothing. In a review you have not
+submitted on GitHub, the reply would be seen by you alone: the command says so and fails.
+
+Out of contribution mode, both say so and change nothing. Issues in files have no
+discussion to follow: both refuse.
+
+### The fork's notes
+
+What upstream does not take is kept on the branch `pacenotes-notes` of the fork, which
+shares no history with its code: an issue's labels, its refined text, its criteria where
+you may not edit the issue, the issues it waits on, and a pull request's review. Titles,
+states and comments stay upstream's. The commands read and write as anywhere else; `show`
+names the note.
+
+- The branch is checked out at `.pacenotes/notes/` of the main checkout, left out of git
+  by the repository's `info/exclude`, never by a file it tracks. It is made with the
+  first note, or taken from `origin` when another clone made it.
+- One file per issue (`issues/N.md`) and per pull request (`pulls/N.md`), one commit per
+  change, pushed to `origin` at once. A push that fails is said, the note is kept, and
+  the next push takes it along; the command ends as it would have.
+- Notes changed on another machine are merged. A note changed on both sides is not: the
+  command says so, neither version is overwritten, and that note takes no change until
+  you merge the branch in `.pacenotes/notes/`. The other notes go on, unpushed until
+  then. While you merge, the notes are read as last committed and none is written.
+- Where git's folder cannot be written, as in a sandbox, the notes are read as they are
+  here, and the command says so.
+- A label kept in the notes that upstream could have had, one of its own or one of
+  pacenotes' where it uses pacenotes, is said.
+- `show` says that the checkout contributes (`contribution mode:`; `fork` in `--json`)
+  and when upstream's text changed since the note was taken (`note` and
+  `upstream_changed_since`). A note of labels alone follows upstream's text;
+  one with a text of its own stays about the text it was written from.
+- The notes are as public as the fork.
+
+What goes where depends on whether upstream uses pacenotes: whether its default branch
+has a `.pacenotes/config.yaml`, or a template with pacenotes' marker.
+
+| | Upstream uses pacenotes | It does not |
+|---|---|---|
+| pacenotes' labels | upstream, for those it has, where you may label (triage on GitHub, Reporter on GitLab); else the notes | the notes |
+| an issue's criteria, their seal and proofs | with its text | upstream's issue where you may edit it, as its author or by your rights; else the notes |
+| the rest of an issue's text | upstream where you may push; else the notes | the notes |
+| a new issue | on its template, `--fill` | the whole text, `new --body FILE`, and `--fill acceptance=FILE` |
+| the description | on its template, `--fill` | the whole text, `pr --body FILE`, and `Closes #N` |
+| the review | a comment of the pull request | the notes |
+| the gates | those of upstream's configuration | those of the fork's |
+
+On an upstream that does not use it, pacenotes writes no label of its own, no template, no
+review, nothing hidden in a pull request, and no section but the acceptance criteria:
+
+- They go in the section upstream's issue has for them (*Acceptance criteria*,
+  *Definition of done*…, or that title in one of pacenotes' languages), else at its end
+  under a plain heading in the issue's language, between two hidden anchors,
+  `<!-- pacenotes:criteria -->` and `<!-- pacenotes:criteria-end -->`. The rest of the
+  text is not touched, not even its line ends.
+- The host says whether you may edit the issue, and its text is read again just before
+  the criteria are written. An edit made meanwhile elsewhere in the text is kept; when the
+  criteria themselves changed, nothing is written and the command says to run again.
+- They are in one place at a time, which `show` tells (`criteria:`, `criteria_in` in
+  `--json`). Criteria a note holds count until they next change on an issue you may edit:
+  they then move to it, unless it was given others meanwhile, in which case they stay in
+  the note and the command says so.
+- Removed from upstream's issue, they are missing, which every command that reads the
+  issue says: they are never put back by themselves.
 
 ## Working on issues
 
@@ -388,16 +624,22 @@ nothing; neither `status:ready` nor `status:doing`,
 clean (a finding open, a minor one included, a pass under way, fixes not reviewed again),
 `review`; the acceptance holding the merge back, a criterion pending or changed since
 its seal, `verify`; otherwise
-`merge`. A review that cannot be read gives no skill. `--json` gives it as
+`merge`. A review that cannot be read gives no skill. A gate the checkout's
+[configuration](configuration.md#the-gates) turns off is never next: its line says
+"turned off by the configuration", and with the review off, `implement` is next until the
+issue has a pull request, your own in contribution mode. `--json` gives it as
 `"next": {"skill": ..., "why": ...}`, `skill` `null` when there is none to run.
 
 ```
-pacenotes branch NUMBER… [--desc WORDS] [--new]
+pacenotes branch NUMBER… [--desc WORDS] [--kind {feature,bug,tech}] [--new]
 ```
 
 The name of the branch and the worktree of an issue, and nothing changed. An issue with
 an open pull request goes on with its branch, whatever its name, and stderr says so (one
-from a fork is refused); no other branch is read for whether its work is done. A batch
+from a fork is refused); no other branch is read for whether its work is done. In
+[contribution mode](#contributing-to-another-project), only your own pull request
+counts: with none open, stderr gives the number and address of each open one that is not
+yours, and your branch is named as when the issue has none. A batch
 is found from its first issue. Otherwise: `<kind>-<number>-<description>`, the kind
 `feat`, `bug` or `tech` (`feat-23-review-two-steps`). Several numbers: the first one,
 then `batch` (`feat-23-batch-review-loop`); only the first issue is read. The
@@ -408,7 +650,29 @@ words, down to the prefix and the number alone. With no open pull request, branc
 named for the issue here or on origin as last fetched, in any kind and as a worktree's
 too, are refused: whether their work goes on is the user's to tell; `--new` names a
 new one when it is over, unless a branch has that name already. An issue with no
-kind label is refused, with the command that gives it one.
+kind label is refused, with the command that gives it one, unless `--kind` tells it.
+
+```
+pacenotes base
+```
+
+Fetches the branch a new one starts from and prints its ref: `origin/main`, or
+`upstream/main` in [contribution mode](#contributing-to-another-project); the local
+branch with no remote.
+
+```
+pacenotes start NAME [--resume]
+```
+
+Puts the main checkout on the branch `NAME`, for an issue built without a worktree
+(`implement.worktree: false`): created from the default branch as origin has it now, or
+the local one with no remote. `--resume` goes on with a branch of that name, here or on
+origin, whose commits the one here lacks are brought in; two that have diverged are
+refused. It refuses, and changes nothing, in a worktree, on another branch than the
+default one (or the integration branch, in contribution mode), with issues in files when neither origin nor `base_branch` tells the
+default one, with anything not committed (an untracked file included, another issue's
+worktree not), or when an ignored file would be written over. A new `NAME` already taken
+is refused too.
 
 ```
 pacenotes issues [--limit N] [--json]
@@ -438,12 +702,15 @@ The body of a new issue: the repository's own template (in the checkout's
 the one it [inherits](templates.md#inherited-from-an-organization-or-a-group), else
 pacenotes' in `LANG` (by default, the language of the repository's other templates, else
 `en`), on stdout: redirect it to keep it in a file. On stderr: where it came from, its language and the labels it sets. With `pr`, the
-template of the [pull requests](templates.md#the-pull-request).
+template of the [pull requests](templates.md#the-pull-request). On an upstream
+[that does not use pacenotes](#the-forks-notes), `pr` gives only upstream's, its own or
+the one it inherits, none when it has none, and the others say on stderr where
+upstream's own issue templates are.
 
 ```
 pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {high,medium,low}]
               [--size {XS,S,M,L,XL}] [--label LABEL]… [--fill ID=FILE]…
-              [--blocked-by NUMBER…] [--json]
+              [--body FILE] [--blocked-by NUMBER…] [--json]
 ```
 
 Opens an issue from that template, the sections named filled with the files'
@@ -452,6 +719,9 @@ given: links that fail leave it opened, its number printed. Prints its number an
 `--repo`, the checkout's own templates are used only when one of its remotes is that
 repository, as for `adopt`. Templates and project settings require the full namespace
 and, for a URL, a matching host. Personal settings still apply across repositories.
+`--body FILE` gives the whole text instead, only and always on an upstream
+[that does not use pacenotes](#the-forks-notes), where `--fill` takes only `acceptance`,
+the criteria, titled in `LANG`.
 
 ```
 pacenotes set NUMBER [--kind KIND] [--priority PRIORITY] [--size S] [--status STATUS] [--force]
@@ -465,6 +735,7 @@ Sets labels, each replacing the issue's other label of its group (`--kind featur
 sets `type:feature`). `--status ready` waits for every readiness box ticked and for
 an acceptance section with criteria in pacenotes' format; refused, it names the command
 that adds what is missing (`section NUMBER --fill acceptance=FILE` for the section).
+With `acceptance: false`, neither the section nor criteria are needed, and none is sealed.
 `--status none` removes the status. `--force` sets `status:ready` all the same.
 
 ```
@@ -564,6 +835,10 @@ runs, at the top of its repository: a worktree reads those of its branch. A file
 cannot be read is named on stderr, and the rest listed; without the folder, it says
 there is none.
 
+With [`decisions: false`](configuration.md#keys) in the repository's configuration,
+`decisions` lists none, whatever the folder holds, and says they are turned off (on
+stderr with `--json`, which gives `[]`); `decisions add` refuses.
+
 `decisions add` writes one and commits nothing: `<issue>-` then the title's words, cut
 to 64 characters, refused when taken. It refuses links in the folder path and
 creates a new file only, even when a dangling link takes its name.
@@ -589,6 +864,7 @@ language. A path is given from the current folder and must exist in the checkout
 
 A pass's reviewer is given the decisions in force on the files the branch changes: one
 the change goes against, with no decision of the branch that replaces it, is a finding.
+With `decisions: false`, it is given none.
 
 ### Prototypes
 
@@ -611,17 +887,24 @@ continues. It reaches no host.
 
 ## Shipping
 
-They run in the checkout of the work's branch (a worktree).
+They run in the checkout of the work's branch (its worktree, or the main checkout).
 
 ```
 pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
+pacenotes pr NUMBER --ready
 ```
 
 Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
 against the default branch, titled as the issue, its description on the
 [pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
-A pull request from a fork with the same branch name is ignored. If only a fork
+The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
+neither its other names nor its `+`, which forces every push, are followed.
+A pull request from another repository than `origin` with the same branch name is ignored. If only a fork
 matches, the command opens a new draft for this repository’s branch.
+A single-branch clone, whose configuration stays as it is, gets a ref for the branch from
+the first push that goes through, and `merge` drops it with the branch. Without that ref,
+or once someone else's commits were added and taken, only commits added to origin's go
+through. Any other push is refused, with the git command that lets it through.
 With the pull request open, pushes and updates its title or description when given, and
 adds a missing `Closes #NUMBER`: it reads the issue first, refuses one it cannot read
 and changes nothing then, and says that the pull request now also closes it. A closing
@@ -633,7 +916,13 @@ does; a link to an issue of another repository, or of another number, does not.
   is left out when the issue is no bug, unless it is given.
 - **`--body FILE`** gives the whole description: for a repository whose template is not
   pacenotes', or a pull request written without sections. `--fill` is refused there, and
-  nothing is pushed.
+  nothing is pushed. Contributing to a project
+  [that does not use pacenotes](#the-forks-notes), it is the only way: `--fill` is
+  refused, a pull request is not opened without `--body`, and the text is published as
+  given, with its closing line and none of pacenotes' hidden comments.
+- **`--ready`** marks the branch's pull request ready and merges nothing. It refuses,
+  naming what is missing, while the review or the acceptance criteria would hold a
+  [merge](#shipping). It pushes nothing and goes with no other option.
 
 A text with a code block or a comment never closed is refused before the push: the host
 would take what follows it for code or a comment.
@@ -649,6 +938,7 @@ are named.
 pacenotes review NUMBER [--json]
 pacenotes review NUMBER pass FILE
 pacenotes review NUMBER brief [FILE --commit START...SHA [--extra]]
+pacenotes review NUMBER native FILE --commit START...SHA [--extra]
 pacenotes review NUMBER fix ID [--commit SHA | --same-as ID] [--test TEST]
 pacenotes review NUMBER dismiss ID… --reason PROOF
 pacenotes review NUMBER file ID… --issue OTHER
@@ -708,7 +998,15 @@ Without an action, `review` says where the review stands and what comes next:
    base with the target branch has changed.
 4. Clean. Fixes recorded after the last pass, minor or pre-existing ones no pass
    reopened, are named in the verdict as fixed without a pass, after the commit that
-   pass reviewed.
+   pass reviewed. On the issue's branch, when commits were made since that commit, it
+   says so and gives the pass to make for the code among them that a review must read, on
+   the same range as any later pass. A rebase without conflict needs none, and the merge
+   does not wait for it.
+
+With [`review.mode`](configuration.md#the-gates) `native` in the checkout's
+configuration, a pass is the native review alone, and `review` gives the `native` action
+in place of `brief`. With `none`, nothing comes next, and the review's lines and its
+comment say "turned off by the configuration".
 
 After 5 passes, the user decides: one more (`--extra`), dismiss the fixes not reviewed
 again, or `merge --force`.
@@ -753,6 +1051,15 @@ Other details of the actions:
   `brief` without `FILE` prints the task again, and `brief FILE --commit START...SHA` starts it
   over on the current commit. It refuses a checkout with uncommitted changes, a finding still open,
   and a sixth pass: `--extra` allows one more, each time.
+- **`native FILE --commit START...SHA`**, with `review.mode: native`, records a pass from
+  what the native review found, in the file `brief` takes and on the range it checks. Each
+  finding is a new one, graded from its `severity`: `important` major, `pre_existing`
+  major and there before the change, `nit` minor, none or another major. Codex gives a
+  priority instead, as its `severity` or before its text (`[P3] …`): `P0` to `P2` are
+  major, `P3` minor. The fixes made
+  since the last pass hold. The comment's panel names the native review alone as who
+  reviewed. In another mode, it is refused; `brief` works in each, and reads all that no
+  reviewer has read: the way to a merge into a branch whose configuration asks for one.
 - **`pass`** records the reviewer's answer, for the commit its brief named. The JSON may
   sit in a fence or in prose:
 
@@ -828,18 +1135,32 @@ Merges the current branch's pull request (or `--pr`), which must close the issue
 every acceptance criterion of the issue, and of each other open issue it closes, is
 verified or deferred and matches its seal when the issue has one (any of them is
 given, once for the pull request; one that holds it is named, a criterion changed since
-its seal with `seal` to take it in) and its review has no
+its seal with `seal` to take it in) and its review has a pass, and no
 critical or major finding of the change open, nor the fix of one (or of a finding a
 pass reopened) waiting to be reviewed again, nor a pass under way (`--force` to merge anyway; it says so).
+Which of these gates there are is read on the pull request's target branch, as the host has
+its `.pacenotes/config.yaml` ([the gates](configuration.md#the-gates)): one turned off
+there holds nothing, and `merge` says so, with the findings still open; where a reviewer
+is asked for, a last pass of the native review alone holds the merge. When that file
+cannot be read or is not valid, every gate is kept, and `merge` says why.
 An open minor or pre-existing finding alone does not block a merge. It cannot
 waive a required review of another fix, even at the pass limit. The review is the
-one of the pull request it merges, else the one still on the issue; a pull request never
-reviewed is merged, and `merge` says so. It refuses, before changing anything, a pull
+one of the pull request it merges, else the one still on the issue. A pull request never
+reviewed is refused: the message says how to run the first pass, and when the branch's own
+configuration turns off the review its target asks for. A pass that found nothing is
+enough. Only the review of the user running `merge` is read, as anyone could write
+another: when someone else's is on the pull request, the message says that it is not read,
+and its author can merge instead. With `--force`, `merge` says that the pull request was
+not reviewed and that it was forced; one already merged is never held. It refuses, before changing anything, a pull
 request whose branch lacks a commit of its base, as the host counts them for what it
 would merge (a fork's branch included): it says how many and that the `update` skill
 brings it up to date (`--force` to merge anyway; it says so). On GitLab, a missing or invalid
 `diverged_commits_count` also stops the merge unless you pass `--force`. The command
-reports when you override an unknown count. On GitHub and GitLab,
+reports when you override an unknown count. With `merge.up_to_date: false` on the target
+branch, neither stops it: `merge` says how many commits the branch lacks and that the
+check is turned off. When the host refuses the merge because the branch conflicts with
+its base, or because the host requires it up to date (a protected branch, a
+fast-forward), the error names the `update` skill. On GitHub and GitLab,
 `merge` requires the original head commit when requesting the merge, even with
 `--force`. It rechecks a draft before marking it ready. If its target branch
 or the set of issues the host says it closes has changed, check the request and
@@ -888,7 +1209,14 @@ Local filesystem cleanup requires a stable handle to the repository through
 Otherwise cleanup leaves the branch in place and explains why. A refused
 deletion is reported without undoing the merge. On a retry of an already merged
 request, the branch is left alone. Cleanup still pulls the main checkout when it is
-on the base branch.
+on the base branch. From a worktree that cannot tell the main checkout, its git folder
+kept elsewhere, the merge is done and says that the prototype and the pull are left.
+
+Run from the main checkout on the merged branch, as `start` leaves it, `merge` then
+switches it back to the default branch, pulls it (`--ff-only`), and deletes the branch
+there when its last commit is the one merged by this run; otherwise it keeps the branch
+and says why. With anything not committed, it leaves the checkout as it is and says what
+to run. A worktree is left on its branch, for the `merge` skill to remove.
 
 ## Releasing
 
@@ -966,7 +1294,7 @@ pacenotes hook session-start|stop
 What one of Claude Code's hooks answers, from the JSON it gives on stdin; the plugin's
 `hooks/hooks.json` runs it. In a repository set up with pacenotes (its
 `.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the
-line `setup` adds to its `CLAUDE.md`),
+line `setup` adds to its `CLAUDE.md` or `AGENTS.md`),
 `session-start` gives Claude the status block to end each turn that called tools with,
 its three last lines in the language it talks to you in:
 
@@ -998,11 +1326,13 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
 | `refine` | `show`, `adopt`, `section`, `ac`, `seal`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
-| `autopilot` | `next`, `show`, `branch` | `new`, `refine`, `deliver`, `merge` |
-| `deliver` | `show`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
-| `implement` | `show`, `set`, `branch`, `pr`, `template`, `config`, `decisions` | `refine` |
+| `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `integrate` |
+| `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `integrate` |
+| `integrate` | `integrate`, `config` | |
+| `follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `integrate` |
+| `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
 | `preview` | `show`, `ac` | `review` |
-| `update` | `pr`, `checks`, `config` | `review` |
+| `update` | `base`, `pr`, `checks`, `config` | `review` |
 | `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |

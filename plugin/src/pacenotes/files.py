@@ -14,22 +14,17 @@ checkout that has its base checked out."""
 from __future__ import annotations
 
 import contextlib
-import errno
 import os
 import re
 import shutil
-import sys
 import tempfile
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 from typing import Any
 
-from ruamel.yaml import YAML
-
-from pacenotes import config, git
+from pacenotes import config, git, store
 from pacenotes.description import closes, closing_numbers
 from pacenotes.host import (
     CHECKS,
@@ -40,10 +35,13 @@ from pacenotes.host import (
     ORGANIZATIONS,
     ChangeRequest,
     Check,
+    Discussion,
     HostError,
     Inheritance,
     InheritedTemplate,
     Organization,
+    OutdatedBranch,
+    Remark,
     Settings,
     Words,
 )
@@ -56,7 +54,6 @@ FOLDER = Path(".pacenotes") / "issues"
 LABELS = "labels.yaml"
 IGNORED = f"/{FOLDER.as_posix()}/"
 NAMED = re.compile(r"(\d+)(?:-[^/\\]*)?\.md")
-FRONT = re.compile(r"\A---\n(.*?)\n---\n?(.*)\Z", re.S)
 METHODS = frozenset({"squash", "rebase", "merge"})
 FIELDS = ("number", "title", "state", "labels", "waits_on", "created", "updated")
 LOCK = "pacenotes-issues.lock"
@@ -121,38 +118,15 @@ class FilesAddresses:
         return False
 
 
-def _yaml() -> YAML:
-    yaml = YAML(typ="safe", pure=True)
-    yaml.default_flow_style = False
-    yaml.allow_unicode = True
-    yaml.width = 4096
-    return yaml
-
-
-def _ordered() -> YAML:
-    """A writer that keeps the keys in the order given: the number and the title
-    first, for whoever reads the file."""
-    yaml = YAML()
-    yaml.default_flow_style = False
-    yaml.allow_unicode = True
-    yaml.width = 4096
-    return yaml
-
-
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _words(title: str) -> str:
     return "-".join(re.findall(r"[a-z0-9]+", title.lower()))[:60].rstrip("-")
 
 
 def folder_of(cwd: Path) -> Path:
-    """Where the issues are, from any worktree of the repository."""
-    return git.main_checkout(cwd) / FOLDER
+    return store.folder_of(cwd, FOLDER, Files.what)
 
 
-class Files:
+class Files(store.Store):
     """The issues in the files of `folder`, `.pacenotes/issues/` of the main
     checkout, for the command run in `checkout`, a worktree of it (by default, the
     main checkout)."""
@@ -162,12 +136,27 @@ class Files:
     lacks = frozenset({DISCUSSIONS, CHECKS, ORGANIZATIONS})
     words = Words("change request", "change request", "#")
     layout = FILES_LAYOUT
+    fork = ""
+    branch, place, lock = BRANCH, FOLDER, LOCK
+    what = "the issues"
+    remade = "run `pacenotes setup --files --apply`"
+
+    def may_label(self) -> bool:
+        return True
+
+    def may_push(self) -> bool:
+        return True
+
+    def uses_pacenotes(self) -> bool:
+        return True
+
+    def may_merge(self, number: int) -> bool:
+        return True
 
     def __init__(self, folder: Path, checkout: Path | None = None) -> None:
-        self.folder = folder
+        super().__init__(folder, checkout or folder.parent.parent)
         self._published_to: str | tuple[int, int] = ""
         self._checked_tips: dict[int, tuple[str, str]] = {}
-        self.checkout = checkout or folder.parent.parent
 
     @classmethod
     def at(cls, cwd: Path) -> Files:
@@ -175,7 +164,7 @@ class Files:
             return cls(folder_of(cwd), cwd)
         except git.GitError as error:
             raise HostError(
-                f"the issues in files need a git checkout: {error}"
+                f"the issues in files need the main checkout: {error}"
             ) from None
 
     # reading
@@ -199,23 +188,6 @@ class Files:
                 )
             found[number] = path
         return found
-
-    def _front(self, path: Path) -> tuple[dict[str, Any], str]:
-        """A file's front matter, a mapping, and the text after it."""
-        try:
-            text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
-            front = FRONT.match(text)
-            if not front:
-                raise HostError(f"{path} has no front matter between `---` lines")
-            data = _yaml().load(front[1]) or {}
-        except HostError:
-            raise
-        except Exception as error:
-            # ruamel raises ValueError, KeyError or RecursionError too, on some text.
-            raise HostError(f"{path} cannot be read: {error}") from None
-        if not isinstance(data, dict):
-            raise HostError(f"{path}: its front matter is not a mapping")
-        return data, front[2]
 
     def _read(self, path: Path) -> _Stored:
         data, body = self._front(path)
@@ -271,7 +243,7 @@ class Files:
         if not path.exists():
             return {}
         try:
-            data = _yaml().load(path.read_text(encoding="utf-8")) or []
+            data = store.reader().load(path.read_text(encoding="utf-8")) or []
         except Exception as error:
             raise HostError(f"{path} cannot be read: {error}") from None
         if not isinstance(data, list) or not all(
@@ -341,78 +313,6 @@ class Files:
 
     # writing
 
-    @contextlib.contextmanager
-    def _locked(self, name: str = LOCK) -> Iterator[None]:
-        """Locks in the Git directory shared by all worktrees."""
-        try:
-            common = git.run(
-                ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-                self.checkout,
-            ).strip()
-        except git.GitError as error:
-            raise HostError(f"the issues cannot be locked: {error}") from None
-        with open(Path(common) / name, "a+b") as handle:
-            if sys.platform == "win32":
-                import msvcrt
-
-                handle.seek(0)
-                # LK_LOCK waits for only ten seconds. A push can take longer.
-                while True:
-                    try:
-                        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-                        break
-                    except OSError as error:
-                        if error.errno not in (errno.EACCES, errno.EDEADLK):
-                            raise HostError(
-                                f"{name} cannot be locked: {error}"
-                            ) from None
-            else:
-                import fcntl
-
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            self._check_worktree(Path(common))
-            yield
-
-    def _check_worktree(self, common: Path) -> None:
-        try:
-            expected = git.main_checkout(self.checkout).resolve() / FOLDER
-            folder = self.folder
-            top = git.run(["rev-parse", "--show-toplevel"], folder).strip()
-            shared = git.run(
-                ["rev-parse", "--path-format=absolute", "--git-common-dir"], folder
-            ).strip()
-            # A copy still points to the original worktree's index. Git stores
-            # the reverse link relative to the admin directory or as an absolute path.
-            admin = Path(git.run(["rev-parse", "--absolute-git-dir"], folder).strip())
-            registered = (admin / "gitdir").read_text(encoding="utf-8").rstrip("\n")
-            if (
-                (admin / registered).resolve() == expected / ".git"
-                and folder.resolve() == expected
-                and Path(top).resolve() == folder.resolve()
-                and Path(shared).resolve() == common.resolve()
-                and git.run(["symbolic-ref", "-q", "HEAD"], folder).strip()
-                == f"refs/heads/{BRANCH}"
-            ):
-                return
-        except (git.GitError, OSError, RuntimeError):
-            pass
-        raise HostError(
-            f"{self.folder} is not the worktree of {BRANCH} in this repository. "
-            "Preserve any changes, restore the expected worktree or move the "
-            "conflicting folder aside and run `pacenotes setup --files --apply`"
-        )
-
-    def _write(self, path: Path, data: bytes) -> None:
-        handle, aside = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-        try:
-            with os.fdopen(handle, "wb") as out:
-                out.write(data)
-            os.replace(aside, path)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                os.unlink(aside)
-            raise
-
     def _text(self, stored: _Stored) -> str:
         data: dict[str, Any] = {
             "number": stored.number,
@@ -429,62 +329,12 @@ class Files:
                 data["closed_as"] = stored.closed_as
         data.update(stored.extra)
         out = StringIO()
-        _ordered().dump(data, out)
+        store.writer().dump(data, out)
         return f"---\n{out.getvalue()}---\n{stored.body}"
-
-    def _commit(self, texts: Mapping[Path, str | None], message: str) -> None:
-        """Writes each path's text, deleting the paths given None, and commits them
-        as one change: when the writing or the commit fails, each path gets back what
-        it held, and what was staged of them is unstaged."""
-        try:
-            held = {path: _held(path) for path in texts}
-            head = git.head(self.folder)
-        except (OSError, git.GitError) as error:
-            raise HostError(f"the issues cannot be read: {error}") from None
-        try:
-            for path, text in texts.items():
-                if text is None:
-                    path.unlink(missing_ok=True)
-                else:
-                    self._write(path, text.encode("utf-8"))
-            git.commit(self.folder, list(texts), message, hooks=False)
-        except BaseException as error:
-            if _moved(self.folder, head):
-                raise
-            left = self._put_back(held)
-            if not isinstance(error, (git.GitError, OSError)):
-                raise
-            if left:
-                named = ", ".join(p.relative_to(self.folder).as_posix() for p in left)
-                raise HostError(
-                    f"the change is written but not committed in {self.folder}, and "
-                    f"{named} cannot be put back as they were: {error}"
-                ) from None
-            raise HostError(
-                f"the change cannot be committed in {self.folder}, so nothing is "
-                f"changed; run the command again once git can commit there: {error}"
-            ) from None
-
-    def _put_back(self, held: Mapping[Path, bytes | None]) -> list[Path]:
-        """Gives each path what it held, then unstages them when git can: the paths
-        that could not be put back."""
-        left = []
-        for path, data in held.items():
-            try:
-                if data is None:
-                    path.unlink(missing_ok=True)
-                else:
-                    self._write(path, data)
-            except OSError:
-                left.append(path)
-        with contextlib.suppress(git.GitError):
-            names = [path.relative_to(self.folder).as_posix() for path in held]
-            git.run(["reset", "--quiet", "--", *names], self.folder, hooks=False)
-        return left
 
     def _save(self, changed: Sequence[_Stored], message: str) -> None:
         for stored in changed:
-            stored.updated = _now()
+            stored.updated = store.now()
         self._commit({s.path: self._text(s) for s in changed}, message)
 
     def _change(self, number: int, message: str, change: Any) -> None:
@@ -520,13 +370,16 @@ class Files:
             number = self._highest() + 1
             words = _words(title)
             path = self.folder / (f"{number}-{words}.md" if words else f"{number}.md")
-            now = _now()
+            now = store.now()
             stored = _Stored(path, number, title, OPEN, list(labels), [], now, now)
             stored.body = body
             self._commit(
                 {path: self._text(stored)}, _issue_subject(number, f"opened, {title}")
             )
         return self._issue(stored, {}, {})
+
+    def editable_body(self, number: int) -> tuple[str, bool]:
+        return self.issue(number).body, True
 
     def edit_body(self, number: int, body: str) -> None:
         self._change(number, "body", lambda s: setattr(s, "body", body))
@@ -604,10 +457,10 @@ class Files:
     ) -> None:
         """Writes the labels and the issues given, then commits them together."""
         out = StringIO()
-        _yaml().dump([vars(label) for label in labels], out)
+        store.reader().dump([vars(label) for label in labels], out)
         texts = {self.folder / LABELS: out.getvalue()}
         for stored in issues:
-            stored.updated = _now()
+            stored.updated = store.now()
             texts[stored.path] = self._text(stored)
         self._commit(texts, message)
 
@@ -669,6 +522,17 @@ class Files:
             return False
         return True
 
+    def file(self, path: str, branch: str) -> str | None:
+        """Read on the local branch, which the merge fast-forwards."""
+        root = self._root()
+        try:
+            commit = git.resolve(f"refs/heads/{branch}", root)
+            if not git.run(["ls-tree", commit, "--", path], root).strip():
+                return None
+            return git.run(["show", f"{commit}:{path}"], root)
+        except git.GitError as error:
+            raise HostError(str(error)) from None
+
     def settings(self) -> Settings:
         root = self._root()
         try:
@@ -678,13 +542,18 @@ class Files:
             default = remote.strip().removeprefix("origin/")
         except git.GitError:
             default = config.of_repository(self.checkout).get("base_branch")
-        if not default:
+        guessed = not default
+        if guessed:
             try:
                 default = git.default_branch(root)
             except git.GitError as error:
                 raise HostError(f"the default branch cannot be told: {error}") from None
         return Settings(
-            default, METHODS, frozenset({"squash", "merge"}), closing_in_commit=False
+            default,
+            METHODS,
+            frozenset({"squash", "merge"}),
+            closing_in_commit=False,
+            guessed=guessed,
         )
 
     def links(self, issue_url: str | None = None) -> FilesAddresses:
@@ -753,7 +622,7 @@ class Files:
         if change.state == MERGED:
             data["merged_at"] = change.merged_at
         out = StringIO()
-        _ordered().dump(data, out)
+        store.writer().dump(data, out)
         return f"---\n{out.getvalue()}---\n{change.body}"
 
     def _one_change(self, number: int) -> _Change:
@@ -761,14 +630,6 @@ class Files:
         if path is None:
             raise HostError(f"no {self.words.of(number)} in {self.folder / CHANGES}")
         return self._read_change(path)
-
-    def _user(self) -> str:
-        """Who writes, as git names the author of a commit."""
-        try:
-            ident = git.run(["var", "GIT_AUTHOR_IDENT"], self._root())
-        except git.GitError:
-            return "pacenotes"
-        return ident.split(" <", 1)[0].strip() or "pacenotes"
 
     def _comments(self, number: int) -> tuple[Comment, ...]:
         folder = self.folder / CHANGES / str(number)
@@ -815,7 +676,7 @@ class Files:
         self, change: _Change, message: str, others: Sequence[_Stored] = ()
     ) -> None:
         """Writes the change request and the issues given, then commits them."""
-        now = _now()
+        now = store.now()
         change.updated = now
         texts = {change.path: self._change_text(change)}
         for stored in others:
@@ -831,6 +692,12 @@ class Files:
             for c in self._changes().values()
             if c.branch == branch and (closed or c.state == OPEN)
         ]
+
+    def my_change_requests(self) -> list[ChangeRequest]:
+        return [self._request(c) for c in self._changes().values() if c.state == OPEN]
+
+    def head_ref(self, number: int) -> str:
+        return f"refs/heads/{self._one_change(number).branch}"
 
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         return ""
@@ -858,7 +725,7 @@ class Files:
             ends = self._closing(body)
             folder = self.folder / CHANGES / str(number)
             path = folder / CHANGE
-            now = _now()
+            now = store.now()
             change = _Change(
                 path,
                 number,
@@ -1063,7 +930,7 @@ class Files:
                 with self._locked():
                     change = self._open_change(number)
                     closed = self._ending(change, expected_closes)
-                    change.state, change.merged_at = MERGED, _now()
+                    change.state, change.merged_at = MERGED, store.now()
                     for stored in closed:
                         stored.state, stored.closed = CLOSED, change.merged_at
                     self._save_change(change, f"merged ({method})", closed)
@@ -1083,13 +950,13 @@ class Files:
             folder.mkdir(exist_ok=True)
             taken = [int(p.stem) for p in folder.glob("*.md") if p.stem.isdigit()]
             path = folder / f"{max(taken, default=0) + 1}.md"
-            text = self._comment_text(self._user(), _now(), body)
+            text = self._comment_text(self._user(), store.now(), body)
             self._commit({path: text}, _change_subject(number, "comment"))
         return self._address(path)
 
     def _comment_text(self, author: str, created: str, body: str) -> str:
         out = StringIO()
-        _ordered().dump({"author": author, "created": created}, out)
+        store.writer().dump({"author": author, "created": created}, out)
         return f"---\n{out.getvalue()}---\n{body}"
 
     def _commented(self, comment: Comment) -> tuple[Path, int]:
@@ -1118,6 +985,25 @@ class Files:
     def checks(self, number: int) -> list[Check] | None:
         return []
 
+    def followed(self, since: str = "") -> list[tuple[int, bool]]:
+        raise HostError(f"{self.name} has no {DISCUSSIONS}")
+
+    def discussion(self, number: int, change_request: bool) -> Discussion:
+        raise HostError(f"{self.name} has no {DISCUSSIONS}")
+
+    def has_reacted(self, remark: Remark) -> bool:
+        return remark.reacted
+
+    def reply(
+        self,
+        number: int,
+        body: str,
+        *,
+        change_request: bool | None = None,
+        thread: str = "",
+    ) -> str:
+        raise HostError(f"{self.name} has no {DISCUSSIONS}")
+
 
 def create(root: Path) -> list[str]:
     """Makes the issues' worktree of the repository whose checkout is `root` and keeps
@@ -1130,21 +1016,21 @@ def make(root: Path) -> list[str]:
     done, nothing when it was there."""
     folder = folder_of(root)
     main = folder.parent.parent
-    try:
-        git.check_local_folder(main, folder.parent)
-    except OSError as error:
-        raise HostError(f"{folder} cannot be made: {error}") from None
+    store.check_place(main, folder)
     if folder.exists() or folder.is_symlink():
         with Files(folder, root)._locked():
             return []
     try:
         if not (
-            _has(main, f"refs/heads/{BRANCH}")
-            or _has(main, f"refs/remotes/origin/{BRANCH}")
+            store.has(main, f"refs/heads/{BRANCH}")
+            or store.has(main, f"refs/remotes/origin/{BRANCH}")
         ):
-            git.run(["branch", BRANCH, _first_commit(main)], main, hooks=False)
-        git.run(["worktree", "prune"], main)
-        git.run(["worktree", "add", str(folder), BRANCH], main, hooks=False)
+            git.run(
+                ["branch", BRANCH, store.first_commit(main, "pacenotes: the issues")],
+                main,
+                hooks=False,
+            )
+        store.add(main, folder, BRANCH)
     except git.GitError as error:
         raise HostError(f"{folder} cannot be made: {error}") from None
     return [f"{FOLDER.as_posix()}/: a worktree of {BRANCH}"]
@@ -1160,18 +1046,6 @@ def keep_out(root: Path) -> list[str]:
     if git.ignore(exclude, IGNORED):
         return [f"{exclude}: {IGNORED}, for the main checkout"]
     return []
-
-
-def _first_commit(root: Path) -> str:
-    """A commit of an empty tree, with no parent: the start of the issues' branch,
-    made by what every git has, where `worktree add --orphan` needs git 2.42."""
-    handle, empty = tempfile.mkstemp()
-    os.close(handle)
-    try:
-        tree = git.run(["hash-object", "-t", "tree", "-w", empty], root).strip()
-    finally:
-        os.unlink(empty)
-    return git.run(["commit-tree", tree, "-m", "pacenotes: the issues"], root).strip()
 
 
 def _given(name: str) -> int:
@@ -1206,22 +1080,6 @@ def _change_subject(number: int, told: str) -> str:
     return f"change request {number}: {told}"
 
 
-def _held(path: Path) -> bytes | None:
-    """What the file at `path` holds, None when there is none."""
-    try:
-        return path.read_bytes()
-    except FileNotFoundError:
-        return None
-
-
-def _moved(folder: Path, head: str) -> bool:
-    """Whether the issues' branch is no longer at `head`: a commit landed."""
-    try:
-        return git.head(folder) != head
-    except git.GitError:
-        return False
-
-
 def _squashed(number: int) -> str:
     """The end of the subject a squash of the change request is committed with."""
     return f"(change request {number})"
@@ -1231,8 +1089,8 @@ def _holds(root: Path, base: str, head: str, number: int) -> bool:
     """Whether `base` holds change request `number`'s merge already, whatever the
     method: `head` is one of its commits, or a squash of it is, by its subject, and
     `head` has the files of that squash, or of the base it was brought up to date
-    with since. A squash is made of a branch up to date with its base, so it has the
-    branch's files; whatever the base changed after it does not count."""
+    with since, or gives them once merged into the commit the squash was made on.
+    Whatever the base changed after it does not count."""
     if _contains(root, base, head):
         return True
     squash = _squash(root, base, number)
@@ -1243,7 +1101,10 @@ def _holds(root: Path, base: str, head: str, number: int) -> bool:
         files = {_tree(root, squash)}
         if _contains(root, taken, squash):
             files.add(_tree(root, taken))
-        return _tree(root, head) in files
+        if _tree(root, head) in files:
+            return True
+        made = git.run(["merge-tree", "--write-tree", f"{squash}^", head], root)
+        return made.strip() == _tree(root, squash)
     except git.GitError:
         return False
 
@@ -1292,8 +1153,7 @@ def _check_offline_merge(
     """Check incoming paths without touching the user's index or merge state.
     Only the real merge runs hooks, in the checkout that owns the base."""
     for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
-        path = git.run(["rev-parse", "--git-path", marker], there).removesuffix("\n")
-        if (there / path).exists():
+        if store.marked(there, marker):
             raise HostError(f"{marker} exists in {there}, finish that operation first")
 
     # GIT_CONFIG redirects only git config. Read the settings that git merge
@@ -1352,12 +1212,32 @@ def _check_offline_merge(
                     hooks=False,
                 )
                 result = git.run(["write-tree"], preview, hooks=False).strip()
+            except git.GitError as error:
+                if _outdated(preview, before, head, method):
+                    raise OutdatedBranch(
+                        f"{head} cannot be merged into {base}: {error}"
+                    ) from None
+                raise
             finally:
                 with contextlib.suppress(git.GitError):
                     git.run(
                         ["worktree", "remove", "--force", directory], there, hooks=False
                     )
     git.check_publication(there, base, before, result)
+
+
+def _outdated(there: Path, start: str, head: str, method: str) -> bool:
+    """Whether git could not merge `head` onto `start` in `there` because `head` has to
+    be brought up to date with it."""
+    asked = (
+        ["rev-list", "--max-count=1", f"{head}..{start}"]
+        if method == "rebase"
+        else ["ls-files", "--unmerged"]
+    )
+    try:
+        return bool(git.run(asked, there).strip())
+    except git.GitError:
+        return False
 
 
 def _merge_by(
@@ -1487,10 +1367,12 @@ def _merged_by_git(
                 attempted = git.head(working)
             merged = attempted != start
         except git.GitError as error:
+            outdated = _outdated(working, start, head, method)
             if not candidate:
                 with contextlib.suppress(git.GitError):
                     git.run(["reset", "--merge"], there)
-            raise HostError(f"{head} cannot be merged into {base}: {error}") from None
+            refused_as = OutdatedBranch if outdated else HostError
+            raise refused_as(f"{head} cannot be merged into {base}: {error}") from None
         if not candidate:
             return "", merged, ""
         git.check_publication(there, base, before, attempted)
@@ -1550,11 +1432,3 @@ def _merged_by_git(
                     git.run(["worktree", "remove", "--force", str(temporary)], root)
                 with contextlib.suppress(OSError):
                     temporary.rmdir()
-
-
-def _has(root: Path, ref: str) -> bool:
-    try:
-        git.run(["show-ref", "--verify", "--quiet", ref], root)
-    except git.GitError:
-        return False
-    return True

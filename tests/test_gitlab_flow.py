@@ -21,6 +21,7 @@ from tests.conftest import FakeGh, FakeGit
 URL = "https://gitlab.example.com/team/trips"
 BASE = "projects/team%2Ftrips"
 SHA = "a" * 40
+GATES_OFF = "acceptance: false\nreview: {mode: none}\n"
 CLOSES = re.compile(r"\bCloses #(\d+)\b")
 
 
@@ -43,6 +44,7 @@ class GitLabServer:
         self.group_labels: dict[str, dict[str, Any]] = {}
         self.notes: dict[str, list[dict[str, Any]]] = {}
         self.calls: list[tuple[str, str]] = []
+        self.files: dict[tuple[str, str], str] = {}
         self.hostnames: set[str] = set()
         self.callers: set[str] = set()
 
@@ -65,7 +67,7 @@ class GitLabServer:
         split = urlsplit(endpoint)
         query = {key: values[-1] for key, values in parse_qs(split.query).items()}
         answer = self.answer(method, split.path, query, sent)
-        return json.dumps(answer)
+        return answer if isinstance(answer, str) else json.dumps(answer)
 
     def answer(
         self, method: str, path: str, query: dict[str, str], sent: dict[str, Any]
@@ -77,6 +79,10 @@ class GitLabServer:
         match method, parts:
             case "GET", [""]:
                 return self.project
+            case "GET", ["repository", "files", path, "raw"]:
+                if (query["ref"], unquote(path)) not in self.files:
+                    raise glab.GlabError("glab: 404 File Not Found (HTTP 404)")
+                return self.files[query["ref"], unquote(path)]
             case "GET", ["issues"]:
                 found = self._issues(query)
                 if query.get("with_labels_details") != "true":
@@ -258,6 +264,24 @@ def _write(tmp_path: Path, name: str, text: str) -> str:
     return str(path)
 
 
+def _reviewed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The review of #1's merge request, its one pass finding nothing."""
+    findings = _write(tmp_path, "native.json", "[]")
+    assert (
+        main(["review", "1", "brief", findings, "--commit", f"{'b' * 40}...{SHA}"]) == 0
+    )
+    capsys.readouterr()
+    assert main(["review", "1", "--json"]) == 0
+    opened = json.loads(capsys.readouterr().out)["opened"]["id"]
+    told = _write(
+        tmp_path,
+        "told.json",
+        json.dumps({"brief": opened, "findings": [], "reopened": {}}),
+    )
+    assert main(["review", "1", "pass", told]) == 0
+    capsys.readouterr()
+
+
 @pytest.mark.real_host
 @pytest.mark.parametrize("configured", [False, True])
 def test_an_issue_goes_from_new_to_merge_on_gitlab(
@@ -295,20 +319,7 @@ def test_an_issue_goes_from_new_to_merge_on_gitlab(
     assert server.requests[1]["title"] == "Draft: Trips"
     assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
 
-    findings = _write(tmp_path, "native.json", "[]")
-    assert (
-        main(["review", "1", "brief", findings, "--commit", f"{'b' * 40}...{SHA}"]) == 0
-    )
-    capsys.readouterr()
-    assert main(["review", "1", "--json"]) == 0
-    opened = json.loads(capsys.readouterr().out)["opened"]["id"]
-    told = _write(
-        tmp_path,
-        "told.json",
-        json.dumps({"brief": opened, "findings": [], "reopened": {}}),
-    )
-    assert main(["review", "1", "pass", told]) == 0
-    capsys.readouterr()
+    _reviewed(tmp_path, capsys)
     [review] = server.notes["merge_requests/1"]
     assert "<!-- pacenotes:review -->" in review["body"]
 
@@ -332,6 +343,47 @@ def test_an_issue_goes_from_new_to_merge_on_gitlab(
     assert server.hostnames == {"gitlab.example.com"}
     assert server.callers == {"pacenotes.gitlab"}
     assert fake_gh.calls == []
+
+
+@pytest.mark.real_host
+@pytest.mark.parametrize("target", ["", GATES_OFF], ids=["branch alone", "target"])
+def test_the_gates_a_gitlab_project_turned_off_on_its_target_branch_hold_nothing(
+    target: str,
+    server: GitLabServer,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / ".pacenotes"
+    folder.mkdir()
+    _write(folder, "config.yaml", GATES_OFF)
+    server.files["a" * 40, ".pacenotes/config.yaml"] = GATES_OFF
+    if target:
+        server.files["main", ".pacenotes/config.yaml"] = target
+    _git(fake_git, "main")
+    server.labels.update(
+        {x.name: {"name": x.name, "color": f"#{x.color}"} for x in LABELS}
+    )
+    assert main(["new", "feature", "--title", "Trips", "--size", "S"]) == 0
+    assert "acceptance" not in server.issues[1]["description"]
+    assert main(["check", "1", "--all", "--ready"]) == 0
+    assert main(["set", "1", "--status", "doing"]) == 0
+    _git(fake_git, "feat-1-trips")
+    assert main(["pr", "1"]) == 0
+    capsys.readouterr()
+    assert main(["show", "1"]) == 0
+    assert "next: merge, review turned off" in capsys.readouterr().out
+
+    assert main(["merge", "1"]) == (0 if target else 1)
+
+    said = capsys.readouterr()
+    if target:
+        assert "#1 review: Turned off by the configuration." in said.out
+        assert "#1 acceptance: turned off by the configuration" in said.out
+        assert server.requests[1]["state"] == "merged"
+    else:
+        assert "turns off the review main asks for" in said.err
+        assert server.requests[1]["state"] == "opened"
 
 
 @pytest.mark.real_host
@@ -539,6 +591,10 @@ def test_gitlab_merge_requires_a_known_zero_or_an_explicit_override(
     assert main(["ac", "1", "AC-1", "--proof", "tests/test_x.py::test_y"]) == 0
     assert main(["pr", "1"]) == 0
     request = server.requests[1]
+    assert main(["merge", "1"]) == 1
+    assert "not reviewed clean: no pass, on MR !1" in capsys.readouterr().err
+    assert request["draft"]
+    _reviewed(tmp_path, capsys)
     if count == "missing":
         del request["diverged_commits_count"]
     else:

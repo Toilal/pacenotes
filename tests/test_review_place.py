@@ -856,8 +856,8 @@ def test_show_gives_the_issue_when_its_review_cannot_be_read(
         (9, {"issues/7": [BUG]}, "not reviewed clean: F1 open"),
         (9, {"pull/9": [BUG], "pull/12": []}, "not reviewed clean: F1 open"),
         (9, {"pull/9": [], "pull/12": [BUG]}, "not accepted"),
-        (9, {"pull/12": [BUG]}, "not accepted"),
-        (9, {}, "not accepted"),
+        (9, {"pull/12": [BUG]}, "not reviewed clean: no pass, on PR #9"),
+        (9, {}, "not reviewed clean: no pass, on PR #9"),
         (12, {"pull/9": [], "pull/12": [BUG]}, "not reviewed clean: F1 open"),
         (12, {"pull/9": [BUG], "pull/12": []}, "not accepted"),
     ],
@@ -875,10 +875,7 @@ def test_the_merge_waits_for_the_review_of_the_pull_request_it_merges(
 
     assert main(["merge", "7", "--pr", str(merged)]) == 1
 
-    out, err = capsys.readouterr()
-    assert f"#7 is {said}" in err
-    if said == "not accepted" and f"pull/{merged}" not in places:
-        assert "#7 review: Not reviewed yet." in out
+    assert f"#7 is {said}" in capsys.readouterr().err
 
 
 def test_a_pass_run_in_a_branch_holds_the_merge_of_that_branch(

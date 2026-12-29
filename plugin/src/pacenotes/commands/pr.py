@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import description, git, inputs
+from pacenotes import contribution, description, git, inputs
 from pacenotes.description import with_closes
 from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -131,6 +131,11 @@ def _standing(
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    if args.ready:
+        # merge imports this module.
+        from pacenotes.commands import merge
+
+        return merge.hand_over(args, host)
     root = Path.cwd()
     if args.body and args.fill:
         raise SectionError("--body gives the whole description, --fill some sections")
@@ -151,6 +156,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
     found = _own_requests(host, branch)
     number = args.number
     base = found[0].base if found else default
+    mode = contribution.at(root) if host.fork else None
+    if mode:
+        contribution.refuse_integration(mode, branch, base, root)
+    if not host.uses_pacenotes() and (contents or (given is None and not found)):
+        raise SectionError(
+            "upstream does not use pacenotes: `--body FILE` gives the whole "
+            "description, on upstream's own template when it has one"
+        )
     pull = found[0] if found else None
     issue = None
     bodies = [pull.body if pull else "", *([] if given is None else [given])]
@@ -172,7 +185,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     body = written(found[0].body if found else "")
     pushed = git.has_remote(root)
     if pushed:
-        git.run(["push", "--force-with-lease", "-u", "origin", branch], root)
+        git.push(branch, root)
     if found:
         pull = found[0]
         current = host.change_request(pull.number).body
@@ -196,6 +209,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
             f"{host.words.of(made.number)} opened as a draft, closing #{number}: "
             f"{made.url}"
         )
+        pull = made
+    if mode and (behind := contribution.left_behind(mode, pull.number, root)):
+        print(behind)
     if not pushed:
         print(f"{branch}: not pushed, the repository has no remote")
     print(_standing(body, base, root, host.layout, inherits))
