@@ -87,10 +87,10 @@ def _shared(
     out: Collection[int],
     named: Callable[[int], str],
 ) -> list[str]:
-    """What is said of those kept in with commits that one left out has too."""
+    """What is said of those kept in with commits that one of `out` has too."""
     return [
-        f"{named(n)}: goes in with commits {named(other)} has too, which is left out: "
-        f"nothing tells which is based on the other"
+        f"{named(n)}: goes in with commits {named(other)} has too, which is left out "
+        f"or not accepted there: nothing tells which is based on the other"
         for n in kept
         for other in shares.get(n, [])
         if other in out
@@ -128,7 +128,7 @@ def _plan(
     at = {n: lacking(taken.get(n, heads[n])) for n in pulls}
     whole = {n: at[n] | lacking(heads[n]) for n in pulls}
     every = frozenset().union(*whole.values())
-    origin, change = git.origins(every, main), git.changes(every, main)
+    origin = git.origins(every, main)
     branches = {
         n: Branch(
             Item(pull.head, n, taken.get(n, heads[n])),
@@ -143,7 +143,7 @@ def _plan(
     owner = integration.owners(listed, git.author(main))
     under = integration.bases(listed, owner)
     shares = integration.sharing(listed, owner)
-    read = {change[sha] for n in others if n in taken and n in pulls for sha in at[n]}
+    read = {sha for n in others if n in taken and n in pulls for sha in at[n]}
     waiting = {pulls[n].head for n in others if n in pulls and n not in taken}
     unsafe = {
         n
@@ -151,10 +151,7 @@ def _plan(
         if n in pulls
         and (
             pulls[n].base in waiting
-            or any(
-                owner[origin[sha]] in others and change[sha] not in read
-                for sha in at[n]
-            )
+            or any(owner[origin[sha]] in others and sha not in read for sha in at[n])
         )
     }
     out = integration.with_stacked(unsafe, {n: under[n] for n in mine if n in pulls})
@@ -165,7 +162,8 @@ def _plan(
         for n in sorted(out & going)
     ]
     kept = [n for n in pulls if n in going - out]
-    said += _shared(shares, kept, pulls.keys() - {*kept}, host.words.of)
+    partly = {n for n in kept if taken[n] != heads[n]}
+    said += _shared(shares, kept, partly | (pulls.keys() - {*kept}), host.words.of)
     items = integration.ordered([branches[n].item for n in kept], under)
     return State(
         base=starts[0], lease="", here="", items=items, under=under, shares=shares

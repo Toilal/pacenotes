@@ -30,7 +30,6 @@ class GitError(Exception):
     pass
 
 
-ORIGIN_FORMAT = "--format=%H %at %ae"
 REF_RACE = re.compile(
     r"cannot lock ref|incorrect old value provided|Unable to create .*\.lock"
 )
@@ -1010,12 +1009,14 @@ def author(cwd: Path) -> str:
 
 
 def origins(commits: Collection[str], cwd: Path) -> dict[str, str]:
-    """Who wrote each commit and when, which a rebase and an amend keep, whatever they
-    change in it."""
+    """What tells the commits made from one another, by a rebase or an amend, whatever
+    these changed: the first of those by the same author at the same second that touch
+    a file in common, then that author."""
     if not commits:
         return {}
+    log = ["log", "--no-walk", "--stdin", "--no-show-signature", "--no-renames"]
     shown = subprocess.run(
-        ["git", "log", "--no-walk", "--stdin", "--no-show-signature", ORIGIN_FORMAT],
+        ["git", *log, "--name-only", "--format=%x00%H%n%at %ae"],
         cwd=cwd,
         input="".join(f"{sha}\n" for sha in commits).encode(),
         capture_output=True,
@@ -1023,35 +1024,22 @@ def origins(commits: Collection[str], cwd: Path) -> dict[str, str]:
     )
     if shown.returncode:
         raise GitError(shown.stderr.decode("utf-8", errors="replace").strip())
-    lines = shown.stdout.decode("utf-8", errors="replace").split("\n")
-    told = (line.partition(" ") for line in lines if line)
-    return {sha: origin for sha, _, origin in told}
-
-
-def changes(commits: Collection[str], cwd: Path) -> dict[str, str]:
-    """The lines each commit changes, by their hash, whitespace included and what is
-    around them left out: the same for one rebased without a conflict. The commit itself
-    for a merge, an empty commit, or a git older than 2.39."""
-    asked = "".join(f"{sha}\n" for sha in commits).encode()
-    diff = ["diff-tree", "--stdin", "-p", "-U0", "--root", "--binary"]
-    plain = ["--no-ext-diff", "--no-textconv", "--no-color"]
-    shown = subprocess.run(
-        ["git", *diff, *plain], cwd=cwd, input=asked, capture_output=True, check=False
-    )
-    if shown.returncode:
-        raise GitError(shown.stderr.decode("utf-8", errors="replace").strip())
-    hashed = subprocess.run(
-        ["git", "patch-id", "--verbatim"],
-        cwd=cwd,
-        input=shown.stdout,
-        capture_output=True,
-        check=False,
-    )
-    found = {sha: sha for sha in commits}
-    for line in hashed.stdout.decode("ascii").splitlines():
-        change, sha = line.split()
-        found[sha] = change
-    return found
+    alike: dict[str, list[tuple[set[str], set[str]]]] = {}
+    for entry in shown.stdout.decode("utf-8", errors="replace").split("\0")[1:]:
+        sha, written, *paths = filter(None, entry.split("\n"))
+        groups = alike.setdefault(written, [])
+        joined, touched = {sha}, set(paths)
+        for group in [group for group in groups if group[1] & touched]:
+            groups.remove(group)
+            joined |= group[0]
+            touched |= group[1]
+        groups.append((joined, touched))
+    return {
+        sha: f"{min(joined)} {written.partition(' ')[2]}"
+        for written, groups in alike.items()
+        for joined, _ in groups
+        for sha in joined
+    }
 
 
 def known(commit: str, cwd: Path) -> bool:
