@@ -502,10 +502,13 @@ class Notes(store.Store):
                 return
             except git.GitError as error:
                 why = _line(error)
-            tip = self._on_origin()
-            if not tip or git.holds(git.head(self.folder), tip, self.folder):
-                break
-            refused, _ = self._take(tip)
+            try:
+                tip = self._on_origin()
+                if not tip or git.holds(git.head(self.folder), tip, self.folder):
+                    break
+                refused, _ = self._take(tip)
+            except HostError as error:
+                refused = _line(error)
             if refused:
                 why = refused
                 break

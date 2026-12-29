@@ -704,6 +704,33 @@ def test_the_contribution_group_is_hidden_by_a_file_that_gives_some_of_it(
     assert ("hides contribution of" in capsys.readouterr().err) == hides
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("name", ["pacenotes", "pacenotes/mine"])
+def test_a_branch_met_at_the_push_does_not_fail_the_change(
+    fork: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+) -> None:
+    """Origin cannot be asked first, then can."""
+    other = noting._clone(fork)
+    git.run(["switch", "--quiet", "-c", name], other)
+    git.run(["push", "--quiet", "origin", name], other)
+    asked = notes.Notes._on_origin
+    answers = iter([lambda self: ""])
+    monkeypatch.setattr(
+        notes.Notes, "_on_origin", lambda self: next(answers, asked)(self)
+    )
+
+    assert main(["fork", "set", "next.limit", "9"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == f"next.limit: set in {FILE}\n"
+    assert "not pushed to origin" in captured.err
+    assert f"the branch {name} on origin" in captured.err
+
+
 def test_a_checkout_that_is_no_fork_s_starts_no_program(
     tmp_path: Path, fake_gh: FakeGh
 ) -> None:
