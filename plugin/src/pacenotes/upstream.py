@@ -267,6 +267,12 @@ class Upstream:
 
         subject = " ".join(told or [f"+{name}" for name in add])
         self._notes.change_issue(number, f"labels {subject}", change, upstream)
+        off = [name for name in add if group_of(name) is None or self.uses_pacenotes()]
+        if off:
+            _say(
+                f"#{number}: kept in the fork's notes, not upstream, which lacks them "
+                f"or does not let you label: {', '.join(off)}"
+            )
 
     def wait_on(
         self, number: int, *, add: Sequence[int] = (), remove: Sequence[int] = ()
