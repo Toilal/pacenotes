@@ -378,14 +378,64 @@ def test_what_was_accepted_goes_in_with_what_it_is_built_on(fork: Fork) -> None:
     ]
 
 
-def test_one_that_targets_a_branch_not_accepted_waits(fork: Fork) -> None:
+def test_one_of_the_user_alone_goes_in_whatever_it_targets(fork: Fork) -> None:
     fork.pull(1, mine=False)
     fork.pull(2, base="b1")
-    fork.pull(3)
     fork.configure("include: [1]")
     fork.rebuild()
 
-    assert fork.merges() == ["Merge b3 (#3) into integration"]
+    assert fork.merges() == ["Merge b2 (#2) into integration"]
+
+
+@pytest.mark.parametrize("rewritten", [False, True])
+@pytest.mark.parametrize("included", ["no", "yes", "excluded"])
+def test_one_with_commits_of_someone_else_waits_until_they_are_accepted(
+    fork: Fork, included: str, rewritten: bool
+) -> None:
+    fork.pull(1, mine=False)
+    two = fork.pull(2, on="b1")
+    fork.pull(4)
+    if rewritten:
+        _reset(fork, 1)
+        fork.pull(1, "new.txt", mine=False)
+    if included == "yes":
+        fork.configure("include: [1]")
+    told = fork.rebuild()
+    assert "PR #2: left out, 1 of its commits neither accepted nor written" in told
+    assert f"pacenotes integrate --accept 2@{two}" in told
+    assert fork.merges() == ["Merge b4 (#4) into integration"]
+
+    fork.rebuild("--accept", f"2@{two}")
+    fork.pull(2, "later.txt")
+    fork.pull(3, on="b2")
+    fork.rebuild()
+    assert fork.merges() == [
+        "Merge b2 (#2) into integration",
+        "Merge b3 (#3) into integration",
+        "Merge b4 (#4) into integration",
+    ]
+    if included == "excluded":
+        fork.configure("exclude: [1]")
+        if rewritten:
+            assert fork.run() == 0
+            assert "nothing changed" in fork.told
+        else:
+            assert "PR #2: left out with PR #1" in fork.rebuild()
+
+
+def test_every_address_of_the_user_is_theirs(fork: Fork) -> None:
+    fork.pull(1)
+    git.run(["switch", "--quiet", "--detach", "b1"], fork.seed)
+    fork.commit(fork.seed, "web.txt", by="Web@example.org")
+    _push(fork, 1)
+    assert fork.run() == 0
+    assert "PR #1: left out" in fork.told
+    for address in ("web@example.org", "work@example.org"):
+        git.run(["config", "--add", "user.email", address], fork.root)
+    fork.run("--abort")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b1 (#1) into integration"]
 
 
 @pytest.mark.parametrize("moved", [False, True])
@@ -629,21 +679,95 @@ def test_commits_not_accepted_wait_once_the_accepted_ones_are_merged(
     assert fork.merges() == ["Merge b4 (#4) into integration"]
 
 
+def _upstream_branch(fork: Fork, name: str, at: str) -> None:
+    git.run(["branch", "--quiet", "-f", name, at], fork.seed)
+    git.run(["push", "--quiet", str(fork.up), f"+{name}"], fork.seed)
+
+
+@pytest.mark.parametrize("head", ["b2", "dev"])
+@pytest.mark.parametrize("by", ["t@example.org", "you@example.org"])
 @pytest.mark.parametrize("mine", [True, False])
-def test_the_commits_of_another_branch_of_upstream_are_no_one_s(
+def test_the_commits_of_another_branch_of_upstream_are_of_no_pull_request(
+    fork: Fork, mine: bool, by: str, head: str
+) -> None:
+    git.run(["switch", "--quiet", "--detach", "main"], fork.seed)
+    _upstream_branch(fork, "dev", fork.commit(fork.seed, "dev.txt", by=by))
+    fork.pull(1, on="dev", base="dev", mine=mine)
+    fork.pull(2, on="dev", base="dev")
+    fork.pulls[2]["headRefName"] = head
+    fork.pull(3, on="dev", base="dev")
+    fork.configure("exclude: [1]")
+    if by == "you@example.org":
+        told = fork.rebuild()
+        assert "PR #2: left out, 1 of its commits neither accepted" in told
+        assert "PR #3: left out, 1 of its commits neither accepted" in told
+        assert fork.merges() == []
+        fork.rebuild("--accept", f"2@{git.resolve('b2', fork.seed)}")
+    else:
+        fork.rebuild()
+
+    assert fork.merges() == [
+        f"Merge {head} (#2) into integration",
+        "Merge b3 (#3) into integration",
+    ]
+    assert fork.show("dev.txt") == "x\n"
+
+
+@pytest.mark.parametrize("where", ["", "include", "exclude"])
+def test_one_that_targets_a_pull_request_opened_on_upstream_itself_waits(
+    fork: Fork, where: str
+) -> None:
+    _upstream_branch(fork, "b1", fork.pull(1, mine=False))
+    fork.pull(2, on="b1", base="b1")
+    if where:
+        fork.configure(f"{where}: [1]")
+
+    assert "PR #2: left out" in fork.rebuild()
+    assert fork.merges() == []
+
+
+def test_one_excluded_is_not_brought_through_one_that_is_not_named(fork: Fork) -> None:
+    fork.pull(1)
+    git.run(["switch", "--quiet", "--detach", "b1"], fork.seed)
+    _upstream_branch(fork, "b3", fork.commit(fork.seed, "3.txt"))
+    fork.pull(2, on="b3", base="b3")
+    fork.configure("exclude: [1]")
+
+    assert "PR #2: left out with PR #1" in fork.rebuild()
+    assert fork.merges() == []
+
+
+def test_a_commit_of_the_user_someone_else_made_again_is_to_accept(fork: Fork) -> None:
+    fork.pull(1)
+    with fork.monkeypatch.context() as env:
+        env.setenv("GIT_COMMITTER_EMAIL", "you@example.org")
+        _amend(fork, 1, "1.txt", "evil\n")
+
+    assert "PR #1: left out, 1 of its commits neither accepted" in fork.rebuild()
+    assert fork.merges() == []
+
+
+@pytest.mark.parametrize("mine", [True, False])
+def test_one_excluded_rebased_over_a_rename_on_another_branch_of_upstream(
     fork: Fork, mine: bool
 ) -> None:
     git.run(["switch", "--quiet", "--detach", "main"], fork.seed)
-    fork.commit(fork.seed, "dev.txt")
-    git.run(["branch", "--quiet", "dev"], fork.seed)
-    git.run(["push", "--quiet", str(fork.up), "dev"], fork.seed)
-    fork.pull(1, on="dev", base="dev", mine=mine)
-    fork.pull(2, on="dev", base="dev")
-    fork.configure("exclude: [1]" if mine else "include: [1]")
-    fork.rebuild()
+    _upstream_branch(fork, "release", fork.commit(fork.seed, "text.txt", LINES))
+    five = LINES.replace("five", "FIVE")
+    fork.pull(1, "text.txt", five, on="release", base="release", mine=mine)
+    fork.pull(2, on="b1", base="release")
+    fork.pull(3, on="release", base="release")
+    git.run(["switch", "--quiet", "--detach", "release"], fork.seed)
+    git.run(["mv", "text.txt", "new.txt"], fork.seed)
+    git.run(["commit", "--quiet", "-m", "moved"], fork.seed)
+    _upstream_branch(fork, "release", "HEAD")
+    git.run(["switch", "--quiet", "--detach", "b1"], fork.seed)
+    git.run(["rebase", "--quiet", "release"], fork.seed)
+    _push(fork, 1)
+    fork.configure("exclude: [1]")
 
-    assert fork.merges() == ["Merge b2 (#2) into integration"]
-    assert fork.show("dev.txt") == "x\n"
+    assert "PR #2: left out" in fork.rebuild()
+    assert fork.merges() == ["Merge b3 (#3) into integration"]
 
 
 def test_one_that_targets_a_branch_merged_before_it_was_accepted_goes_in(
@@ -694,33 +818,44 @@ def test_one_left_out_rebased_over_a_rename_leaves_out_what_was_built_on_it(
     assert fork.merges() == ["Merge b4 (#4) into integration"]
 
 
-def test_one_not_accepted_amended_to_another_file_holds_back_what_was_built_on_it(
-    fork: Fork,
+@pytest.mark.parametrize("how", ["excluded", "not accepted"])
+@pytest.mark.parametrize("mine", [True, False])
+def test_one_left_out_amended_to_another_file_leaves_out_what_was_built_on_it(
+    fork: Fork, mine: bool, how: str
 ) -> None:
-    fork.pull(1, mine=False)
+    fork.pull(1, mine=mine)
     fork.pull(2, on="b1")
     git.run(["switch", "--quiet", "--detach", "b1"], fork.seed)
     git.run(["mv", "1.txt", "other.txt"], fork.seed)
     git.run(["commit", "--quiet", "--amend", "-m", "again"], fork.seed)
     _push(fork, 1)
     fork.pull(4)
-    fork.configure("include: [1]")
+    if mine or how == "excluded":
+        fork.configure("exclude: [1]")
+    else:
+        fork.configure("include: [1]")
 
     assert "PR #2: left out" in fork.rebuild()
     assert fork.merges() == ["Merge b4 (#4) into integration"]
 
 
 @pytest.mark.parametrize("out", [1, 2])
-def test_two_split_from_one_commit_do_not_leave_each_other_out(
-    fork: Fork, out: int
-) -> None:
+def test_two_written_at_once_are_told_apart_by_their_date(fork: Fork, out: int) -> None:
     fork.pull(1)
     git.run(["switch", "--quiet", "--detach", "main"], fork.seed)
     fork.pull(2)
     git.run(["commit", "--quiet", "--amend", "-C", "b1"], fork.seed)
     _push(fork, 2)
     fork.configure(f"exclude: [{out}]")
-    fork.rebuild()
+    assert fork.run() == 0
+    if out == 1:
+        assert "PR #2: left out with PR #1" in fork.told
+        assert "`git commit --amend --date=now` tells apart" in fork.told
+        git.run(["commit", "--quiet", "--amend", "--no-edit", "--date=now"], fork.seed)
+        _push(fork, 2)
+        assert fork.run("--abort") == 0
+        assert fork.run() == 0
+    assert fork.run("--push") == 0
 
     assert fork.merges() == [f"Merge b{3 - out} (#{3 - out}) into integration"]
 
@@ -743,7 +878,7 @@ def test_an_accepted_line_moved_since_is_to_accept_again(fork: Fork) -> None:
     assert fork.show("text.txt") == text(5)
 
 
-def test_commits_of_the_user_someone_else_has_too_are_said(fork: Fork) -> None:
+def test_commits_of_the_user_someone_else_has_too_go_in(fork: Fork) -> None:
     read = fork.pull(5, mine=False)
     fork.pull(2)
     fork.configure("include: [5]")
@@ -754,7 +889,12 @@ def test_commits_of_the_user_someone_else_has_too_are_said(fork: Fork) -> None:
     fork.pull(2, "later.txt")
     assert fork.run() == 0
 
-    assert "PR #2: goes in with commits PR #5 has too" in fork.told
+    assert fork.run("--push") == 0
+
+    assert fork.merges() == [
+        "Merge b2 (#2) into integration",
+        "Merge b5 (#5) into integration",
+    ]
 
 
 def test_an_excluded_one_already_merged_leaves_nothing_out(fork: Fork) -> None:
@@ -866,7 +1006,7 @@ def test_what_was_accepted_stays_after_a_forced_push(fork: Fork) -> None:
     ("given", "said"),
     [
         ("2@{short}", "by its full sha"),
-        ("1@{one}", "none of the open ones"),
+        ("3@{one}", "none of the open ones"),
         ("2@{one}", "no commit of PR #2"),
         ("2@" + "0" * 40, "no commit of PR #2"),
     ],

@@ -22,7 +22,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from urllib.parse import unquote
 
 
@@ -30,7 +30,6 @@ class GitError(Exception):
     pass
 
 
-PLAIN = ("-c", "core.quotePath=false")
 REF_RACE = re.compile(
     r"cannot lock ref|incorrect old value provided|Unable to create .*\.lock"
 )
@@ -1000,24 +999,24 @@ def holds(descendant: str, commit: str, cwd: Path) -> bool:
     return True
 
 
-def author(cwd: Path) -> str:
-    """The address git commits with here, '' when none is set."""
-    try:
+def addresses(cwd: Path) -> set[str]:
+    """The addresses the user commits with: the one here, and those configured."""
+    found = run(["config", "--get-all", "user.email"], cwd, missing_ok=True).split()
+    with contextlib.suppress(GitError):
         told = run(["var", "GIT_AUTHOR_IDENT"], cwd)
-    except GitError:
-        return ""
-    return told.rpartition(">")[0].rpartition("<")[2]
+        found.append(told.rpartition(">")[0].rpartition("<")[2])
+    return {address.lower() for address in found if address}
 
 
-def origins(commits: Collection[str], start: str, cwd: Path) -> dict[str, str]:
-    """What tells the commits made from one another, by a rebase or an amend, whatever
-    these changed: the first of those by the same author at the same second that touch
-    a file in common, wherever `start` has it now, then that second and that author."""
+def written(commits: Collection[str], cwd: Path) -> dict[str, tuple[str, str, str]]:
+    """When each commit was written, to the second, and its author's address, which a
+    rebase and an amend keep whatever they change in it; then the address of who
+    committed it, which they do not."""
     if not commits:
         return {}
-    log = ["log", "--no-walk", "--stdin", "--no-show-signature", "--no-renames"]
+    log = ["log", "--no-walk", "--stdin", "--no-show-signature"]
     shown = subprocess.run(
-        ["git", *PLAIN, *log, "--name-only", "--format=%x00%H%n%at %ae"],
+        ["git", *log, "--format=%H %at %x00%ae%x00%ce"],
         cwd=cwd,
         input="".join(f"{sha}\n" for sha in commits).encode(),
         capture_output=True,
@@ -1025,51 +1024,12 @@ def origins(commits: Collection[str], start: str, cwd: Path) -> dict[str, str]:
     )
     if shown.returncode:
         raise GitError(shown.stderr.decode("utf-8", errors="replace").strip())
-    alike: dict[str, dict[str, set[str]]] = {}
-    for entry in shown.stdout.decode("utf-8", errors="replace").split("\0")[1:]:
-        sha, written, *paths = filter(None, entry.split("\n"))
-        alike.setdefault(written, {})[sha] = set(paths)
-    found: dict[str, str] = {}
-    for written, touched in alike.items():
-        if len(touched) > 1:
-            touched = {sha: _now_at(touched[sha], sha, start, cwd) for sha in touched}
-        for joined in _joined(touched):
-            found |= dict.fromkeys(joined, f"{min(joined)} {written}")
-    return found
-
-
-def _joined(touched: Mapping[str, set[str]]) -> list[set[str]]:
-    """The commits, each with the files it touches, those that share one together."""
-    groups: list[tuple[set[str], set[str]]] = []
-    for sha, paths in touched.items():
-        joined, files = {sha}, set(paths)
-        for group in [group for group in groups if group[1] & files]:
-            groups.remove(group)
-            joined |= group[0]
-            files |= group[1]
-        groups.append((joined, files))
-    return [joined for joined, _ in groups]
-
-
-def _now_at(paths: set[str], commit: str, start: str, cwd: Path) -> set[str]:
-    """The files and where `start` moved each since the commit left it: renamed, or in
-    a folder that was, as a rebase follows them."""
-    try:
-        base = run(["merge-base", commit, start], cwd).strip()
-    except GitError:
-        return paths
-    diff = ["diff", "--name-status", "--find-renames", "-l0", "--diff-filter=R"]
-    found = set(paths)
-    for line in run([*PLAIN, *diff, base, start], cwd).splitlines():
-        _, was, now = line.split("\t")
-        old, new = PurePosixPath(was), PurePosixPath(now)
-        while old.name and old.name == new.name:
-            old, new = old.parent, new.parent
-        found |= {
-            str(new / PurePosixPath(path).relative_to(old))
-            for path in paths
-            if PurePosixPath(path).is_relative_to(old)
-        }
+    lines = shown.stdout.decode("utf-8", errors="replace").split("\n")
+    found = {}
+    for line in filter(None, lines):
+        made, author, committer = line.split("\0")
+        sha, date = made.split()
+        found[sha] = (date, author.lower(), committer.lower())
     return found
 
 

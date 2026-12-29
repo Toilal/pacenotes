@@ -379,21 +379,25 @@ own branch. The pull requests are yours, drafts included, plus those of
 leaves at the next build. Out of contribution mode, the command says so and changes
 nothing.
 
-One left out, or not accepted yet, leaves out those that hold its commits, rebased since
-or not, and those that target its branch: the command says which. A commit is known by
-its author, the date it was written and the files it touches, renamed since or not,
-which a rebase or an amend keeps. One that several hold is that of the one the others
-are built on. When that one moved since and nothing tells which it is, a commit you
-wrote is taken as one of your pull requests', another as one of someone else's, then as
-the first opened's: a line says when that keeps one in. Yours waits too when you rebased
-a commit you accepted, which is no longer the one you read: base it on that one. A pull
-request of yours goes in whole: what it holds of a pull request neither yours nor in
-`contribution.include`, or that no pull request has any more, goes in with it.
+One left out by `contribution.exclude` or `--skip` leaves out those stacked on it: those
+that target its branch or have its commits, rebased or amended since or not, which the
+author and the second they were written at tell. The command says which, and one that
+only happens to be written at the same second is told apart by
+`git commit --amend --date=now`. When two share commits and nothing tells which is based on the other, as
+after a new push to both, the commits you wrote are taken as those of your pull request,
+or of the first opened of yours: it goes in, and a line says so.
 
-- **Someone else's pull request** goes in only at a commit you accepted, given by its
-  full sha: `--accept N@COMMIT`. That commit is read back from its merge at the next
-  builds. New commits, or one never accepted, are shown with the command to read them;
-  meanwhile the accepted one stays in, or the pull request out.
+- **Code you did not write** goes in only at a commit you accepted, given by its full
+  sha: `--accept N@COMMIT`. That commit is read back from its merge at the next builds.
+  - Someone else's pull request: new commits, or one never accepted, are shown with the
+    command to read them; meanwhile the accepted one stays in, or the pull request out.
+  - Yours goes in as it is when each of its commits that upstream's default branch lacks
+    is one you accepted, with that pull request or another, or one of yours: its author
+    and its committer are addresses of git's `user.email`. Else it is left out whole, and
+    shown the same way: one built on someone else's, or on another branch of upstream
+    ahead of its default one, one where you rebased a commit you accepted, one with a
+    commit made on the host's site, or by a maintainer over yours. git does not prove
+    who made a commit: read what you take from others.
 - **The build** happens in a worktree under `.pacenotes/integrate/` of the main checkout,
   which `info/exclude` keeps out of git, with none of the repository's hooks. No branch
   checked out is touched. On a conflict, the command stops, prints the files and exits
@@ -404,9 +408,9 @@ request of yours goes in whole: what it holds of a pull request neither yours no
   else `--push` or `--abort` comes first.
 - **A conflict resolved once** is not asked again, a file deleted on one side and an edit
   beside the conflict included. All of it is learnt from the merges of the branch as it
-  is, so a new clone knows it too, and of the finished build a new one replaces; `git
-  rerere` neither gives nor keeps any of it. `--abort` forgets what was resolved in that build. To resolve again a conflict already
-  pushed, push a build with the pull request in `contribution.exclude`, then one without.
+  is, so a new clone knows it too, and of the finished build a new one replaces;
+  `git rerere` neither gives nor keeps any of it. `--abort` forgets what was resolved in
+  that build. To resolve again a conflict already pushed, push a build with the pull request in `contribution.exclude`, then one without.
 - **`--push`** replaces the branch by what was built, on `origin` then here, once you
   tested it in that worktree. It is refused, the branch unchanged, when someone pushed to
   it since the build started. A checkout of the branch with changes pending is not moved,
