@@ -149,10 +149,12 @@ def _merges(tip: str, start: str, into: str, cwd: Path) -> list[Merge]:
     return found
 
 
-def pulled(tip: str, into: str, cwd: Path) -> list[str]:
-    """The commits of change requests a build merged into the branch at `tip`."""
+def own_side(tip: str, into: str, cwd: Path) -> list[str]:
+    """What is the fork's own in the branch at `tip`: its own branch as a build merged
+    it, none when the build had none, the whole when no build made it."""
     merges = _merges(tip, f"--remotes={UPSTREAM}", into, cwd)
-    return [merge.second for merge in merges if merge.item and merge.item.number]
+    items = [merge.item for merge in merges if merge.item]
+    return [item.commit for item in items if not item.number] if items else [tip]
 
 
 def chain(tip: str, start: str, into: str, cwd: Path) -> Chain:
