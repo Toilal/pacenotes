@@ -8,7 +8,7 @@ import os
 import stat
 import sys
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -38,6 +38,7 @@ UP_TO_DATE = "merge.up_to_date"
 TURNED_OFF = "turned off by the configuration"
 REPO_FILE = Path(".pacenotes") / "config.yaml"
 DEFAULT = "default"
+CONTRIBUTING = "contribution.enabled"
 
 
 class ConfigError(Exception):
@@ -138,7 +139,7 @@ KEYS: tuple[Key, ...] = (
     Key("language", None, "a language pacenotes has words for", _language),
     Key("host", None, ", ".join(HOSTS), _one_of(*HOSTS), repo_values=("files",)),
     Key("base_branch", None, "a branch name", _name),
-    Key("contribution.enabled", True, "true, false", _one_of(True, False)),
+    Key(CONTRIBUTING, True, "true, false", _one_of(True, False)),
     Key("contribution.integration", "integration", "a branch name", _name),
     Key("next.limit", 5, "a number from 1", _number(1)),
     Key("autopilot.parallel", 3, "a number from 1", _number(1)),
@@ -198,6 +199,8 @@ class File:
     shown: str
     personal: bool = False
     of_repository: bool = False
+    text: str | None = None
+    """What it says, for one read from a commit."""
 
 
 def files(root: Path | None) -> list[File]:
@@ -219,24 +222,43 @@ def files(root: Path | None) -> list[File]:
     ]
     personal = {file.path.resolve() for file in found}
     if root is not None and (root / REPO_FILE).resolve() not in personal:
-        file = _lent(root) or File(root / REPO_FILE, str(REPO_FILE))
-        found.append(replace(file, of_repository=True))
+        lent = _lent(root)
+        if lent and _merged([*found, lent], root).get(CONTRIBUTING):
+            return [*found, lent]
+        found.append(File(root / REPO_FILE, str(REPO_FILE), of_repository=True))
     return found
 
 
 def _lent(root: Path) -> File | None:
-    """The main checkout's file, for a worktree in contribution mode that has none: a
-    branch made from upstream does not hold the fork's."""
+    """The fork's file, for a checkout of one that has none, as on a branch made from
+    upstream: the main checkout's, else the one of the fork's branches."""
     from pacenotes import contribution
 
     if (root / REPO_FILE).exists() or (root / REPO_FILE).is_symlink():
         return None
+    if contribution.forked(root) is None:
+        return None
     main = _main_checkout(root)
     if main is None or _is_home(main) or not (main / REPO_FILE).is_file():
+        return _committed(root)
+    return File(main / REPO_FILE, str(main / REPO_FILE), of_repository=True)
+
+
+def _committed(root: Path) -> File | None:
+    """The fork's own file as last committed on any of its branches, here or on origin,
+    None when only upstream has one."""
+    from pacenotes import git
+
+    path = REPO_FILE.as_posix()
+    log = ["log", "-1", "--format=%H", "--branches", "--remotes=origin"]
+    try:
+        last = git.run([*log, "--not", "--remotes=upstream", "--", path], root).strip()
+    except git.GitError:
         return None
-    if contribution.at(main) is None:
+    text = git.file_at(last, path, root) if last else None
+    if text is None:
         return None
-    return File(main / REPO_FILE, str(main / REPO_FILE))
+    return File(REPO_FILE, f"{path} of {last[:7]}", of_repository=True, text=text)
 
 
 def _same_file(root: Path | None, home: Path) -> bool:
@@ -349,7 +371,10 @@ def personal(root: Path | None) -> Config:
 def _merged(found: list[File], root: Path | None) -> Config:
     config = Config()
     for file in found:
-        data = _read(file.path, file.shown)
+        if file.text is None:
+            data = _read(file.path, file.shown)
+        else:
+            data = _parse(file.text, file.shown)
         if data is not None:
             _merge(config, data, file, root)
     return config
@@ -415,6 +440,7 @@ def at_branch(host: Host, branch: str) -> tuple[Config, str]:
 
 
 _loaded: dict[Path | None, Config] = {}
+_contributing: dict[Path, Config] = {}
 
 
 def at(root: Path | None) -> Config:
@@ -457,9 +483,22 @@ def of_repository(root: Path | None) -> Config:
 
 def of_contribution(root: Path | None) -> Config:
     """The configuration that tells what the checkout at `root` contributes to: its
-    main checkout's, whatever the branch checked out."""
+    main checkout's, over the fork's own file where upstream has one too, which hides
+    it on a branch made from upstream."""
+    from pacenotes import contribution
+
     main = _main_checkout(root)
-    return at(main if main is not None else root)
+    root = main if main is not None else root
+    if root is None or contribution.forked(root) is None:
+        return at(root)
+    if root not in _contributing:
+        own = _committed(root)
+        found = files(root)
+        first = len([file for file in found if file.personal])
+        _contributing[root] = _merged(
+            [*found[:first], *([own] if own else []), *found[first:]], root
+        )
+    return _contributing[root]
 
 
 def deciding_checkout(root: Path | None) -> Path | None:
