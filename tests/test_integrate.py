@@ -215,6 +215,18 @@ def test_the_branch_is_upstream_plus_a_merge_for_each_pull_request(fork: Fork) -
     assert not git.run(["for-each-ref", integration.PULLS], fork.root)
 
 
+def test_a_branch_named_as_the_default_one_is_no_base(fork: Fork) -> None:
+    fork.pull(3)
+    fork.pull(7)
+    fork.pulls[7]["headRefName"] = "main"
+    fork.rebuild()
+
+    assert fork.merges() == [
+        "Merge b3 (#3) into integration",
+        "Merge main (#7) into integration",
+    ]
+
+
 def test_a_pull_request_with_nothing_of_its_own_left_still_has_its_merge(
     fork: Fork,
 ) -> None:
