@@ -45,9 +45,12 @@ commit to it, nor change a pull request's branch from here.
    With nobody to answer, go on without, and report the question.
 3. **Resolve** a conflict it stops at, in the worktree it names, by what each side meant,
    read from its commits and its pull request; `git add` or `git rm` each file, then
-   `pacenotes integrate --continue`. Change there only what the conflict asks for. One
-   that cannot be settled: `pacenotes integrate --skip N`, and say so. The fork's own
-   branch cannot be skipped: ask.
+   `pacenotes integrate --continue`. Change there only what the conflict asks for. A file
+   listed with what an earlier merge had done was settled by hand then: look at both
+   versions before choosing one, and say which. One that cannot be settled: `pacenotes
+   integrate --skip N`, and say so. Refused for files already resolved: finish that merge
+   first, or drop them only when it is the one left out. The fork's own branch cannot be
+   skipped: ask.
 4. **Test**, in that worktree, once built: set it up as the repository's docs say, and run
    the tests its `CLAUDE.md`, `CONTRIBUTING.md` or `README.md` name, never against real
    data or services. A failure: find where it comes from. A conflict resolved wrong in this build:

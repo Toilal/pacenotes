@@ -406,12 +406,24 @@ or of the first opened of yours: it goes in, and a line says so.
   leaves that pull request out, `--abort` drops the build. There is one build at a time:
   a finished one, maybe being tested, is replaced only by the answer of `--accept`, by a
   commit made on the fork's own branch, or once the branch it was to replace has moved,
-  else `--push` or `--abort` comes first.
+  else `--push` or `--abort` comes first. The one that replaces it is made in a worktree
+  beside it: the finished one stays, to be pushed, until the new one is finished or
+  stopped at a conflict, and when it fails. A build cut short after a conflict was
+  resolved goes on with `--continue`.
 - **A conflict resolved once** is not asked again, a file deleted on one side and an edit
   beside the conflict included. All of it is learnt from the merges of the branch as it
   is, so a new clone knows it too, and of the finished build a new one replaces;
   `git rerere` neither gives nor keeps any of it. `--abort` forgets what was resolved in
-  that build. To resolve again a conflict already pushed, push a build with the pull request in `contribution.exclude`, then one without.
+  that build.
+- **An edit that cannot be replayed** is asked again: when git merges alone a file an
+  earlier merge had deleted, or changed and it is binary or a submodule, the file is put
+  in conflict and listed with what that merge had done. `--continue` waits until `git add`
+  or `git rm` settles it, for git's version too.
+- **`--skip N` keeps what is resolved**: stopped at a conflict with files already resolved
+  or changed, it refuses and names them. Finish that merge and `--continue`, then skip,
+  which replays it; or drop them with the `git reset` it gives.
+- **To resolve again** a conflict already pushed, push a build with the pull request in
+  `contribution.exclude`, then one without.
 - **`--push`** replaces the branch by what was built, on `origin` then here, once you
   tested it in that worktree. It is refused, the branch unchanged, when someone pushed to
   it since the build started. A checkout of the branch with changes pending is not moved,

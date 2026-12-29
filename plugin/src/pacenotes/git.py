@@ -47,8 +47,10 @@ def run(
     hooks: bool = True,
     index: Path | None = None,
     env: Mapping[str, str] | None = None,
+    given: str = "",
 ) -> str:
-    """Runs git; without `hooks`, none of the repository's hooks runs."""
+    """Runs git, which reads `given` when there is some; without `hooks`, none of the
+    repository's hooks runs."""
     if index:
         env = {**(os.environ if env is None else env), "GIT_INDEX_FILE": str(index)}
     options = [] if hooks else ["-c", f"core.hooksPath={os.devnull}"]
@@ -65,6 +67,7 @@ def run(
         command,
         cwd=cwd,
         env=env,
+        input=given or None,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -971,7 +974,7 @@ def commits(start: str | None, end: str, cwd: Path) -> list[tuple[str, str]]:
     listed = run(["log", "--no-show-signature", "--format=%H%x09%s", reach], cwd)
     return [
         (sha, told)
-        for line in listed.splitlines()
+        for line in filter(None, listed.split("\n"))
         for sha, _, told in [line.partition("\t")]
     ]
 
