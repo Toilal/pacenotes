@@ -21,7 +21,9 @@ PULLS = "refs/pacenotes/integrate"
 BUILDING, STOPPED, BUILT = "building", "stopped", "built"
 LEFT_OUT = re.compile(r"^Left-out: [#!](\d+) ([0-9a-f]+)$", re.M)
 MARKERS = re.compile(rb"^(?:<{7,}|>{7,}) ", re.M)
-LABELS = re.compile(rb"^(<{7,}|>{7,}|\|{7,}) (?:HEAD|[0-9a-f]{7,64})$", re.M)
+LABELS = re.compile(
+    rb"^(<{7,}|>{7,}|\|{7,}) (?:HEAD|[0-9a-f]{7,64})(?::[^\r\n]*)?(?=\r?$)", re.M
+)
 
 Entry = tuple[str, str, str]
 """A path in git's index: its mode, its blob and its stage, 0 when merged."""
