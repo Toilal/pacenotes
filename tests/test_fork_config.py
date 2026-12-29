@@ -687,6 +687,23 @@ def test_the_file_started_from_is_of_no_use_once_no_checkout_has_it(
     assert ("hides review.passes" in captured.err) == (on == "fork")
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize(
+    ("text", "hides"),
+    [("next: {limit: 2}\n", False), ("contribution: {exclude: [3]}\n", True)],
+)
+def test_the_contribution_group_is_hidden_by_a_file_that_gives_some_of_it(
+    fork: Path, capsys: pytest.CaptureFixture[str], text: str, hides: bool
+) -> None:
+    contributing._config(fork, text)
+    assert main(["fork", "set", "contribution.include", "5"]) == 0
+
+    assert main(["fork", "unset", "contribution"]) == 0
+
+    assert ("hides contribution of" in capsys.readouterr().err) == hides
+
+
 def test_a_checkout_that_is_no_fork_s_starts_no_program(
     tmp_path: Path, fake_gh: FakeGh
 ) -> None:
