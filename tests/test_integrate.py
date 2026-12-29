@@ -679,6 +679,39 @@ def test_a_clone_behind_origin_s_is_brought_up_to_it(fork: Fork) -> None:
     assert fork.here() == fork.there()
 
 
+def test_a_finished_build_is_not_replaced_by_another(fork: Fork) -> None:
+    fork.pull(1)
+    assert fork.run() == 0
+    built = git.head(fork.tree)
+    theirs = fork.pull(2, mine=False)
+    fork.configure("include: [2]")
+    assert fork.run() == 0
+    assert "nothing changed since that build" in fork.told
+    fork.pull(3)
+
+    assert fork.run() == 1
+    assert "a build is finished" in fork.told
+    assert git.head(fork.tree) == built
+
+    fork.rebuild("--accept", f"2@{theirs}")
+    assert len(fork.merges()) == 3
+
+
+def test_two_builds_do_not_start_at_once(fork: Fork) -> None:
+    fork.pull(1)
+    (fork.root / integration.FOLDER).mkdir(parents=True)
+
+    assert fork.run() == 1
+    assert "still running, or cut short" in fork.told
+    build = integration.Build(fork.root, "integration", "fork", "#")
+    state = integration.State(base=git.head(fork.root), lease="", here="", items=[])
+    with pytest.raises(git.GitError, match="another build is under way"):
+        build.start(state, integration.Known([], []))
+    assert (fork.root / integration.FOLDER).is_dir()
+    assert fork.run("--abort") == 0
+    fork.rebuild()
+
+
 @pytest.mark.parametrize("exists", [True, False])
 def test_a_push_made_meanwhile_is_not_overwritten(fork: Fork, exists: bool) -> None:
     fork.pull(1)

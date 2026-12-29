@@ -254,11 +254,13 @@ class Build:
             git.check_local_folder(main, self.tree)
         except OSError as error:
             raise git.GitError(str(error)) from None
-        self.state = _state(self.file.read_text("utf-8")) if self.started else None
+        told = self.file.read_text("utf-8") if self.file.is_file() else ""
+        self.state = _state(told) if told else None
 
     @property
     def started(self) -> bool:
-        return self.file.is_file()
+        """Whether a build is there, one cut short before it said anything included."""
+        return self.folder.exists()
 
     def under_way(self) -> State:
         if self.state is None:
@@ -294,9 +296,17 @@ class Build:
         lost = [line[0] for line in left if len(line) != 3]
         if lost:
             raise _named(lost, self.into, self.own, self.main)
-        self.untouched()
-        self.drop()
-        self.folder.mkdir(parents=True)
+        if self.state:
+            self.untouched()
+            self.drop()
+        self.folder.parent.mkdir(exist_ok=True)
+        try:
+            self.folder.mkdir()
+        except FileExistsError:
+            raise git.GitError(
+                f"another build is under way in {self.folder}: wait for it, or "
+                f"`pacenotes integrate --abort` drops it"
+            ) from None
         git.ignore(git.exclude_file(self.main), IGNORED)
         self.state = state
         self._save()
@@ -651,8 +661,8 @@ def push_over(name: str, commit: str, lease: str, cwd: Path) -> None:
         if "stale info" not in str(error):
             raise
         raise git.GitError(
-            f"{name} moved on {ORIGIN} meanwhile: left as it is, `pacenotes integrate` "
-            f"starts again from what it holds now"
+            f"{name} moved on {ORIGIN} meanwhile: left as it is, build again from what "
+            f"it holds now"
         ) from None
     git.run(["update-ref", f"refs/remotes/{ORIGIN}/{name}", commit], cwd)
 
