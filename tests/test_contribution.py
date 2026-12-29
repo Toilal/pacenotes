@@ -293,25 +293,39 @@ def test_a_worktree_out_of_the_mode_does_not_take_it(
 
 @pytest.mark.real_host
 @pytest.mark.parametrize(
-    ("name", "server"),
-    [("github.com", "github.com"), ("github.example.com", "github.example.com")],
+    ("address", "ssh_name", "server"),
+    [
+        ("git@github.com:{}.git", "", "github.com"),
+        ("https://github.com/{}.git", "", "github.com"),
+        ("git@github.example.com:{}.git", "", "github.example.com"),
+        ("ssh://git@ssh.github.com:443/{}.git", "", "github.com"),
+        ("git@github.com:{}.git", "ssh.github.com", "github.com"),
+        ("git@work-github:{}.git", "ssh.github.com", "github.com"),
+        ("git@github.work:{}.git", "ssh.github.com", "github.com"),
+        ("git@work-github:{}.git", "github.example.com", "github.example.com"),
+        ("ssh://git@ssh.github.example.com/{}.git", "", "ssh.github.example.com"),
+    ],
 )
 def test_upstream_is_asked_of_its_own_server(
     tmp_path: Path,
     fake_git: FakeGit,
     monkeypatch: pytest.MonkeyPatch,
-    name: str,
+    address: str,
+    ssh_name: str,
     server: str,
 ) -> None:
     _named(tmp_path)
+    monkeypatch.setattr(hosts, "ssh_host", lambda alias: ssh_name or alias)
     fake_git.on("remote", returns="origin\nupstream\n")
     fake_git.on("log", "-1", "--format=%H")
     for remote, path in (("origin", FORK), ("upstream", UP)):
-        address = f"git@{name}:{path}.git\n"
-        fake_git.on("remote", "get-url", remote, returns=address)
+        fake_git.on("remote", "get-url", remote, returns=address.format(path))
     asked: list[Any] = []
 
     def run(argv: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        if argv[1:3] == ["auth", "status"]:
+            known = argv[-1] in ("github.com", "github.example.com")
+            return subprocess.CompletedProcess(argv, 0 if known else 1, "", "")
         asked.append((options["env"] or {}).get("GH_HOST"))
         return subprocess.CompletedProcess(argv, 0, "[]", "")
 
