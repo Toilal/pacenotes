@@ -43,6 +43,11 @@ def value_of(name: str, words: list[str]) -> Any:
     elif given is not None and not key.valid(given) and key.valid(words[0]):
         given = words[0]
     config.check(key, given, ADDRESS)
+    if given in key.repo_values:
+        raise ConfigError(
+            f"{ADDRESS}: {name}: {given} is no fork's to choose: its issues are "
+            f"upstream's"
+        )
     return given
 
 
