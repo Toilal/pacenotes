@@ -555,7 +555,7 @@ def hiding(root: Path, name: str) -> str:
     noted = noted_file(root)
     if noted is None:
         return ""
-    if name.startswith("contribution."):
+    if f"{name}.".startswith("contribution."):
         found = _contribution_files(main)
         after = found[found.index(noted) + 1 :]
         return next((f.shown for f in reversed(after) if _gives(f, name)), "")
