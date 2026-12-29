@@ -61,8 +61,9 @@ Two rules hold whatever the arguments, `autonomy` and the configuration say:
 
 **Kept going**, under `/loop`: give the next pass the time the last one printed,
 `pacenotes follow --json --since TIME` with its `next_since`, kept in this conversation;
-empty, leave `--since` out. Report only what is new: a conflict has no date and comes back
-until it is settled, as does what a pass that could not read everything already told. Then,
+empty, leave `--since` out. Report only what you did not tell already: what came just before
+the last pass comes back, a conflict or a check without a date does until it is settled,
+and so does everything after a pass that could not read it all. Then,
 once the branch `pacenotes config contribution.integration` names exists, here or on
 origin, run the `pacenotes:integrate` skill with `autonomy`: it stops by itself when neither
 upstream nor a pull request moved.

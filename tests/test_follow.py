@@ -228,7 +228,7 @@ def test_what_others_said_last_waits_the_maintainers_first(
     assert out.splitlines() == [
         f"#7 · comment · @ann (maintainer) · 10 d · Title 7 · {where}#ann-{at(11)}",
         f"PR #9 · comment · @bob · 10 d · Title 9 · {where}#bob-{at(9)}",
-        "next pass: --since 2026-12-20T12:00:00Z",
+        "next pass: --since 2026-12-20T11:50:00Z",
     ]
 
 
@@ -250,7 +250,7 @@ def test_nothing_waiting_is_one_line(there: There, run: Run) -> None:
 
     assert run("follow") == (
         0,
-        "nothing waits on you; next pass: --since 2026-12-20T12:00:00Z\n",
+        "nothing waits on you; next pass: --since 2026-12-20T11:50:00Z\n",
         "",
     )
 
@@ -411,6 +411,20 @@ def test_since_keeps_what_is_newer_and_tells_what_ended(there: There, run: Run) 
         ["#7", "closed"],
     ]
     assert f"repo:{UP} is:closed closed:>={at(9)} author:@me" in there.searched
+
+
+@pytest.mark.parametrize(("minute", "kept"), [("11:49", False), ("11:51", True)])
+def test_the_next_pass_goes_back_over_what_a_late_answer_or_clock_would_hide(
+    there: There, run: Run, minute: str, kept: bool
+) -> None:
+    there.add(9)
+    after = json.loads(run("follow", "--json")[1])["next_since"]
+    there.add(9, comments=[said("ann", f"2026-12-20T{minute}:00Z")])
+    there.add(8, state="MERGED", closedAt=f"2026-12-20T{minute}:00Z")
+
+    _, out, _ = run("follow", "--since", after)
+
+    assert ("@ann" in out, "merged" in out) == (kept, kept)
 
 
 def test_a_time_that_is_none_is_refused(there: There, run: Run) -> None:
