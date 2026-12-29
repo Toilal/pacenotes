@@ -19,6 +19,7 @@ from pacenotes.host import HostError
 from . import files_repo
 from .conftest import FakeGh, FakeGit, FakeGlab, issue
 
+SSH_HOST = hosts.ssh_host
 UP, FORK = "up/r", "me/r"
 PULL_URL = f"https://github.com/{UP}/pull"
 
@@ -315,7 +316,8 @@ def test_upstream_is_asked_of_its_own_server(
     server: str,
 ) -> None:
     _named(tmp_path)
-    monkeypatch.setattr(hosts, "ssh_host", lambda alias: ssh_name or alias)
+    monkeypatch.setattr(hosts, "ssh_host", SSH_HOST)
+    monkeypatch.setattr(git, "ssh_config", lambda alias: _ssh(ssh_name))
     fake_git.on("remote", returns="origin\nupstream\n")
     fake_git.on("log", "-1", "--format=%H")
     for remote, path in (("origin", FORK), ("upstream", UP)):
@@ -333,6 +335,59 @@ def test_upstream_is_asked_of_its_own_server(
     hosts.find(None).labels()
 
     assert asked == [server]
+
+
+def _ssh(hostname: str) -> dict[str, str]:
+    return {"hostname": hostname} if hostname else {}
+
+
+@pytest.mark.real_host
+@pytest.mark.parametrize(
+    ("own", "theirs", "ssh_name", "found"),
+    [
+        ("ssh://git@ssh.github.com:443/me/r.git", "https://github.com/up/r", "", True),
+        ("https://github.com/me/r", "ssh://git@ssh.github.com:443/up/r.git", "", True),
+        ("git@work:me/r.git", "https://github.com/up/r", "ssh.github.com", True),
+        ("git@work:me/r.git", "https://github.com/up/r", "github.com", True),
+        ("ssh://git@altssh.gitlab.com:443/me/r", "https://gitlab.com/up/r", "", True),
+        ("git@work:me/r.git", "https://gitlab.com/up/r", "altssh.gitlab.com", True),
+        ("ssh://git@ssh.github.com:443/me/r.git", "https://gitlab.com/up/r", "", False),
+        ("git@ssh.example.com:me/r.git", "https://example.com/up/r", "", False),
+        ("ssh://git@ssh.github.com:443/up/r.git", "https://github.com/up/r", "", False),
+    ],
+)
+def test_a_fork_is_told_whatever_name_ssh_reaches_the_host_by(
+    tmp_path: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    own: str,
+    theirs: str,
+    ssh_name: str,
+    found: bool,
+) -> None:
+    _named(tmp_path)
+    monkeypatch.setattr(hosts, "ssh_host", SSH_HOST)
+    monkeypatch.setattr(git, "ssh_config", lambda alias: _ssh(ssh_name))
+    fake_git.on("remote", returns="origin\nupstream\n")
+    fake_git.on("remote", "get-url", "origin", returns=f"{own}\n")
+    fake_git.on("remote", "get-url", "upstream", returns=f"{theirs}\n")
+
+    assert (contribution.forked(tmp_path) is not None) is found
+
+
+@pytest.mark.real_host
+@pytest.mark.parametrize(
+    "repo", ["ssh://git@ssh.github.com:443/me/r.git", "https://github.com/me/r"]
+)
+def test_a_repository_is_named_by_either_of_its_addresses(
+    tmp_path: Path, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch, repo: str
+) -> None:
+    monkeypatch.setattr(git, "ssh_config", lambda alias: {})
+    fake_git.on("remote", returns="origin\n")
+    address = "ssh://git@ssh.github.com:443/me/r.git\n"
+    fake_git.on("remote", "get-url", "origin", returns=address)
+
+    assert hosts.is_remote(repo, tmp_path)
 
 
 @pytest.mark.real_host
