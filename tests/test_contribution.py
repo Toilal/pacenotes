@@ -798,13 +798,26 @@ def test_the_fork_s_merge_requests_are_told_from_others(
     assert merge_requests.source_url(requests[1]) == f"https://gitlab.com/{FORK}"
 
 
-@pytest.mark.parametrize(("level", "may"), [(None, False), (10, False), (20, True)])
+@pytest.mark.parametrize(
+    ("group", "shared", "may"),
+    [(None, 0, False), (10, 10, False), (20, 20, True), (None, 30, True)],
+)
 def test_rights_on_gitlab(
-    merge_requests: gitlab.GitLab, fake_glab: FakeGlab, level: int | None, may: bool
+    merge_requests: gitlab.GitLab,
+    fake_glab: FakeGlab,
+    group: int | None,
+    shared: int,
+    may: bool,
 ) -> None:
-    access = {"access_level": level} if level else None
+    access = {"access_level": group} if group else None
     given = {"permissions": {"project_access": None, "group_access": access}}
     fake_glab.on("GET", "projects/up%2Fr", returns={"id": 1, **given})
+    fake_glab.on("GET", "user", returns={"id": 5})
+    member = "projects/1/members/all/5"
+    if shared:
+        fake_glab.on("GET", member, returns={"access_level": shared})
+    else:
+        fake_glab.on("GET", member, fails="404 Not found")
     request = {"iid": 9, "user": {"can_merge": may}}
     fake_glab.on("GET", "projects/up%2Fr/merge_requests/9", returns=request)
 

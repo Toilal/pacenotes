@@ -212,7 +212,11 @@ class GitLab:
             int((given.get(access) or {}).get("access_level") or 0)
             for access in ("project_access", "group_access")
         ]
-        return max(levels) >= REPORTER
+        # A role given by sharing the project with a group is in neither.
+        return (
+            max(levels) >= REPORTER
+            or self._level_on(int(self._project["id"])) >= REPORTER
+        )
 
     def may_merge(self, number: int) -> bool:
         user = self._get(f"merge_requests/{number}").get("user") or {}
