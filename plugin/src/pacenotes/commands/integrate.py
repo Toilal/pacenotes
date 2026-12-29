@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from collections.abc import Callable, Collection
 from dataclasses import replace
 from pathlib import Path
 
@@ -62,8 +63,8 @@ Requests = dict[int, ChangeRequest]
 def _requests(
     host: Host, mode: Contribution
 ) -> tuple[Requests, Requests, Requests, list[str]]:
-    """The user's own open change requests, those of others to include, those excluded,
-    and what is said of those left out."""
+    """The user's own open change requests, the excluded ones with them, those of others
+    to include, those excluded, and what is said of those left out."""
     mine = {pull.number: pull for pull in host.my_change_requests()}
     others: Requests = {}
     said = []
@@ -77,8 +78,23 @@ def _requests(
             said.append(f"{host.words.of(number)}: {pull.state}, left out")
     excluded = {n: mine.get(n) or host.change_request(n) for n in mode.exclude}
     excluded = {n: pull for n, pull in excluded.items() if pull.state == OPEN}
-    kept = {n: pull for n, pull in mine.items() if n not in mode.exclude}
-    return kept, others, excluded, said
+    return mine, others, excluded, said
+
+
+def _shared(
+    shares: dict[int, list[int]],
+    kept: Collection[int],
+    out: Collection[int],
+    named: Callable[[int], str],
+) -> list[str]:
+    """What is said of those kept in with commits that one left out has too."""
+    return [
+        f"{named(n)}: goes in with commits {named(other)} has too, which is left out: "
+        f"nothing tells which is based on the other"
+        for n in kept
+        for other in shares.get(n, [])
+        if other in out
+    ]
 
 
 def _plan(
@@ -90,11 +106,12 @@ def _plan(
     heads: dict[int, str],
     starts: list[str],
     main: Path,
-) -> tuple[list[Item], dict[int, list[int]], list[str]]:
-    """The change requests to merge, in order, each `taken` at its commit, what each is
-    stacked on, and what is said of those left out for what they bring: changes of one
-    that is, or of someone else's not accepted. `starts` is upstream's default branch,
-    then its others that change requests target."""
+) -> tuple[State, list[str]]:
+    """The build to make: the change requests to merge, in order, each `taken` at its
+    commit; and what is said of those left out for what they bring: commits of one that
+    is, or of someone else's not accepted. `mine` has the
+    user's excluded ones too. `starts` is upstream's default branch, then its others
+    that change requests target."""
 
     def lacking(commit: str) -> frozenset[str]:
         return integration.lacking(commit, starts, main)
@@ -110,19 +127,23 @@ def _plan(
     going = {n for n in pulls if n in taken and not merged(taken[n])}
     at = {n: lacking(taken.get(n, heads[n])) for n in pulls}
     whole = {n: at[n] | lacking(heads[n]) for n in pulls}
-    change = git.changes(frozenset().union(*whole.values()), main)
+    every = frozenset().union(*whole.values())
+    origin, change = git.origins(every, main), git.changes(every, main)
     branches = {
         n: Branch(
             Item(pull.head, n, taken.get(n, heads[n])),
             pull.base,
-            frozenset(change[sha] for sha in at[n]),
-            frozenset(change[sha] for sha in whole[n]),
+            frozenset(origin[sha] for sha in at[n]),
+            frozenset(origin[sha] for sha in whole[n]),
+            n in mine,
         )
         for n, pull in pulls.items()
     }
-    owner = integration.owners([*branches.values()])
-    under = integration.bases([*branches.values()], owner)
-    read = {c for n in others if n in taken and n in pulls for c in branches[n].brings}
+    listed = [*branches.values()]
+    owner = integration.owners(listed, git.author(main))
+    under = integration.bases(listed, owner)
+    shares = integration.sharing(listed, owner)
+    read = {change[sha] for n in others if n in taken and n in pulls for sha in at[n]}
     waiting = {pulls[n].head for n in others if n in pulls and n not in taken}
     unsafe = {
         n
@@ -130,7 +151,10 @@ def _plan(
         if n in pulls
         and (
             pulls[n].base in waiting
-            or any(owner[c] in others for c in branches[n].brings - read)
+            or any(
+                owner[origin[sha]] in others and change[sha] not in read
+                for sha in at[n]
+            )
         )
     }
     out = integration.with_stacked(unsafe, {n: under[n] for n in mine if n in pulls})
@@ -141,16 +165,11 @@ def _plan(
         for n in sorted(out & going)
     ]
     kept = [n for n in pulls if n in going - out]
-    said += [
-        f"{host.words.of(n)}: goes in with commits {host.words.of(other)} has too, "
-        f"which is left out: they are taken as those of the first opened"
-        for n in kept
-        for other in sorted(pulls.keys() - {*kept})
-        if not branches[n].has <= branches[other].has
-        and any(owner[c] == n for c in branches[n].brings & branches[other].has)
-    ]
-    items = [branches[n].item for n in kept]
-    return integration.ordered(items, under), under, said
+    said += _shared(shares, kept, pulls.keys() - {*kept}, host.words.of)
+    items = integration.ordered([branches[n].item for n in kept], under)
+    return State(
+        base=starts[0], lease="", here="", items=items, under=under, shares=shares
+    ), said
 
 
 def _taken(
@@ -268,6 +287,9 @@ def _report(build: Build, mode: Contribution, sign: str) -> int:
         print(f"  {name} at {item.commit[:12]}")
     for number in sorted(state.skipped):
         print(f"  {sign}{number} left out by --skip, or stacked on one that is")
+    kept = [item.number for item in state.merged]
+    for line in _shared(state.shares, kept, state.skipped, lambda n: f"{sign}{n}"):
+        print(f"  {line}")
     print(
         f"{mode.integration} is as it was: test the build in {build.tree}, then "
         f"`pacenotes integrate --push`"
@@ -323,11 +345,11 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     own = integration.own_tip(mode.branch, fork.tips.get(mode.branch, ""), main)
     found = [tip for tip in (lease, here, own) if tip]
     said = [*_follow_default(fork, up, found, main), *said, *asked]
-    taken |= {number: heads[number] for number in mine}
+    taken |= {number: heads[number] for number in mine if number not in excluded}
     names = {pull.head for pull in pulls.values()}
     targets = {pull.base for pull in pulls.values() if pull.base} - names
     starts = [up, *integration.fetch_targets(targets, main)]
-    items, under, told = _plan(
+    state, told = _plan(
         host,
         {n: pulls[n] for n in mine},
         {n: pulls[n] for n in others},
@@ -339,12 +361,12 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     )
     said += told
     if own and not git.holds(up, own, main):
-        items.append(Item(mode.branch, 0, own))
+        state.items.append(Item(mode.branch, 0, own))
         if own != fork.tips.get(mode.branch):
             said.append(f"{mode.branch}: {ORIGIN} lacks some of its commits, push it")
     for line in said:
         print(line)
-    state = State(base=up, lease=lease, here=here, items=items, under=under)
+    state.lease, state.here = lease, here
     known = Known(
         heads=[sha for sha in (up, own, *heads.values()) if sha],
         before=integration.were_at(mode.branch, default, main),

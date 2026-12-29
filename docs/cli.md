@@ -380,9 +380,13 @@ leaves at the next build. Out of contribution mode, the command says so and chan
 nothing.
 
 One left out, or not accepted yet, leaves out those that hold its commits, rebased since
-or not, and those that target its branch: the command says which. A commit that several
-hold is that of the one the others are built on or, when it moved since and nothing tells
-which it is, of the one opened first: a line says when that keeps one in. A pull request
+or not, and those that target its branch: the command says which. A commit is known by its
+author and the date it was written, which a rebase or an amend keeps. One that several
+hold is that of the one the others are built on. When that one moved since and nothing
+tells which it is, a commit you wrote is taken as one of your pull requests', another as
+one of someone else's, then as the first opened's: a line says when that keeps one in.
+Yours waits too when you rebased it over a conflict in a commit you accepted: what it
+holds is not what you read. A pull request
 of yours goes in whole: what it holds of a pull request neither yours nor in
 `contribution.include`, or that no pull request has any more, goes in with it.
 
