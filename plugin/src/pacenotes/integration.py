@@ -562,8 +562,9 @@ class Build:
             self._git("reset", "--quiet", "--hard", state.at)
         elif git.tip("MERGE_HEAD", self.tree) != commit:
             # Git leaves none when the commit is in the build already.
-            told = self._git("rev-parse", "--git-path", "MERGE_HEAD")
-            (self.tree / told.removesuffix("\n")).write_text(f"{commit}\n", "utf-8")
+            for name, text in (("MERGE_HEAD", f"{commit}\n"), ("MERGE_MODE", "no-ff")):
+                told = self._git("rev-parse", "--git-path", name).removesuffix("\n")
+                (self.tree / told).write_text(text, encoding="utf-8")
         state.left = self._picture()
 
     def _picture(self) -> str:
