@@ -1254,6 +1254,29 @@ def test_a_finished_build_is_not_replaced_by_another(fork: Fork) -> None:
     assert len(fork.merges()) == 3
 
 
+@pytest.mark.parametrize("how", ["accept", "moved", "own branch"])
+def test_what_was_resolved_in_a_build_replaced_is_not_asked_again(
+    fork: Fork, how: str
+) -> None:
+    fork.conflict()
+    fork.resolve(LINES.replace("five", "both"))
+    assert fork.run("--continue") == 0
+    if how == "accept":
+        theirs = fork.pull(3, mine=False)
+        fork.configure("include: [3]")
+        fork.rebuild("--accept", f"3@{theirs}")
+    elif how == "moved":
+        git.run(["push", "--quiet", str(fork.me), "+main:integration"], fork.seed)
+        fork.rebuild()
+    else:
+        git.run(["switch", "--quiet", "-c", "fork"], fork.root)
+        fork.commit(fork.root, "own.txt")
+        fork.rebuild()
+        assert fork.show("own.txt") == "x\n"
+
+    assert fork.show("text.txt") == LINES.replace("five", "both")
+
+
 def test_two_builds_do_not_start_at_once(fork: Fork) -> None:
     fork.pull(1)
     (fork.root / integration.FOLDER).mkdir(parents=True)

@@ -399,11 +399,12 @@ more, goes in with it.
   checked out is touched. On a conflict, the command stops, prints the files and exits
   with 1: resolve them there, `git add` or `git rm` them, then `--continue`. `--skip N`
   leaves that pull request out, `--abort` drops the build. There is one build at a time:
-  a finished one, maybe being tested, is replaced only by the answer of `--accept` or once
-  the branch it was to replace has moved, else `--push` or `--abort` comes first.
+  a finished one, maybe being tested, is replaced only by the answer of `--accept`, by a
+  commit made on the fork's own branch, or once the branch it was to replace has moved,
+  else `--push` or `--abort` comes first.
 - **A conflict resolved once** is not asked again, a file deleted on one side and an edit
   beside the conflict included. All of it is learnt from the merges of the branch as it
-  is, so a new clone knows it too, and `git rerere` neither gives nor keeps any of it.
+  is, and of the finished build a new one replaces, so a new clone knows it too, and `git rerere` neither gives nor keeps any of it.
   `--abort` forgets what was resolved in that build. To resolve again a conflict already
   pushed, push a build with the pull request in `contribution.exclude`, then one without.
 - **`--push`** replaces the branch by what was built, on `origin` then here, once you
