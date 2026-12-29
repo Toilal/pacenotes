@@ -850,6 +850,14 @@ def test_a_merge_under_way_in_the_notes_is_left_alone(
     up.labels(may=False)
     assert main(["set", "7", "--size", "S"]) == 0
     assert main(["set", "8", "--size", "S"]) == 0
+    run = git.run
+
+    def before_2_44(args: Sequence[str], *more: Any, **named: Any) -> str:
+        if args[0] == "show-ref" and not args[-1].startswith("refs/"):
+            raise git.GitError(f"{args[-1]} is not a valid ref")
+        return run(args, *more, **named)
+
+    monkeypatch.setattr(git, "run", before_2_44)
     other = _conflicting(
         fork, monkeypatch, notes.ISSUES, lambda: _done("set", "7", "--size", "M")
     )
@@ -878,6 +886,72 @@ def test_a_merge_under_way_in_the_notes_is_left_alone(
 
     assert path.read_text(encoding="utf-8") == "Resolved by hand, not committed.\n"
     git.run(["rev-parse", "--verify", "MERGE_HEAD"], path.parent)
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_merge_begun_while_the_notes_are_fetched_is_left_alone(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fails: bool,
+) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    other = _clone(fork)
+    theirs = notes.Notes.at(other)
+    theirs.change_issue(8, "body", _worded("Theirs.\n"))
+    folder = fork / ".pacenotes/notes"
+    path = folder / "issues/7.md"
+    fetch = git.fetch
+
+    def meanwhile(*args: Any, **more: Any) -> None:
+        fetch(*args, **more)
+        git.run(["merge", "--no-ff", "--no-commit", notes.TRACKED], folder)
+        path.write_text("Resolved by hand.\n", encoding="utf-8")
+        if fails:
+            raise git.GitError("network down")
+
+    monkeypatch.setattr(git, "fetch", meanwhile)
+    capsys.readouterr()
+
+    assert main(["show", "7"]) == 0
+
+    assert "size:S" in capsys.readouterr().out
+    assert path.read_text(encoding="utf-8") == "Resolved by hand.\n"
+    assert store.marked(folder, "MERGE_HEAD")
+
+
+def test_a_merge_of_the_notes_that_fails_is_given_up(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    up.labels(may=False)
+    other = _clone(fork)
+    assert main(["set", "7", "--size", "S"]) == 0
+    theirs = notes.Notes.at(other)
+    theirs.change_issue(8, "body", _worded("Theirs.\n"))
+    origin = fork.parent / "me/r"
+    _keep_from(origin, "closed")
+    folder = fork / ".pacenotes/notes"
+    path = folder / "issues/7.md"
+    text = path.read_text(encoding="utf-8").replace("size:S", "size:M")
+    path.write_text(text, encoding="utf-8")
+    git.run(["commit", "--quiet", "-am", "here"], folder)
+    git.run(["config", "commit.gpgsign", "true"], fork)
+    git.run(["config", "gpg.program", "false"], fork)
+    contributing._forget(monkeypatch)
+    capsys.readouterr()
+
+    assert main(["show", "7"]) == 0
+
+    captured = capsys.readouterr()
+    assert "size:M" in captured.out
+    assert "origin's cannot be taken" in captured.err
+    assert not store.marked(folder, "MERGE_HEAD")
+    assert git.run(["status", "--porcelain"], folder) == ""
 
 
 def _done(*args: str) -> None:

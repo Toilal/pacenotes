@@ -1123,8 +1123,7 @@ def _check_offline_merge(
     """Check incoming paths without touching the user's index or merge state.
     Only the real merge runs hooks, in the checkout that owns the base."""
     for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
-        path = git.run(["rev-parse", "--git-path", marker], there).removesuffix("\n")
-        if (there / path).exists():
+        if store.marked(there, marker):
             raise HostError(f"{marker} exists in {there}, finish that operation first")
 
     # GIT_CONFIG redirects only git config. Read the settings that git merge
