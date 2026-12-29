@@ -269,7 +269,9 @@ def _same(ready: State, state: State) -> bool:
         state.base,
         state.lease,
         state.here,
-    ) and ready.items == [i for i in state.items if i.number not in ready.skipped]
+    ) and ready.items == [
+        i for i in state.items if ready.skipped.get(i.number) != i.commit
+    ]
 
 
 def _move_default(commit: str, host: Host, mode: Contribution, main: Path) -> int:

@@ -534,6 +534,23 @@ def test_skip_leaves_one_out_and_is_remembered(fork: Fork) -> None:
     assert "stopped at b2 (#2)" in fork.told
 
 
+def test_one_skipped_comes_back_with_new_commits(fork: Fork) -> None:
+    fork.pull(1)
+    fork.pull(2)
+    assert fork.run() == 0
+    assert fork.run("--skip", "2") == 0
+    assert fork.run() == 0
+    assert "nothing changed since that build" in fork.told
+    fork.pull(2, "fixed.txt")
+    fork.run()
+    assert "nothing changed" not in fork.told
+    fork.run("--abort")
+    fork.rebuild()
+
+    assert len(fork.merges()) == 2
+    assert fork.show("fixed.txt") == "x\n"
+
+
 def test_skip_takes_back_one_already_merged(fork: Fork) -> None:
     fork.conflict()
     fork.pull(3)
