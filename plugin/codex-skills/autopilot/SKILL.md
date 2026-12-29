@@ -70,7 +70,8 @@ the series starts after it; the others go on.
   request, `git switch` to it there, then `git pull --ff-only` when origin has it;
   then the `pacenotes:deliver` skill with args `<N> autonomy`, all but its merge, and
   one line, `READY TO MERGE #N`, or `NEEDS DECISION #N` with the
-  question and its recommended answer, or `STOPPED #N` and why.
+  question and its recommended answer, or `STOPPED #N` and why; before it, the
+  number and address of any open pull request for `<N>` that is not the user's.
 - **A decision that blocks**: ask the user, then give the answer to the same subagent, which goes on where it stopped; the others keep running. One
   that cannot be resumed stops there, and the report says why.
 - **The merges**, here, one at a time, as each is ready: the `pacenotes:merge` skill
@@ -87,4 +88,6 @@ upstream has merged that one.
 Report one table, a row per issue: its PR, the review (passes, findings fixed), the
 criteria (proved, deferred), "turned off" for the one the configuration turns off, the
 outcome (merged, ready for upstream to merge, left, or stopped and why). Then what is
-left to the user: decisions, criteria to check after deployment, issues filed.
+left to the user: decisions, criteria to check after deployment, issues filed, and each
+open pull request that is not the user's for one of these issues, with its number and
+address, the work may be a duplicate.

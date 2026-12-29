@@ -837,6 +837,22 @@ def test_implement_tells_of_another_s_pull_request_before_it_builds(
     assert 0 < body.index(said) < body.index("3. **Build**")
 
 
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_autopilot_reports_another_s_pull_request_its_subagents_name(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "autopilot" / "SKILL.md").split())
+
+    assert (
+        "or `STOPPED #N` and why; before it, the number and address of any open pull "
+        "request for `<N>` that is not the user's." in body
+    )
+    assert (
+        "issues filed, and each open pull request that is not the user's for one of "
+        "these issues, with its number and address" in body
+    )
+
+
 def test_implement_writes_a_decision_with_its_code() -> None:
     body = " ".join(_body(PLUGIN / "skills" / "implement" / "SKILL.md").split())
 
