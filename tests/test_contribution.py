@@ -4,6 +4,7 @@ and whose branches go to origin."""
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -205,6 +206,52 @@ def test_a_worktree_out_of_the_mode_does_not_take_it(
 
     assert main(["config", "next.limit"]) == 0
     assert "5" in capsys.readouterr().out
+
+
+@pytest.mark.real_host
+@pytest.mark.parametrize(
+    ("name", "server"),
+    [("github.com", "github.com"), ("github.example.com", "github.example.com")],
+)
+def test_upstream_is_asked_of_its_own_server(
+    tmp_path: Path,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    server: str,
+) -> None:
+    (tmp_path / ".git").mkdir()
+    fake_git.on("remote", returns="origin\nupstream\n")
+    for remote, path in (("origin", FORK), ("upstream", UP)):
+        address = f"git@{name}:{path}.git\n"
+        fake_git.on("remote", "get-url", remote, returns=address)
+    asked: list[Any] = []
+
+    def run(argv: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        asked.append((options["env"] or {}).get("GH_HOST"))
+        return subprocess.CompletedProcess(argv, 0, "[]", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    hosts.find(None).labels()
+
+    assert asked == [server]
+
+
+@pytest.mark.real_host
+def test_out_of_the_mode_gh_chooses_the_server(
+    tmp_path: Path, fake_git: FakeGit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    asked: list[Any] = []
+
+    def run(argv: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        asked.append(options["env"])
+        return subprocess.CompletedProcess(argv, 0, "[]", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    hosts.find(None).labels()
+
+    assert asked == [None]
 
 
 # Branches

@@ -206,7 +206,7 @@ def find(repo: str | None) -> Host:
             f"files, with no issue tracker: `pacenotes setup --files`"
         )
     if kind == GITHUB:
-        return _github(repo, fork)
+        return _github(repo, fork, names)
     return _gitlab(path if given or not repo else repo, _logged_name(names), fork)
 
 
@@ -220,17 +220,19 @@ def _forked(repo: str | None, root: Path | None) -> tuple[str | None, str]:
     return repo or mode.upstream, mode.fork
 
 
-def _logged_name(names: tuple[str, ...]) -> str:
-    """The first of the host's names its CLI is logged in to, the remote's own first:
+def _logged_name(names: tuple[str, ...], adapter: Any = None) -> str:
+    """The first of the host's names its CLI, GitLab's by default, is logged in to, the
+    remote's own first:
     an SSH alias stands for its HostName, while a host's own name, sent elsewhere by
     `~/.ssh/config`, stays its. Logged in to none, the remote's when it is a host's
     name, else its HostName: a name without a dot is an alias."""
     if len(names) == 1:
         return names[0]
-    from pacenotes.gitlab import GitLab
+    if adapter is None:
+        from pacenotes.gitlab import GitLab as adapter
 
     unlogged = names[0] if "." in names[0] else names[-1]
-    return next((name for name in names if GitLab.logged_in(name)), unlogged)
+    return next((name for name in names if adapter.logged_in(name)), unlogged)
 
 
 class _Unfound:
@@ -252,10 +254,10 @@ def when_needed(repo: str | None) -> Host:
     return cast("Host", _Unfound(repo))
 
 
-def _github(repo: str | None, fork: str = "") -> Host:
+def _github(repo: str | None, fork: str = "", names: tuple[str, ...] = ()) -> Host:
     from pacenotes.github import GitHub
 
-    return GitHub(repo, fork)
+    return GitHub(repo, fork, _logged_name(names, GitHub) if fork else "")
 
 
 def _gitlab(project: str, hostname: str, fork: str = "") -> Host:

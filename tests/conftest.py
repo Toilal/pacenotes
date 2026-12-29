@@ -30,6 +30,7 @@ def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     monkeypatch.setattr(config, "_loaded", {})
+    monkeypatch.setattr(gh, "hostname", "")
 
 
 @pytest.fixture(autouse=True)
