@@ -1032,6 +1032,30 @@ def test_only_the_fork_s_branches_give_its_configuration(
     assert fork.told == f"{read}\n"
 
 
+@pytest.mark.parametrize("own", [True, False])
+def test_a_pull_request_merged_in_gives_no_configuration(fork: Fork, own: bool) -> None:
+    if own:
+        git.run(["switch", "--quiet", "-c", "fork"], fork.root)
+        fork.commit(fork.root, ".pacenotes/config.yaml", "next: {limit: 9}\n")
+        git.run(["switch", "--quiet", "main"], fork.root)
+    fork.pull(1, ".pacenotes/other.yaml")
+    theirs = fork.pull(2, ".pacenotes/config.yaml", "next: {limit: 3}\n", mine=False)
+    (fork.root.parent / "home").mkdir(exist_ok=True)
+    personal = Path.home() / ".pacenotes" / "config.yaml"
+    personal.parent.mkdir(parents=True)
+    personal.write_text("contribution: {include: [2]}\n", encoding="utf-8")
+    if fork.run("--accept", f"2@{theirs}"):
+        fork.resolve("next: {limit: 4}\n", ".pacenotes/config.yaml")
+        assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+    if own:
+        git.run(["branch", "--quiet", "-D", "fork"], fork.root)
+    config._loaded.clear()
+    config._contributing.clear()
+
+    assert config.at(fork.root).get("next.limit") == (9 if own else 5)
+
+
 def test_the_fork_s_own_branch_is_read_before_the_others(fork: Fork) -> None:
     git.run(["fetch", "--quiet", "upstream"], fork.root)
     for limit, name in enumerate(("main", "integration", "fork"), start=2):

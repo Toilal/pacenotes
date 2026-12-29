@@ -135,7 +135,7 @@ def _merges(tip: str, start: str, into: str, cwd: Path) -> list[Merge]:
     of two parents with '' as its second."""
     title = re.compile(rf"Merge (\S+)(?: \([#!](\d+)\))? into {re.escape(into)}")
     log = ["log", "--no-show-signature", "--first-parent", "--reverse"]
-    listed = git.run([*log, "--format=%H%x09%P%x09%s", tip, f"^{start}"], cwd)
+    listed = git.run([*log, "--format=%H%x09%P%x09%s", tip, "--not", start], cwd)
     found = []
     for line in listed.splitlines():
         sha, parents, subject = line.split("\t", 2)
@@ -145,6 +145,12 @@ def _merges(tip: str, start: str, into: str, cwd: Path) -> list[Merge]:
         item = Item(told[1], int(told[2] or 0), second) if told else None
         found.append(Merge(sha, first, second, item))
     return found
+
+
+def pulled(tip: str, into: str, cwd: Path) -> list[str]:
+    """The commits of change requests a build merged into the branch at `tip`."""
+    merges = _merges(tip, f"--remotes={UPSTREAM}", into, cwd)
+    return [merge.second for merge in merges if merge.item and merge.item.number]
 
 
 def chain(tip: str, start: str, into: str, cwd: Path) -> Chain:

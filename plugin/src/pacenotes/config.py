@@ -270,16 +270,18 @@ def _lent(root: Path) -> File | None:
 def _committed(root: Path) -> File | None:
     """The fork's own file, on the first of its branches to have one that is not
     upstream's: its own, the integration branch, its default one, each here then on
-    origin. Any other may be someone else's work, which chooses nothing here."""
-    from pacenotes import git
+    origin. Any other may be someone else's work, which chooses nothing here, and so
+    may what the integration branch merged from a pull request."""
+    from pacenotes import git, integration
 
     path = REPO_FILE.as_posix()
-    log = ["log", "-1", "--no-show-signature", "--format=%H"]
+    log = ["log", "-1", "--no-show-signature", "--no-merges", "--format=%H"]
     try:
         for ref in _fork_refs(root):
-            asked = [*log, ref, "--not", "--remotes=upstream", "--", path]
-            last = git.run(asked, root).strip()
-            text = git.file_at(ref, path, root) if last else None
+            name = ref.removeprefix("refs/heads/").removeprefix(ORIGIN_REFS)
+            others = ["--remotes=upstream", *integration.pulled(ref, name, root)]
+            last = git.run([*log, ref, "--not", *others, "--", path], root).strip()
+            text = git.file_at(last, path, root) if last else None
             if text is not None:
                 shown = f"{path} of {last[:7]}"
                 return File(REPO_FILE, shown, of_repository=True, text=text)
