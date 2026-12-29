@@ -460,11 +460,12 @@ title and the link. It keeps nothing: what waits is worked out from the host eac
   the date of the commit stands for it, so a review that came between your commit and
   its push stays listed.
 - **The order**: what those who maintain upstream ask first (who may push there, or
-  belongs to its organization), then the oldest; a conflict has no date and comes last.
+  belongs to its organization), then the oldest; what has no date comes last.
 - **Bots** are left out: the accounts the host says are, and those whose name ends in
   `-bot`, `_bot`, `-robot` or `_robot`.
 - **`--since TIME`** (`2026-01-31T09:00:00Z`) keeps what is from then on, and adds what
-  was merged or closed since. A conflict, without a date, is always kept. The last line,
+  was merged or closed since. What has no date is always kept: a
+  conflict, checks when the host does not say when one of them ended. The last line,
   `next_since` in `--json`, gives the time to pass next: ten minutes before this pass,
   for a clock ahead of the host's or a search that lags, so what came in between is
   told twice.
