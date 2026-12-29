@@ -312,6 +312,262 @@ def test_one_stacked_on_commits_not_accepted_waits_for_them(fork: Fork) -> None:
     assert len(fork.merges()) == 2
 
 
+@pytest.mark.parametrize("how", ["skipped", "excluded", "not accepted"])
+def test_one_left_out_that_moved_since_leaves_out_what_was_built_on_it(
+    fork: Fork, how: str
+) -> None:
+    fork.pull(1, mine=how != "not accepted")
+    fork.pull(2, on="b1")
+    fork.pull(3, on="b2")
+    fork.pull(1, "later.txt", mine=how != "not accepted")
+    fork.pull(4)
+    if how == "excluded":
+        fork.configure("exclude: [1]")
+    if how == "not accepted":
+        fork.configure("include: [1]")
+    assert fork.run() == 0
+    if how == "skipped":
+        assert "#3 b3" in fork.told
+        assert fork.run("--skip", "1") == 0
+    assert fork.run("--push") == 0
+
+    assert fork.merges() == ["Merge b4 (#4) into integration"]
+    assert fork.show("1.txt") is None
+
+
+def test_one_on_a_commit_between_the_accepted_and_the_last_waits(fork: Fork) -> None:
+    old = fork.pull(1, mine=False)
+    fork.pull(2, on="b1")
+    fork.configure("include: [1]")
+    fork.pull(1, "unread.txt", mine=False)
+    fork.pull(3, on="b1")
+    fork.pull(1, "last.txt", mine=False)
+    fork.rebuild("--accept", f"1@{old}")
+
+    assert fork.merges() == [
+        "Merge b1 (#1) into integration",
+        "Merge b2 (#2) into integration",
+    ]
+    assert fork.show("unread.txt") is None
+
+
+def test_what_was_accepted_goes_in_with_what_it_is_built_on(fork: Fork) -> None:
+    fork.pull(1, mine=False)
+    two = fork.pull(2, on="b1", mine=False)
+    fork.configure("include: [1, 2]")
+    fork.rebuild("--accept", f"2@{two}")
+
+    assert fork.merges() == ["Merge b2 (#2) into integration"]
+
+    fork.pull(3, on="b2")
+    fork.pull(1, "unread.txt", mine=False)
+    fork.pull(4, on="b2")
+    fork.rebuild()
+
+    assert fork.merges()[1:] == [
+        "Merge b3 (#3) into integration",
+        "Merge b4 (#4) into integration",
+    ]
+
+
+def test_one_that_targets_a_branch_not_accepted_waits(fork: Fork) -> None:
+    fork.pull(1, mine=False)
+    fork.pull(2, base="b1")
+    fork.pull(3)
+    fork.configure("include: [1]")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b3 (#3) into integration"]
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_two_on_the_same_base_do_not_leave_each_other_out(
+    fork: Fork, moved: bool
+) -> None:
+    fork.pull(1)
+    fork.pull(2, on="b1")
+    fork.pull(3, on="b1")
+    if moved:
+        fork.pull(1, "later.txt")
+    fork.configure("exclude: [2]")
+    fork.rebuild()
+
+    assert fork.merges() == [
+        "Merge b1 (#1) into integration",
+        "Merge b3 (#3) into integration",
+    ]
+
+
+def test_leaving_out_the_last_of_a_stack_keeps_its_base(fork: Fork) -> None:
+    fork.pull(1)
+    fork.pull(2, on="b1")
+    fork.configure("exclude: [2]")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b1 (#1) into integration"]
+
+
+def test_an_excluded_one_leaves_out_another_at_the_same_commit(fork: Fork) -> None:
+    fork.pull(1)
+    git.run(["push", "--quiet", str(fork.up), "b1:refs/pull/2/head"], fork.seed)
+    fork.pulls[2] = {**fork.pulls[1], "number": 2, "headRefName": "same"}
+    fork.pull(3)
+    fork.configure("exclude: [1]")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b3 (#3) into integration"]
+
+
+def _rewrite(fork: Fork, number: int, *names: str, mine: bool = True) -> None:
+    """The change request made again on upstream as it is now."""
+    git.run(["branch", "--quiet", "-f", f"b{number}", "main"], fork.seed)
+    for name in names:
+        fork.pull(number, name, mine=mine)
+
+
+@pytest.mark.parametrize("mine", [True, False])
+@pytest.mark.parametrize("names", [("1.txt",), ("1.txt", "later.txt"), ("0.txt",)])
+def test_one_left_out_that_was_rebased_leaves_out_what_was_built_on_it(
+    fork: Fork, mine: bool, names: tuple[str, ...]
+) -> None:
+    fork.pull(1, "0.txt", mine=mine)
+    fork.pull(1, "1.txt", mine=mine)
+    fork.pull(2, on="b1")
+    fork.pull(4)
+    fork.upstream("up.txt")
+    _rewrite(fork, 1, *names, mine=mine)
+    fork.configure("exclude: [1]" if mine else "include: [1]")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b4 (#4) into integration"]
+
+
+def test_one_left_out_leaves_out_what_targets_it_rewritten(fork: Fork) -> None:
+    fork.pull(1)
+    fork.pull(2, on="b1", base="b1")
+    fork.pull(4)
+    _rewrite(fork, 1, "new.txt")
+    fork.configure("exclude: [1]")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b4 (#4) into integration"]
+
+
+def test_one_built_on_a_later_one_that_moved_goes_in_and_is_said(fork: Fork) -> None:
+    fork.pull(5)
+    fork.pull(2, on="b5")
+    fork.pull(5, "later.txt")
+    fork.configure("exclude: [5]")
+
+    told = fork.rebuild()
+    assert "PR #2: goes in with commits PR #5 has too, which is left out" in told
+    assert fork.merges() == ["Merge b2 (#2) into integration"]
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_theirs_built_on_one_of_the_user_does_not_hold_it_back(
+    fork: Fork, moved: bool
+) -> None:
+    fork.pull(1)
+    fork.pull(2, on="b1", mine=False)
+    if moved:
+        fork.pull(1, "later.txt")
+    fork.configure("include: [2]")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b1 (#1) into integration"]
+
+
+def test_theirs_accepted_that_merges_one_of_the_user_keeps_both(fork: Fork) -> None:
+    old = fork.pull(2, mine=False)
+    fork.pull(7)
+    fork.configure("include: [2]")
+    fork.rebuild("--accept", f"2@{old}")
+    git.run(["switch", "--quiet", "--detach", "b2"], fork.seed)
+    git.run(["merge", "--quiet", "--no-edit", "b7"], fork.seed)
+    git.run(["branch", "--quiet", "-f", "b2", "HEAD"], fork.seed)
+    fork.pull(2, "more.txt", mine=False)
+    fork.pull(9)
+    fork.rebuild()
+
+    assert fork.merges() == [
+        "Merge b2 (#2) into integration",
+        "Merge b7 (#7) into integration",
+        "Merge b9 (#9) into integration",
+    ]
+
+
+def test_one_on_accepted_commits_goes_in_beside_one_that_is_not(fork: Fork) -> None:
+    fork.pull(1, mine=False)
+    fork.pull(3, on="b1")
+    read = fork.pull(1, "second.txt", mine=False)
+    fork.pull(1, "unread.txt", mine=False)
+    fork.pull(2, on="b1")
+    fork.pull(1, "last.txt", mine=False)
+    fork.configure("include: [1]")
+    fork.rebuild("--accept", f"1@{read}")
+
+    assert fork.merges() == [
+        "Merge b1 (#1) into integration",
+        "Merge b3 (#3) into integration",
+    ]
+
+
+def test_commits_not_accepted_wait_once_the_accepted_ones_are_merged(
+    fork: Fork,
+) -> None:
+    read = fork.pull(1, mine=False)
+    fork.pull(4)
+    fork.configure("include: [1]")
+    fork.rebuild("--accept", f"1@{read}")
+    git.run(["push", "--quiet", str(fork.up), "b1:main"], fork.seed)
+    fork.pull(1, "unread.txt", mine=False)
+    fork.pull(2, on="b1")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b4 (#4) into integration"]
+
+
+@pytest.mark.parametrize("mine", [True, False])
+def test_the_commits_of_another_branch_of_upstream_are_no_one_s(
+    fork: Fork, mine: bool
+) -> None:
+    git.run(["switch", "--quiet", "--detach", "main"], fork.seed)
+    fork.commit(fork.seed, "dev.txt")
+    git.run(["branch", "--quiet", "dev"], fork.seed)
+    git.run(["push", "--quiet", str(fork.up), "dev"], fork.seed)
+    fork.pull(1, on="dev", base="dev", mine=mine)
+    fork.pull(2, on="dev", base="dev")
+    fork.configure("exclude: [1]" if mine else "include: [1]")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b2 (#2) into integration"]
+    assert fork.show("dev.txt") == "x\n"
+
+
+def test_one_that_targets_a_branch_merged_before_it_was_accepted_goes_in(
+    fork: Fork,
+) -> None:
+    fork.pull(1, mine=False)
+    fork.pull(2, on="b1", base="b1")
+    git.run(["push", "--quiet", str(fork.up), "b1:main"], fork.seed)
+    fork.configure("include: [1]")
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b2 (#2) into integration"]
+
+
+def test_a_change_is_known_once_rebased_but_not_by_its_words_alone(fork: Fork) -> None:
+    texts = ["if x:\n    y()\nz()\n", "if x:\n    y()\n    z()\n", "\0one", "\0two"]
+    made = [fork.pull(n, "a.py", text) for n, text in enumerate(texts, 1)]
+    fork.upstream("up.txt")
+    again = [fork.pull(n, "a.py", text) for n, text in enumerate(texts, 5)]
+    found = git.changes([*made, *again], fork.seed)
+
+    assert len({*found.values()}) == len(texts)
+    assert [found[sha] for sha in made] == [found[sha] for sha in again]
+
+
 def test_an_excluded_one_already_merged_leaves_nothing_out(fork: Fork) -> None:
     fork.pull(1)
     git.run(["push", "--quiet", str(fork.up), "b1:main"], fork.seed)

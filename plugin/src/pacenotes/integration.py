@@ -169,23 +169,47 @@ def chain(tip: str, start: str, into: str, cwd: Path) -> Chain:
     )
 
 
-def bases(
-    items: Sequence[tuple[Item, str]], start: str, cwd: Path
-) -> dict[int, list[int]]:
-    """The change requests each one is stacked on, by its number: those whose commit it
-    has, or whose branch it targets, given with it, '' for upstream's default one. Those
-    with no commit upstream lacks are left out."""
+@dataclass(frozen=True)
+class Branch:
+    """A change request as it may be merged: the branch it targets, '' for upstream's
+    default one, the changes it brings there, and those it has in all, not accepted yet
+    included."""
+
+    item: Item
+    target: str
+    brings: frozenset[str]
+    has: frozenset[str]
+
+
+def lacking(commit: str, starts: Sequence[str], cwd: Path) -> frozenset[str]:
+    """The commits it holds that none of upstream's branches given does."""
+    return frozenset(git.run(["rev-list", commit, "--not", *starts], cwd).split())
+
+
+def owners(branches: Sequence[Branch]) -> dict[str, int]:
+    """The change request each change belongs to, of those that have it: one that is
+    whole in the others, else the first opened, as the base may have moved since."""
+    found = {}
+    for change in frozenset().union(*(branch.has for branch in branches)):
+        having = [branch for branch in branches if change in branch.has]
+        found[change] = min(
+            branch.item.number
+            for branch in having
+            if not any(other.has < branch.has for other in having)
+        )
+    return found
+
+
+def bases(branches: Sequence[Branch], owner: dict[str, int]) -> dict[int, list[int]]:
+    """The change requests each one is stacked on, by its number: those whose changes it
+    brings, or whose branch it targets."""
     under = {}
-    for item, target in items:
-        held = set(git.run(["rev-list", item.commit, f"^{start}"], cwd).split())
-        if held:
-            under[item.number] = [
-                other.number
-                for other, _ in items
-                if other.number != item.number
-                and other.commit != item.commit
-                and (other.commit in held or (target and other.name == target))
-            ]
+    for one in branches:
+        on = {owner[change] for change in one.brings}
+        on |= {
+            b.item.number for b in branches if one.target and b.item.name == one.target
+        }
+        under[one.item.number] = sorted(on - {one.item.number})
     return under
 
 
@@ -791,6 +815,23 @@ def fetch_heads(refs: dict[int, str], cwd: Path) -> dict[int, str]:
     asked = [f"+{ref}:{PULLS}/{number}" for number, ref in refs.items()]
     git.fetch(asked[0], cwd, UPSTREAM, *asked[1:])
     return {number: git.resolve(f"{PULLS}/{number}", cwd) for number in refs}
+
+
+def fetch_targets(names: Collection[str], cwd: Path) -> list[str]:
+    """Those branches of upstream that change requests target, those it has, fetched."""
+    if not names:
+        return []
+    refs = [f"refs/heads/{name}" for name in sorted(names)]
+    listed = git.run(["ls-remote", UPSTREAM, *refs], cwd).split()
+    kept = {
+        ref: f"refs/remotes/{UPSTREAM}/{ref.removeprefix('refs/heads/')}"
+        for ref in refs
+        if ref in listed
+    }
+    if kept:
+        asked = [f"+{ref}:{to}" for ref, to in kept.items()]
+        git.fetch(asked[0], cwd, UPSTREAM, *asked[1:])
+    return [git.resolve(to, cwd) for to in kept.values()]
 
 
 def were_at(own: str, base: str, cwd: Path) -> list[str]:

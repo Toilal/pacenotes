@@ -10,7 +10,16 @@ from pathlib import Path
 from pacenotes import contribution, git, integration
 from pacenotes.contribution import ORIGIN, UPSTREAM, Contribution
 from pacenotes.host import OPEN, ChangeRequest, Host
-from pacenotes.integration import BUILT, STOPPED, Build, Fork, Item, Known, State
+from pacenotes.integration import (
+    BUILT,
+    STOPPED,
+    Branch,
+    Build,
+    Fork,
+    Item,
+    Known,
+    State,
+)
 
 FULL = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 ACCEPT = re.compile(rf"#?(\d+)@({FULL.pattern})")
@@ -73,24 +82,75 @@ def _requests(
 
 
 def _plan(
-    pulls: Requests, taken: dict[int, str], heads: dict[int, str], up: str, main: Path
-) -> tuple[list[Item], dict[int, list[int]], list[int]]:
-    """The change requests to merge, in order, `taken` at their commit, what each is
-    stacked on, and those left out for holding commits of one that is not taken, or not
-    as far. That last one is told by its number, negative."""
-    asked = [
-        (Item(pull.head, n, taken.get(n, heads[n])), pull.base)
+    host: Host,
+    mine: Requests,
+    others: Requests,
+    excluded: Requests,
+    taken: dict[int, str],
+    heads: dict[int, str],
+    starts: list[str],
+    main: Path,
+) -> tuple[list[Item], dict[int, list[int]], list[str]]:
+    """The change requests to merge, in order, each `taken` at its commit, what each is
+    stacked on, and what is said of those left out for what they bring: changes of one
+    that is, or of someone else's not accepted. `starts` is upstream's default branch,
+    then its others that change requests target."""
+
+    def lacking(commit: str) -> frozenset[str]:
+        return integration.lacking(commit, starts, main)
+
+    def merged(commit: str) -> bool:
+        return git.holds(starts[0], commit, main)
+
+    pulls = {
+        n: pull
+        for n, pull in {**mine, **others, **excluded}.items()
+        if not merged(heads[n])
+    }
+    going = {n for n in pulls if n in taken and not merged(taken[n])}
+    at = {n: lacking(taken.get(n, heads[n])) for n in pulls}
+    whole = {n: at[n] | lacking(heads[n]) for n in pulls}
+    change = git.changes(frozenset().union(*whole.values()), main)
+    branches = {
+        n: Branch(
+            Item(pull.head, n, taken.get(n, heads[n])),
+            pull.base,
+            frozenset(change[sha] for sha in at[n]),
+            frozenset(change[sha] for sha in whole[n]),
+        )
         for n, pull in pulls.items()
+    }
+    owner = integration.owners([*branches.values()])
+    under = integration.bases([*branches.values()], owner)
+    read = {c for n in others if n in taken and n in pulls for c in branches[n].brings}
+    waiting = {pulls[n].head for n in others if n in pulls and n not in taken}
+    unsafe = {
+        n
+        for n in mine
+        if n in pulls
+        and (
+            pulls[n].base in waiting
+            or any(owner[c] in others for c in branches[n].brings - read)
+        )
+    }
+    out = integration.with_stacked(unsafe, {n: under[n] for n in mine if n in pulls})
+    out |= integration.with_stacked(excluded, under)
+    said = [
+        f"{host.words.of(n)}: left out, it is stacked on one that is, or on commits "
+        f"not accepted"
+        for n in sorted(out & going)
     ]
-    ahead = {-n: Item("", -n, heads[n]) for n in taken if taken[n] != heads[n]}
-    asked += [(item, "") for item in ahead.values()]
-    under = integration.bases(asked, up, main)
-    out = integration.with_stacked(
-        {n for n in pulls if n not in taken} | {*ahead}, under
-    )
-    items = [item for item, _ in asked if item.number in under]
-    kept = [item for item in items if item.number not in out]
-    return integration.ordered(kept, under), under, sorted(out & {*taken})
+    kept = [n for n in pulls if n in going - out]
+    said += [
+        f"{host.words.of(n)}: goes in with commits {host.words.of(other)} has too, "
+        f"which is left out: they are taken as those of the first opened"
+        for n in kept
+        for other in sorted(pulls.keys() - {*kept})
+        if not branches[n].has <= branches[other].has
+        and any(owner[c] == n for c in branches[n].brings & branches[other].has)
+    ]
+    items = [branches[n].item for n in kept]
+    return integration.ordered(items, under), under, said
 
 
 def _taken(
@@ -264,12 +324,20 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     found = [tip for tip in (lease, here, own) if tip]
     said = [*_follow_default(fork, up, found, main), *said, *asked]
     taken |= {number: heads[number] for number in mine}
-    items, under, held = _plan(pulls, taken, heads, up, main)
-    said += [
-        f"{host.words.of(number)}: left out, it is stacked on one that is, or on "
-        f"commits not accepted"
-        for number in held
-    ]
+    names = {pull.head for pull in pulls.values()}
+    targets = {pull.base for pull in pulls.values() if pull.base} - names
+    starts = [up, *integration.fetch_targets(targets, main)]
+    items, under, told = _plan(
+        host,
+        {n: pulls[n] for n in mine},
+        {n: pulls[n] for n in others},
+        {n: pulls[n] for n in excluded},
+        taken,
+        heads,
+        starts,
+        main,
+    )
+    said += told
     if own and not git.holds(up, own, main):
         items.append(Item(mode.branch, 0, own))
         if own != fork.tips.get(mode.branch):
