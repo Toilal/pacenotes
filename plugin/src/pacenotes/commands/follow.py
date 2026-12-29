@@ -110,7 +110,10 @@ def _look(host: Host, mode: Contribution, since: str) -> Found:
         r for r in found.requests if following.is_newer(r.at, since)
     )
     found.maintainers_known = all(
-        remark.maintainer is not None for there in followed for remark in there.remarks
+        remark.maintainer is not None
+        for there in followed
+        for remarks in (there.remarks, *(thread.remarks for thread in there.threads))
+        for remark in remarks
     )
     return found
 

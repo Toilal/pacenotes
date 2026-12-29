@@ -805,11 +805,15 @@ def test_on_gitlab_those_the_user_wrote_on_are_followed(
     assert "MR !9 · merged" in run("follow", "--since", at(10))[1]
 
 
-def test_on_gitlab_who_maintains_may_not_be_told(project: Project, run: Run) -> None:
-    project.item("issues", 7, [note(21, 2, at(9))])
+@pytest.mark.parametrize("kind", ["issues", "merge_requests"])
+def test_on_gitlab_who_maintains_may_not_be_told(
+    project: Project, run: Run, kind: str
+) -> None:
+    settles = {"resolvable": True, "resolved": False}
+    project.item(kind, 7, [note(21, 2, at(9), **settles)])
     member = f"{project.base}/members/all/2"
     project.fake.on("GET", member, fails="403 Forbidden")
-    award = f"{project.base}/issues/7/notes/21/award_emoji"
+    award = f"{project.base}/{kind}/7/notes/21/award_emoji"
     project.fake.on("GET", award, returns=[])
 
     code, out, err = run("follow")
