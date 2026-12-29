@@ -91,6 +91,21 @@ def of_template(labels: list[str], host: Host, prioritized: bool) -> list[str]:
     return kept
 
 
+def writable(host: Host, wanted: list[str]) -> tuple[list[str], str]:
+    """Those of these labels that can be given to an issue, and why the others cannot:
+    in contribution mode, who labels and with what is upstream's to choose."""
+    if not host.fork:
+        return wanted, ""
+    if not host.may_label():
+        return [], "no label written, you may not label upstream's issues"
+    there = {label.name.lower() for label in host.labels()}
+    missing = [name for name in wanted if name.lower() not in there]
+    if not missing:
+        return wanted, ""
+    kept = [name for name in wanted if name not in missing]
+    return kept, f"labels not written, upstream has none of {', '.join(missing)}"
+
+
 def step(host: Host, apply: bool, brief: bool = False) -> int:
     """Shows every label and what it means, or with `brief` only those to change, and,
     with `apply`, creates or updates those that need it. Returns how many changes there

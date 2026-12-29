@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from pacenotes.acceptance import prepared
-from pacenotes.commands.labels import of_template
+from pacenotes.commands.labels import of_template, writable
 from pacenotes.host import WAITS_ON, Host, HostError, need
 from pacenotes.links import link_sections
 from pacenotes.schema import (
@@ -38,7 +39,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
         *([f"{SIZE_PREFIX}{args.size}"] if args.size else []),
         *(args.label or []),
     ]
-    unique = list(dict.fromkeys(wanted))
+    unique, why = writable(host, list(dict.fromkeys(wanted)))
+    if why:
+        sys.stderr.write(f"pacenotes: {why}\n")
     opened = host.open_issue(args.title, body, unique)
     number, url = opened.number, opened.url
     if args.json:

@@ -10,6 +10,7 @@ import re
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, timedelta
+from functools import cached_property
 from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -169,8 +170,18 @@ def issue_of(item: Mapping[str, Any], number: int = 0) -> Issue:
     )
 
 
-def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest:
-    """The change request gh gives, `number` when it was asked for by it."""
+def _from_another(item: Mapping[str, Any], fork: str) -> bool:
+    if not fork:
+        return bool(item.get("isCrossRepository"))
+    source = (item.get("headRepository") or {}).get("nameWithOwner")
+    return str(source or "").lower() != fork.lower()
+
+
+def change_request_of(
+    item: Mapping[str, Any], number: int = 0, fork: str = ""
+) -> ChangeRequest:
+    """The change request gh gives, `number` when it was asked for by it, `fork` the
+    repository the branches are pushed to when it is another."""
     url = str(item.get("url", ""))
     issues = f"{url.rsplit('/pull/', 1)[0]}/issues/"
     return ChangeRequest(
@@ -182,7 +193,7 @@ def change_request_of(item: Mapping[str, Any], number: int = 0) -> ChangeRequest
         base=str(item.get("baseRefName") or ""),
         head=str(item.get("headRefName") or ""),
         head_commit=str(item.get("headRefOid") or ""),
-        from_fork=bool(item.get("isCrossRepository")),
+        from_fork=_from_another(item, fork),
         body=str(item.get("body") or "").replace("\r\n", "\n"),
         closes=tuple(
             int(reference["number"])
@@ -316,7 +327,8 @@ class GitHubAddresses:
 
 class GitHub:
     """The host through `gh`, with the user's login: `repo`, OWNER/NAME, else the
-    repository gh finds from the current directory."""
+    repository gh finds from the current directory; `fork`, the one the branches are
+    pushed to when it is another."""
 
     name = "GitHub"
     comment_limit = 262_144
@@ -324,8 +336,22 @@ class GitHub:
     words = Words("pull request", "PR", "#")
     layout = GITHUB_LAYOUT
 
-    def __init__(self, repo: str | None) -> None:
+    def __init__(self, repo: str | None, fork: str = "") -> None:
         self.repo = repo
+        self.fork = fork
+
+    @cached_property
+    def _permissions(self) -> Mapping[str, Any]:
+        return dict(json.loads(gh.api("", self.repo)).get("permissions") or {})
+
+    def may_label(self) -> bool:
+        return bool(self._permissions.get("triage"))
+
+    def may_merge(self, number: int) -> bool:
+        return bool(self._permissions.get("push"))
+
+    def _fields(self, fields: str) -> str:
+        return f"{fields},headRepository" if self.fork else fields
 
     @staticmethod
     def logged_in(hostname: str) -> bool:
@@ -660,7 +686,7 @@ class GitHub:
             describing=frozenset(
                 name for name, key in MESSAGES.items() if item.get(key) == "PR_BODY"
             ),
-            deletes_merged=bool(item.get("delete_branch_on_merge")),
+            deletes_merged=not self.fork and bool(item.get("delete_branch_on_merge")),
         )
 
     def change_requests(
@@ -670,25 +696,27 @@ class GitHub:
         listed = ["pr", "list", "--head", branch, "--state", state]
         # Forks can fill the entire result before the repository's own branch.
         limit = 100
+        fields = self._fields(BRANCH_FIELDS)
         while True:
-            args = [*listed, "--limit", str(limit), "--json", BRANCH_FIELDS]
+            args = [*listed, "--limit", str(limit), "--json", fields]
             found = gh.run_json(args, self.repo)
             if len(found) < limit:
-                return [change_request_of(item) for item in found]
+                return [change_request_of(item, fork=self.fork) for item in found]
             limit *= 2
 
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         home = request.url.rsplit("/pull/", 1)[0]
+        root = home.rsplit("/", 2)[0]
         if not request.from_fork:
-            return home
+            return f"{root}/{self.fork}" if self.fork else home
         view = ["pr", "view", str(request.number), "--json", "headRepository"]
         source = gh.run_json(view, self.repo).get("headRepository") or {}
         path = source.get("nameWithOwner")
-        return f"{home.rsplit('/', 2)[0]}/{path}" if path else ""
+        return f"{root}/{path}" if path else ""
 
     def change_request(self, number: int) -> ChangeRequest:
-        view = ["pr", "view", str(number), "--json", PULL_FIELDS]
-        return change_request_of(gh.run_json(view, self.repo), number)
+        view = ["pr", "view", str(number), "--json", self._fields(PULL_FIELDS)]
+        return change_request_of(gh.run_json(view, self.repo), number, self.fork)
 
     def merged_into(
         self, base: str, since: str, *, split: str | None = None
@@ -703,13 +731,14 @@ class GitHub:
     def _merged(self, base: str, dates: str) -> list[ChangeRequest]:
         listed = ["pr", "list", "--base", base, "--state", "merged"]
         searched = ["--search", f"merged:{dates}", "--limit", str(MERGED_LIMIT)]
-        found = gh.run_json([*listed, *searched, "--json", MERGED_FIELDS], self.repo)
+        fields = self._fields(MERGED_FIELDS)
+        found = gh.run_json([*listed, *searched, "--json", fields], self.repo)
         if len(found) >= MERGED_LIMIT:
             raise HostError(
                 f"GitHub search reached the limit of {MERGED_LIMIT} merged PRs. "
                 "Results may be incomplete. Use --since REF to review a shorter range."
             )
-        return [change_request_of(item) for item in found]
+        return [change_request_of(item, fork=self.fork) for item in found]
 
     def state(self, number: int) -> str:
         view = ["pr", "view", str(number), "--json", "state"]
@@ -725,11 +754,37 @@ class GitHub:
     def open_change_request(
         self, base: str, head: str, title: str, body: str
     ) -> ChangeRequest:
+        if self.fork:
+            return self._open_from_fork(base, head, title, body)
         create = ["pr", "create", "--draft", "--base", base, "--head", head]
         with gh.body_file(body) as path:
             made = gh.run([*create, "--title", title, "--body-file", path], self.repo)
         url = made.strip().splitlines()[-1]
         number = int(url.rstrip("/").rsplit("/", 1)[-1])
+        return ChangeRequest(number, url, draft=True, base=base, head=head, body=body)
+
+    def _open_from_fork(
+        self, base: str, head: str, title: str, body: str
+    ) -> ChangeRequest:
+        """Opens it from the fork through the API: `gh pr create` takes no fork an
+        organization owns. Such a fork cannot let the maintainers push to the branch,
+        which any other does, as `gh pr create` has it."""
+        owner, name = self.fork.split("/", 1)
+        fields = ["title", title], ["head", f"{owner}:{head}"], ["base", base]
+        sent = [arg for key, value in fields for arg in ("-f", f"{key}={value}")]
+        if gh.repo_name(self.repo).split("/", 1)[0].lower() == owner.lower():
+            sent += ["-f", f"head_repo={name}"]
+        with gh.body_file(body) as path:
+            post = ["-X", "POST", *sent, "-F", f"body=@{path}", "-F", "draft=true"]
+            try:
+                shared = [*post, "-F", "maintainer_can_modify=true"]
+                made = gh.api("pulls", self.repo, *shared)
+            except gh.GhError as error:
+                if "fork collab" not in str(error).lower():
+                    raise
+                made = gh.api("pulls", self.repo, *post)
+        item = json.loads(made)
+        number, url = int(item["number"]), str(item["html_url"])
         return ChangeRequest(number, url, draft=True, base=base, head=head, body=body)
 
     def edit_change_request(
@@ -761,7 +816,10 @@ class GitHub:
         return text.replace("\r\n", "\n")
 
     def merged_to(self, request: ChangeRequest, address: str) -> bool:
-        return git.hosted_destination(address, request.url, f"/pull/{request.number}")
+        url = request.url
+        if self.fork:
+            url = f"{self.source_url(request)}/pull/{request.number}"
+        return git.hosted_destination(address, url, f"/pull/{request.number}")
 
     def merge(
         self,

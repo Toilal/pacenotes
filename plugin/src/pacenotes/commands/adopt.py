@@ -4,7 +4,7 @@ import argparse
 from collections.abc import Mapping
 from pathlib import Path
 
-from pacenotes.commands.labels import of_template
+from pacenotes.commands.labels import of_template, writable
 from pacenotes.host import Host, HostError
 from pacenotes.issues import Issue
 from pacenotes.schema import (
@@ -82,7 +82,10 @@ def step(
             and not (label in KIND_LABELS.values() and has_kind)
         ]
         # Labels first: an issue on a template is never adopted again.
-        host.label(number, add=add)
+        labelled, why = writable(host, add)
+        if why:
+            print(f"#{number}: {why}")
+        host.label(number, add=labelled)
         host.edit_body(number, new_body)
     return todo
 

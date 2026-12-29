@@ -293,8 +293,8 @@ def test_upstream_in_a_clone_tracking_only_the_feature(
         _real_git(bare_clone, "branch", "other", first)
         fetch = git.fetch
 
-        def raced(base: str, cwd: Path) -> None:
-            fetch(base, cwd)
+        def raced(base: str, cwd: Path, remote: str) -> None:
+            fetch(base, cwd, remote)
             fetch("other", cwd)
 
         monkeypatch.setattr(git, "fetch", raced)

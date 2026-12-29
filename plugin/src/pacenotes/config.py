@@ -8,7 +8,7 @@ import os
 import stat
 import sys
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -138,6 +138,8 @@ KEYS: tuple[Key, ...] = (
     Key("language", None, "a language pacenotes has words for", _language),
     Key("host", None, ", ".join(HOSTS), _one_of(*HOSTS), repo_values=("files",)),
     Key("base_branch", None, "a branch name", _name),
+    Key("contribution.enabled", True, "true, false", _one_of(True, False)),
+    Key("contribution.integration", "integration", "a branch name", _name),
     Key("next.limit", 5, "a number from 1", _number(1)),
     Key("autopilot.parallel", 3, "a number from 1", _number(1)),
     Key("ideate.ideas", 7, "a number from 1", _number(1)),
@@ -217,8 +219,24 @@ def files(root: Path | None) -> list[File]:
     ]
     personal = {file.path.resolve() for file in found}
     if root is not None and (root / REPO_FILE).resolve() not in personal:
-        found.append(File(root / REPO_FILE, str(REPO_FILE), of_repository=True))
+        file = _lent(root) or File(root / REPO_FILE, str(REPO_FILE))
+        found.append(replace(file, of_repository=True))
     return found
+
+
+def _lent(root: Path) -> File | None:
+    """The main checkout's file, for a worktree in contribution mode that has none: a
+    branch made from upstream does not hold the fork's."""
+    from pacenotes import contribution
+
+    if (root / REPO_FILE).exists() or (root / REPO_FILE).is_symlink():
+        return None
+    main = _main_checkout(root)
+    if main is None or _is_home(main) or not (main / REPO_FILE).is_file():
+        return None
+    if contribution.at(main) is None:
+        return None
+    return File(main / REPO_FILE, str(main / REPO_FILE))
 
 
 def _same_file(root: Path | None, home: Path) -> bool:
@@ -434,6 +452,13 @@ def of_repository(root: Path | None) -> Config:
     else its own. Each branch carries its own copy of the file, while the issues are
     one for the repository."""
     main = deciding_checkout(root)
+    return at(main if main is not None else root)
+
+
+def of_contribution(root: Path | None) -> Config:
+    """The configuration that tells what the checkout at `root` contributes to: its
+    main checkout's, whatever the branch checked out."""
+    main = _main_checkout(root)
     return at(main if main is not None else root)
 
 

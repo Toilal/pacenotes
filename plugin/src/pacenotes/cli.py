@@ -367,6 +367,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="a new name although branches are named for the issue, their work over",
     )
 
+    branch.add_argument(
+        "--kind", choices=TEMPLATE_KINDS, help="the kind, when no label tells it"
+    )
+
+    _add_command(
+        sub,
+        "base",
+        "The ref a new branch starts from, fetched: the default branch of origin, or "
+        "of upstream in contribution mode.",
+    )
+
     start = _add_command(
         sub,
         "start",

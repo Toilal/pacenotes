@@ -2,7 +2,7 @@
 name: implement
 description: "Build a refined issue in a worktree, or in the checkout when configured: its branch, the change with its tests, a draft pull request from the first commit. 'implement #12', 'code this ticket', 'start on #12'."
 argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes branch:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes branch:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes base)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes decisions:*)"]
 ---
 
 # Implement an issue
@@ -44,7 +44,8 @@ it; under `autonomy`, it is kept.
    `pacenotes set <N> --status doing`.
 2. **Worktree**, or this checkout when `pacenotes config implement.worktree` prints
    `false` (the end of this step): `git fetch --prune` (with no remote, nothing is fetched nor pulled,
-   and the local `DEFAULT` takes the place of `origin/DEFAULT`), then `pacenotes branch <N>`, the first issue's
+   and the local `DEFAULT` takes the place of `origin/DEFAULT`; `pacenotes base`
+   printing `upstream/DEFAULT`, that takes its place, on every line below), then `pacenotes branch <N>`, the first issue's
    number for several. When it says the work goes on the branch of the issue's open pull
    request, continue there: in its worktree <!-- assistant:claude -->under `.claude/worktrees/` (`git worktree
    list`; `EnterWorktree` with its path), else `EnterWorktree` under its name, `git
@@ -57,7 +58,9 @@ it; under `autonomy`, it is kept.
    repository's <!-- assistant:codex -->`AGENTS.md`, <!-- /assistant:codex -->`CLAUDE.md` or `CONTRIBUTING.md` writes as a rule, else `pacenotes
    branch <N> --desc WORDS`, `WORDS` a few in the repository's language (`pacenotes
    branch <N> OTHER` for several issues on one branch); <!-- assistant:claude -->`EnterWorktree` under that name,
-   then `git branch -m NAME`: Claude Code puts `worktree-` before it<!-- /assistant:claude --><!-- assistant:codex -->`git worktree add --no-track -b NAME .claude/worktrees/NAME origin/DEFAULT`, `DEFAULT` the default branch<!-- /assistant:codex -->; refused, as the
+   then `git branch -m NAME`: Claude Code puts `worktree-` before it, and starts it
+   from origin: when `pacenotes base` printed `upstream/DEFAULT`, `git reset --hard
+   upstream/DEFAULT` there, before anything else<!-- /assistant:claude --><!-- assistant:codex -->`git worktree add --no-track -b NAME .claude/worktrees/NAME origin/DEFAULT`, `DEFAULT` the default branch<!-- /assistant:codex -->; refused, as the
    name is taken: stop and say so. Started in a worktree made for the issue, still
    empty, as a run of several issues at once starts each one: no `git fetch`, done before
    it started while other runs may be fetching, and the branch goes there,

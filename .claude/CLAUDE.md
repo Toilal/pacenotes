@@ -148,6 +148,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       `host` key says so, else the name of the checkout's remote, else the `host` key,
       else the CLI logged in to that host; a command that writes refuses a `--repo`
       that is not the checkout's only remote (`refuse_other`).
+    - `contribution.py` — contribution mode: whether the checkout is a fork's, its
+      `upstream` remote the project it proposes changes to; the guard that keeps the
+      integration branch out of a pull request.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes
       the branch, `merge` cleans up.
     - `inputs.py` — the files a command is given to read: only inside the checkout

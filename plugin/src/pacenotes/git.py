@@ -77,12 +77,19 @@ def run(
     return done.stdout
 
 
-def fetch(base: str, cwd: Path) -> None:
-    """Fetches `base` from origin, again when another fetch of the repository, from
+def _base_remote(cwd: Path) -> str:
+    # contribution imports git.
+    from pacenotes import contribution
+
+    return contribution.base_remote(cwd)
+
+
+def fetch(base: str, cwd: Path, remote: str = "origin") -> None:
+    """Fetches `base` from the remote, again when another fetch of the repository, from
     one of its worktrees, was moving the same refs."""
     for wait in (*FETCH_WAIT, None):
         try:
-            run(["fetch", "--quiet", "origin", base], cwd)
+            run(["fetch", "--quiet", remote, base], cwd)
             return
         except GitError as error:
             if wait is None or not REF_RACE.search(str(error)):
@@ -686,11 +693,18 @@ def has_remote(cwd: Path) -> bool:
 def upstream(base: str, cwd: Path) -> str:
     """Pin the fetched commit even in a single-branch clone, where fetching by
     name can leave origin/<base> missing or stale. Use the local base offline."""
+    ref = fetched_base(base, cwd)
+    return resolve(f"refs/remotes/{ref}", cwd) if ref != base else base
+
+
+def fetched_base(base: str, cwd: Path) -> str:
+    """The base's ref, up to date: `origin/BASE`, `upstream/BASE` in contribution
+    mode, or the local branch with no remote."""
     if not has_remote(cwd):
         return base
-    remote = f"refs/remotes/origin/{base}"
-    fetch(f"+refs/heads/{base}:{remote}", cwd)
-    return resolve(remote, cwd)
+    remote = _base_remote(cwd)
+    fetch(f"+refs/heads/{base}:refs/remotes/{remote}/{base}", cwd, remote)
+    return f"{remote}/{base}"
 
 
 def push(branch: str, cwd: Path) -> None:
@@ -865,11 +879,11 @@ def merge_base(base: str, cwd: Path) -> str:
 
 def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
     """The subjects of the commits made here since `start`, all of them for '', the
-    oldest first: neither the merges nor what `base` has on origin, or here with no
-    origin. `FETCH_HEAD` is there even in a clone that tracks no other branch than its
+    oldest first: neither the merges nor what `base` has on its remote, or here with no
+    remote. `FETCH_HEAD` is there even in a clone that tracks no other branch than its
     own."""
     if has_remote(cwd):
-        fetch(base, cwd)
+        fetch(base, cwd, _base_remote(cwd))
         base = "FETCH_HEAD"
     log = ["log", "--no-show-signature", "--no-merges", "--reverse", "--format=%s"]
     since = [f"^{start}"] if start else []
@@ -877,10 +891,12 @@ def own_subjects(start: str, base: str, cwd: Path) -> list[str]:
 
 
 def fetch_tags(cwd: Path) -> None:
-    """Fetches origin's tags, again when another fetch was moving the same refs."""
+    """Fetches the tags of the remote that has the base, again when another fetch was
+    moving the same refs."""
+    remote = _base_remote(cwd)
     for wait in (*FETCH_WAIT, None):
         try:
-            run(["fetch", "--quiet", "--tags", "origin"], cwd)
+            run(["fetch", "--quiet", "--tags", remote], cwd)
             return
         except GitError as error:
             if wait is None or not REF_RACE.search(str(error)):

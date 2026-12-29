@@ -45,7 +45,9 @@ class IncompleteRead(HostError):
 @dataclass(frozen=True)
 class ChangeRequest:
     """A change request, a pull request on GitHub, as pacenotes reads it: its state
-    one of OPEN, CLOSED and MERGED, `closes` the issues of the repository it closes."""
+    one of OPEN, CLOSED and MERGED, `closes` the issues of the repository it closes,
+    `from_fork` whether its branch is of another repository than the one the user's
+    branches are pushed to."""
 
     number: int
     url: str
@@ -199,6 +201,18 @@ class Host(Protocol):
     lacks: frozenset[str]
     words: Words
     layout: Layout
+    fork: str
+    """The repository the branches are pushed to when it is not this one, by its path:
+    contribution mode. '' otherwise."""
+
+    def may_label(self) -> bool:
+        """Whether the user may label the issues; asked in contribution mode only."""
+        ...
+
+    def may_merge(self, number: int) -> bool:
+        """Whether the user may merge the change request; asked in contribution mode
+        only."""
+        ...
 
     def issue(self, number: int, *, comments: bool = False) -> Issue: ...
 
@@ -311,7 +325,8 @@ class Host(Protocol):
         self, branch: str, *, closed: bool = False
     ) -> list[ChangeRequest]:
         """The change requests from the branch, the open ones, with `closed` the
-        others too; a fork's branch of that name included, told apart."""
+        others too; one of that name of another repository than the branches are
+        pushed to included, told apart by `from_fork`."""
         ...
 
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:

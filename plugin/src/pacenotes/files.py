@@ -175,6 +175,13 @@ class Files:
     lacks = frozenset({DISCUSSIONS, CHECKS, ORGANIZATIONS})
     words = Words("change request", "change request", "#")
     layout = FILES_LAYOUT
+    fork = ""
+
+    def may_label(self) -> bool:
+        return True
+
+    def may_merge(self, number: int) -> bool:
+        return True
 
     def __init__(self, folder: Path, checkout: Path | None = None) -> None:
         self.folder = folder

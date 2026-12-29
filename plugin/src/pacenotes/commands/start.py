@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import git
+from pacenotes import contribution, git
 from pacenotes.config import REPO_FILE
 from pacenotes.host import Host
 
@@ -20,8 +20,10 @@ def _exists(ref: str, cwd: Path) -> bool:
 
 
 def _free(here: Path, on: str, default: str) -> None:
-    """Refuses a checkout that holds something else than the default branch."""
-    if on != default:
+    """Refuses a checkout that holds something else than the default branch, or, in
+    contribution mode, the integration branch, where the fork is used from."""
+    mode = contribution.at(here)
+    if on != default and not (mode and on == mode.integration):
         raise git.GitError(f"{here} is on {on}, not on {default}: left as it is")
     if git.holds_changes(here):
         raise git.GitError(f"{here} has changes pending: left as it is")

@@ -242,6 +242,33 @@
       "default": null,
       "description": "With `host: files`, the branch change requests are opened against and merged into when the remote names no default branch, as with no remote at all. `pacenotes setup --files` writes the branch checked out then; unset, the branch of the main checkout."
     },
+    "contribution": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "A fork's checkout, whose `upstream` remote is the project it proposes changes to.",
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": true,
+          "description": "Whether an `upstream` remote, another repository than `origin`, puts the checkout in contribution mode: issues and pull requests on upstream, branches pushed to origin."
+        },
+        "integration": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "default": "integration",
+          "description": "The fork's branch that gathers every open pull request, never proposed itself."
+        }
+      },
+      "additionalProperties": false
+    },
     "next": {
       "type": [
         "object",

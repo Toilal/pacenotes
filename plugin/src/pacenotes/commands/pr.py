@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import description, git, inputs
+from pacenotes import contribution, description, git, inputs
 from pacenotes.description import with_closes
 from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -151,6 +151,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
     found = _own_requests(host, branch)
     number = args.number
     base = found[0].base if found else default
+    mode = contribution.at(root) if host.fork else None
+    if mode:
+        contribution.refuse_integration(mode, branch, base, root)
     pull = found[0] if found else None
     issue = None
     bodies = [pull.body if pull else "", *([] if given is None else [given])]

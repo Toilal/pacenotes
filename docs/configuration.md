@@ -58,6 +58,8 @@ review:
 | `language` | a language pacenotes has words for | the one of the repository's templates, else `en` |
 | `host` | `github`, `gitlab`, `files` | the one the remote's name says |
 | `base_branch` | a branch name | the remote's default branch, else the main checkout's branch |
+| `contribution.enabled` | `true`, `false` | `true` |
+| `contribution.integration` | a branch name | `integration` |
 | `next.limit` | a number | 5 |
 | `autopilot.parallel` | a number | 3 |
 | `ideate.ideas` | a number | 7 |
@@ -144,6 +146,13 @@ review:
   and merged into when the remote names no default branch, as with no remote at all;
   `setup --files` writes the branch checked out then, and the remote's default branch
   wins over it.
+- `contribution.enabled` is whether an `upstream` remote puts the checkout in
+  [contribution mode](cli.md#contributing-to-another-project), and
+  `contribution.integration` the fork's branch that gathers every open pull request,
+  which `pr` never proposes. Both are read from the main checkout, whatever the branch
+  of the worktree. In that mode, a worktree without a `.pacenotes/config.yaml` of its
+  own takes the main checkout's whole: a branch made from upstream does not hold the
+  fork's.
 - `decisions` is whether the repository keeps the [decisions](cli.md#decisions) taken on
   its issues in `.pacenotes/decisions/`. With `false`, for a team that keeps them
   elsewhere or wants none, the skills neither read nor add any, a pass's reviewer is

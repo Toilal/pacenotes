@@ -92,10 +92,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
             "its work goes on there\n"
         )
         return 0
-    if issue.kind not in PREFIXES:
+    kind = args.kind or issue.kind
+    if kind not in PREFIXES:
         sys.stderr.write(
             f"pacenotes: #{first} has no kind label: "
-            f"pacenotes set {first} --kind feature|bug|tech\n"
+            f"pacenotes set {first} --kind feature|bug|tech, or --kind here\n"
         )
         return 1
     unsettled = _unsettled(first)
@@ -108,7 +109,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         )
         return 1
     text = issue.title if args.desc is None else args.desc
-    found = name(PREFIXES[issue.kind], first, len(args.numbers) > 1, words(text))
+    found = name(PREFIXES[kind], first, len(args.numbers) > 1, words(text))
     if found in unsettled or f"worktree-{found}" in unsettled:
         sys.stderr.write(f"pacenotes: a branch is named {found} already: other words\n")
         return 1
