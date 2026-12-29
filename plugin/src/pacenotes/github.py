@@ -729,13 +729,20 @@ class GitHub:
     def change_requests(
         self, branch: str, *, closed: bool = False
     ) -> list[ChangeRequest]:
-        state = "all" if closed else "open"
-        listed = ["pr", "list", "--head", branch, "--state", state]
         # Forks can fill the entire result before the repository's own branch.
+        return self._listed("--head", branch, "--state", "all" if closed else "open")
+
+    def my_change_requests(self) -> list[ChangeRequest]:
+        return self._listed("--author", "@me", "--state", "open")
+
+    def head_ref(self, number: int) -> str:
+        return f"refs/pull/{number}/head"
+
+    def _listed(self, *asked: str) -> list[ChangeRequest]:
         limit = 100
         fields = self._fields(BRANCH_FIELDS)
         while True:
-            args = [*listed, "--limit", str(limit), "--json", fields]
+            args = ["pr", "list", *asked, "--limit", str(limit), "--json", fields]
             found = gh.run_json(args, self.repo)
             if len(found) < limit:
                 return [self._request_of(item) for item in found]

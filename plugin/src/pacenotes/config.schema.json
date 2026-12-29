@@ -264,7 +264,40 @@
           ],
           "minLength": 1,
           "default": "integration",
-          "description": "The fork's branch that gathers every open pull request, never proposed itself."
+          "description": "The fork's branch that gathers every open pull request, never proposed itself: `pacenotes integrate` rebuilds it."
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "default": "fork",
+          "description": "The fork's branch that keeps its own commits, its `.pacenotes/config.yaml` included, merged last into the integration branch when it exists. Renamed, a personal file or the main checkout's says so: it is read before the branch is."
+        },
+        "include": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "default": [],
+          "description": "The numbers of other contributors' pull requests that go in the integration branch too, each at the commit accepted with `pacenotes integrate --accept`."
+        },
+        "exclude": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "default": [],
+          "description": "The numbers of the pull requests that stay out of the integration branch."
         }
       },
       "additionalProperties": false

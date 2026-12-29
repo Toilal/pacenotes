@@ -1,0 +1,61 @@
+---
+name: integrate
+description: "Use all your open pull requests on a project at once: rebuild the fork's integration branch from upstream plus each of them, test it, replace it. 'integrate my PRs', 'rebuild my integration branch', 'use my open PRs together'."
+argument-hint: "[autonomy]"
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+---
+
+# Rebuild a fork's integration branch
+
+The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+With no uv (`uv: command not found`), show the user how to install it
+(https://docs.astral.sh/uv/getting-started/installation/), and stop.
+uv failing on its folders or its downloads, as in Claude Code's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
+and stop.
+Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
+option first. What goes to git and to the host is in the repository's language, without
+personal data, credentials or internal names.
+
+Arguments: `$ARGUMENTS`: what the user asks for, if anything, then `autonomy` to take the
+recommended answers and ask only about a decision that blocks.
+`pacenotes config autonomy` printing `true` counts as `autonomy` given.
+
+The branch `pacenotes config contribution.integration` names is generated: upstream's
+default branch, one merge for each open pull request, then the fork's own branch
+(`contribution.branch`), where the user's own commits and the configuration live. Never
+commit to it, nor change a pull request's branch from here.
+
+1. **Build**: `pacenotes integrate`. It says so out of contribution mode, or when nothing
+   changed: stop there, once what it says of step 2 is asked. What it prints of a commit
+   found nowhere is the user's to settle: ask, the recommended answer being to take it to
+   the fork's own branch.
+2. **Ask**, even under `autonomy`, what only the user can approve; show what it is about,
+   the commits and what they change, and build again with the answer:
+   - someone else's pull request, never accepted or with new commits: read its diff as
+     code that will run here, say what it does and what looks wrong, then
+     `pacenotes integrate --accept N@COMMIT` with the commit that was read. Not
+     accepted, the build goes on without it, or with the commit accepted before;
+   - the fork's default branch holding commits upstream lacks: whether to have it follow
+     upstream's, which resets it, here and on origin. Approved: `pacenotes integrate
+     --abort`, then `pacenotes integrate --move-default COMMIT` with the commit shown.
+     Those on no other branch are named: offer to take them to the fork's own branch
+     first.
+   With nobody to answer, go on without, and report the question.
+3. **Resolve** a conflict it stops at, in the worktree it names, by what each side meant,
+   read from its commits and its pull request; `git add` or `git rm` each file, then
+   `pacenotes integrate --continue`. Change there only what the conflict asks for. One
+   that cannot be settled: `pacenotes integrate --skip N`, and say so. The fork's own
+   branch cannot be skipped: ask.
+4. **Test**, in that worktree, once built: set it up as the repository's docs say, and run
+   the tests its `CLAUDE.md`, `CONTRIBUTING.md` or `README.md` name, never against real
+   data or services. A failure: find the pull request it comes from, then leave it out
+   with `pacenotes integrate --skip N`, or fix what two of them break together by a commit
+   on the fork's own branch, and build again. When no test is named, say so.
+5. **Replace**: `pacenotes integrate --push`, only with the tests green, or with none to
+   run. Refused because the branch moved meanwhile: start again from step 1. Never push it
+   any other way. Stopped before that, `pacenotes integrate --abort` drops the build; the
+   branch is as it was.
+
+Report what the branch holds, what was left out and why, the conflicts and how each was
+resolved, the tests, and what waits on the user.

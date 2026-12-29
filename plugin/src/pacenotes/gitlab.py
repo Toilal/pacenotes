@@ -754,6 +754,13 @@ class GitLab:
         found = self._pages("merge_requests", source_branch=branch, state=state)
         return [change_request_of(item, own=self._source) for item in found]
 
+    def my_change_requests(self) -> list[ChangeRequest]:
+        found = self._pages("merge_requests", scope="created_by_me", state="opened")
+        return [change_request_of(item, own=self._source) for item in found]
+
+    def head_ref(self, number: int) -> str:
+        return f"refs/merge-requests/{number}/head"
+
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         source = self
         if request.from_fork:

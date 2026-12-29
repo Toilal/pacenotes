@@ -383,6 +383,43 @@ def build_parser() -> argparse.ArgumentParser:
         "of upstream in contribution mode.",
     )
 
+    integrate = _add_command(
+        sub,
+        "integrate",
+        "In contribution mode, rebuild the fork's integration branch, in a worktree "
+        "of its own: upstream's default branch, the open pull requests, the fork's "
+        "own branch; --push replaces it.",
+    )
+    step = integrate.add_mutually_exclusive_group()
+    step.add_argument(
+        "--accept",
+        action="append",
+        metavar="N@COMMIT",
+        help="build with someone else's pull request N at that commit, read before "
+        "(repeatable)",
+    )
+    step.add_argument(
+        "--continue",
+        dest="resume",
+        action="store_true",
+        help="go on once the conflict is resolved and staged",
+    )
+    step.add_argument(
+        "--skip", type=int, metavar="N", help="leave pull request N out of the build"
+    )
+    step.add_argument("--abort", action="store_true", help="drop the build")
+    step.add_argument(
+        "--push",
+        action="store_true",
+        help="replace the integration branch by what was built, on origin and here",
+    )
+    step.add_argument(
+        "--move-default",
+        metavar="COMMIT",
+        help="reset the fork's default branch, now at that commit, to upstream's; the "
+        "integration branch is created from it when there is none",
+    )
+
     start = _add_command(
         sub,
         "start",
@@ -653,7 +690,8 @@ def _writes(args: argparse.Namespace) -> bool:
     """Whether the command, with these arguments, writes to the host or the checkout:
     `new` aside, it meets the permission rules."""
     return (
-        args.command in ("set", "check", "seal", "start", "pr", "merge", "link")
+        args.command
+        in ("set", "check", "seal", "start", "pr", "merge", "link", "integrate")
         or (args.command == "section" and bool(args.fill))
         or (args.command == "ac" and bool(args.ids or args.format))
         or (args.command == "review" and args.action is not None)

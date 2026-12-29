@@ -357,6 +357,54 @@ A checkout with a remote named `upstream`, another repository of the same host t
   there.
 - `setup` needs nothing here: it says what the mode does, and writes nothing whatever
   its options.
+- `integrate` rebuilds the integration branch, below; `pr` says when a push left it
+  behind.
+
+### The integration branch
+
+```
+pacenotes integrate [--accept N@COMMIT ...]
+pacenotes integrate --continue | --skip N | --abort
+pacenotes integrate --push
+pacenotes integrate --move-default COMMIT
+```
+
+Rebuilds the branch `contribution.integration` names (`integration`), to use every open
+pull request at once: upstream's default branch, then one merge commit for each pull
+request, `Merge BRANCH (#N) into integration`, lowest number first, a stacked one after
+the one it is based on, then the fork's own branch (`contribution.branch`, `fork`) when
+it exists. The branch is generated: never commit to it, the fork's own commits go on its
+own branch. The pull requests are yours, drafts included, plus those of
+`contribution.include`, less those of `contribution.exclude`; one merged or closed leaves
+at the next build. Out of contribution mode, the command says so and changes nothing.
+
+- **Someone else's pull request** goes in only at a commit you accepted, given by its
+  full sha: `--accept N@COMMIT`. That commit is read back from its merge at the next
+  builds. New commits, or one never accepted, are shown with the command to read them;
+  meanwhile the accepted one stays in, or the pull request out.
+- **The build** happens in a worktree under `.pacenotes/integrate/` of the main checkout,
+  which `info/exclude` keeps out of git, with none of the repository's hooks. No branch
+  checked out is touched. On a conflict, the command stops, prints the files and exits
+  with 1: resolve them there, `git add` or `git rm` them, then `--continue`. `--skip N`
+  leaves that pull request out, `--abort` drops the build.
+- **A conflict resolved once** is not asked again: git replays its resolution
+  (`git rerere`), and what it cannot replay, a file deleted on one side or an edit beside
+  the conflict, is taken again from the earlier merge. All of it is learnt from the merges
+  of the branch as it is, so a new clone knows it too.
+- **`--push`** replaces the branch by what was built, on `origin` then here, once you
+  tested it in that worktree. It is refused, the branch unchanged, when someone pushed to
+  it since the build started. A checkout of the branch with changes pending is not moved,
+  and the command says so.
+- **Nothing is lost**: a commit of the branch found neither upstream, nor in a pull
+  request, nor on the fork's own branch, by its sha or by the same change, stops the
+  rebuild and is named. So does a merge made by hand that changes more than what it
+  merges.
+- **Nothing changed** since the last build: nothing is built nor pushed. A pull request
+  left out by `--skip` counts as unchanged until something else is.
+- **The fork's default branch** is fast-forwarded to upstream's, here and on `origin`. One
+  that holds commits upstream lacks is left as it is, and said. `--move-default COMMIT`,
+  with the commit it is at, creates the integration branch from it when there is none,
+  then resets it to upstream's.
 
 Without an `upstream` remote, none of this applies.
 
@@ -1185,7 +1233,7 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `refine` | `show`, `adopt`, `section`, `ac`, `seal`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
 | `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge` |
-| `deliver` | `show`, `pr`, `config` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge` |
+| `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `integrate` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |

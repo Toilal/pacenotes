@@ -344,6 +344,15 @@ class Host(Protocol):
         pushed to included, told apart by `from_fork`."""
         ...
 
+    def my_change_requests(self) -> list[ChangeRequest]:
+        """The user's own open change requests, drafts included."""
+        ...
+
+    def head_ref(self, number: int) -> str:
+        """The ref the repository keeps the change request's last commit under,
+        whatever repository its branch is in."""
+        ...
+
     def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
         """The repository of the source branch, empty when unknown."""
         ...

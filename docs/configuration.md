@@ -60,6 +60,9 @@ review:
 | `base_branch` | a branch name | the remote's default branch, else the main checkout's branch |
 | `contribution.enabled` | `true`, `false` | `true` |
 | `contribution.integration` | a branch name | `integration` |
+| `contribution.branch` | a branch name | `fork` |
+| `contribution.include` | a list of numbers | `[]` |
+| `contribution.exclude` | a list of numbers | `[]` |
 | `next.limit` | a number | 5 |
 | `autopilot.parallel` | a number | 3 |
 | `ideate.ideas` | a number | 7 |
@@ -149,10 +152,17 @@ review:
 - `contribution.enabled` is whether an `upstream` remote puts the checkout in
   [contribution mode](cli.md#contributing-to-another-project), and
   `contribution.integration` the fork's branch that gathers every open pull request,
-  which `pr` never proposes. A branch made from upstream does not hold the fork's
-  `.pacenotes/config.yaml`: in that mode, a checkout without one takes the main
-  checkout's, else the one last committed on a branch of the fork, here or on `origin`.
-  These two keys are the fork's even where upstream has a file of its own.
+  which `pr` never proposes and [`integrate`](cli.md#the-integration-branch) rebuilds.
+  `contribution.branch` is the fork's branch that keeps its own commits, merged last into
+  it, `contribution.include` the numbers of other contributors' pull requests that go in
+  too, `contribution.exclude` those of the pull requests that do not.
+  A branch made from upstream does not hold the fork's `.pacenotes/config.yaml`: in that
+  mode, a checkout without one takes the main checkout's, else the one committed on
+  `contribution.branch`, else on the integration branch, else on the fork's default
+  branch, each here then on `origin`, and never from another branch, which may be someone
+  else's work. A name other than the default for one of the first two is read from the
+  personal files or the main checkout's, the only ones read before the branches are.
+  These keys are the fork's even where upstream has a file of its own.
 - `decisions` is whether the repository keeps the [decisions](cli.md#decisions) taken on
   its issues in `.pacenotes/decisions/`. With `false`, for a team that keeps them
   elsewhere or wants none, the skills neither read nor add any, a pass's reviewer is

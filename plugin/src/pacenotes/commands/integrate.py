@@ -1,0 +1,342 @@
+"""The fork's integration branch, rebuilt and then replaced: see `integration`."""
+
+from __future__ import annotations
+
+import argparse
+import re
+from pathlib import Path
+
+from pacenotes import contribution, git, integration
+from pacenotes.contribution import ORIGIN, UPSTREAM, Contribution
+from pacenotes.host import OPEN, ChangeRequest, Host
+from pacenotes.integration import BUILT, STOPPED, Build, Fork, Item, Known, State
+
+FULL = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+ACCEPT = re.compile(rf"#?(\d+)@({FULL.pattern})")
+SHOWN = 10
+
+
+def _accepted(given: list[str]) -> dict[int, str]:
+    found = {}
+    for one in given:
+        told = ACCEPT.fullmatch(one)
+        if not told:
+            raise git.GitError(
+                f"--accept {one}: N@COMMIT, the commit by its full sha, as shown"
+            )
+        found[int(told[1])] = told[2]
+    return found
+
+
+def _check_names(mode: Contribution, defaults: set[str], cwd: Path) -> None:
+    into, own = mode.integration, mode.branch
+    for name in (into, own):
+        if name.startswith("-"):
+            raise git.GitError(f"{name} is no branch name")
+        git.run(["check-ref-format", "--branch", name], cwd)
+    if into in {*defaults, own}:
+        raise git.GitError(
+            f"contribution.integration: {into} is a default branch or the fork's own "
+            f"one, which a rebuild would overwrite; name another"
+        )
+
+
+def _requests(
+    host: Host, mode: Contribution
+) -> tuple[dict[int, ChangeRequest], dict[int, ChangeRequest], list[str]]:
+    """The user's own open change requests, those of others to include, and what is said
+    of those left out."""
+    mine = {pull.number: pull for pull in host.my_change_requests()}
+    others: dict[int, ChangeRequest] = {}
+    said = []
+    for number in dict.fromkeys(mode.include):
+        if number in mine or number in mode.exclude:
+            continue
+        pull = host.change_request(number)
+        if pull.state == OPEN:
+            others[number] = pull
+        else:
+            said.append(f"{host.words.of(number)}: {pull.state}, left out")
+    kept = {n: pull for n, pull in mine.items() if n not in mode.exclude}
+    return kept, others, said
+
+
+def _taken(
+    host: Host,
+    others: dict[int, ChangeRequest],
+    heads: dict[int, str],
+    before: dict[int, str],
+    given: dict[int, str],
+    cwd: Path,
+) -> tuple[dict[int, str], list[str]]:
+    """The commit each change request of someone else goes in at, and what is left to
+    accept."""
+    taken, said = {}, []
+    for number, pull in others.items():
+        name, head = host.words.of(number), heads[number]
+        chosen = given.get(number, "")
+        if chosen and not (git.known(chosen, cwd) and git.holds(head, chosen, cwd)):
+            raise git.GitError(
+                f"--accept {number}@{chosen}: no commit of {name}, now at {head}"
+            )
+        kept = before.get(number, "")
+        chosen = chosen or (kept if kept and git.known(kept, cwd) else "")
+        if chosen:
+            taken[number] = chosen
+        if chosen == head:
+            continue
+        what = (
+            f"new commits since the one accepted, {chosen[:12]}, which is kept: "
+            f"`git log -p {chosen}..{head}`"
+            if chosen
+            else "someone else's, never accepted, left out: `git log -p "
+            f"{UPSTREAM}/{pull.base}..{head}`"
+        )
+        said.append(
+            f"{name} ({pull.url}): {what}; once read, "
+            f"`pacenotes integrate --accept {number}@{head}`"
+        )
+    return taken, said
+
+
+def _follow_default(fork: Fork, up: str, others: list[str], cwd: Path) -> list[str]:
+    """Fast-forwards the fork's default branch to upstream's, on origin and here; what
+    was done, or why it was not."""
+    name = fork.default
+    if not name:
+        return [f"{ORIGIN} names no default branch: none follows {UPSTREAM}'s"]
+    on_origin, here = fork.tips[name], git.tip(f"refs/heads/{name}", cwd)
+    said = []
+    if not git.holds(up, on_origin, cwd):
+        count = len(git.commits(up, on_origin, cwd))
+        said.append(
+            f"{name}: holds {count} commit(s) {UPSTREAM} lacks, left as it is. To have "
+            f"it follow {UPSTREAM}'s, once approved: `pacenotes integrate "
+            f"--move-default {on_origin}`"
+        )
+        alone = integration.beyond(on_origin, [up, *others], cwd)
+        if alone:
+            said.append(f"  {len(alone)} of them on no other branch of the fork:")
+            said += [f"    {line}" for line in alone[:SHOWN]]
+            said += ["    …"] * (len(alone) > SHOWN)
+    elif on_origin != up:
+        try:
+            integration.push_over(name, up, on_origin, cwd)
+            said.append(f"{name}: fast-forwarded to {UPSTREAM}'s on {ORIGIN}")
+        except git.GitError as error:
+            said.append(f"{name}: not fast-forwarded on {ORIGIN}: {error}")
+    if here in ("", up):
+        return said
+    if git.holds(up, here, cwd):
+        why = integration.move(name, up, cwd)
+        said.append(
+            f"{name}: not moved here, {why}"
+            if why
+            else f"{name}: fast-forwarded to {UPSTREAM}'s here"
+        )
+    elif here != on_origin:
+        said.append(f"{name}: holds commits {UPSTREAM} lacks here, left as it is")
+    return said
+
+
+def _stopped(build: Build, sign: str) -> str:
+    state = build.under_way()
+    if state.status != STOPPED:
+        return "a build was cut short: `pacenotes integrate --abort` drops it"
+    item = state.current
+    name = f"{item.name} ({sign}{item.number})" if item.number else item.name
+    lines = [f"stopped at {name}, {state.done} of {len(state.items)} merged"]
+    if state.reason:
+        lines.append(f"git refuses to merge it: {state.reason}")
+    else:
+        lines.append(f"to resolve in {build.tree}, then `git add` or `git rm`:")
+        lines += [f"  {path}" for path in state.files]
+    lines.append("then `pacenotes integrate --continue`")
+    if item.number:
+        lines.append(f"or, to leave it out, `pacenotes integrate --skip {item.number}`")
+    lines.append("or, to drop the build, `pacenotes integrate --abort`")
+    return "\n".join(lines)
+
+
+def _report(build: Build, mode: Contribution, sign: str) -> int:
+    """Where the build stands: 1 when it waits on a conflict."""
+    state = build.under_way()
+    if state.status != BUILT:
+        print(_stopped(build, sign))
+        return 1
+    print(f"built, {state.at[:12]}: {UPSTREAM} at {state.base[:12]}, then")
+    for item in state.merged:
+        name = f"{sign}{item.number} {item.name}" if item.number else item.name
+        print(f"  {name} at {item.commit[:12]}")
+    for number in sorted(state.skipped):
+        print(f"  {sign}{number} left out by --skip")
+    print(
+        f"{mode.integration} is as it was: test the build in {build.tree}, then "
+        f"`pacenotes integrate --push`"
+    )
+    return 0
+
+
+def _unchanged(tip: str, state: State, into: str, cwd: Path) -> bool:
+    if not tip:
+        return False
+    built = integration.chain(tip, state.base, into, cwd)
+    left = [
+        item
+        for item in state.items
+        if not item.number or built.left_out.get(item.number) != item.commit
+    ]
+    return built.whole and (built.base, built.items) == (state.base, left)
+
+
+def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path) -> int:
+    sign, into = host.words.sign, mode.integration
+    build = Build(main, into, mode.branch, sign)
+    ready = build.state
+    if ready and ready.status != BUILT:
+        raise git.GitError(f"a build is under way\n{_stopped(build, sign)}")
+    given = _accepted(args.accept or [])
+    default = host.settings().default_branch
+    _check_names(mode, {default}, main)
+    mine, others, said = _requests(host, mode)
+    for number in given:
+        if number not in others:
+            raise git.GitError(
+                f"--accept {number}: {host.words.of(number)} is none of the open ones "
+                f"of someone else that contribution.include names"
+            )
+    up = git.upstream(default, main)
+    fork = integration.read_fork([into, mode.branch], main)
+    _check_names(mode, {default, fork.default}, main)
+    pulls = {**mine, **others}
+    refs = {number: host.head_ref(number) for number in pulls}
+    heads = integration.fetch_heads(refs, main)
+    lease, here = fork.tips.get(into, ""), git.tip(f"refs/heads/{into}", main)
+    before = {}
+    if lease or here:
+        kept = integration.chain(lease or here, up, into, main)
+        before = {item.number: item.commit for item in kept.items} | kept.left_out
+    if ready:
+        before |= {item.number: item.commit for item in ready.items} | ready.skipped
+    taken, asked = _taken(host, others, heads, before, given, main)
+    own = integration.own_tip(mode.branch, fork.tips.get(mode.branch, ""), main)
+    found = [tip for tip in (lease, here, own) if tip]
+    said = [*_follow_default(fork, up, found, main), *said, *asked]
+    items = integration.ordered(
+        [
+            (Item(pull.head, number, taken.get(number, heads[number])), pull.base)
+            for number, pull in pulls.items()
+            if number in mine or number in taken
+        ],
+        up,
+        main,
+    )
+    if own and not git.holds(up, own, main):
+        items.append(Item(mode.branch, 0, own))
+        if own != fork.tips.get(mode.branch):
+            said.append(f"{mode.branch}: {ORIGIN} lacks some of its commits, push it")
+    for line in said:
+        print(line)
+    state = State(base=up, lease=lease, here=here, items=items)
+    known = Known(
+        heads=[sha for sha in (up, own, *heads.values()) if sha],
+        before=integration.were_at(mode.branch, default, main),
+    )
+    if _unchanged(lease, state, into, main) and not (
+        here not in ("", lease) and build.survey(state, known)[1]
+    ):
+        build.drop()
+        why = integration.move(into, lease, main) if here else ""
+        print(f"{into}: nothing changed, nothing to build")
+        if why:
+            print(f"{into}: not moved here to {ORIGIN}'s, {why}")
+        return 0
+    if ready and _same(ready, state):
+        print("nothing changed since that build")
+    else:
+        build.start(state, known)
+    return _report(build, mode, sign)
+
+
+def _same(ready: State, state: State) -> bool:
+    return (ready.base, ready.lease, ready.here) == (
+        state.base,
+        state.lease,
+        state.here,
+    ) and ready.items == [i for i in state.items if i.number not in ready.skipped]
+
+
+def _move_default(commit: str, host: Host, mode: Contribution, main: Path) -> int:
+    into = mode.integration
+    if Build(main, into, mode.branch, host.words.sign).started:
+        raise git.GitError("a build is under way: `pacenotes integrate --abort` first")
+    if not FULL.fullmatch(commit):
+        raise git.GitError(f"--move-default {commit}: the commit by its full sha")
+    default = host.settings().default_branch
+    up = git.upstream(default, main)
+    fork = integration.read_fork([into], main)
+    _check_names(mode, {default, fork.default}, main)
+    name = fork.default
+    if not name:
+        raise git.GitError(f"{ORIGIN} names no default branch")
+    on_origin, here = fork.tips[name], git.tip(f"refs/heads/{name}", main)
+    if git.holds(up, on_origin, main):
+        print(f"{name}: holds nothing {UPSTREAM} lacks, `pacenotes integrate` moves it")
+        return 0
+    if commit != on_origin:
+        raise git.GitError(
+            f"{name} is at {on_origin} on {ORIGIN}, not at the commit approved: left "
+            f"as it is"
+        )
+    if here and not (git.holds(on_origin, here, main) or git.holds(up, here, main)):
+        raise git.GitError(
+            f"{name} holds commits here that {ORIGIN}'s lacks: left as it is, push "
+            f"them or take them to {mode.branch}"
+        )
+    if not (fork.tips.get(into) or git.tip(f"refs/heads/{into}", main)):
+        integration.push_over(into, commit, "", main)
+        integration.move(into, commit, main)
+        print(f"{into}: created from {name}, at {commit[:12]}")
+    integration.push_over(name, up, on_origin, main)
+    print(f"{name}: reset to {UPSTREAM}'s on {ORIGIN}, it was at {commit}")
+    if here:
+        why = integration.move(name, up, main)
+        print(f"{name}: {f'not moved here, {why}' if why else 'reset here too'}")
+    return 0
+
+
+def run(args: argparse.Namespace, host: Host) -> int:
+    mode = contribution.at(Path.cwd())
+    if mode is None:
+        raise git.GitError(
+            f"not in contribution mode: this checkout has no `{UPSTREAM}` remote its "
+            f"`{ORIGIN}` is a fork of, or `contribution.enabled` is false; nothing was "
+            f"changed"
+        )
+    main = git.main_checkout(Path.cwd())
+    if args.move_default is not None:
+        return _move_default(args.move_default, host, mode, main)
+    acts = args.resume or args.skip is not None or args.abort or args.push
+    if not acts:
+        return _start(args, host, mode, main)
+    sign = host.words.sign
+    build = Build(main, mode.integration, mode.branch, sign)
+    if args.abort:
+        build.drop()
+        print(f"no build is kept, {mode.integration} is as it was")
+        return 0
+    if args.push:
+        state = build.under_way()
+        why = build.replace()
+        print(f"{mode.integration}: replaced on {ORIGIN}, now at {state.at[:12]}")
+        if why:
+            print(
+                f"{mode.integration}: not moved here, {why}; once settled, "
+                f"`pacenotes integrate` moves it"
+            )
+        return 0
+    if args.resume:
+        build.resume()
+    else:
+        build.skip(args.skip)
+    return _report(build, mode, sign)
