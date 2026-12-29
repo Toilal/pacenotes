@@ -15,6 +15,9 @@ from typing import Any
 from pacenotes.host import HostError
 
 MIN_GH = "2.94"
+hostname = ""
+"""The host of every repository named without one, for the whole command; '' leaves it
+to gh, which takes its own default host, not the one of the checkout's remotes."""
 
 
 class GhError(HostError):
@@ -28,7 +31,12 @@ def run(
     argv = ["gh", *args, *(["--repo", repo] if repo else [])]
     try:
         done = subprocess.run(
-            argv, capture_output=True, encoding="utf-8", errors="replace", check=False
+            argv,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            env={**os.environ, "GH_HOST": hostname} if hostname else None,
         )
     except FileNotFoundError:
         raise GhError(

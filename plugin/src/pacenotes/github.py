@@ -328,7 +328,7 @@ class GitHubAddresses:
 class GitHub:
     """The host through `gh`, with the user's login: `repo`, OWNER/NAME, else the
     repository gh finds from the current directory; `fork`, the one the branches are
-    pushed to when it is another."""
+    pushed to when it is another, both on `hostname`."""
 
     name = "GitHub"
     comment_limit = 262_144
@@ -336,7 +336,8 @@ class GitHub:
     words = Words("pull request", "PR", "#")
     layout = GITHUB_LAYOUT
 
-    def __init__(self, repo: str | None, fork: str = "") -> None:
+    def __init__(self, repo: str | None, fork: str = "", hostname: str = "") -> None:
+        gh.hostname = hostname or gh.hostname
         self.repo = repo
         self.fork = fork
 
