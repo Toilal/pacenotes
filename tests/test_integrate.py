@@ -521,6 +521,36 @@ def test_a_merge_not_wholly_resolved_does_not_go_on(fork: Fork) -> None:
     assert fork.there() == ""
 
 
+def test_a_merge_undone_by_hand_is_done_again(fork: Fork) -> None:
+    fork.conflict()
+    git.run(["merge", "--abort"], fork.tree)
+
+    assert fork.run("--continue") == 1
+    assert "stopped at b2 (#2)" in fork.told
+    assert "<<<<<<<" in (fork.tree / "text.txt").read_text()
+
+
+def test_a_merge_committed_by_hand_goes_on(fork: Fork) -> None:
+    fork.conflict()
+    fork.resolve(LINES)
+    git.run(["commit", "--quiet", "-m", "resolved"], fork.tree)
+    assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+
+    assert fork.merges()[1] == "Merge b2 (#2) into integration"
+    assert fork.show("text.txt") == LINES
+
+
+def test_a_commit_beside_the_merge_stops_it(fork: Fork) -> None:
+    fork.conflict()
+    git.run(["merge", "--abort"], fork.tree)
+    made = fork.commit(fork.tree, "own.txt")
+
+    assert fork.run("--continue") == 1
+    assert "holds commits of its own" in fork.told
+    assert git.head(fork.tree) == made
+
+
 def test_skip_leaves_one_out_and_is_remembered(fork: Fork) -> None:
     fork.conflict()
     assert fork.run("--skip", "2") == 0
