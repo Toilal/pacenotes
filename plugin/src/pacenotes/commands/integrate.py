@@ -265,8 +265,13 @@ def _follow_default(fork: Fork, up: str, others: list[str], cwd: Path) -> list[s
 
 def _stopped(build: Build, sign: str) -> str:
     state = build.state
-    if state is None or state.status != STOPPED:
+    if state is None:
         return "still running, or cut short: `pacenotes integrate --abort` drops it"
+    if state.status != STOPPED:
+        return (
+            "still running, or cut short: once sure that it does not run, `pacenotes "
+            "integrate --continue` goes on, `--abort` drops it"
+        )
     item = state.current
     name = f"{item.name} ({sign}{item.number})" if item.number else item.name
     lines = [f"stopped at {name}, {state.done} of {len(state.items)} merged"]
@@ -274,7 +279,10 @@ def _stopped(build: Build, sign: str) -> str:
         lines.append(f"git refuses to merge it: {state.reason}")
     else:
         lines.append(f"to resolve in {build.tree}, then `git add` or `git rm`:")
-        lines += [f"  {path}" for path in state.files]
+        lines += [
+            f"  {path}: {told}" if (told := state.earlier.get(path)) else f"  {path}"
+            for path in state.files
+        ]
     lines.append("then `pacenotes integrate --continue`")
     if item.number:
         lines.append(f"or, to leave it out, `pacenotes integrate --skip {item.number}`")
@@ -371,6 +379,12 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     if _unchanged(lease, state, into, main) and not (
         here not in ("", lease) and build.survey(state, known)[1]
     ):
+        if ready and ready.settled and not git.holds(lease, ready.at, main):
+            raise git.GitError(
+                f"a build is finished in {build.tree} and not pushed, which nothing "
+                f"asks for any more: `pacenotes integrate --abort` drops it, with what "
+                f"was resolved in it: {', '.join(dict.fromkeys(ready.settled))}"
+            )
         build.untouched()
         build.drop()
         why = integration.move(into, lease, main) if here else ""
@@ -465,7 +479,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return 0
     if args.push:
         state = build.under_way()
-        why = build.replace()
+        why = build.push()
         print(f"{mode.integration}: replaced on {ORIGIN}, now at {state.at[:12]}")
         if why:
             print(
