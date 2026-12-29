@@ -12,7 +12,7 @@ import contextlib
 import os
 import shlex
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass, field
 from io import StringIO
@@ -81,6 +81,10 @@ class Notes(store.Store):
         self._asked = False
         self._refused: dict[str, str] = {}
         """Why each file changed both here and on origin is not written."""
+        self._merging = False
+        """Whether the user is merging in the folder, which is then read as last
+        committed and left alone."""
+        self._lockable = True
 
     @classmethod
     def at(cls, cwd: Path) -> Notes:
@@ -97,8 +101,8 @@ class Notes(store.Store):
     def issues(self) -> dict[int, IssueNote]:
         if not self._open():
             return {}
-        with self._locked():
-            paths = sorted((self.folder / ISSUES).glob("*.md"))
+        with self._reading():
+            paths = self._files(ISSUES)
             found = [self._issue(p, int(p.stem)) for p in paths if p.stem.isdigit()]
         return {note.number: note for note in found}
 
@@ -116,9 +120,40 @@ class Notes(store.Store):
     ) -> T | None:
         if not self._open():
             return None
-        with self._locked():
+        with self._reading():
             path = self._path(folder, number)
-            return read(path, number) if path.is_file() else None
+            return read(path, number) if self._has(path) else None
+
+    @contextlib.contextmanager
+    def _reading(self) -> Iterator[None]:
+        """The lock, or none where it cannot be taken: a note is replaced whole, never
+        half written."""
+        if self._lockable:
+            with self._locked():
+                yield
+        else:
+            self._check_worktree(self._common())
+            yield
+
+    def _name(self, path: Path) -> str:
+        return path.relative_to(self.folder).as_posix()
+
+    def _content(self, path: Path) -> str:
+        if self._merging:
+            return git.file_at("HEAD", self._name(path), self.folder) or ""
+        return super()._content(path)
+
+    def _has(self, path: Path) -> bool:
+        if self._merging:
+            return git.file_at("HEAD", self._name(path), self.folder) is not None
+        return path.is_file()
+
+    def _files(self, folder: str) -> list[Path]:
+        if not self._merging:
+            return sorted((self.folder / folder).glob("*.md"))
+        listed = ["ls-tree", "-r", "-z", "--name-only", "HEAD", f"{folder}/"]
+        names = git.run(listed, self.folder).split("\0")
+        return [self.folder / name for name in sorted(names) if name.endswith(".md")]
 
     def _issue(self, path: Path, number: int) -> IssueNote:
         data, body = self._front(path)
@@ -146,10 +181,15 @@ class Notes(store.Store):
     # writing
 
     def change_issue(
-        self, number: int, told: str, change: Callable[[IssueNote], None]
+        self,
+        number: int,
+        told: str,
+        change: Callable[[IssueNote], None],
+        upstream: Callable[[], None] | None = None,
     ) -> None:
         """Changes the issue's note, made when it has none and there is something to
-        keep."""
+        keep. `upstream` is the part of the change written there, once the note is
+        known to take its own."""
 
         def text(note: IssueNote) -> str:
             data = {
@@ -170,10 +210,15 @@ class Notes(store.Store):
             lambda: IssueNote(number),
             change,
             text,
+            upstream,
         )
 
     def change_pull(
-        self, number: int, told: str, change: Callable[[PullNote], None]
+        self,
+        number: int,
+        told: str,
+        change: Callable[[PullNote], None],
+        upstream: Callable[[], None] | None = None,
     ) -> None:
         def text(note: PullNote) -> str:
             if note.review and not note.created:
@@ -193,6 +238,7 @@ class Notes(store.Store):
             lambda: PullNote(number),
             change,
             text,
+            upstream,
         )
 
     def _change[T](
@@ -203,29 +249,61 @@ class Notes(store.Store):
         new: Callable[[], T],
         change: Callable[[T], None],
         text: Callable[[T], str],
+        upstream: Callable[[], None] | None,
     ) -> None:
         """Changes a note and commits it, when the change makes one. The subject never
         says `#N`: the fork's host would read it as one of its own."""
 
         def changed() -> T | None:
-            note = read(path) if path.is_file() else new()
+            note = read(path) if self._has(path) else new()
             before = deepcopy(note)
             change(note)
             return None if note == before else note
 
-        if not self._open():
-            if changed() is None:
-                return
-            self._open(making=True)
+        there = self._open()
+        with self._reading() if there else contextlib.nullcontext():
+            same = changed() is None
+        if same:
+            if upstream:
+                upstream()
+            return
+        self._open(making=True)
         with self._locked():
             note = changed()
             if note is not None:
+                self._refuse(path)
+            if upstream:
+                upstream()
+            if note is None:
+                return
+            try:
                 self._save(path, text(note), subject)
+            except HostError as error:
+                if not upstream:
+                    raise
+                told = f"upstream has the change, the notes have not theirs: {error}"
+                raise HostError(told) from None
 
-    def _save(self, path: Path, text: str, told: str) -> None:
-        refused = self._refused.get(path.relative_to(self.folder).as_posix())
+    def _refuse(self, path: Path) -> None:
+        """Refuses a note that cannot be written."""
+        if self._under_way():
+            raise HostError(self._waiting())
+        refused = self._refused.get(self._name(path))
         if refused:
             raise HostError(refused)
+
+    def _under_way(self) -> bool:
+        return store.has(self.folder, "MERGE_HEAD")
+
+    def _waiting(self) -> str:
+        abort = shlex.join(["git", "-C", str(self.folder), "merge", "--abort"])
+        return (
+            f"a merge is under way in {self.folder}: the notes are read as last "
+            f"committed, and none is written until it is committed, or given up with "
+            f"`{abort}`"
+        )
+
+    def _save(self, path: Path, text: str, told: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self._commit({path: text}, told)
         self._push()
@@ -238,18 +316,27 @@ class Notes(store.Store):
         starts some when origin has none either."""
         if not self._asked:
             self._asked = True
-            with self._lock() as common:
-                tip = self._on_origin()
-                if self.folder.exists():
-                    self._check_worktree(common)
-                    self._catch_up(tip)
-                elif tip or self._has_branch():
-                    self._make(tip)
+            try:
+                self._bring()
+            except store.Unlockable as error:
+                self._lockable = False
+                _say(f"the fork's notes are not brought up to date: {_line(error)}")
+            if self.folder.exists():
+                self._merging = self._under_way()
         if not self.folder.exists() and making:
             with self._lock():
                 if not self.folder.exists():
                     self._make("")
         return self.folder.exists()
+
+    def _bring(self) -> None:
+        with self._lock() as common:
+            tip = self._on_origin()
+            if self.folder.exists():
+                self._check_worktree(common)
+                self._catch_up(tip)
+            elif tip or self._has_branch():
+                self._make(tip)
 
     def _main(self) -> Path:
         return self.folder.parents[len(PLACE.parts) - 1]
@@ -296,6 +383,9 @@ class Notes(store.Store):
     def _catch_up(self, tip: str) -> None:
         """Takes what origin's notes have more. A file changed on both sides stays as
         it is here, and is written no more until the two are brought together."""
+        if self._under_way():
+            _say(self._waiting())
+            return
         why, both = self._take(tip)
         self._refused = dict.fromkeys(both, why)
         if why:
@@ -304,6 +394,7 @@ class Notes(store.Store):
     def _take(self, tip: str) -> tuple[str, list[str]]:
         """Merges origin's notes: why not, '' once done, and the files changed on both
         sides."""
+        begun = False
         try:
             if not tip or git.holds(git.head(self.folder), tip, self.folder):
                 return "", []
@@ -317,11 +408,15 @@ class Notes(store.Store):
                     f"`{shlex.join(merge)}`, then run the command again"
                 )
                 return why, both
+            if self._under_way():
+                return self._waiting(), []
+            begun = True
             merge = ["-c", "merge.renames=false", "merge", "--quiet", "--ff"]
             git.run([*merge, "-m", "notes merged", tip], self.folder, hooks=False)
         except git.GitError as error:
-            with contextlib.suppress(git.GitError):
-                git.run(["merge", "--abort"], self.folder, hooks=False)
+            if begun:
+                with contextlib.suppress(git.GitError):
+                    git.run(["merge", "--abort"], self.folder, hooks=False)
             return f"origin's cannot be taken: {_line(error)}", []
         return "", []
 

@@ -15,7 +15,11 @@ import pytest
 from pacenotes import gh, git, github, gitlab, hosts, notes, store
 from pacenotes.cli import main
 from pacenotes.description import without_anchors
-from pacenotes.host import Host, HostError, IncompleteRead
+from pacenotes.host import (
+    Host,
+    HostError,
+    IncompleteRead,
+)
 from pacenotes.issues import Issue
 from pacenotes.schema import LABELS
 from pacenotes.upstream import OF_ITS_OWNER, Upstream, digest
@@ -778,6 +782,155 @@ def test_a_note_that_cannot_be_read_is_said(
     assert told in capsys.readouterr().err
 
 
+def _conflicting(
+    fork: Path, monkeypatch: pytest.MonkeyPatch, folder: str, change: Callable[[], None]
+) -> Path:
+    """The note of issue 7, or of pull request 9, changed here and on another machine,
+    this clone's not pushed. Returns the other clone."""
+    other = _clone(fork)
+    origin = fork.parent / "me/r"
+    _keep_from(origin, "closed")
+    change()
+    _keep_from(origin)
+    there = notes.Notes.at(other)
+    if folder == notes.ISSUES:
+        there.change_issue(7, "size", lambda note: setattr(note, "labels", ["size:XL"]))
+    else:
+        there.change_pull(9, "review", lambda note: setattr(note, "review", "Theirs."))
+    contributing._forget(monkeypatch)
+    return other
+
+
+def _merging(fork: Path) -> Path:
+    """The user merges origin's notes, and the merge conflicts."""
+    folder = fork / ".pacenotes/notes"
+    git.run(["fetch", "--quiet", "origin"], fork)
+    with pytest.raises(git.GitError):
+        git.run(["merge", "--quiet", "origin/pacenotes-notes"], folder)
+    return folder / "issues/7.md"
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_merge_under_way_in_the_notes_is_left_alone(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fails: bool,
+) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    assert main(["set", "8", "--size", "S"]) == 0
+    other = _conflicting(
+        fork, monkeypatch, notes.ISSUES, lambda: _done("set", "7", "--size", "M")
+    )
+    path = _merging(fork)
+    assert "<<<<" in path.read_text(encoding="utf-8")
+    path.write_text("Resolved by hand, not committed.\n", encoding="utf-8")
+    notes.Notes.at(other).change_issue(8, "body", _worded("Again.\n"))
+    if fails:
+
+        def cut(*args: Any, **more: Any) -> None:
+            raise git.GitError("network down")
+
+        monkeypatch.setattr(git, "fetch", cut)
+    listed = [{**issue(n), "state": "OPEN", "url": HOME} for n in (7, 8)]
+    up.fake.on("issue", "list", returns=listed)
+    up.fake.on("repo", "view", returns={"url": HOME})
+    capsys.readouterr()
+
+    assert main(["show", "7"]) == 0
+    captured = capsys.readouterr()
+    assert "size:M" in captured.out
+    assert "a merge is under way" in captured.err
+    assert main(["next"]) == 0
+    assert main(["set", "8", "--size", "L"]) == 1
+    assert "a merge is under way" in capsys.readouterr().err
+
+    assert path.read_text(encoding="utf-8") == "Resolved by hand, not committed.\n"
+    git.run(["rev-parse", "--verify", "MERGE_HEAD"], path.parent)
+
+
+def _done(*args: str) -> None:
+    assert main(list(args)) == 0
+
+
+def test_a_fetch_that_fails_leaves_the_notes_as_they_are(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    notes.Notes.at(_clone(fork)).change_issue(8, "body", _worded("Theirs.\n"))
+
+    def cut(*args: Any, **more: Any) -> None:
+        raise git.GitError("network down")
+
+    monkeypatch.setattr(git, "fetch", cut)
+    capsys.readouterr()
+
+    assert main(["show", "7"]) == 0
+
+    captured = capsys.readouterr()
+    assert "size:S" in captured.out
+    assert "origin's cannot be taken: network down" in captured.err
+
+
+@pytest.mark.parametrize("noted", [False, True])
+def test_the_notes_are_read_where_git_s_folder_cannot_be_written(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    noted: bool,
+) -> None:
+    up.labels(may=False)
+    if noted:
+        assert main(["set", "7", "--size", "S"]) == 0
+    lock = fork / ".git" / notes.Notes.lock
+    lock.unlink(missing_ok=True)
+    (fork / ".git").chmod(0o555)
+    capsys.readouterr()
+    try:
+        assert main(["show", "7"]) == 0
+        captured = capsys.readouterr()
+        assert main(["set", "7", "--size", "M"]) == 1
+        refused = capsys.readouterr().err
+    finally:
+        (fork / ".git").chmod(0o755)
+
+    assert ("size:S" in captured.out) is noted
+    assert "not brought up to date: the notes cannot be locked" in captured.err
+    assert "the notes cannot be locked" in refused
+
+
+def test_a_description_whose_note_is_refused_is_not_published(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _proposed(fork)
+
+    def reviewed() -> None:
+        ours = notes.Notes.at(fork)
+        ours.change_pull(9, "review", lambda note: setattr(note, "review", "Ours."))
+
+    _conflicting(fork, monkeypatch, notes.PULLS, reviewed)
+    contributing._commit(fork, "more.txt")
+    up.writes.clear()
+
+    text = _file(fork, "body.md", "Changed.\n")
+    assert main(["pr", "7", "--body", text]) == 1
+
+    assert "pulls/9.md of the notes changed on another machine" in (
+        capsys.readouterr().err
+    )
+    assert up.writes == []
+
+
 # Over what upstream says
 
 
@@ -802,6 +955,9 @@ class _There:
 
     def labels(self) -> list[Any]:
         return [label for label in LABELS if label.name != "size:M"]
+
+    def inherited_labels(self) -> list[Any]:
+        return []
 
     def label(self, number: int, **changed: Any) -> None:
         self.done.append(("label", number, changed))
@@ -855,6 +1011,44 @@ def test_what_the_note_hides_of_upstream_s_comes_back(fork: Path) -> None:
     assert there.done == []
     with pytest.raises(HostError, match="cannot wait on itself"):
         host.wait_on(7, add=[7])
+
+
+def test_a_label_the_note_took_the_place_of_leaves_with_it(fork: Path) -> None:
+    """Upstream gives the issue a label of a group the note already has one of."""
+    there = _There(_of(7))
+    host = _over(there, fork)
+    host.label(7, add=["size:M"])
+    there.found[7] = _of(7, "size:S", "area")
+    host = _over(there, fork)
+    assert host.issue(7).labels == ("size:M", "area")
+
+    host.label(7, add=["size:L"], remove=["size:M"])
+
+    assert there.done == [("label", 7, {"add": ["size:L"], "remove": ["size:S"]})]
+
+
+@pytest.mark.parametrize("uses", [False, True])
+def test_a_status_removed_does_not_give_back_upstream_s(fork: Path, uses: bool) -> None:
+    there = _There(_of(7), uses=False)
+    _over(there, fork).label(7, add=["status:doing"])
+    there.found[7] = _of(7, "status:ready", "size:S")
+    there.uses = uses
+    host = _over(there, fork)
+
+    host.label(7, remove=["status:doing"])
+
+    gone = {"add": [], "remove": ["status:ready"]}
+    assert there.done == ([("label", 7, gone)] if uses else [])
+    there.found[7] = _of(7, *(["status:ready"] if not uses else []), "size:S")
+    assert host.issue(7).labels == ("size:S",)
+
+
+def test_two_labels_shown_of_a_group_are_not_both_removed(fork: Path) -> None:
+    there = _There(_of(7, "size:S", "size:L"))
+
+    _over(there, fork).label(7, remove=["size:L"])
+
+    assert there.done == [("label", 7, {"add": [], "remove": ["size:L"]})]
 
 
 def test_links_go_upstream_where_it_takes_them(fork: Path) -> None:

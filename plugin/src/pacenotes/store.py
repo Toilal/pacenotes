@@ -62,6 +62,10 @@ def folder_of(cwd: Path, place: Path, what: str) -> Path:
     return folder
 
 
+class Unlockable(HostError):
+    """The lock cannot be opened, as in a Git directory that cannot be written."""
+
+
 class Store:
     """The files of `folder`, for the command run in `checkout`, a worktree of the
     repository."""
@@ -82,7 +86,7 @@ class Store:
     def _front(self, path: Path) -> tuple[dict[str, Any], str]:
         """A file's front matter, a mapping, and the text after it."""
         try:
-            text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+            text = self._content(path).replace("\r\n", "\n")
             front = FRONT.match(text)
             if not front:
                 raise HostError(f"{path} has no front matter between `---` lines")
@@ -96,18 +100,27 @@ class Store:
             raise HostError(f"{path}: its front matter is not a mapping")
         return data, front[2]
 
+    def _content(self, path: Path) -> str:
+        return path.read_text(encoding="utf-8")
+
+    def _common(self) -> Path:
+        """The Git directory all worktrees share."""
+        asked = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+        try:
+            return Path(git.run(asked, self.checkout).strip())
+        except git.GitError as error:
+            raise HostError(f"{self.what} cannot be locked: {error}") from None
+
     @contextlib.contextmanager
     def _lock(self, name: str = "") -> Iterator[Path]:
         """Locks in the Git directory shared by all worktrees, which it gives."""
         name = name or self.lock
-        try:
-            common = git.run(
-                ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-                self.checkout,
-            ).strip()
-        except git.GitError as error:
-            raise HostError(f"{self.what} cannot be locked: {error}") from None
-        with open(Path(common) / name, "a+b") as handle:
+        common = self._common()
+        with contextlib.ExitStack() as held:
+            try:
+                handle = held.enter_context(open(common / name, "a+b"))
+            except OSError as error:
+                raise Unlockable(f"{self.what} cannot be locked: {error}") from None
             if sys.platform == "win32":
                 import msvcrt
 
@@ -126,7 +139,7 @@ class Store:
                 import fcntl
 
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            yield Path(common)
+            yield common
 
     @contextlib.contextmanager
     def _locked(self, name: str = "") -> Iterator[None]:
