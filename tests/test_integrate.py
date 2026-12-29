@@ -2354,3 +2354,40 @@ def test_a_file_the_fork_s_branch_has_from_upstream_is_not_the_fork_s(
     git.run(["branch", "--quiet", "fork", "upstream/main"], fork.root)
 
     assert config.at(fork.root).get("next.limit") == 9
+
+
+def test_the_fork_s_configuration_stays_out_of_the_integration_branch(
+    fork: Fork,
+) -> None:
+    fork.pull(1)
+    fork.pull(2, mine=False)
+    refs = ["for-each-ref", "--format=%(refname) %(objectname)"]
+
+    def code() -> list[str]:
+        listed = git.run(refs, fork.root).splitlines()
+        return [ref for ref in listed if notes.BRANCH not in ref.split()[0].split("/")]
+
+    before = code()
+    assert fork.run("set", "contribution.exclude", "2", command="fork") == 0
+    assert fork.run("set", "review.passes", "3", command="fork") == 0
+    assert fork.run("unset", "review.passes", command="fork") == 0
+    assert code() == before
+    assert git.run(["status", "--porcelain"], fork.root) == ""
+
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b1 (#1) into integration"]
+    held = git.run(["ls-tree", "-r", "--name-only", fork.here()], fork.root)
+    assert "config" not in held
+
+
+@pytest.mark.parametrize("name", ["pacenotes", "pacenotes/all"])
+def test_the_integration_branch_does_not_take_the_name_of_the_notes(
+    fork: Fork, name: str
+) -> None:
+    fork.pull(1)
+    fork.configure(f"integration: {name}")
+
+    assert fork.run() == 1
+
+    assert "name another branch" in fork.told

@@ -351,7 +351,7 @@ def test_the_plugin_says_what_it_does_to_the_main_checkout() -> None:
         "pulls the main checkout, taken back to the default branch and its merged "
         "branch deleted when it was on it (`merge`)" in told
     )
-    assert "`start`, `pr`, `merge`, `integrate` and `reply` always ask." in told
+    assert "`start`, `pr`, `merge`, `integrate`, `fork` and `reply` always ask." in told
 
 
 def test_the_skills_show_command_lines_to_check() -> None:
@@ -1352,3 +1352,13 @@ def test_a_pass_starts_where_the_last_one_did(version: str) -> None:
 
     assert "`pacenotes follow --json --since TIME` with its `next_since`" in body
     assert "run the `pacenotes:integrate` skill with `autonomy`" in body
+
+
+@in_both
+def test_no_skill_pre_approves_a_change_of_the_fork_s_configuration(path: Path) -> None:
+    """It turns gates off and says whose pull requests are gathered."""
+    rules = _frontmatter(path).get("allowed-tools", "[]")
+
+    assert "fork" in _commands()
+    assert "pacenotes fork" not in rules
+    assert "pacenotes:*" not in rules

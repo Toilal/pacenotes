@@ -44,6 +44,11 @@ def _check_names(mode: Contribution, defaults: set[str], cwd: Path) -> None:
     for name in (into, own):
         if name == notes.BRANCH:
             raise git.GitError(f"{name} keeps the fork's notes, name another branch")
+        if name.startswith(f"{notes.BRANCH}/"):
+            raise git.GitError(
+                f"{name} leaves no room for {notes.BRANCH}, which keeps the fork's "
+                f"notes, name another branch"
+            )
         if name.startswith("-"):
             raise git.GitError(f"{name} is no branch name")
         git.run(["check-ref-format", "--branch", name], cwd)

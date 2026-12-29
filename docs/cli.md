@@ -339,7 +339,9 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
 A checkout with a remote named `upstream`, another repository of the same host than
 `origin`, is in contribution mode: `upstream` is the project changes are proposed to,
 `origin` the fork the branches are pushed to. `contribution.enabled: false`
-([configuration](configuration.md#keys)) turns it off, and so does `host: files`.
+([configuration](configuration.md#keys)) turns it off, and so does `host: files`. The
+fork's configuration is [kept with its notes](#the-forks-configuration), off the
+project's code.
 
 - Issues, pull requests, settings and checks are upstream's. The host's CLI is given
   upstream by name, whichever remote it would choose.
@@ -375,7 +377,7 @@ pull request at once: upstream's default branch, then one merge commit for each 
 request, `Merge BRANCH (#N) into integration`, lowest number first, a stacked one after
 the one it is based on, then the fork's own branch (`contribution.branch`, `fork`) when
 it exists. The branch is generated: never commit to it, the fork's own commits go on its
-own branch. The pull requests are yours, drafts included, plus those of
+own branch, its configuration [with its notes](#the-forks-configuration). The pull requests are yours, drafts included, plus those of
 `contribution.include`, less those of `contribution.exclude`. One merged or closed
 leaves at the next build. Out of contribution mode, the command says so and changes
 nothing.
@@ -501,7 +503,7 @@ discussion to follow: both refuse.
 
 ### The fork's notes
 
-What upstream does not take is kept on the branch `pacenotes-notes` of the fork, which
+What upstream does not take is kept on the branch `pacenotes` of the fork, which
 shares no history with its code: an issue's labels, its refined text, its criteria where
 you may not edit the issue, the issues it waits on, and a pull request's review. Titles,
 states and comments stay upstream's. The commands read and write as anywhere else; `show`
@@ -526,6 +528,9 @@ names the note.
   `upstream_changed_since`). A note of labels alone follows upstream's text;
   one with a text of its own stays about the text it was written from.
 - The notes are as public as the fork.
+- The branch is known by its first commit. Another one you named `pacenotes`, or one named
+  `pacenotes/…`, which leaves no room for it, here or on `origin`, is never written to:
+  the commands that read or write notes stop and ask you to rename it.
 
 What goes where depends on whether upstream uses pacenotes: whether its default branch
 has a `.pacenotes/config.yaml`, or a template with pacenotes' marker.
@@ -1270,6 +1275,37 @@ unchanged since the initial commit. Codex takes this diff as its review target b
 `prerelease.native.model` set its level and model ([configuration](configuration.md)).
 `--json` prints it for the `prerelease` skill.
 
+### The fork's configuration
+
+```
+pacenotes fork set KEY VALUE [VALUE...]
+pacenotes fork unset KEY
+```
+
+Changes the fork's [configuration](configuration.md), `config.yaml` on the branch
+`pacenotes` of its notes: no branch of the project's code holds it, so neither a pull
+request nor the integration branch does, and every clone of the fork reads it.
+`pacenotes config` shows what is in force.
+
+- `VALUE` is read as YAML (`false`, `3`, `null`). A key that is a list takes several, the
+  whole list each time: `pacenotes fork set contribution.include 625 626`.
+  `review.native.first` and `review.native.next` take one level for every size. `unset`
+  also takes a group of keys, such as `review`.
+- A key or a value that is not allowed is refused and nothing is written; so is
+  `autonomy`, which only your personal files set.
+- The rest of the file stays as it was: comments, order, layout. When a key cannot be
+  changed without changing something else, as one written with a YAML alias, the command
+  says so and leaves it to you.
+- Each change is one commit, pushed to `origin` as the notes are: a push that fails is
+  said, and the change is kept.
+- The first time, when the configuration is on another of the fork's branches (its own
+  one, the integration branch, its default one), the file starts from it, and the command
+  names that branch: the file there is of no use any more, and is left for you to remove.
+- A `.pacenotes/config.yaml` in the checkout, or in the main one, is read first: the
+  change is written all the same, and the command says which file hides it.
+- Out of contribution mode, the command says why and changes nothing. After
+  `contribution.enabled false`, turn it on again in the file the command names, by hand.
+
 ## Configuration
 
 ```
@@ -1328,7 +1364,7 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
 | `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `integrate` |
 | `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `integrate` |
-| `integrate` | `integrate`, `config` | |
+| `integrate` | `integrate`, `config`, `fork` | |
 | `follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `integrate` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |

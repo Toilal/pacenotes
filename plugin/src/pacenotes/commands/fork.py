@@ -1,0 +1,68 @@
+"""The fork's configuration, changed on the branch of its notes: see `fork_config`."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from pacenotes import config, contribution, fork_config, git, notes
+from pacenotes.host import Host
+
+SHOWN = (notes.PLACE / notes.CONFIG).as_posix()
+
+
+def run(args: argparse.Namespace, host: Host) -> int:
+    contribution.needed(Path.cwd())
+    root = git.top(Path.cwd())
+    name = args.key
+    value = fork_config.GONE
+    if args.action == "set":
+        value = fork_config.value_of(name, args.value)
+    started = _write(root, name, value)
+    if started:
+        print(
+            f"{SHOWN} starts from {config.REPO_FILE.as_posix()} of {started}, which is "
+            f"of no use any more and is left there"
+        )
+    hidden = config.hiding(root, name)
+    if hidden:
+        sys.stderr.write(
+            f"pacenotes: {hidden} hides {name} of {SHOWN}: it is read first\n"
+        )
+    return 0
+
+
+def _write(root: Path, name: str, value: object) -> str:
+    """Changes the key, and gives the branch whose file the new one started from, ''
+    when it did not."""
+    removing = value is fork_config.GONE
+    started, changed = "", False
+
+    def change(file: notes.ConfigFile) -> None:
+        nonlocal started, changed
+        started, changed = "", False
+        text, shown = file.text, SHOWN
+        if text is None:
+            found = config.noted_file(root) or config.committed_file(root)
+            if found:
+                text, shown = found.text, found.shown
+                started = found.branch
+        before = text or ""
+        if removing:
+            after = fork_config.drop(before, name, shown)
+        else:
+            after = fork_config.put(before, name, value, shown)
+        changed = after != before
+        if changed or (file.text is None and not removing):
+            file.text = after
+
+    told = f"{'unset' if removing else 'set'} {name}"
+    notes.Notes.at(root).change_config(told, change)
+    if removing:
+        print(f"{name}: unset in {SHOWN}" if changed else f"{name}: not set in {SHOWN}")
+    elif changed:
+        print(f"{name}: set in {SHOWN}")
+    else:
+        print(f"{name}: already so in {SHOWN}")
+    return started if changed or not removing else ""

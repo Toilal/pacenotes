@@ -43,6 +43,8 @@ CONTRIBUTING = "contribution.enabled"
 FORK_BRANCH = "contribution.branch"
 INTEGRATION = "contribution.integration"
 INCLUDE, EXCLUDE = "contribution.include", "contribution.exclude"
+ONE_FOR_ALL = ("host", "base_branch")
+"""The keys `of_repository` reads: where the issues are, whatever the worktree."""
 
 
 class ConfigError(Exception):
@@ -212,6 +214,8 @@ class File:
     of_repository: bool = False
     text: str | None = None
     """What it says, for one read from a commit."""
+    branch: str = ""
+    """The branch it was read from, for one of the fork's branches."""
 
 
 def files(root: Path | None) -> list[File]:
@@ -219,12 +223,11 @@ def files(root: Path | None) -> list[File]:
     general first."""
     found = _personal_files(root)
     own = _own_file(root, found)
-    if root is not None and own:
+    if root is not None and (root / ".git").exists():
         lent = _lent(root)
         if lent and _merged([*found, lent], root).get(CONTRIBUTING):
             return [*found, lent]
-        found.append(own)
-    return found
+    return [*found, own] if own else found
 
 
 def _own_file(root: Path | None, personal: list[File]) -> File | None:
@@ -254,7 +257,7 @@ def _personal_files(root: Path | None) -> list[File]:
 
 def _lent(root: Path) -> File | None:
     """The fork's file, for a checkout of one that has none, as on a branch made from
-    upstream: the main checkout's, else the one committed for the fork."""
+    upstream: the main checkout's, else the fork's own."""
     from pacenotes import contribution
 
     if (root / REPO_FILE).exists() or (root / REPO_FILE).is_symlink():
@@ -263,33 +266,66 @@ def _lent(root: Path) -> File | None:
         return None
     main = _main_checkout(root)
     if main is None or _is_home(main) or not (main / REPO_FILE).is_file():
-        return _committed(root)
+        return _of_fork(root)
     return File(main / REPO_FILE, str(main / REPO_FILE), of_repository=True)
 
 
-def _committed(root: Path) -> File | None:
-    """The fork's own file, on the first of its branches to have one that is not
+def _of_fork(root: Path) -> File | None:
+    """The fork's own file: the one beside its notes, else one of its code's."""
+    from pacenotes import git
+
+    noted = noted_file(root)
+    if noted:
+        return noted
+    try:
+        return committed_file(root)
+    except git.GitError:
+        return None
+
+
+def noted_file(root: Path) -> File | None:
+    """The file of the notes' branch: in its checkout, else on the branch here, else on
+    origin's as last fetched. Nothing is fetched nor made to read it."""
+    from pacenotes import git, notes
+
+    folder = (_main_checkout(root) or root) / notes.PLACE
+    if notes.settled(folder) and (folder / notes.CONFIG).is_file():
+        shown = (notes.PLACE / notes.CONFIG).as_posix()
+        return File(folder / notes.CONFIG, shown, of_repository=True)
+    refs = [f"refs/heads/{notes.BRANCH}", notes.TRACKED]
+    listed = git.run(["for-each-ref", "--format=%(refname)", *refs], root).split()
+    for ref in (ref for ref in refs if ref in listed and notes.is_ours(ref, root)):
+        text = git.file_at(ref, notes.CONFIG, root)
+        if text is not None:
+            name = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
+            shown = f"{notes.CONFIG} of {name}"
+            return File(Path(notes.CONFIG), shown, of_repository=True, text=text)
+    return None
+
+
+def committed_file(root: Path) -> File | None:
+    """The file on the first of the fork's branches of code to have one that is not
     upstream's: its own, the integration branch, its default one, each here then on
     origin. Any other may be someone else's work, which chooses nothing here."""
     from pacenotes import git
 
+    root = _main_checkout(root) or root
     path = REPO_FILE.as_posix()
     log = ["log", "-1", "--no-show-signature", "--format=%H"]
-    try:
-        for commit in _fork_commits(root):
-            asked = [*log, commit, "--not", "--remotes=upstream", "--", path]
-            last = git.run(asked, root).strip()
-            text = git.file_at(commit, path, root) if last else None
-            if text is not None:
-                shown = f"{path} of {last[:7]}"
-                return File(REPO_FILE, shown, of_repository=True, text=text)
-    except git.GitError:
-        return None
+    for ref, commit in _fork_commits(root):
+        asked = [*log, commit, "--not", "--remotes=upstream", "--", path]
+        last = git.run(asked, root).strip()
+        text = git.file_at(commit, path, root) if last else None
+        if text is not None:
+            shown = f"{path} of {last[:7]}"
+            branch = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
+            return File(REPO_FILE, shown, of_repository=True, text=text, branch=branch)
     return None
 
 
-def _fork_commits(root: Path) -> list[str]:
-    """The refs that may give the fork's file, the first to be read first. The two
+def _fork_commits(root: Path) -> list[tuple[str, str]]:
+    """The refs that may give the fork's file, the first to be read first, each with
+    the commit to read it at. The two
     named by the configuration are named by what is read before that file. For an
     integration branch that was built, the fork's own branch as it was merged there:
     the rest is what the pull requests say."""
@@ -309,10 +345,11 @@ def _fork_commits(root: Path) -> list[str]:
             break
     refs = [f"{at}{name}" for name in names for at in ("refs/heads/", ORIGIN_REFS)]
     listed = git.run(["for-each-ref", "--format=%(refname)", *refs], root).split()
-    found = []
+    found: list[tuple[str, str]] = []
     for ref in (ref for ref in refs if ref in listed):
         built = ref in (f"refs/heads/{into}", f"{ORIGIN_REFS}{into}")
-        found += integration.own_side(ref, into, root) if built else [ref]
+        commits = integration.own_side(ref, into, root) if built else [ref]
+        found += [(ref, commit) for commit in commits]
     return found
 
 
@@ -374,6 +411,24 @@ def _unreadable(shown: str, error: OSError) -> ConfigError:
     return ConfigError(f"{shown} cannot be read: {error.strerror or error}")
 
 
+def _every_size(name: str) -> Key:
+    allowed = f"{LEVELS_ALLOWED}, or one for each size"
+    return Key(name, None, allowed, _one_of(*LEVELS))
+
+
+def settable(name: str) -> Key | None:
+    """What may be set under that name: a key, or one level for every size."""
+    return _every_size(name) if name in BY_SIZE else BY_NAME.get(name)
+
+
+def given(text: str, shown: str) -> dict[str, Any]:
+    """Each key the text of a file sets, its value checked."""
+    found = dict(_leaves(_parse(text, shown), shown, []))
+    for name, value in found.items():
+        check(BY_NAME[name], value, shown)
+    return found
+
+
 def _leaves(
     data: dict[Any, Any], shown: str, warnings: list[str], prefix: str = ""
 ) -> Iterator[tuple[str, Any]]:
@@ -384,10 +439,7 @@ def _leaves(
         if name in BY_NAME:
             yield name, value
         elif name in BY_SIZE and not isinstance(value, dict):
-            every_size = Key(
-                name, None, f"{LEVELS_ALLOWED}, or one for each size", _one_of(*LEVELS)
-            )
-            _check(every_size, value, shown)
+            check(_every_size(name), value, shown)
             for size in SIZES:
                 yield f"{name}.{size}", value
         elif name in GROUPS and value is None:
@@ -400,7 +452,7 @@ def _leaves(
             warnings.append(f"{shown}: unknown key {name}, ignored")
 
 
-def _check(key: Key, value: Any, shown: str) -> None:
+def check(key: Key, value: Any, shown: str) -> None:
     if value is None or key.valid(value):
         return
     if value == "ultra" and key.valid("max"):
@@ -440,7 +492,7 @@ def _merge(
 ) -> None:
     for name, value in _leaves(data, file.shown, config.warnings):
         key = BY_NAME[name]
-        _check(key, value, file.shown)
+        check(key, value, file.shown)
         if key.refused_to_a_person(value) and not file.of_repository:
             if _of_main_checkout(file, root):
                 continue
@@ -492,6 +544,33 @@ def at_branch(host: Host, branch: str) -> tuple[Config, str]:
     except ConfigError as error:
         return Config(), str(error)
     return config, ""
+
+
+def hiding(root: Path, name: str) -> str:
+    """The file read for that key before the one of the fork's notes, in the checkout
+    at `root` or the main one; '' when there is none."""
+    main = _main_checkout(root) or root
+    noted = noted_file(root)
+    if name.startswith("contribution."):
+        found = _contribution_files(main)
+        after = found[found.index(noted) + 1 :] if noted in found else []
+        return next((f.shown for f in reversed(after) if _gives(f, name)), "")
+    places = [root, main]
+    if name in ONE_FOR_ALL and "host" in load(main).of_repository:
+        places = [main]
+    for place in places:
+        file = next((f for f in reversed(files(place)) if f.of_repository), None)
+        if file and file != noted:
+            return file.shown if place == root else str(file.path)
+    return ""
+
+
+def _gives(file: File, name: str) -> bool:
+    data = _read(file.path, file.shown) or {}
+    return any(
+        key == name or key.startswith(f"{name}.")
+        for key, _ in _leaves(data, file.shown, [])
+    )
 
 
 _loaded: dict[Path | None, Config] = {}
@@ -547,13 +626,17 @@ def of_contribution(root: Path | None) -> Config:
     if root is None or contribution.forked(root) is None:
         return at(root)
     if root not in _contributing:
-        own = _committed(root)
-        found = files(root)
-        first = len([file for file in found if file.personal])
-        _contributing[root] = _merged(
-            [*found[:first], *([own] if own else []), *found[first:]], root
-        )
+        _contributing[root] = _merged(_contribution_files(root), root)
     return _contributing[root]
+
+
+def _contribution_files(root: Path) -> list[File]:
+    """The files that say what the main checkout at `root` contributes to, the fork's
+    own one before the one checked out."""
+    own = _of_fork(root)
+    personal = [file for file in files(root) if file.personal]
+    others = [file for file in files(root) if not file.personal and file != own]
+    return [*personal, *([own] if own else []), *others]
 
 
 def deciding_checkout(root: Path | None) -> Path | None:

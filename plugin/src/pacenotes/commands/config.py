@@ -9,6 +9,7 @@ from pacenotes.config import (
     BY_NAME,
     KEYS,
     MODEL_ALLOWED,
+    ONE_FOR_ALL,
     Config,
     ConfigError,
     at,
@@ -24,9 +25,6 @@ def _shown(value: Any) -> str:
     return json.dumps(value) if not isinstance(value, str) else value
 
 
-REPOSITORY_KEYS = ("host", "base_branch")
-
-
 def run(args: argparse.Namespace, host: Host) -> int:
     root = checkout(args.repo)
     in_force = at(root)
@@ -36,7 +34,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     def of(name: str) -> Config:
         if name.startswith("contribution."):
             return contributing
-        return repository if name in REPOSITORY_KEYS else in_force
+        return repository if name in ONE_FOR_ALL else in_force
 
     refused: list[str] = []
 

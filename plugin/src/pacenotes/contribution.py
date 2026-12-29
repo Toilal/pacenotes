@@ -92,11 +92,21 @@ def needed(cwd: Path) -> Contribution:
     mode = at(cwd)
     if mode is None:
         raise git.GitError(
-            f"not in contribution mode: this checkout has no `{UPSTREAM}` remote its "
-            f"`{ORIGIN}` is a fork of, or `contribution.enabled` is false; nothing was "
-            f"changed"
+            f"not in contribution mode: {_why_not(cwd)}; nothing was changed"
         )
     return mode
+
+
+def _why_not(cwd: Path) -> str:
+    from pacenotes.templates import repo_root
+
+    root = repo_root(cwd)
+    if root is None or forked(root) is None:
+        return f"this checkout has no `{UPSTREAM}` remote its `{ORIGIN}` is a fork of"
+    keys = config.of_contribution(root)
+    if not keys.get(config.CONTRIBUTING):
+        return f"`contribution.enabled` is false in {keys.source(config.CONTRIBUTING)}"
+    return f"`host` is `files` in {config.of_repository(root).source('host')}"
 
 
 def base_remote(cwd: Path) -> str:

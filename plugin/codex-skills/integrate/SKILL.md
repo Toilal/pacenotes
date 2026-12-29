@@ -22,8 +22,14 @@ recommended answers and ask only about a decision that blocks.
 
 The branch `pacenotes config contribution.integration` names is generated: upstream's
 default branch, one merge for each open pull request, then the fork's own branch
-(`contribution.branch`), where the user's own commits and the configuration live. Never
-commit to it, nor change a pull request's branch from here.
+(`contribution.branch`), where the user's own commits live. Never commit to it, nor
+change a pull request's branch from here.
+
+The fork's configuration is not on these branches: change a key of it with `pacenotes fork
+set KEY VALUE…` or `pacenotes fork unset KEY`, never by editing or committing a file. A
+list is given whole: read it first with `pacenotes config KEY`. To always take someone
+else's pull request, or always leave one out, is the user's to ask:
+`contribution.include`, `contribution.exclude`.
 
 1. **Build**: `pacenotes integrate`. It says so out of contribution mode, or when nothing
    changed: stop there, once what it says of step 2 is asked. What it prints of a commit
