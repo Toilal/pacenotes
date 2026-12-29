@@ -6,7 +6,7 @@ from __future__ import annotations
 import inspect
 import json
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
@@ -18,7 +18,9 @@ from pacenotes import files, git, github, gitlab, host, hosts, proof
 from pacenotes.cli import main
 from pacenotes.host import (
     CHANGE_REQUESTS,
+    COMMENT,
     DISCUSSIONS,
+    THREAD,
     WAITS_ON,
     Check,
     Host,
@@ -26,6 +28,7 @@ from pacenotes.host import (
     Inheritance,
     InheritedTemplate,
     OutdatedBranch,
+    Remark,
     Settings,
 )
 from pacenotes.issues import Comment
@@ -133,6 +136,15 @@ class World(Protocol):
 
     def behind(self, number: int, lacking: int) -> None:
         """The change request's branch lacks that many commits of its base."""
+        ...
+
+    def discussion(self, number: int, *remarks: Remark) -> None:
+        """The user's own open change request, the only thing they follow, with what
+        was said there: each remark of a review thread in one of its own, unresolved."""
+        ...
+
+    def replies(self, number: int) -> Callable[[], list[str]]:
+        """Takes replies on the change request: gives those sent, in their order."""
         ...
 
     def ran_before(self, number: int) -> None:
@@ -482,6 +494,61 @@ class GitHubWorld:
                     where = self.comment_urls[path.rsplit("/", 1)[-1]]
                     found.append(("delete comment", where))
         return found
+
+    def _graphql(self, query: str, data: dict[str, Any]) -> None:
+        asked = ("api", "graphql", "-f", f"query={query}")
+        self.fake.on(*asked, returns={"data": data})
+
+    def discussion(self, number: int, *remarks: Remark) -> None:
+        def page(nodes: list[Any]) -> dict[str, Any]:
+            return {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": ""}}
+
+        def node(remark: Remark) -> dict[str, Any]:
+            return {
+                "id": remark.url,
+                "url": remark.url,
+                "body": remark.body,
+                "createdAt": remark.at,
+                "viewerDidAuthor": remark.own,
+                "author": {"login": remark.author},
+                "authorAssociation": "MEMBER" if remark.maintainer else "NONE",
+                "reactionGroups": [{"viewerHasReacted": remark.reacted}],
+            }
+
+        def thread(remark: Remark) -> dict[str, Any]:
+            said = {"nodes": [node(remark)]}
+            return {"id": f"T{remark.url}", "isResolved": False, "comments": said}
+
+        self._graphql(github.UPSTREAM_NOW, {"repository": {"nameWithOwner": "o/r"}})
+        found = [{"__typename": "PullRequest", "number": number}]
+        self._graphql(github.SEARCH, {"search": {"issueCount": 1, **page(found)}})
+        item = {
+            "__typename": "PullRequest",
+            "title": "Trips",
+            "url": f"{self.URL}/pull/{number}",
+            "state": "OPEN",
+            "closedAt": None,
+            "viewerDidAuthor": True,
+            "mergeable": "MERGEABLE",
+            "comments": page([node(r) for r in remarks if r.kind == COMMENT]),
+            "reviews": page([]),
+            "reviewThreads": page([thread(r) for r in remarks if r.kind == THREAD]),
+        }
+        repository = {"issueOrPullRequest": item}
+        data = {"viewer": {"login": "me"}, "repository": repository}
+        self._graphql(github.DISCUSSION, data)
+
+    def replies(self, number: int) -> Callable[[], list[str]]:
+        self._graphql(github.UPSTREAM_NOW, {"repository": {"nameWithOwner": "o/r"}})
+        about = {"pull_request": {"url": "x"}, "html_url": "https://h/1"}
+        self.fake.on("api", f"repos/o/r/issues/{number}", returns=about)
+        self.fake.on("api", f"repos/o/r/issues/{number}/comments", returns=about)
+        pull = {"number": number, "repository": {"nameWithOwner": "o/r"}}
+        self._graphql(github.THREAD_OF, {"node": {"pullRequest": pull}})
+        comment = {"url": "https://h/2", "state": "SUBMITTED"}
+        answer = {"addPullRequestReviewThreadReply": {"comment": comment}}
+        self._graphql(github.REPLY, answer)
+        return lambda: self.fake.body_files
 
 
 class GitLabWorld:
@@ -844,6 +911,49 @@ class GitLabWorld:
     def _base(self) -> str:
         return "rebase" if self.project["merge_method"] == "ff" else "merge"
 
+    def discussion(self, number: int, *remarks: Remark) -> None:
+        path = f"{self.BASE}/merge_requests/{number}"
+        item = {
+            "iid": number,
+            "title": "Trips",
+            "web_url": f"{self.URL}/-/merge_requests/{number}",
+            "state": "opened",
+            "author": {"id": self.USER},
+            "detailed_merge_status": "mergeable",
+            "has_conflicts": False,
+        }
+        self.fake.on("GET", path, returns=item)
+        self.fake.on("GET", f"{self.BASE}/merge_requests", returns=[item])
+        self.project["id"] = 50
+        self.fake.on("GET", f"users/{self.USER}/events", returns=[])
+        told = []
+        for id, remark in enumerate(remarks, 1):
+            who = self.USER if remark.own else 10 + id
+            self.fake.on("GET", f"users/{who}", returns={"bot": False})
+            level = 40 if remark.maintainer else 0
+            member = f"{self.BASE}/members/all/{who}"
+            self.fake.on("GET", member, returns={"access_level": level})
+            given = [{"user": {"id": self.USER}}] if remark.reacted else []
+            self.fake.on("GET", f"{path}/notes/{id}/award_emoji", returns=given)
+            note = {
+                "id": id,
+                "author": {"id": who, "username": remark.author},
+                "created_at": remark.at,
+                "body": remark.body,
+                "resolvable": remark.kind == THREAD,
+                "resolved": False,
+            }
+            told.append({"id": f"d{id}", "notes": [note]})
+        self.fake.on("GET", f"{path}/discussions", returns=told)
+
+    def replies(self, number: int) -> Callable[[], list[str]]:
+        path = f"{self.BASE}/merge_requests/{number}"
+        self.fake.on("POST", f"{path}/notes", returns={"id": 1})
+        self.fake.on("POST", f"{path}/discussions", returns={"id": 2})
+        return lambda: [
+            sent["body"] for method, _, sent in self.fake.calls if method == "POST"
+        ]
+
 
 class FilesWorld:
     """The issues in files of a real git repository: what was written is read back
@@ -990,6 +1100,12 @@ class FilesWorld:
     def ran_before(self, number: int) -> None:
         pytest.skip("the files run no checks")
 
+    def discussion(self, number: int, *remarks: Remark) -> None:
+        pass
+
+    def replies(self, number: int) -> Callable[[], list[str]]:
+        return list
+
     def _at(self, sha: str, path: str) -> str:
         return git.run(["show", f"{sha}:{path}"], self.folder)
 
@@ -1093,6 +1209,52 @@ def test_an_issue_is_read_in_pacenotes_words(world: World) -> None:
         (c.author, c.created_at, c.body, c.own) for c in told
     ]
     assert all(c.url for c in found.comments)
+
+
+REMARKS = (
+    Remark(COMMENT, "ann", "2026-02-03T04:05:06Z", "a\nb", "u1", maintainer=True),
+    Remark(COMMENT, "me", "2026-02-04T04:05:06Z", "c", "u2", own=True),
+    Remark(COMMENT, "bob", "2026-02-05T04:05:06Z", "d", "u3", reacted=True),
+    Remark(THREAD, "bob", "2026-02-05T04:05:06Z", "e", "u4"),
+)
+
+
+def test_a_discussion_is_read_in_pacenotes_words(world: World) -> None:
+    world.discussion(9, *REMARKS)
+    host = world.host()
+    if DISCUSSIONS in host.lacks:
+        for asked in (host.followed, lambda: host.discussion(9, True)):
+            with pytest.raises(HostError, match=DISCUSSIONS):
+                asked()
+        return
+
+    found = host.discussion(9, True)
+
+    assert host.followed() == [(9, True)]
+    assert (found.title, found.state, found.ended) == ("Trips", "open", "")
+    assert (found.own, found.change_request, found.conflicts) == (True, True, False)
+    assert [thread.resolved for thread in found.threads] == [False]
+    read = [*found.remarks, *found.threads[0].remarks]
+    assert [replace(r, url="", reacted=False) for r in read] == [
+        replace(r, url="", reacted=False) for r in REMARKS
+    ]
+    assert [host.has_reacted(r) for r in read] == [r.reacted for r in REMARKS]
+
+
+def test_a_reply_is_posted_where_it_is_said(world: World) -> None:
+    sent = world.replies(9)
+    host = world.host()
+    if DISCUSSIONS in host.lacks:
+        with pytest.raises(HostError, match=DISCUSSIONS):
+            host.reply(9, "Done.", change_request=True)
+        return
+
+    with pytest.raises(HostError, match="not on an issue"):
+        host.reply(9, "Done.", change_request=False, thread="d1")
+    assert sent() == []
+    assert host.reply(9, "Done.", change_request=True)
+    assert host.reply(9, "There.", thread="d1")
+    assert sent() == ["Done.", "There."]
 
 
 def test_a_closed_issue_says_so(world: World) -> None:
