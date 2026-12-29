@@ -546,8 +546,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return 0
     try:
         if git.branch(pulled) == branch:
-            git.pull(pulled)
-            print(f"{pulled}: {branch} pulled")
+            if host.fork:
+                git.follow_upstream(branch, pulled)
+                print(f"{pulled}: {branch} brought up to upstream's")
+            else:
+                git.pull(pulled)
+                print(f"{pulled}: {branch} pulled")
     except git.GitError as error:
         print(f"{pulled}: not pulled ({error})")
     if here and back:

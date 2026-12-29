@@ -724,6 +724,25 @@ def test_the_fork_s_branch_is_where_a_merged_one_is_deleted(fake_gh: FakeGh) -> 
     assert not host.settings().deletes_merged
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("own", [False, True])
+def test_merge_brings_the_checkout_up_to_upstream(
+    fork: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], own: bool
+) -> None:
+    mine = _commit(fork, "mine.txt") if own else ""
+    merged = _pull(9, FORK, state="MERGED", comments=[], headRefName="gone")
+    fake_gh.on("pr", "view", returns=merged)
+    fake_gh.on("issue", "view", returns=_item(state="CLOSED", comments=[]))
+
+    assert main(["merge", "7", "--pr", "9"]) == 0
+
+    out = capsys.readouterr().out
+    assert ("main brought up to upstream's" in out) is not own
+    assert ("not pulled" in out) is own
+    assert git.head(fork) == (mine or _upstream_head(fork))
+
+
 # GitLab
 
 
