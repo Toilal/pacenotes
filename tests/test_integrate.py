@@ -256,6 +256,74 @@ def test_include_and_exclude_choose_the_pull_requests(fork: Fork) -> None:
     ]
 
 
+def _stack(fork: Fork, *, mine: bool = True) -> None:
+    """Three change requests, each on the one before, and one apart."""
+    fork.pull(1, mine=mine)
+    fork.pull(2, on="b1")
+    fork.pull(3, on="b2", base="b2")
+    fork.pull(4)
+
+
+@pytest.mark.parametrize(
+    ("how", "mine"),
+    [
+        ("skipped", True),
+        ("skipped", False),
+        ("excluded", True),
+        ("excluded", False),
+        ("not accepted", False),
+    ],
+)
+def test_one_left_out_takes_with_it_those_stacked_on_it(
+    fork: Fork, how: str, mine: bool
+) -> None:
+    _stack(fork, mine=mine)
+    if how == "excluded":
+        fork.configure("exclude: [1]")
+    if how == "not accepted":
+        fork.configure("include: [1]")
+    if how == "skipped":
+        fork.configure("include: [1]")
+        given = [] if mine else ["--accept", f"1@{git.resolve('b1', fork.seed)}"]
+        assert fork.run(*given) == 0
+        assert fork.run("--skip", "1") == 0
+        assert fork.run("--push") == 0
+    else:
+        fork.rebuild()
+
+    assert fork.merges() == ["Merge b4 (#4) into integration"]
+    assert fork.show("1.txt") is None
+    assert fork.run() == 0
+    assert "nothing changed" in fork.told
+
+
+def test_one_stacked_on_commits_not_accepted_waits_for_them(fork: Fork) -> None:
+    old = fork.pull(1, mine=False)
+    fork.configure("include: [1]")
+    fork.rebuild("--accept", f"1@{old}")
+    new = fork.pull(1, "new.txt", mine=False)
+    fork.pull(2, on="b1")
+    assert fork.run() == 0
+    assert "PR #2: left out" in fork.told
+    assert "nothing changed" in fork.told
+    assert fork.show("new.txt") is None
+    fork.rebuild("--accept", f"1@{new}")
+
+    assert len(fork.merges()) == 2
+
+
+def test_an_excluded_one_already_merged_leaves_nothing_out(fork: Fork) -> None:
+    fork.pull(1)
+    git.run(["push", "--quiet", str(fork.up), "b1:main"], fork.seed)
+    fork.close(1, "MERGED")
+    fork.pull(2, on="b1")
+    fork.configure("exclude: [1]")
+    fork.run()
+    fork.run("--push")
+
+    assert fork.show("2.txt") == "x\n"
+
+
 @pytest.mark.parametrize("state", ["MERGED", "CLOSED"])
 @pytest.mark.parametrize("mine", [True, False])
 def test_one_no_longer_open_leaves(fork: Fork, state: str, mine: bool) -> None:

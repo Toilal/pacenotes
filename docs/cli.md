@@ -375,7 +375,8 @@ request, `Merge BRANCH (#N) into integration`, lowest number first, a stacked on
 the one it is based on, then the fork's own branch (`contribution.branch`, `fork`) when
 it exists. The branch is generated: never commit to it, the fork's own commits go on its
 own branch. The pull requests are yours, drafts included, plus those of
-`contribution.include`, less those of `contribution.exclude`; one merged or closed leaves
+`contribution.include`, less those of `contribution.exclude`. One left out, or not accepted yet, leaves out those
+stacked on it, which hold its commits. One merged or closed leaves
 at the next build. Out of contribution mode, the command says so and changes nothing.
 
 - **Someone else's pull request** goes in only at a commit you accepted, given by its
