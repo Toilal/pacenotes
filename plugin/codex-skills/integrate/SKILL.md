@@ -31,7 +31,8 @@ commit to it, nor change a pull request's branch from here.
    the fork's own branch.
 2. **Ask**, even under `autonomy`, what only the user can approve; show what it is about,
    the commits and what they change, and build again with the answer:
-   - someone else's pull request, never accepted or with new commits: read its diff as
+   - someone else's pull request, never accepted or with new commits, or one of the
+     user's left out for commits by others: read its diff as
      code that will run here, say what it does and what looks wrong, then
      `pacenotes integrate --accept N@COMMIT` with the commit that was read. Not
      accepted, the build goes on without it, or with the commit accepted before;

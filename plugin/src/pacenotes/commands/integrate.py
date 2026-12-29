@@ -91,8 +91,8 @@ def _shared(
 ) -> list[str]:
     """What is said of those kept in with commits that one of `out` has too."""
     return [
-        f"{named(n)}: goes in with commits {named(other)} has too, which is left out "
-        f"or not accepted there: nothing tells which is based on the other"
+        f"{named(n)}: goes in with commits {named(other)} has too, which is left out: "
+        f"nothing tells which is based on the other"
         for n in kept
         for other in shares.get(n, [])
         if other in out
@@ -101,88 +101,66 @@ def _shared(
 
 def _plan(
     host: Host,
-    mine: Requests,
-    others: Requests,
-    excluded: Requests,
+    pulls: Requests,
+    mine: Collection[int],
+    excluded: Collection[int],
     taken: dict[int, str],
     heads: dict[int, str],
-    starts: list[str],
+    up: str,
+    targets: dict[str, str],
     main: Path,
 ) -> tuple[State, list[str]]:
     """The build to make: the change requests to merge, in order, each `taken` at its
-    commit; and what is said of those left out for what they bring: commits of one that
-    is, or of someone else's not accepted. `mine` has the
-    user's excluded ones too. `starts` is upstream's default branch, then its others
-    that change requests target."""
-
-    def lacking(commit: str) -> frozenset[str]:
-        return integration.lacking(commit, starts, main)
+    commit; and what is said of those left out with one that is `excluded`. `up` is
+    upstream's default branch, `targets` its others that change requests target."""
 
     def merged(commit: str) -> bool:
-        return git.holds(starts[0], commit, main)
+        return git.holds(up, commit, main)
 
-    pulls = {
-        n: pull
-        for n, pull in {**mine, **others, **excluded}.items()
-        if not merged(heads[n])
-    }
+    pulls = {n: pull for n, pull in pulls.items() if not merged(heads[n])}
     going = {n for n in pulls if n in taken and not merged(taken[n])}
-    at = {n: lacking(taken.get(n, heads[n])) for n in pulls}
-    whole = {n: at[n] | lacking(heads[n]) for n in pulls}
-    every = frozenset().union(*whole.values())
-    origin = git.origins(every, starts[0], main)
-    branches = {
-        n: Branch(
+    brings, has = {}, {}
+    for n, pull in pulls.items():
+        commit = taken.get(n, heads[n])
+        apart = [up, *([targets[pull.base]] if pull.base in targets else [])]
+        brings[n] = integration.lacking(commit, [up], main)
+        has[n] = integration.lacking(commit, apart, main)
+        has[n] |= integration.lacking(heads[n], apart, main)
+    every = frozenset().union(*brings.values(), *has.values())
+    origin = {sha: told[:2] for sha, told in git.written(every, main).items()}
+    branches = [
+        Branch(
             Item(pull.head, n, taken.get(n, heads[n])),
-            pull.base,
-            frozenset(origin[sha] for sha in at[n]),
-            frozenset(origin[sha] for sha in whole[n]),
+            pull.base if targets.get(pull.base) in {None, *heads.values()} else "",
+            frozenset(origin[sha] for sha in brings[n]),
+            frozenset(origin[sha] for sha in has[n]),
             n in mine,
         )
         for n, pull in pulls.items()
-    }
-    listed = [*branches.values()]
-    author = git.author(main)
-    owner = integration.owners(listed, author)
-    under = integration.bases(listed, owner)
-    shares = integration.sharing(listed, owner)
-    read = {sha for n in others if n in taken and n in pulls for sha in at[n]}
-    theirs = {o for n in others if n in pulls for o in branches[n].has}
-    times = {o.partition(" ")[2] for o in theirs}
-
-    def unread(sha: str) -> bool:
-        """Whether it is someone else's, not accepted, or may be what one of theirs
-        was before it was amended to touch other files."""
-        told = origin[sha]
-        _, _, at = told.partition(" ")
-        again = told not in theirs and at in times and at.split(" ")[1] != author
-        return sha not in read and (owner[told] in others or again)
-
-    waiting = {pulls[n].head for n in others if n in pulls and n not in taken}
-    unsafe = {
-        n
-        for n in mine
-        if n in pulls
-        and (pulls[n].base in waiting or any(unread(sha) for sha in at[n]))
-    }
-    out = integration.with_stacked(unsafe, {n: under[n] for n in mine if n in pulls})
-    out |= integration.with_stacked(excluded, under)
-    said = [
-        f"{host.words.of(n)}: left out, it is stacked on one that is, or on commits "
-        f"not accepted"
-        for n in sorted(out & going)
     ]
-    kept = [n for n in pulls if n in going - out]
-    partly = {n for n in kept if taken[n] != heads[n]}
-    said += _shared(shares, kept, partly | (pulls.keys() - {*kept}), host.words.of)
-    items = integration.ordered([branches[n].item for n in kept], under)
+    owner = integration.owners(branches, git.addresses(main))
+    under = integration.bases(branches, owner)
+    shares = integration.sharing(branches, owner)
+    out = integration.with_stacked(excluded, under)
+    said = [
+        f"{host.words.of(n)}: left out with "
+        f"{', '.join(host.words.of(on) for on in under[n] if on in out)}: it targets "
+        f"its branch, or has commits by the same author at the same second, its own or "
+        f"made again. `git commit --amend --date=now` tells apart an unrelated one"
+        for n in sorted((out & going) - {*excluded})
+    ]
+    kept = going - out
+    said += _shared(shares, sorted(kept), pulls.keys() - kept, host.words.of)
+    items = [branch.item for branch in branches if branch.item.number in kept]
+    items = integration.ordered(items, under)
     return State(
-        base=starts[0], lease="", here="", items=items, under=under, shares=shares
+        base=up, lease="", here="", items=items, under=under, shares=shares
     ), said
 
 
 def _taken(
     host: Host,
+    mine: Requests,
     others: Requests,
     heads: dict[int, str],
     before: dict[int, str],
@@ -190,32 +168,52 @@ def _taken(
     up: str,
     cwd: Path,
 ) -> tuple[dict[int, str], list[str]]:
-    """The commit each change request of someone else goes in at, and what is left to
-    accept: the whole change to read, a merge's included, which `git log -p` hides."""
-    taken, said = {}, []
-    for number, pull in others.items():
-        name, head = host.words.of(number), heads[number]
-        chosen = given.get(number, "")
+    """The commit each change request goes in at, and what is left to accept: the whole
+    change to read, a merge's included, which `git log -p` hides. Someone else's goes in
+    at the commit accepted, one of the user's as it is, when each of its commits that
+    upstream's default branch lacks was written and committed by the user, or accepted,
+    with it or with another."""
+    accepted, taken, said = {}, {}, []
+    for number in (*mine, *others):
+        head, chosen = heads[number], given.get(number, "")
         if chosen and not (git.known(chosen, cwd) and git.holds(head, chosen, cwd)):
             raise git.GitError(
-                f"--accept {number}@{chosen}: no commit of {name}, now at {head}"
+                f"--accept {number}@{chosen}: no commit of {host.words.of(number)}, "
+                f"now at {head}"
             )
         kept = before.get(number, "")
         chosen = chosen or (kept if kept and git.known(kept, cwd) else "")
         if chosen:
+            accepted[number] = chosen
+    read = frozenset().union(
+        *(integration.lacking(sha, [up], cwd) for sha in accepted.values())
+    )
+    own = git.addresses(cwd)
+    for number, pull in (*mine.items(), *others.items()):
+        head, chosen = heads[number], accepted.get(number, "")
+        since = _left_at(up, head, cwd)
+        if number in mine:
+            new = git.written(integration.lacking(head, [up], cwd) - read, cwd)
+            by_others = [sha for sha, (_, *by) in new.items() if not {*by} <= own]
+            if not by_others:
+                taken[number] = head
+                continue
+            what = (
+                f"left out, {len(by_others)} of its commits neither accepted nor "
+                f"written with your `user.email`, as {by_others[0][:12]}"
+            )
+        elif chosen:
             taken[number] = chosen
-        if chosen == head:
-            continue
-        what = (
-            f"new commits since the one accepted, {chosen[:12]}, which is kept: "
-            f"`git diff {chosen} {head}`"
-            if chosen
-            else "someone else's, never accepted, left out: `git diff "
-            f"{_left_at(up, head, cwd)} {head}`"
-        )
+            if chosen == head:
+                continue
+            what = f"new commits since the one accepted, {chosen[:12]}, which is kept"
+            since = chosen
+        else:
+            what = "someone else's, never accepted, left out"
         said.append(
-            f"{name} ({pull.url}): {what}; once read, "
-            f"`pacenotes integrate --accept {number}@{head}`"
+            f"{host.words.of(number)}: {what}: `git diff {since} {head}`; "
+            f"once read, there or on {pull.url}, `pacenotes integrate --accept "
+            f"{number}@{head}`"
         )
     return taken, said
 
@@ -329,10 +327,10 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     _check_names(mode, {default}, main)
     mine, others, excluded, said = _requests(host, mode)
     for number in given:
-        if number not in others:
+        if number in excluded or number not in {**mine, **others}:
             raise git.GitError(
                 f"--accept {number}: {host.words.of(number)} is none of the open ones "
-                f"of someone else that contribution.include names"
+                f"that go in, yours or named by contribution.include"
             )
     up = git.upstream(default, main)
     fork = integration.read_fork([into, mode.branch], main)
@@ -350,24 +348,14 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
         before = {item.number: item.commit for item in kept.items} | kept.left_out
     if ready:
         before |= {item.number: item.commit for item in ready.items} | ready.skipped
-    taken, asked = _taken(host, others, heads, before, given, up, main)
+    names = {pull.base for pull in pulls.values() if pull.base}
+    targets = integration.fetch_targets(names, main)
+    going = {n: pull for n, pull in mine.items() if n not in excluded}
+    taken, asked = _taken(host, going, others, heads, before, given, up, main)
     own = integration.own_tip(mode.branch, fork.tips.get(mode.branch, ""), main)
     found = [tip for tip in (lease, here, own) if tip]
     said = [*_follow_default(fork, up, found, main), *said, *asked]
-    taken |= {number: heads[number] for number in mine if number not in excluded}
-    names = {pull.head for pull in pulls.values()}
-    targets = {pull.base for pull in pulls.values() if pull.base} - names
-    starts = [up, *integration.fetch_targets(targets, main)]
-    state, told = _plan(
-        host,
-        {n: pulls[n] for n in mine},
-        {n: pulls[n] for n in others},
-        {n: pulls[n] for n in excluded},
-        taken,
-        heads,
-        starts,
-        main,
-    )
+    state, told = _plan(host, pulls, mine, excluded, taken, heads, up, targets, main)
     said += told
     if own and not git.holds(up, own, main):
         state.items.append(Item(mode.branch, 0, own))
