@@ -153,8 +153,8 @@ review:
   [contribution mode](cli.md#contributing-to-another-project), and
   `contribution.integration` the fork's branch that gathers every open pull request,
   which `pr` never proposes and [`integrate`](cli.md#the-integration-branch) rebuilds.
-  `contribution.branch` is the fork's branch that keeps its own commits, merged last into
-  it, `contribution.include` the numbers of other contributors' pull requests that go in
+  `contribution.branch` is the fork's branch that keeps its own commits, never a default
+  one, merged last into it, `contribution.include` the numbers of other contributors' pull requests that go in
   too, `contribution.exclude` those of the pull requests that do not.
   A branch made from upstream does not hold the fork's `.pacenotes/config.yaml`: in that
   mode, a checkout without one takes the main checkout's, else the one committed on
