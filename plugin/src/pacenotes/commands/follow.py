@@ -178,6 +178,9 @@ def _as_json(host: Host, found: Found, following_since: str) -> str:
 def run(args: argparse.Namespace, host: Host) -> int:
     mode = mode_of(host, "`pacenotes follow`")
     since, started = _since(args.since), now()
+    sys.stderr.write(
+        f"contribution mode: upstream is {mode.upstream}, the fork is {mode.fork}\n"
+    )
     found = _look(host, mode, since)
     # What was not read is still to report: the next pass starts where this one did.
     after = since if found.unread else _written(moment(started) - MARGIN)
