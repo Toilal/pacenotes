@@ -57,6 +57,13 @@ MERGED_FIELDS = (
 )
 MERGED_LIMIT = 1000
 MERGEABLE_WAIT = (1, 2, 3)
+EDITABLE_ISSUE = """
+query($owner:String!, $name:String!, $number:Int!) {
+  repository(owner:$owner, name:$name) {
+    issue(number:$number) { body viewerCanUpdate }
+  }
+}
+"""
 ISSUE_PAGE = """
 query($owner:String!, $name:String!, $after:String, $states:[IssueState!]) {
   repository(owner:$owner, name:$name) {
@@ -460,6 +467,17 @@ class GitHub:
                 raise gh.missing_label_hint(error) from None
         number = int(url.rstrip("/").rsplit("/", 1)[-1])
         return Issue(number=number, title=title, host_labels=(), created_at="", url=url)
+
+    def editable_body(self, number: int) -> tuple[str, bool]:
+        target = urlsplit(gh.repo_url(self.repo))
+        owner, name = target.path.strip("/").split("/")
+        asked = ["api", "graphql", "--hostname", target.netloc]
+        asked += ["-f", f"query={EDITABLE_ISSUE}", "-f", f"owner={owner}"]
+        found = gh.run_json([*asked, "-f", f"name={name}", "-F", f"number={number}"])
+        issue = ((found.get("data") or {}).get("repository") or {}).get("issue")
+        if not issue:
+            raise HostError(f"#{number} cannot be read to be edited")
+        return str(issue["body"] or ""), bool(issue["viewerCanUpdate"])
 
     def edit_body(self, number: int, body: str) -> None:
         gh.edit_body(number, body, self.repo)

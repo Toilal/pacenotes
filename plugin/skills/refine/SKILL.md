@@ -69,7 +69,9 @@ it; under `autonomy`, it is kept.
    - `acceptance`, unless `show` says it is turned off by the configuration, holds one
      criterion a line, "When …, then …", checkable by a test, a
      command or an observation, and nothing else; one only a deployment can check says
-     where, when and what is measured. Lines `show` reports out of format:
+     where, when and what is measured. In contribution mode, they are written in
+     upstream's issue when the user may edit it: in its language, for maintainers who
+     know nothing of pacenotes. Lines `show` reports out of format:
      `pacenotes ac <N> --format`.
    - Criteria changed on an issue whose criteria are sealed (a `seal:` line in what
      `pacenotes ac <N>` prints): when the change keeps what they check, a rewording, a

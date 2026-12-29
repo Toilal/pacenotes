@@ -240,6 +240,11 @@ class Host(Protocol):
 
     def edit_body(self, number: int, body: str) -> None: ...
 
+    def editable_body(self, number: int) -> tuple[str, bool]:
+        """The issue's text as the host has it now, its line ends included, and whether
+        the user may edit it, as the host says."""
+        ...
+
     def label(
         self, number: int, *, add: Sequence[str] = (), remove: Sequence[str] = ()
     ) -> None: ...

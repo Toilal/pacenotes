@@ -4,6 +4,7 @@ import argparse
 from collections.abc import Mapping
 from pathlib import Path
 
+from pacenotes import criteria_there
 from pacenotes.commands.labels import of_template
 from pacenotes.host import Host, HostError
 from pacenotes.issues import Issue
@@ -48,7 +49,8 @@ def step(
         number, title, body = item.number, item.title, item.body
         labels = [label.name for label in item.host_labels]
         labels += [x for x in (given or {}).get(number, []) if x not in labels]
-        if marked(body) or parse(body)[1]:
+        own, held = criteria_there.split(body) if host.fork else (body, None)
+        if marked(body) or parse(own)[1]:
             print(f"= #{number} already on a template: {title}")
             continue
         chosen = kind or kind_of(labels)
@@ -66,9 +68,9 @@ def step(
         print(f"+ #{number} on the {chosen} template, in {language}: {title}")
         if not apply:
             continue
-        new_body = (
-            fill(template, {"context": quoted(body)}) if body.strip() else template
-        )
+        new_body = fill(template, {"context": quoted(own)}) if own.strip() else template
+        if held:
+            new_body = criteria_there.filled(new_body, held.content)
         has_status = any(label.lower() in STATUS_LABELS for label in labels)
         has_kind = any(label in KIND_LABELS.values() for label in labels)
         has_priority = any(

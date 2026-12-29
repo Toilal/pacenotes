@@ -32,12 +32,14 @@ class Comment:
 
 @dataclass(frozen=True)
 class Noted:
-    """The fork's note of an upstream issue: where it is, when it was taken, and
-    whether upstream's text changed since."""
+    """The fork's note of an upstream issue: where it is, when it was taken, whether
+    upstream's text changed since, and where the acceptance criteria are: `note`,
+    `upstream`, or `removed` from upstream's issue, where they were."""
 
     address: str
     taken: str = ""
     outdated: bool = False
+    criteria: str = ""
 
 
 @dataclass(frozen=True)

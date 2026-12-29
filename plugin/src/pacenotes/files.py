@@ -376,6 +376,9 @@ class Files(store.Store):
             )
         return self._issue(stored, {}, {})
 
+    def editable_body(self, number: int) -> tuple[str, bool]:
+        return self.issue(number).body, True
+
     def edit_body(self, number: int, body: str) -> None:
         self._change(number, "body", lambda s: setattr(s, "body", body))
 

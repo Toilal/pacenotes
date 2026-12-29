@@ -12,7 +12,17 @@ from typing import Any, cast
 
 import pytest
 
-from pacenotes import gh, git, github, gitlab, hosts, notes, store
+from pacenotes import (
+    acceptance,
+    criteria_there,
+    gh,
+    git,
+    github,
+    gitlab,
+    hosts,
+    notes,
+    store,
+)
 from pacenotes.cli import main
 from pacenotes.description import without_anchors
 from pacenotes.host import (
@@ -49,6 +59,8 @@ class World:
     head: Callable[[], str] = str
     writes: list[list[str]] = field(default_factory=list)
     texts: list[str] = field(default_factory=list)
+    editable: bool = False
+    meanwhile: Callable[[], None] = lambda: None
 
     def labels(self, *names: str, may: bool) -> None:
         contributing._permissions(self.fake, *(["triage"] if may else []))
@@ -71,6 +83,12 @@ class World:
         if not reads and (what[0] in ("issue", "pr") or "-X" in given):
             self.writes.append(given)
             self.texts += [text] if text is not None else []
+        if what == ("repo", "view"):
+            return json.dumps({"url": HOME})
+        if "number=7" in given and what == ("api", "graphql"):
+            self.meanwhile()
+            found = {"body": self.issue["body"], "viewerCanUpdate": self.editable}
+            return json.dumps({"data": {"repository": {"issue": found}}})
         if what == ("issue", "view"):
             if args[2] != "7":
                 return json.dumps({**issue(int(args[2])), "state": "OPEN"})
@@ -121,7 +139,7 @@ class World:
 
 
 def _read(path: str) -> str:
-    return Path(path).read_text(encoding="utf-8")
+    return Path(path).read_bytes().decode()
 
 
 @pytest.fixture
@@ -423,6 +441,299 @@ def test_the_templates_upstream_inherits_are_its_own(
     assert "pull_request_template.md of up/.github" in captured.err
     assert main(["template", "bug"]) == 0
     assert "upstream inherits of up/.github: bug.md" in capsys.readouterr().err
+
+
+# The criteria in the issue of an upstream that does not use pacenotes
+
+THEIRS = "### What happened\r\n\r\nTrips are lost.  \r\n"
+FIRST = "When a trip ends, then it is listed."
+
+
+def _criteria(root: Path, *lines: str) -> str:
+    return _file(root, "ac.md", "".join(f"{line}\n" for line in lines))
+
+
+def _without_block(text: str) -> str:
+    start = text.index("<!-- pacenotes:criteria -->")
+    end = "<!-- pacenotes:criteria-end -->\r\n"
+    return text[:start] + text[text.index(end) + len(end) :]
+
+
+def test_the_criteria_are_kept_in_an_issue_the_user_may_edit(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    up.labels(may=False)
+    up.editable = True
+    up.issue["body"] = THEIRS
+
+    _refined(fork)
+    _proposed(fork)
+    _passed(fork, capsys)
+    assert main(["ac", "7", "AC-1", "--proof", "seen"]) == 0
+
+    text = up.issue["body"]
+    assert _without_block(text) == f"{THEIRS}\r\n"
+    assert text[len(THEIRS) :].splitlines() == [
+        "",
+        "<!-- pacenotes:criteria -->",
+        "### Acceptance criteria",
+        "",
+        f"- [x] <!-- pacenotes:ac AC-1 --> **AC-1** {FIRST}",
+        "  👁️ seen",
+        "",
+        "<!-- pacenotes:ac-sealed AC-1=" + acceptance.fingerprint(FIRST) + " -->",
+        "",
+        "<!-- pacenotes:criteria-end -->",
+    ]
+    note = (fork / ".pacenotes/notes/issues/7.md").read_text(encoding="utf-8")
+    assert FIRST not in note
+    assert "pacenotes:section specs" not in text
+    assert "--add-label" not in str(up.writes)
+    assert up.pull["comments"] == []
+    capsys.readouterr()
+    assert main(["show", "7"]) == 0
+    shown = capsys.readouterr().out
+    assert "criteria: in upstream's issue" in shown
+    assert "acceptance 1/1 verified" in shown
+    assert "seal: the criteria match it" in shown
+    assert "text changed" not in shown
+    assert main(["pr", "7", "--ready"]) == 0
+
+    _go(monkeypatch, _clone(fork))
+    capsys.readouterr()
+    assert main(["ac", "7"]) == 0
+    assert "AC-1  verified" in capsys.readouterr().out
+
+
+def test_an_issue_opened_with_its_criteria_has_them_read_back(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    up.editable = True
+    text = "## Problem\n\nTrips.\n\n## Acceptance criteria\n\nSee below.\n\n## More\n"
+    body = _file(fork, "new.md", text)
+    given = f"acceptance={_criteria(fork, FIRST)}"
+
+    new = ["new", "bug", "--title", "T", "--body", body]
+    assert main([*new, "--fill", given]) == 0
+
+    opened = up.issue["body"]
+    block = opened[opened.index("<!-- pacenotes:criteria -->") :]
+    assert opened.index("See below.") < opened.index(FIRST) < opened.index("## More")
+    assert "#" not in block[: block.index("<!-- pacenotes:criteria-end -->")]
+    assert not (fork / ".pacenotes/notes/issues/7.md").read_text("utf-8").count(FIRST)
+    capsys.readouterr()
+    assert main(["ac", "7"]) == 0
+    assert "AC-1  pending" in capsys.readouterr().out
+    assert main(["section", "7", "--fill", f"brief={body}"]) == 1
+    assert "pacenotes adopt 7" in capsys.readouterr().err
+    assert main(["ac", "7", "AC-1", "--proof", "seen"]) == 0
+    assert "- [x] <!-- pacenotes:ac AC-1" in up.issue["body"]
+    assert main(["adopt", "7", "--apply"]) == 0
+    assert "- [x] <!-- pacenotes:ac AC-1" in up.issue["body"]
+    capsys.readouterr()
+    assert main(["show", "7"]) == 0
+    shown = capsys.readouterr().out
+    assert "> See below." in shown
+    assert f"> - [x] **AC-1** {FIRST}" not in shown
+    assert "acceptance 1/1 verified" in shown
+
+
+def test_new_titles_the_criteria_in_the_issue_s_language(fork: Path, up: World) -> None:
+    up.labels(may=False)
+    body = _file(fork, "new.md", "Les trajets sont perdus.\n")
+    given = f"acceptance={_criteria(fork, 'Quand un trajet finit, alors il est là.')}"
+    new = ["new", "bug", "--title", "T", "--lang", "fr", "--body", body]
+
+    assert main([*new, "--fill", given]) == 0
+
+    assert "\n## Critères d'acceptation\n" in up.issue["body"]
+    assert main([*new, "--fill", given, "--fill", f"brief={body}"]) == 1
+
+
+def test_a_maintainer_s_edit_is_never_overwritten(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Made between the reading of the issue and the writing of its criteria."""
+    up.labels(may=False)
+    up.editable = True
+    _refined(fork)
+
+    def reworded() -> None:
+        up.issue["body"] = up.issue["body"].replace("Why.", "Why, and how.")
+
+    up.meanwhile = reworded
+    assert main(["ac", "7", "AC-1", "--proof", "seen"]) == 0
+    assert up.issue["body"].startswith("Why, and how.\n")
+    assert "- [x] <!-- pacenotes:ac AC-1" in up.issue["body"]
+
+    def another() -> None:
+        up.issue["body"] = up.issue["body"].replace("it is listed", "it is shown")
+
+    up.meanwhile = another
+    capsys.readouterr()
+    assert main(["ac", "7", "AC-1", "--reset"]) == 1
+    assert "changed in upstream's issue meanwhile" in capsys.readouterr().err
+    assert "- [x] <!-- pacenotes:ac AC-1" in up.issue["body"]
+    assert "it is shown" in up.issue["body"]
+    assert main(["show", "7"]) == 0
+    assert "changed since, AC-1 reworded" in capsys.readouterr().out
+
+
+def test_criteria_removed_upstream_are_said_and_not_put_back(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    up.editable = True
+    _refined(fork)
+    up.issue["body"] = "Why."
+    capsys.readouterr()
+
+    assert main(["show", "7"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err.count("no longer in upstream's issue") == 1
+    assert "text changed" not in captured.out
+    assert (
+        main(["section", "7", "--fill", f"brief={_criteria(fork, 'In short.')}"]) == 0
+    )
+    assert up.issue["body"] == "Why."
+
+    text = _criteria(fork, "When it ends, then it is there.")
+    assert main(["section", "7", "--fill", f"acceptance={text}"]) == 0
+    assert "**AC-1** When it ends, then it is there." in up.issue["body"]
+
+
+def test_the_criteria_of_a_note_go_in_the_issue_once_the_user_may_edit_it(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    _refined(fork)
+    capsys.readouterr()
+    assert main(["show", "7"]) == 0
+    assert "criteria: in the fork's note" in capsys.readouterr().out
+    assert up.issue["body"] == "Why."
+
+    up.editable = True
+    assert main(["set", "7", "--size", "M"]) == 0
+    assert up.issue["body"] == "Why."
+    assert main(["ac", "7", "AC-1", "--proof", "seen"]) == 0
+
+    assert "- [x] <!-- pacenotes:ac AC-1" in up.issue["body"]
+    note = (fork / ".pacenotes/notes/issues/7.md").read_text(encoding="utf-8")
+    assert FIRST not in note
+
+
+def test_the_note_s_criteria_do_not_replace_others_written_upstream(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    _refined(fork)
+    others = criteria_there.put("Why.", "- [ ] Theirs", "Acceptance criteria")
+    up.issue["body"] = others
+    up.editable = True
+    capsys.readouterr()
+
+    assert main(["ac", "7", "AC-1", "--proof", "seen"]) == 0
+
+    assert "kept in the fork's notes" in capsys.readouterr().err
+    assert up.issue["body"] == others
+    assert main(["ac", "7"]) == 0
+    assert "AC-1  verified" in capsys.readouterr().out
+
+
+def test_criteria_upstream_holds_are_settled_in_the_note_without_the_right_to_edit(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    up.editable = True
+    _refined(fork)
+    there = up.issue["body"]
+    up.editable = False
+
+    assert main(["ac", "7", "AC-1", "--proof", "seen"]) == 0
+
+    assert up.issue["body"] == there
+    capsys.readouterr()
+    assert main(["ac", "7"]) == 0
+    assert "AC-1  verified" in capsys.readouterr().out
+    up.editable = True
+    assert main(["ac", "7", "AC-1", "--proof", "seen again"]) == 0
+    assert "seen again" in up.issue["body"]
+
+
+@pytest.mark.parametrize(
+    "gone", ["<!-- pacenotes:criteria-end -->", "<!-- pacenotes:criteria -->"]
+)
+def test_criteria_whose_anchors_were_broken_are_left_as_they_are(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str], gone: str
+) -> None:
+    up.labels(may=False)
+    up.editable = True
+    _refined(fork)
+    broken = up.issue["body"].replace(gone, "")
+    up.issue["body"] = broken
+    capsys.readouterr()
+
+    assert main(["show", "7"]) == 0
+    assert "are not both there once" in capsys.readouterr().err
+    text = _criteria(fork, "When it ends, then it is there.")
+    assert main(["section", "7", "--fill", f"acceptance={text}"]) == 1
+
+    assert up.issue["body"] == broken
+
+
+def test_criteria_are_not_written_where_a_block_left_open_would_hide_them(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    up.editable = True
+    up.issue["body"] = "Why.\n\n```\nlog\n"
+    assert main(["set", "7", "--kind", "bug"]) == 0
+    assert main(["adopt", "7", "--apply"]) == 0
+
+    given = f"acceptance={_criteria(fork, FIRST)}"
+    assert main(["section", "7", "--fill", given]) == 1
+
+    assert "never closes a code block" in capsys.readouterr().err
+    assert up.issue["body"] == "Why.\n\n```\nlog\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "written"),
+    [
+        ("", "[## T]"),
+        ("Why.", "Why.\n\n[## T]"),
+        ("Why.\n", "Why.\n\n[## T]"),
+        ("# A\n\n### B\nb\n", "# A\n\n### B\nb\n\n[# T]"),
+        ("### B\nb\n", "### B\nb\n\n[### T]"),
+        ("## T\n\nx\n\n## B\n", "## T\n\nx\n\n[]\n## B\n"),
+        (
+            "## ✅ Definition of Done:\n### a\nx\n",
+            "## ✅ Definition of Done:\n### a\nx\n\n[]",
+        ),
+        ("## Critères d'acceptation\n# B\n", "## Critères d'acceptation\n\n[]\n# B\n"),
+        ("```\n## T\n```\n", "```\n## T\n```\n\n[## T]"),
+    ],
+)
+def test_where_the_criteria_go_in_a_text(text: str, written: str) -> None:
+    def shown(content: str) -> str:
+        before, _, rest = written.partition("[")
+        heading, _, after = rest.partition("]")
+        lines = ["<!-- pacenotes:criteria -->", *([heading, ""] if heading else [])]
+        lines += [content, "", "<!-- pacenotes:criteria-end -->", ""]
+        return before + "\n".join(lines) + after
+
+    once = criteria_there.put(text, "- one", "T")
+
+    assert once == shown("- one")
+    assert criteria_there.put(once, "- two", "Other") == shown("- two")
+    assert digest(once) == digest(text)
+    crlf = criteria_there.put(text.replace("\n", "\r\n"), "- one", "T")
+    if "\n" in text:
+        assert crlf == shown("- one").replace("\n", "\r\n")
 
 
 # An upstream that uses it
@@ -1240,6 +1551,21 @@ def test_only_pacenotes_comments_are_taken_out(text: str, left: str | None) -> N
 def test_a_digest_leaves_out_the_blanks_a_host_trims() -> None:
     assert digest("a  \r\nb\n\n") == digest("a\nb")
     assert digest("a\nb") != digest("a\nc")
+
+
+def test_who_may_edit_an_issue_is_asked_of_gitlab(fake_glab: FakeGlab) -> None:
+    host = gitlab.GitLab(UP, "gitlab.com", FORK)
+    fake_glab.on("GET", "projects/up%2Fr", returns={"path_with_namespace": UP})
+    issue = {"description": "a\r\nb", "userPermissions": {"updateIssue": True}}
+    fake_glab.on("POST", "graphql", returns={"data": {"project": {"issue": issue}}})
+
+    assert host.editable_body(7) == ("a\r\nb", True)
+    assert fake_glab.calls[-1][2]["variables"] == {"path": UP, "iid": "7"}
+    issue["userPermissions"] = {"updateIssue": False}
+    assert host.editable_body(7) == ("a\r\nb", False)
+    fake_glab.on("POST", "graphql", returns={"data": {"project": None}})
+    with pytest.raises(HostError, match="cannot be read"):
+        host.editable_body(7)
 
 
 def test_pushing_on_gitlab_takes_a_developer(fake_glab: FakeGlab) -> None:

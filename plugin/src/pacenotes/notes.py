@@ -47,7 +47,8 @@ class IssueNote:
     """What the fork says of an issue: `labels` and `waits_on` beside upstream's,
     `not_labels` and `not_waits_on` those of upstream's it does not count, `body` its
     text once it has one of its own; `upstream`, the digest of upstream's text when it
-    was taken."""
+    was taken; `criteria`, `upstream` when the issue holds its criteria itself, else the
+    digest of those it held when the note was given its own."""
 
     number: int
     labels: list[str] = field(default_factory=list)
@@ -56,6 +57,7 @@ class IssueNote:
     not_waits_on: list[int] = field(default_factory=list)
     upstream: str = ""
     taken: str = ""
+    criteria: str = ""
     body: str = ""
 
 
@@ -165,6 +167,7 @@ class Notes(store.Store):
             _listed(data, "not_waits_on", int, path),
             str(data.get("upstream") or ""),
             str(data.get("taken") or ""),
+            str(data.get("criteria") or ""),
             body,
         )
 
@@ -200,6 +203,7 @@ class Notes(store.Store):
                 "not_waits_on": note.not_waits_on,
                 "upstream": note.upstream,
                 "taken": note.taken,
+                "criteria": note.criteria,
             }
             return _text(data, note.body)
 

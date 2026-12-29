@@ -153,6 +153,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `upstream.py` — the host in contribution mode: upstream's adapter with the notes
       laid over it, and what goes to one or the other, by whether upstream uses
       pacenotes and what the user may do there.
+    - `criteria_there.py` — the acceptance criteria in the text of an upstream issue on
+      no template of pacenotes: their block found, written and cut out, the rest of the
+      text left as it is.
     - `hosts.py` — which adapter a command is given: the files when the repository's
       `host` key says so, else the name of the checkout's remote, else the `host` key,
       else the CLI logged in to that host; a command that writes refuses a `--repo`
@@ -242,6 +245,8 @@ module is imported only when it runs.
   format around it, `docs/templates.md`), `<!-- pacenotes:ac-sealed AC-n=… -->` (the
   seal of the criteria), `<!-- pacenotes:template KIND -->`,
   `<!-- pacenotes:lang LANG -->`, `<!-- pacenotes:closes -->`,
+  `<!-- pacenotes:criteria -->` and `<!-- pacenotes:criteria-end -->` (around the
+  criteria in an issue on no template),
   `<!-- pacenotes:written COMMIT -->`, `<!-- pacenotes:review -->` (with its
   `pacenotes:review-state` JSON) and `<!-- pacenotes:decisions -->` (the line `setup`
   adds to a repository's `CLAUDE.md` or `AGENTS.md`) are what the skills and the repositories'

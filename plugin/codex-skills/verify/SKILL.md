@@ -52,6 +52,10 @@ configuration, there is nothing to prove: say so, and stop. For each one pending
   printing `true`, left unsealed for the merge to refuse. Report each seal with the
   criteria it took in.
 
+In contribution mode, criteria and proofs may be in upstream's issue (a `criteria:` line
+says so when the issue is shown): write them for its maintainers, who know nothing of
+pacenotes.
+
 Never mark one to get past the merge; `pacenotes ac <N> AC-1 --reset` undoes a mark.
 
 Done when nothing is pending. Report each criterion with its proof, or how to check it
