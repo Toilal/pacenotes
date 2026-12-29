@@ -46,8 +46,7 @@ Run each step <!-- assistant:claude -->with the `Skill` tool (`pacenotes:<name>`
 2. `pacenotes:review`: the review and its fixes, until it is clean.
 3. `pacenotes:verify`: the proof of each acceptance criterion.
 4. `pacenotes:merge`: the checks, the merge, the cleanup.
-   In contribution mode (`git remote` lists `upstream`, and `pacenotes config
-   contribution.enabled` prints `true`), its steps 1 and 2 alone, then
+   In contribution mode (pacenotes prints a `contribution mode:` line), its steps 1 and 2 alone, then
    `pacenotes pr <N> --ready`, which checks the same gates and marks the PR ready: the
    run ends there, the merge is upstream's. Once upstream has merged it, that skill
    whole, for its cleanup.

@@ -257,6 +257,7 @@ def test_a_refined_issue_and_its_review_are_read_on_another_clone(
     assert "after 1 pass: nothing left to settle" in capsys.readouterr().out
 
     assert "bug · size:S · ready" in shown
+    assert "contribution mode: upstream's issue, the fork is me/r" in shown
     assert "note: .pacenotes/notes/issues/7.md" in shown
     assert "after 1 pass: nothing left to settle" in shown
     assert "upstream's text changed" not in shown

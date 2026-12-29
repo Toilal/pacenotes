@@ -24,8 +24,7 @@ Arguments: `$ARGUMENTS`: what the issue is about (by default, what the conversat
 about), then `autonomy` to take the recommended answers and ask only about a decision
 that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
-In contribution mode (`git remote` lists `upstream`, and `pacenotes config
-contribution.enabled` prints `true`), read upstream's `CONTRIBUTING.md`, its templates
+In contribution mode (pacenotes prints a `contribution mode:` line), read upstream's `CONTRIBUTING.md`, its templates
 and what it says of AI-assisted contributions, and follow them. A rule that forbids or
 restricts these is told to the user, quoted, before anything is proposed there; one that
 forbids them is a decision that blocks, under `autonomy` too.
@@ -55,9 +54,8 @@ pacenotes new KIND --title TITLE --priority medium --size M --label LABEL --fill
 ```
 
    When step 4 says that upstream does not use pacenotes, the issue is opened as
-   upstream writes its own: the whole text in one file, on upstream's template when it
-   has one (`.github/ISSUE_TEMPLATE/`, `.gitlab/issue_templates/`), without a section
-   nor a word of pacenotes. Show it to the user as it will be published, and ask whether
+   upstream writes its own: the whole text in one file, on upstream's own template when
+   that step names one, without a section nor a word of pacenotes. Show it to the user as it will be published, and ask whether
    to open it (under `autonomy`, only show it), then
    `pacenotes new KIND --title TITLE --body FILE`, with the same labels.
 
