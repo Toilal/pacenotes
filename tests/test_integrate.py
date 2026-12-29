@@ -1610,7 +1610,10 @@ def test_a_file_kept_by_hand_that_git_deletes_since_is_asked(fork: Fork) -> None
     assert fork.show("data.bin") == "\0mine\n"
 
 
-def test_a_merge_that_brings_no_commit_is_resolved_too(fork: Fork) -> None:
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_a_merge_that_brings_no_commit_is_resolved_too(
+    fork: Fork, by_hand: bool
+) -> None:
     _settled(fork, "data.bin", "changed", renew=False)
     fork.pull(1, "data.bin", "\0two\n")
     _reset(fork, 2, "b1")
@@ -1620,6 +1623,8 @@ def test_a_merge_that_brings_no_commit_is_resolved_too(fork: Fork) -> None:
     assert "stopped at b2 (#2), 1 of 2 merged" in fork.told
     git.run(["checkout", "--quiet", "--theirs", "data.bin"], fork.tree)
     git.run(["add", "data.bin"], fork.tree)
+    if by_hand:
+        git.run(["commit", "--quiet", "-m", "resolved"], fork.tree)
     assert fork.run("--continue") == 0, fork.told
     assert fork.run("--push") == 0
     assert fork.show("data.bin") == "\0mine\n"
