@@ -173,7 +173,7 @@ def _go(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
 
 def _noted(root: Path) -> list[str]:
     """The subjects of the notes' commits on origin, the newest first."""
-    log = ["log", "--format=%s", "refs/heads/pacenotes-notes"]
+    log = ["log", "--format=%s", "refs/heads/pacenotes"]
     return git.run(log, root.parent / "me/r").splitlines()
 
 
@@ -970,7 +970,7 @@ def test_notes_started_out_of_reach_of_origin_are_merged_with_its_own(
     assert captured.err == ""
     folder = other / ".pacenotes/notes/issues"
     assert sorted(path.name for path in folder.iterdir()) == ["7.md", "8.md", "9.md"]
-    listed = ["ls-tree", "-r", "--name-only", "pacenotes-notes"]
+    listed = ["ls-tree", "-r", "--name-only", "pacenotes"]
     there = git.run(listed, fork.parent / "me/r").splitlines()
     assert there == ["issues/7.md", "issues/8.md", "issues/9.md"]
 
@@ -1034,18 +1034,18 @@ def test_the_same_note_changed_on_two_machines_is_refused(
     captured = capsys.readouterr()
     assert "size:M" in captured.out
     assert "neither is overwritten" in captured.err
-    assert "size:L" in git.run(["show", "pacenotes-notes:issues/7.md"], origin)
+    assert "size:L" in git.run(["show", "pacenotes:issues/7.md"], origin)
 
     assert main(["set", "8", "--size", "S"]) == 0
     assert "not pushed to origin" in capsys.readouterr().err
 
     folder = fork / ".pacenotes/notes"
-    merge = ["merge", "--quiet", "-X", "theirs", "origin/pacenotes-notes"]
+    merge = ["merge", "--quiet", "-X", "theirs", "origin/pacenotes"]
     git.run(["fetch", "--quiet", "origin"], fork)
     git.run(merge, folder)
     assert main(["set", "7", "--size", "XS"]) == 0
     assert capsys.readouterr().err == ""
-    assert "size:XS" in git.run(["show", "pacenotes-notes:issues/7.md"], origin)
+    assert "size:XS" in git.run(["show", "pacenotes:issues/7.md"], origin)
 
 
 def test_the_notes_are_one_for_every_worktree(
@@ -1070,7 +1070,7 @@ def test_reading_an_issue_without_a_note_starts_none(fork: Path, up: World) -> N
     assert main(["set", "7", "--status", "none"]) == 0
 
     assert not (fork / ".pacenotes").exists()
-    assert "pacenotes-notes" not in git.run(["for-each-ref"], fork)
+    assert "refs/heads/pacenotes" not in git.run(["for-each-ref"], fork)
 
 
 def test_a_folder_in_the_place_of_the_notes_is_left_as_it_is(
@@ -1082,7 +1082,7 @@ def test_a_folder_in_the_place_of_the_notes_is_left_as_it_is(
 
     assert main(["set", "7", "--size", "S"]) == 1
 
-    assert "is not the worktree of pacenotes-notes" in capsys.readouterr().err
+    assert "is not the worktree of pacenotes" in capsys.readouterr().err
     assert [path.name for path in folder.iterdir()] == ["mine.txt"]
 
 
@@ -1146,7 +1146,7 @@ def _merging(fork: Path) -> Path:
     folder = fork / ".pacenotes/notes"
     git.run(["fetch", "--quiet", "origin"], fork)
     with pytest.raises(git.GitError):
-        git.run(["merge", "--quiet", "origin/pacenotes-notes"], folder)
+        git.run(["merge", "--quiet", "origin/pacenotes"], folder)
     return folder / "issues/7.md"
 
 

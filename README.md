@@ -85,7 +85,8 @@ change. The labels and what each means are in
 
 To contribute to a project that is not yours, add it as the `upstream` remote of your
 fork's checkout: there is nothing to set up. What upstream does not take of pacenotes
-(labels, refined text, reviews) is kept on a branch of your fork. A project that does not
+(labels, refined text, reviews) is kept on a branch of your fork, and so is its
+configuration, set with `pacenotes fork set`. A project that does not
 use pacenotes sees none of it but the acceptance criteria, written in its own issue when
 you may edit it
 ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#contributing-to-another-project)).

@@ -1,10 +1,11 @@
 """A fork's notes, in contribution mode: what pacenotes keeps of upstream's issues and
 change requests wherever upstream does not take it.
 
-They live on a branch of the fork, `pacenotes-notes`, checked out at `.pacenotes/notes/`
-of the main checkout: `issues/<number>.md` and `pulls/<number>.md`, each a YAML front
-matter then its text. Each change is one commit, pushed to `origin`: a push that fails
-is said, and the next one takes the commit along."""
+They live on a branch of the fork, `pacenotes`, checked out at `.pacenotes/notes/` of
+the main checkout: `issues/<number>.md` and `pulls/<number>.md`, each a YAML front
+matter then its text; `config.yaml` is the fork's configuration. Each change is one
+commit, pushed to `origin`: a push that fails is said, and the next one takes the commit
+along."""
 
 from __future__ import annotations
 
@@ -22,10 +23,11 @@ from typing import Any
 from pacenotes import git, store
 from pacenotes.host import HostError
 
-BRANCH = "pacenotes-notes"
+BRANCH = "pacenotes"
 PLACE = Path(".pacenotes") / "notes"
 IGNORED = f"/{PLACE.as_posix()}/"
 ISSUES, PULLS = "issues", "pulls"
+CONFIG = "config.yaml"
 TRACKED = f"refs/remotes/origin/{BRANCH}"
 PUSHES = 3
 FIRST = "pacenotes: the notes"
@@ -71,6 +73,13 @@ class PullNote:
     author: str = ""
     created: str = ""
     review: str = ""
+
+
+@dataclass
+class ConfigFile:
+    """The text of the fork's configuration, None when the notes have none."""
+
+    text: str | None = None
 
 
 class Notes(store.Store):
@@ -245,6 +254,25 @@ class Notes(store.Store):
             upstream,
         )
 
+    def change_config(self, told: str, change: Callable[[ConfigFile], None]) -> None:
+        """Changes the fork's configuration, made when there is something to keep."""
+
+        def read(path: Path) -> ConfigFile:
+            try:
+                return ConfigFile(self._content(path))
+            except (OSError, UnicodeDecodeError) as error:
+                raise HostError(f"{path} cannot be read: {error}") from None
+
+        self._change(
+            self.folder / CONFIG,
+            f"configuration: {told}",
+            read,
+            ConfigFile,
+            change,
+            lambda config: config.text or "",
+            None,
+        )
+
     def _change[T](
         self,
         path: Path,
@@ -320,6 +348,7 @@ class Notes(store.Store):
         starts some when origin has none either."""
         if not self._asked:
             self._asked = True
+            self._check_name()
             try:
                 self._bring()
             except store.Unlockable as error:
@@ -351,12 +380,22 @@ class Notes(store.Store):
     def _on_origin(self) -> str:
         """The commit origin's notes are at, '' when it has none or cannot be asked,
         which is said."""
+        names = [f"refs/heads/{BRANCH}", f"refs/heads/{BRANCH}/*"]
         try:
-            asked = ["ls-remote", "--refs", "origin", f"refs/heads/{BRANCH}"]
-            return git.run(asked, self._main()).partition("\t")[0]
+            listed = git.run(["ls-remote", "--refs", "origin", *names], self._main())
         except git.GitError as error:
             _say(f"the fork's notes cannot be read from origin: {_line(error)}")
             return ""
+        return _tip(listed, "on origin")
+
+    def _check_name(self) -> None:
+        """Refuses a branch of the user's own that has the name, or leaves no room for
+        it."""
+        listed = ["for-each-ref", "--format=%(objectname) %(refname)"]
+        main = self._main()
+        tip = _tip(git.run([*listed, f"refs/heads/{BRANCH}"], main), "here")
+        if tip and not is_ours(tip, main):
+            raise HostError(_taken("here"))
 
     def _make(self, tip: str) -> None:
         """Checks the branch out, from the one here, else from origin's at `tip`, else
@@ -366,7 +405,7 @@ class Notes(store.Store):
         try:
             had = self._has_branch()
             if not had:
-                start = self._fetched(tip) if tip else _first(main)
+                start = self._start(tip)
                 made = ["branch", "--no-track", BRANCH, start]
                 git.run(made, main, hooks=False)
             store.add(main, self.folder, BRANCH)
@@ -376,13 +415,24 @@ class Notes(store.Store):
         if had:
             self._catch_up(tip)
 
+    def _start(self, tip: str) -> str:
+        """Where the branch starts: origin's, as last fetched when it cannot be asked,
+        else a first commit."""
+        main = self._main()
+        if tip:
+            return self._fetched(tip)
+        fetched = git.known(TRACKED, main) and is_ours(TRACKED, main)
+        return TRACKED if fetched else _first(main)
+
     def _fetched(self, tip: str) -> str:
         """The commit origin's notes are at once fetched: `tip`, or a later one."""
         main = self._main()
-        if git.known(tip, main):
-            return tip
-        git.fetch(f"+refs/heads/{BRANCH}:{TRACKED}", main)
-        return git.resolve(TRACKED, main)
+        if not git.known(tip, main):
+            git.fetch(f"+refs/heads/{BRANCH}:{TRACKED}", main)
+            tip = git.resolve(TRACKED, main)
+        if not is_ours(tip, main):
+            raise HostError(_taken("on origin"))
+        return tip
 
     def _catch_up(self, tip: str) -> None:
         """Takes what origin's notes have more. A file changed on both sides stays as
@@ -462,6 +512,52 @@ class Notes(store.Store):
             f"the notes are kept in {self.folder}, not pushed to origin, which the "
             f"next change to one tries again: {why}"
         )
+
+
+def _tip(listed: str, where: str) -> str:
+    """The commit of the notes' branch among those listed, each a commit and a ref, ''
+    when it is not there. Refuses one whose name leaves no room for it."""
+    tip = ""
+    for line in listed.splitlines():
+        commit, ref = line.split(maxsplit=1)
+        name = ref.removeprefix("refs/heads/")
+        if name == BRANCH:
+            tip = commit
+        elif name.startswith(f"{BRANCH}/"):
+            raise HostError(
+                f"the branch {name} {where} leaves no room for {BRANCH}, which keeps "
+                f"the fork's notes and configuration: rename it"
+            )
+    return tip
+
+
+def is_ours(commit: str, root: Path) -> bool:
+    """Whether that branch is the notes', not one the user gave the same name: it goes
+    back to their first commit, or, in a shallow clone, holds only their files."""
+    log = ["log", "--no-show-signature", "--max-parents=0", "--format=%s", commit]
+    if FIRST in git.run(log, root).splitlines():
+        return True
+    held = set(git.run(["ls-tree", "--name-only", commit], root).splitlines())
+    return bool(held) and held <= {CONFIG, ISSUES, PULLS}
+
+
+def _taken(where: str) -> str:
+    return (
+        f"the branch {BRANCH} {where} is not the one that keeps the fork's notes and "
+        f"configuration: it is left as it is, rename it"
+    )
+
+
+def settled(folder: Path) -> bool:
+    """Whether the files of the notes' checkout are the notes: it is on their branch,
+    with no merge under way. Told by git's files, with no program started."""
+    try:
+        link = (folder / ".git").read_text(encoding="utf-8").strip()
+        admin = folder / link.removeprefix("gitdir: ")
+        head = (admin / "HEAD").read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return False
+    return head == f"ref: refs/heads/{BRANCH}" and not (admin / "MERGE_HEAD").exists()
 
 
 def _first(main: Path) -> str:
