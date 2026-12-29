@@ -1306,7 +1306,9 @@ def test_a_finished_build_is_not_replaced_by_another(fork: Fork) -> None:
     assert len(fork.merges()) == 3
 
 
-@pytest.mark.parametrize("how", ["accept", "moved", "own branch"])
+@pytest.mark.parametrize(
+    "how", ["accept", "moved", "own branch", "upstream too", "pull request too"]
+)
 def test_what_was_resolved_in_a_build_replaced_is_not_asked_again(
     fork: Fork, how: str
 ) -> None:
@@ -1323,6 +1325,10 @@ def test_what_was_resolved_in_a_build_replaced_is_not_asked_again(
     else:
         git.run(["switch", "--quiet", "-c", "fork"], fork.root)
         fork.commit(fork.root, "own.txt")
+        if how == "upstream too":
+            fork.upstream("up.txt")
+        if how == "pull request too":
+            fork.pull(1, "later.txt")
         fork.rebuild()
         assert fork.show("own.txt") == "x\n"
 

@@ -414,14 +414,12 @@ def _same(ready: State, state: State) -> bool:
 
 
 def _fixed(ready: State, state: State) -> bool:
-    """Whether that finished build may be replaced: nothing but the fork's own branch
-    changed since, or it can no longer be pushed."""
+    """Whether that finished build may be replaced: the fork's own branch has other
+    commits, as one that fixes what its tests found, or it can no longer be pushed."""
     if (ready.lease, ready.here) != (state.lease, state.here):
         return True
     own, now = [[i for i in s.items if not i.number] for s in (ready, state)]
-    return own != now and _same(
-        replace(ready, items=[*ready.items[: len(ready.items) - len(own)], *now]), state
-    )
+    return own != now
 
 
 def _move_default(commit: str, host: Host, mode: Contribution, main: Path) -> int:
