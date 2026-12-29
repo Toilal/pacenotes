@@ -4,7 +4,7 @@ changes to, and `origin` the fork its branches are pushed to."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from pacenotes import config, git
@@ -23,8 +23,8 @@ class Contribution:
     fork: str
     integration: str
     branch: str = "fork"
-    include: list[int] = field(default_factory=list)
-    exclude: list[int] = field(default_factory=list)
+    include: tuple[int, ...] = ()
+    exclude: tuple[int, ...] = ()
 
 
 def forked(root: Path) -> tuple[str, str, str] | None:
@@ -82,8 +82,8 @@ def at(cwd: Path) -> Contribution | None:
         *found,
         integration=str(keys.get(config.INTEGRATION)),
         branch=str(keys.get(config.FORK_BRANCH)),
-        include=keys.get(config.INCLUDE),
-        exclude=keys.get(config.EXCLUDE),
+        include=tuple(keys.get(config.INCLUDE)),
+        exclude=tuple(keys.get(config.EXCLUDE)),
     )
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -941,7 +941,7 @@ def test_pr_says_the_integration_branch_is_behind(fork: Fork) -> None:
     assert contribution.left_behind(mode, 1, fork.root) == ""
     fork.commit(fork.root, "more.txt")
     assert "pacenotes integrate" in contribution.left_behind(mode, 1, fork.root)
-    mode.exclude.append(1)
+    mode = replace(mode, exclude=(1,))
     assert contribution.left_behind(mode, 1, fork.root) == ""
 
 
