@@ -551,9 +551,11 @@ def hiding(root: Path, name: str) -> str:
     at `root` or the main one; '' when there is none."""
     main = _main_checkout(root) or root
     noted = noted_file(root)
+    if noted is None:
+        return ""
     if name.startswith("contribution."):
         found = _contribution_files(main)
-        after = found[found.index(noted) + 1 :] if noted in found else []
+        after = found[found.index(noted) + 1 :]
         return next((f.shown for f in reversed(after) if _gives(f, name)), "")
     places = [root, main]
     if name in ONE_FOR_ALL and "host" in load(main).of_repository:
