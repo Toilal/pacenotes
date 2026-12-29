@@ -160,7 +160,7 @@ review:
   mode, a checkout without one takes the main checkout's, else the one committed on
   `contribution.branch`, else on the integration branch, else on the fork's default
   branch, each here then on `origin`, and never from another branch, which may be someone
-  else's work. A name other than the default for one of the first two is read from the
+  else's work, nor from a pull request merged into the integration branch. A name other than the default for one of the first two is read from the
   personal files or the main checkout's, the only ones read before the branches are.
   These keys are the fork's even where upstream has a file of its own.
 - `decisions` is whether the repository keeps the [decisions](cli.md#decisions) taken on
