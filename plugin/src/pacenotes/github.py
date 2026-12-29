@@ -1174,15 +1174,15 @@ class GitHub:
             for item in json.loads(found)
         ]
 
-    def _ask(self, query: str, **given: str | int) -> Any:
-        """GraphQL's answer, whole or refused."""
+    def _ask(self, query: str, *sent: str, **given: str | int) -> Any:
+        """GraphQL's answer, whole or refused; `sent` arguments as gh takes them."""
         fields = [
             arg
             for key, value in given.items()
             if value != ""
             for arg in ("-F" if isinstance(value, int) else "-f", f"{key}={value}")
         ]
-        answer = gh.run_json(["api", "graphql", "-f", f"query={query}", *fields])
+        answer = gh.run_json(["api", "graphql", "-f", f"query={query}", *sent, *fields])
         if answer.get("errors") or not answer.get("data"):
             raise HostError(f"GitHub did not answer whole: {answer.get('errors')}")
         return answer["data"]
@@ -1301,7 +1301,8 @@ class GitHub:
             or pull["repository"]["nameWithOwner"].lower() != where
         ):
             raise HostError(f"{thread} is no review thread of {self.words.of(number)}")
-        made = self._ask(REPLY, thread=thread, body=body)
+        with gh.body_file(body) as path:
+            made = self._ask(REPLY, "-F", f"body=@{path}", thread=thread)
         comment = made["addPullRequestReviewThreadReply"]["comment"]
         if comment["state"] == "PENDING":
             raise HostError(
