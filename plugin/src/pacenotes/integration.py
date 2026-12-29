@@ -516,7 +516,7 @@ class Build:
         ours = len(MARKERS.findall(git.blob(sides["2"], self.tree)))
         if len(MARKERS.findall(text)) <= ours:
             return b""
-        return LABELS.sub(rb"\1", text)
+        return LABELS.sub(rb"\1 ", text)
 
     def _carried(self, now: bytes, was: bytes, kept: bytes) -> tuple[bytes, bool]:
         """What `kept` changed in `was`, made in `now`, and whether nothing in it

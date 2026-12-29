@@ -531,6 +531,28 @@ def test_a_second_conflict_in_a_file_resolved_before_is_asked(fork: Fork) -> Non
     assert "<<<<<<<" in (fork.tree / "text.txt").read_text()
 
 
+@pytest.mark.parametrize("ending", ["\n", "\r\n"])
+def test_a_new_conflict_far_from_one_resolved_is_asked(fork: Fork, ending: str) -> None:
+    lines = [f"line {n}{ending}" for n in range(40)]
+
+    def text(**changed: str) -> str:
+        return "".join(changed.get(f"l{n}", line) for n, line in enumerate(lines))
+
+    fork.upstream("text.txt", text())
+    fork.pull(1, "text.txt", text(l5=f"one{ending}"))
+    fork.pull(2, "text.txt", text(l5=f"two{ending}"))
+    assert fork.run() == 1
+    fork.resolve(text(l5=f"both{ending}"))
+    assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+    fork.pull(1, "text.txt", text(l5=f"one{ending}", l30=f"one{ending}"))
+    fork.pull(2, "text.txt", text(l5=f"two{ending}", l30=f"two{ending}"))
+
+    assert fork.run() == 1
+    assert "  text.txt" in fork.told
+    assert (fork.tree / "text.txt").read_text().count("<<<<<<< ") == 2
+
+
 @pytest.mark.parametrize("enabled", [False, True])
 def test_the_resolutions_of_the_user_s_own_merges_are_apart(
     fork: Fork, enabled: bool
