@@ -531,6 +531,38 @@ def test_a_second_conflict_in_a_file_resolved_before_is_asked(fork: Fork) -> Non
     assert "<<<<<<<" in (fork.tree / "text.txt").read_text()
 
 
+@pytest.mark.parametrize("renamed", [False, True])
+@pytest.mark.parametrize("ending", ["\n", "\r\n"])
+def test_a_conflict_is_not_asked_again_once_a_pull_request_moved(
+    fork: Fork, ending: str, renamed: bool
+) -> None:
+    lines = [f"line {n}{ending}" for n in range(40)]
+    name = "new.txt" if renamed else "text.txt"
+
+    def text(at: int, by: str, more: str = lines[30]) -> str:
+        return "".join([*lines[:at], f"{by}{ending}", *lines[at + 1 : 30], more])
+
+    fork.upstream("text.txt", text(5, "none"))
+    fork.pull(1, "text.txt", text(5, "one"))
+    git.run(["switch", "--quiet", "--detach", "main"], fork.seed)
+    if renamed:
+        git.run(["mv", "text.txt", name], fork.seed)
+    git.run(["commit", "--quiet", "--allow-empty", "-m", "moved"], fork.seed)
+    git.run(["branch", "--quiet", "moved"], fork.seed)
+    fork.pull(2, name, text(5, "two"), on="moved")
+    assert fork.run() == 1
+    (fork.tree / name).write_bytes(text(5, "both").encode())
+    git.run(["add", name], fork.tree)
+    assert fork.run("--continue") == 0, fork.told
+    assert fork.run("--push") == 0
+    fork.pull(2, name, text(5, "two", f"more{ending}"))
+    fork.rebuild()
+
+    assert git.blob(f"{fork.there()}:{name}", fork.root) == (
+        text(5, "both", f"more{ending}").encode()
+    )
+
+
 @pytest.mark.parametrize("ending", ["\n", "\r\n"])
 def test_a_new_conflict_far_from_one_resolved_is_asked(fork: Fork, ending: str) -> None:
     lines = [f"line {n}{ending}" for n in range(40)]
