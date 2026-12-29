@@ -22,7 +22,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
 
@@ -30,6 +30,7 @@ class GitError(Exception):
     pass
 
 
+PLAIN = ("-c", "core.quotePath=false")
 REF_RACE = re.compile(
     r"cannot lock ref|incorrect old value provided|Unable to create .*\.lock"
 )
@@ -1008,15 +1009,15 @@ def author(cwd: Path) -> str:
     return told.rpartition(">")[0].rpartition("<")[2]
 
 
-def origins(commits: Collection[str], cwd: Path) -> dict[str, str]:
+def origins(commits: Collection[str], start: str, cwd: Path) -> dict[str, str]:
     """What tells the commits made from one another, by a rebase or an amend, whatever
     these changed: the first of those by the same author at the same second that touch
-    a file in common, then that author."""
+    a file in common, wherever `start` has it now, then that second and that author."""
     if not commits:
         return {}
     log = ["log", "--no-walk", "--stdin", "--no-show-signature", "--no-renames"]
     shown = subprocess.run(
-        ["git", *log, "--name-only", "--format=%x00%H%n%at %ae"],
+        ["git", *PLAIN, *log, "--name-only", "--format=%x00%H%n%at %ae"],
         cwd=cwd,
         input="".join(f"{sha}\n" for sha in commits).encode(),
         capture_output=True,
@@ -1024,22 +1025,52 @@ def origins(commits: Collection[str], cwd: Path) -> dict[str, str]:
     )
     if shown.returncode:
         raise GitError(shown.stderr.decode("utf-8", errors="replace").strip())
-    alike: dict[str, list[tuple[set[str], set[str]]]] = {}
+    alike: dict[str, dict[str, set[str]]] = {}
     for entry in shown.stdout.decode("utf-8", errors="replace").split("\0")[1:]:
         sha, written, *paths = filter(None, entry.split("\n"))
-        groups = alike.setdefault(written, [])
-        joined, touched = {sha}, set(paths)
-        for group in [group for group in groups if group[1] & touched]:
+        alike.setdefault(written, {})[sha] = set(paths)
+    found: dict[str, str] = {}
+    for written, touched in alike.items():
+        if len(touched) > 1:
+            touched = {sha: _now_at(touched[sha], sha, start, cwd) for sha in touched}
+        for joined in _joined(touched):
+            found |= dict.fromkeys(joined, f"{min(joined)} {written}")
+    return found
+
+
+def _joined(touched: Mapping[str, set[str]]) -> list[set[str]]:
+    """The commits, each with the files it touches, those that share one together."""
+    groups: list[tuple[set[str], set[str]]] = []
+    for sha, paths in touched.items():
+        joined, files = {sha}, set(paths)
+        for group in [group for group in groups if group[1] & files]:
             groups.remove(group)
             joined |= group[0]
-            touched |= group[1]
-        groups.append((joined, touched))
-    return {
-        sha: f"{min(joined)} {written.partition(' ')[2]}"
-        for written, groups in alike.items()
-        for joined, _ in groups
-        for sha in joined
-    }
+            files |= group[1]
+        groups.append((joined, files))
+    return [joined for joined, _ in groups]
+
+
+def _now_at(paths: set[str], commit: str, start: str, cwd: Path) -> set[str]:
+    """The files and where `start` moved each since the commit left it: renamed, or in
+    a folder that was, as a rebase follows them."""
+    try:
+        base = run(["merge-base", commit, start], cwd).strip()
+    except GitError:
+        return paths
+    diff = ["diff", "--name-status", "--find-renames", "-l0", "--diff-filter=R"]
+    found = set(paths)
+    for line in run([*PLAIN, *diff, base, start], cwd).splitlines():
+        _, was, now = line.split("\t")
+        old, new = PurePosixPath(was), PurePosixPath(now)
+        while old.name and old.name == new.name:
+            old, new = old.parent, new.parent
+        found |= {
+            str(new / PurePosixPath(path).relative_to(old))
+            for path in paths
+            if PurePosixPath(path).is_relative_to(old)
+        }
+    return found
 
 
 def known(commit: str, cwd: Path) -> bool:

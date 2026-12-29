@@ -130,7 +130,7 @@ def _plan(
     at = {n: lacking(taken.get(n, heads[n])) for n in pulls}
     whole = {n: at[n] | lacking(heads[n]) for n in pulls}
     every = frozenset().union(*whole.values())
-    origin = git.origins(every, main)
+    origin = git.origins(every, starts[0], main)
     branches = {
         n: Branch(
             Item(pull.head, n, taken.get(n, heads[n])),
@@ -142,19 +142,28 @@ def _plan(
         for n, pull in pulls.items()
     }
     listed = [*branches.values()]
-    owner = integration.owners(listed, git.author(main))
+    author = git.author(main)
+    owner = integration.owners(listed, author)
     under = integration.bases(listed, owner)
     shares = integration.sharing(listed, owner)
     read = {sha for n in others if n in taken and n in pulls for sha in at[n]}
+    theirs = {o for n in others if n in pulls for o in branches[n].has}
+    times = {o.partition(" ")[2] for o in theirs}
+
+    def unread(sha: str) -> bool:
+        """Whether it is someone else's, not accepted, or may be what one of theirs
+        was before it was amended to touch other files."""
+        told = origin[sha]
+        _, _, at = told.partition(" ")
+        again = told not in theirs and at in times and at.split(" ")[1] != author
+        return sha not in read and (owner[told] in others or again)
+
     waiting = {pulls[n].head for n in others if n in pulls and n not in taken}
     unsafe = {
         n
         for n in mine
         if n in pulls
-        and (
-            pulls[n].base in waiting
-            or any(owner[origin[sha]] in others and sha not in read for sha in at[n])
-        )
+        and (pulls[n].base in waiting or any(unread(sha) for sha in at[n]))
     }
     out = integration.with_stacked(unsafe, {n: under[n] for n in mine if n in pulls})
     out |= integration.with_stacked(excluded, under)

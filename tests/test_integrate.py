@@ -658,6 +658,58 @@ def test_one_that_targets_a_branch_merged_before_it_was_accepted_goes_in(
     assert fork.merges() == ["Merge b2 (#2) into integration"]
 
 
+@pytest.mark.parametrize("mine", [True, False])
+@pytest.mark.parametrize("how", ["file", "folder", "new file", "conflict", "to root"])
+def test_one_left_out_rebased_over_a_rename_leaves_out_what_was_built_on_it(
+    fork: Fork, mine: bool, how: str
+) -> None:
+    kept, moved = {
+        "file": ("text.txt", "new.txt"),
+        "to root": ("a/b/text.txt", "text.txt"),
+    }.get(how, ("a/b/text.txt", "a/c/text.txt"))
+    fork.upstream(kept, LINES)
+    if how == "new file":
+        fork.pull(1, "a/b/more.txt", "FIVE\n", mine=mine)
+    else:
+        fork.pull(1, kept, LINES.replace("five", "FIVE"), mine=mine)
+    fork.pull(2, on="b1")
+    fork.pull(4)
+    git.run(["switch", "--quiet", "--detach", "main"], fork.seed)
+    (fork.seed / moved).parent.mkdir(parents=True, exist_ok=True)
+    git.run(["mv", kept, moved], fork.seed)
+    if how == "conflict":
+        fork.commit(fork.seed, moved, LINES.replace("five", "5"))
+    else:
+        git.run(["commit", "--quiet", "-m", "moved"], fork.seed)
+    git.run(["branch", "--quiet", "-f", "main", "HEAD"], fork.seed)
+    git.run(["push", "--quiet", str(fork.up), "main"], fork.seed)
+    git.run(["switch", "--quiet", "--detach", "b1"], fork.seed)
+    followed = ["-c", "merge.directoryRenames=true"]
+    git.run([*followed, "rebase", "--quiet", "-X", "theirs", "main"], fork.seed)
+    _push(fork, 1)
+    assert git.file_at("b1", "a/b/more.txt", fork.seed) is None
+    fork.configure("exclude: [1]" if mine else "include: [1]")
+
+    assert "PR #2: left out" in fork.rebuild()
+    assert fork.merges() == ["Merge b4 (#4) into integration"]
+
+
+def test_one_not_accepted_amended_to_another_file_holds_back_what_was_built_on_it(
+    fork: Fork,
+) -> None:
+    fork.pull(1, mine=False)
+    fork.pull(2, on="b1")
+    git.run(["switch", "--quiet", "--detach", "b1"], fork.seed)
+    git.run(["mv", "1.txt", "other.txt"], fork.seed)
+    git.run(["commit", "--quiet", "--amend", "-m", "again"], fork.seed)
+    _push(fork, 1)
+    fork.pull(4)
+    fork.configure("include: [1]")
+
+    assert "PR #2: left out" in fork.rebuild()
+    assert fork.merges() == ["Merge b4 (#4) into integration"]
+
+
 @pytest.mark.parametrize("out", [1, 2])
 def test_two_split_from_one_commit_do_not_leave_each_other_out(
     fork: Fork, out: int
