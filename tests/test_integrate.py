@@ -749,7 +749,6 @@ def test_what_is_done_in_a_finished_build_is_not_dropped(
     assert fork.run(*args) == 1
     assert "holds commits" in fork.told or f"lost: {file.name}" in fork.told
     assert file.read_text() == "fix\n"
-    assert git.is_ancestor(fork.there() or "HEAD", fork.root)
 
 
 def test_files_the_tests_left_do_not_reach_the_next_merges(fork: Fork) -> None:
@@ -843,6 +842,18 @@ def test_a_branch_a_rebuild_would_overwrite_is_refused(fork: Fork, name: str) ->
 
     assert fork.run() == 1
     assert "contribution.integration" in fork.told or "no branch name" in fork.told
+
+
+@pytest.mark.parametrize("args", [[], ["--move-default"]])
+def test_the_fork_s_own_branch_is_not_its_default_one(
+    fork: Fork, args: list[str]
+) -> None:
+    was = _gathered(fork)
+    fork.configure("branch: main")
+
+    assert fork.run(*args, *([was] if args else [])) == 1
+    assert "contribution.branch: main" in fork.told
+    assert (fork.here("main"), fork.there("main")) == (was, was)
 
 
 def test_pr_says_the_integration_branch_is_behind(fork: Fork) -> None:

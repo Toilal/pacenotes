@@ -39,6 +39,11 @@ def _check_names(mode: Contribution, defaults: set[str], cwd: Path) -> None:
             f"contribution.integration: {into} is a default branch or the fork's own "
             f"one, which a rebuild would overwrite; name another"
         )
+    if own in defaults:
+        raise git.GitError(
+            f"contribution.branch: {own} is a default branch, which follows "
+            f"{UPSTREAM}'s and keeps no commit of the fork; name another"
+        )
 
 
 def _requests(
