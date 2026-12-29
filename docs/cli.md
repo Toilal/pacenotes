@@ -387,10 +387,11 @@ at the next build. Out of contribution mode, the command says so and changes not
   checked out is touched. On a conflict, the command stops, prints the files and exits
   with 1: resolve them there, `git add` or `git rm` them, then `--continue`. `--skip N`
   leaves that pull request out, `--abort` drops the build.
-- **A conflict resolved once** is not asked again: git replays its resolution
-  (`git rerere`), and what it cannot replay, a file deleted on one side or an edit beside
-  the conflict, is taken again from the earlier merge. All of it is learnt from the merges
-  of the branch as it is, so a new clone knows it too.
+- **A conflict resolved once** is not asked again, a file deleted on one side and an edit
+  beside the conflict included. All of it is learnt from the merges of the branch as it
+  is, so a new clone knows it too, and `git rerere` neither gives nor keeps any of it.
+  `--abort` forgets what was resolved in that build. To resolve again a conflict already
+  pushed, push a build with the pull request in `contribution.exclude`, then one without.
 - **`--push`** replaces the branch by what was built, on `origin` then here, once you
   tested it in that worktree. It is refused, the branch unchanged, when someone pushed to
   it since the build started. A checkout of the branch with changes pending is not moved,

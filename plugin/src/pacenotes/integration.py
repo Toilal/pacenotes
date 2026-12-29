@@ -19,9 +19,9 @@ FOLDER = Path(".pacenotes") / "integrate"
 IGNORED = f"/{FOLDER.as_posix()}/"
 PULLS = "refs/pacenotes/integrate"
 BUILDING, STOPPED, BUILT = "building", "stopped", "built"
-RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoupdate=false")
 LEFT_OUT = re.compile(r"^Left-out: [#!](\d+) ([0-9a-f]+)$", re.M)
-MARKERS = re.compile(rb"^(?:<{7}|>{7}) ", re.M)
+MARKERS = re.compile(rb"^(?:<{7,}|>{7,}) ", re.M)
+LABELS = re.compile(rb"^(<{7,}|>{7,}|\|{7,}) (?:HEAD|[0-9a-f]{7,64})$", re.M)
 
 Entry = tuple[str, str, str]
 """A path in git's index: its mode, its blob and its stage, 0 when merged."""
@@ -54,13 +54,15 @@ class Merge:
 @dataclass(frozen=True)
 class Fix:
     """What an earlier merge settled for a path: the file as git had merged it alone,
-    and the merge whose version of it was kept, which has none for `kept` None."""
+    and the merge whose version of it was kept, which has none for `kept` None. `text`,
+    the blob of the file with its conflicts marked, when git marked them."""
 
     path: str
     number: int | None
     was: tuple[Entry, ...]
     kept: tuple[str, str] | None
     merge: str
+    text: str = ""
 
     @property
     def conflicted(self) -> bool:
@@ -270,9 +272,10 @@ class Build:
         written.replace(self.file)
 
     def _git(self, *args: str) -> str:
-        """Git in the build's worktree, without the repository's hooks: they are the
-        code of what is merged."""
-        return git.run([*RERERE, *args], self.tree, hooks=False)
+        """Git in the build's worktree, without the repository's hooks, which are the
+        code of what is merged, nor the resolutions the user's own merges recorded."""
+        alone = ("-c", "rerere.enabled=false")
+        return git.run([*alone, *args], self.tree, hooks=False)
 
     def survey(self, state: State, known: Known) -> tuple[list[Merge], list[list[str]]]:
         """The merges of the branch as it is, origin's last, and its commits that are
@@ -315,8 +318,7 @@ class Build:
             raise
 
     def _learn(self, merges: Sequence[Merge], state: State) -> None:
-        """Does each merge again to know what was settled in it by hand: git remembers
-        the conflicts it can, the others are kept as fixes."""
+        """Does each merge again to know what was settled in it by hand."""
         for merge in merges:
             if not merge.second:
                 continue
@@ -328,14 +330,13 @@ class Build:
             auto = self._index()
             kept = self._tree_of(merge.sha)
             number = merge.item.number if merge.item else None
-            state.fixes += [
-                Fix(path, number, auto.get(path, ()), kept.get(path), merge.sha)
-                for path in sorted({*auto, *kept})
-                if auto.get(path, ()) != _merged(kept.get(path))
-            ]
-            if _unmerged(auto):
-                self._git("read-tree", "--reset", "-u", merge.sha)
-                self._git("rerere")
+            for path in sorted({*auto, *kept}):
+                was, now = auto.get(path, ()), kept.get(path)
+                if was == _merged(now):
+                    continue
+                marked = self._conflict(path, was)
+                text = self._blob(marked) if marked else ""
+                state.fixes.append(Fix(path, number, was, now, merge.sha, text))
         self._git("reset", "--quiet", "--hard", state.base)
         state.at = state.base
 
@@ -388,7 +389,6 @@ class Build:
 
     def _commit(self, message: str, *merged: str) -> None:
         state = self.under_way()
-        self._git("rerere")
         tree = self._git("write-tree").strip()
         parents = [part for sha in (state.at, *merged) for part in ("-p", sha)]
         made = self._git("commit-tree", tree, *parents, "-m", message).strip()
@@ -416,15 +416,11 @@ class Build:
         latest = {fix.path: fix for fix in state.fixes if fix.number == number}
         same = {(fix.path, fix.was): fix for fix in state.fixes}
         left = []
-        if _unmerged(index):
-            remaining = set(self._git("rerere", "remaining").splitlines())
-            for path in _unmerged(index):
-                if fix := same.get((path, index[path])):
-                    self._put(fix)
-                elif path in remaining:
-                    left.append(path)
-                else:
-                    self._git("--literal-pathspecs", "add", "--", path)
+        for path in _unmerged(index):
+            if fix := same.get((path, index[path])):
+                self._put(fix)
+            elif not self._replayed(path, index[path]):
+                left.append(path)
         for path, fix in latest.items():
             now = index.get(path, ())
             if fix.conflicted or path in left or now == _merged(fix.kept):
@@ -448,32 +444,72 @@ class Build:
         file as it is merged now; False when the two conflict, left in the worktree."""
         if not (now and fix.was and fix.kept):
             return False
+        if "160000" in (now[0][0], fix.kept[0]):
+            return False
+        three = (now[0][1], fix.was[0][1], fix.kept[1])
+        made, clean = self._carried(*(git.blob(blob, self.tree) for blob in three))
+        if clean:
+            self._stage(fix.path, now[0][0], made)
+        elif MARKERS.search(made):
+            (self.tree / fix.path).write_bytes(made)
+        return clean
+
+    def _replayed(self, path: str, now: tuple[Entry, ...]) -> bool:
+        """Resolves a conflict as an earlier merge did, in a file whose other lines
+        changed since; False when none settles the whole of it."""
+        marked = self._conflict(path, now)
+        fixes = [fix for fix in self.under_way().fixes if fix.path == path and fix.text]
+        for fix in reversed(fixes if marked else []):
+            if fix.kept is None:
+                continue
+            kept = git.blob(fix.kept[1], self.tree)
+            was = git.blob(fix.text, self.tree)
+            made, clean = self._carried(marked, was, kept)
+            if clean and len(MARKERS.findall(made)) <= len(MARKERS.findall(kept)):
+                self._stage(path, fix.kept[0], made)
+                return True
+        return False
+
+    def _conflict(self, path: str, entries: tuple[Entry, ...]) -> bytes:
+        """The file as git left it with its conflicts marked, whatever they are named
+        after; b'' for a conflict git marks nowhere, such as a binary file's, whose
+        version of the first side is left."""
+        file = self.tree / path
+        sides = {stage: blob for _, blob, stage in entries}
+        if not {"2", "3"} <= set(sides) or file.is_symlink() or not file.is_file():
+            return b""
+        text = file.read_bytes()
+        ours = len(MARKERS.findall(git.blob(sides["2"], self.tree)))
+        if len(MARKERS.findall(text)) <= ours:
+            return b""
+        return LABELS.sub(rb"\1", text)
+
+    def _carried(self, now: bytes, was: bytes, kept: bytes) -> tuple[bytes, bool]:
+        """What `kept` changed in `was`, made in `now`, and whether nothing in it
+        conflicts."""
         with tempfile.TemporaryDirectory(dir=self.folder) as folder:
             names = []
-            for name, blob in (
-                ("now", now[0][1]),
-                ("was", fix.was[0][1]),
-                ("kept", fix.kept[1]),
-            ):
-                made = Path(folder, name)
-                try:
-                    made.write_bytes(git.blob(blob, self.tree))
-                except git.GitError:
-                    return False
-                names.append(str(made))
+            for name, text in (("now", now), ("was", was), ("kept", kept)):
+                names.append(str(Path(folder, name)))
+                Path(names[-1]).write_bytes(text)
             try:
                 labels = ("-L", "merged now", "-L", "merged then", "-L", "kept then")
                 self._git("merge-file", "--quiet", *labels, *names)
             except git.GitError:
-                if MARKERS.search(Path(names[0]).read_bytes()):
-                    (self.tree / fix.path).write_bytes(Path(names[0]).read_bytes())
-                return False
-            asked = ("hash-object", "-w", "--no-filters", "--", names[0])
-            blob = self._git(*asked).strip()
-        info = f"{now[0][0]},{blob},{fix.path}"
-        self._git("update-index", "--cacheinfo", info)
-        self._git("--literal-pathspecs", "checkout-index", "-f", "--", fix.path)
-        return True
+                return Path(names[0]).read_bytes(), False
+            return Path(names[0]).read_bytes(), True
+
+    def _blob(self, text: bytes) -> str:
+        with tempfile.TemporaryDirectory(dir=self.folder) as folder:
+            file = Path(folder, "text")
+            file.write_bytes(text)
+            asked = ("hash-object", "-w", "--no-filters", "--", str(file))
+            return self._git(*asked).strip()
+
+    def _stage(self, path: str, mode: str, text: bytes) -> None:
+        info = f"{mode},{self._blob(text)},{path}"
+        self._git("update-index", "--add", "--cacheinfo", info)
+        self._git("--literal-pathspecs", "checkout-index", "-f", "--", path)
 
     def resume(self) -> None:
         """Commits the merge the build stopped at, resolved and staged, and goes on."""

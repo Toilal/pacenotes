@@ -378,6 +378,86 @@ def test_a_resolution_git_does_not_remember_is_replayed(
     assert fork.show("new.txt") == LINES.replace("one", "ONE").replace("nine", "NINE")
 
 
+@pytest.mark.parametrize("attribute", ["binary", "-merge"])
+def test_a_conflict_git_marks_nowhere_is_asked(fork: Fork, attribute: str) -> None:
+    fork.upstream(".gitattributes", f"text.txt {attribute}\n")
+    fork.conflict()
+    fork.resolve(LINES.replace("five", "both"))
+    assert fork.run("--continue") == 0
+    fork.run("--push")
+    fork.pull(3)
+    fork.rebuild()
+    assert fork.show("text.txt") == LINES.replace("five", "both")
+
+    fork.pull(2, "text.txt", LINES.replace("five", "sinko"))
+    assert fork.run() == 1
+    assert "  text.txt" in fork.told
+
+
+def test_a_conflict_in_a_file_that_shows_markers_is_asked(fork: Fork) -> None:
+    sample = "<<<<<<< a sample\n=======\n>>>>>>> of markers\n"
+    fork.upstream("text.txt", LINES + sample)
+    fork.pull(1, "text.txt", LINES.replace("five", "FIVE") + sample)
+    fork.pull(2, "text.txt", LINES.replace("five", "cinq") + sample)
+    assert fork.run() == 1
+    assert "  text.txt" in fork.told
+    fork.resolve(LINES + sample)
+    assert fork.run("--continue") == 0
+    fork.run("--push")
+    fork.upstream("text.txt", LINES.replace("nine", "NINE") + sample)
+    fork.rebuild()
+
+    assert fork.show("text.txt") == LINES.replace("nine", "NINE") + sample
+
+
+def test_a_second_conflict_in_a_file_resolved_before_is_asked(fork: Fork) -> None:
+    fork.conflict()
+    fork.resolve(LINES.replace("five", "both"))
+    assert fork.run("--continue") == 0
+    fork.run("--push")
+    both = LINES.replace("one", "ONE").replace("five", "FIVE")
+    fork.pull(1, "text.txt", both)
+    fork.pull(2, "text.txt", both.replace("FIVE", "cinq").replace("ONE", "uno"))
+
+    assert fork.run() == 1
+    assert "  text.txt" in fork.told
+    assert "<<<<<<<" in (fork.tree / "text.txt").read_text()
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_the_resolutions_of_the_user_s_own_merges_are_apart(
+    fork: Fork, enabled: bool
+) -> None:
+    kept = fork.root / ".git" / "rr-cache"
+    if enabled:
+        git.run(["config", "rerere.enabled", "true"], fork.root)
+    fork.conflict()
+    fork.resolve(LINES)
+    assert fork.run("--continue") == 0
+    fork.run("--push")
+    fork.pull(3)
+    fork.rebuild()
+
+    assert not kept.exists() or not list(kept.iterdir())
+
+
+def test_a_wrong_resolution_is_asked_again_once_aborted(fork: Fork) -> None:
+    fork.conflict()
+    fork.resolve("wrong\n")
+    assert fork.run("--continue") == 0
+    assert fork.run("--abort") == 0
+    assert fork.run() == 1
+    fork.resolve("wrong again\n")
+    assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+
+    fork.configure("exclude: [2]")
+    fork.rebuild()
+    fork.configure("")
+    assert fork.run() == 1
+    assert "stopped at b2 (#2)" in fork.told
+
+
 def test_a_past_edit_that_conflicts_now_is_asked(fork: Fork) -> None:
     fork.upstream("new.txt", LINES)
     fork.conflict()
