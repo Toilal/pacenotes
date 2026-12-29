@@ -577,7 +577,7 @@ class Build:
                 # Git refuses to add a submodule in conflict that is not checked out.
                 if any(mode == GITLINK and stage != "0" for mode, _, stage in entries):
                     self._git("update-index", "--force-remove", "--", path, index=index)
-            self._git("add", "--all", index=index)
+            self._git("-c", "core.safecrlf=false", "add", "--all", index=index)
             return self._git("write-tree", index=index).strip()
 
     def _commit(self, message: str, *merged: str) -> None:

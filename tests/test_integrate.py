@@ -1735,6 +1735,22 @@ def test_a_merge_git_refuses_is_dropped_only_with_its_pull_request(
     assert fork.show("3.txt") == "x\n"
 
 
+def test_a_file_that_git_would_not_convert_back_is_asked(fork: Fork) -> None:
+    fork.upstream("new.txt", LINES)
+    fork.conflict()
+    fork.resolve(LINES)
+    fork.resolve(LINES.replace("one", "ONE"), "new.txt")
+    assert fork.run("--continue") == 0
+    assert fork.run("--push") == 0
+    fork.upstream("new.txt", LINES.replace("one", "uno"))
+    git.run(["config", "core.autocrlf", "true"], fork.root)
+    git.run(["config", "core.safecrlf", "true"], fork.root)
+
+    assert fork.run() == 1
+    assert "  new.txt" in fork.told
+    assert fork.run("--skip", "2") == 0, fork.told
+
+
 def _submodule(where: Path, at: str) -> None:
     git.run(["update-index", "--add", "--cacheinfo", f"160000,{at},sub"], where)
 
