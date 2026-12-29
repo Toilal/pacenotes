@@ -479,9 +479,7 @@ def test_one_left_out_that_was_rewritten_leaves_out_what_was_built_on_it(
 
 
 @pytest.mark.parametrize("near", [False, True])
-def test_one_on_an_accepted_commit_rebased_since_goes_in(
-    fork: Fork, near: bool
-) -> None:
+def test_one_on_an_accepted_commit_rebased_since_waits(fork: Fork, near: bool) -> None:
     fork.upstream("text.txt", LINES)
     read = fork.pull(1, "text.txt", LINES.replace("five", "FIVE"), mine=False)
     fork.configure("include: [1]")
@@ -492,12 +490,9 @@ def test_one_on_an_accepted_commit_rebased_since_goes_in(
     git.run(["switch", "--quiet", "--detach", "b2"], fork.seed)
     git.run(["rebase", "--quiet", "main"], fork.seed)
     _push(fork, 2)
-    fork.rebuild()
+    assert fork.run() == 0
 
-    assert fork.merges() == [
-        "Merge b1 (#1) into integration",
-        "Merge b2 (#2) into integration",
-    ]
+    assert "PR #2: left out" in fork.told
 
 
 @pytest.mark.parametrize("amended", [False, True])
@@ -662,15 +657,51 @@ def test_one_that_targets_a_branch_merged_before_it_was_accepted_goes_in(
     assert fork.merges() == ["Merge b2 (#2) into integration"]
 
 
-def test_a_change_is_known_once_rebased_but_not_by_its_words_alone(fork: Fork) -> None:
-    texts = ["if x:\n    y()\nz()\n", "if x:\n    y()\n    z()\n", "\0one", "\0two"]
-    made = [fork.pull(n, "a.py", text) for n, text in enumerate(texts, 1)]
-    fork.upstream("up.txt")
-    again = [fork.pull(n, "a.py", text) for n, text in enumerate(texts, 5)]
-    found = git.changes([*made, *again], fork.seed)
+@pytest.mark.parametrize("out", [1, 2])
+def test_two_split_from_one_commit_do_not_leave_each_other_out(
+    fork: Fork, out: int
+) -> None:
+    fork.pull(1)
+    git.run(["switch", "--quiet", "--detach", "main"], fork.seed)
+    fork.pull(2)
+    git.run(["commit", "--quiet", "--amend", "-C", "b1"], fork.seed)
+    _push(fork, 2)
+    fork.configure(f"exclude: [{out}]")
+    fork.rebuild()
 
-    assert len({*found.values()}) == len(texts)
-    assert [found[sha] for sha in made] == [found[sha] for sha in again]
+    assert fork.merges() == [f"Merge b{3 - out} (#{3 - out}) into integration"]
+
+
+def test_an_accepted_line_moved_since_is_to_accept_again(fork: Fork) -> None:
+    lines = [f"line {n}\n" for n in range(60)]
+
+    def text(at: int) -> str:
+        return "".join([*lines[:at], "return True\n", *lines[at:]])
+
+    fork.upstream("text.txt", "".join(lines))
+    read = fork.pull(1, "text.txt", text(5), mine=False)
+    fork.configure("include: [1]")
+    fork.rebuild("--accept", f"1@{read}")
+    _amend(fork, 1, "text.txt", text(50))
+    fork.pull(2, on="b1")
+    assert fork.run() == 0
+
+    assert "PR #2: left out" in fork.told
+    assert fork.show("text.txt") == text(5)
+
+
+def test_commits_of_the_user_someone_else_has_too_are_said(fork: Fork) -> None:
+    read = fork.pull(5, mine=False)
+    fork.pull(2)
+    fork.configure("include: [5]")
+    fork.rebuild("--accept", f"5@{read}")
+    git.run(["switch", "--quiet", "--detach", "b5"], fork.seed)
+    git.run(["merge", "--quiet", "--no-edit", "b2"], fork.seed)
+    _push(fork, 5)
+    fork.pull(2, "later.txt")
+    assert fork.run() == 0
+
+    assert "PR #2: goes in with commits PR #5 has too" in fork.told
 
 
 def test_an_excluded_one_already_merged_leaves_nothing_out(fork: Fork) -> None:
