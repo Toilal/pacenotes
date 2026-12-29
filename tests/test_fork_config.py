@@ -191,6 +191,8 @@ def test_a_text_that_would_say_something_else_is_left_to_the_user(
         ("contribution.branch", ["123"], "123"),
         ("contribution.branch", ["2026-01-01"], "2026-01-01"),
         ("language", ["fr"], "fr"),
+        ("host", ["github"], "github"),
+        ("host", ["null"], None),
         ("review.native.first", ["low"], "low"),
         ("audit.model", ["{claude: opus, codex: sol}"], None),
     ],
@@ -218,6 +220,7 @@ REFUSED = [
     ("contribution.branch", [""], "is not allowed"),
     ("review", ["3"], "review is a group of keys"),
     ("nothing", ["3"], "nothing is no key"),
+    ("host", ["files"], "host: files is no fork's to choose"),
     ("autonomy", ["true"], "set it in ~/.pacenotes/config.yaml"),
 ]
 
