@@ -115,17 +115,11 @@ def missing_label_hint(error: GhError) -> GhError:
     return error
 
 
-def server(name: str) -> str:
-    """The host gh knows a remote's by: GitHub takes SSH over the HTTPS port at
-    `ssh.github.com`, which answers nothing else."""
-    return "github.com" if name.lower() == "ssh.github.com" else name
-
-
 def logged_in(hostname: str) -> bool:
     """Whether gh is logged in to that host."""
     try:
         done = subprocess.run(
-            ["gh", "auth", "status", "--hostname", server(hostname)],
+            ["gh", "auth", "status", "--hostname", hostname],
             capture_output=True,
             encoding="utf-8",
             errors="replace",

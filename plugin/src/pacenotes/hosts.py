@@ -17,19 +17,24 @@ ADDRESS = re.compile(
     re.I,
 )
 
+SSH_ONLY = {"ssh.github.com": "github.com", "altssh.gitlab.com": "gitlab.com"}
+"""The names that take only SSH, over the HTTPS port, and the host each one is of."""
+
 
 def where(address: str) -> tuple[str, str] | None:
     """The host's name and the repository's path in a remote's address."""
     found = ADDRESS.match(address.strip())
     if not found or "/" not in found[2]:
         return None
-    return found[1].lower(), found[2]
+    name = found[1].lower()
+    return SSH_ONLY.get(name, name), found[2]
 
 
 def ssh_host(alias: str) -> str:
     """The host an SSH alias stands for, as `ssh -G` reads `~/.ssh/config`, else the
     alias."""
-    return git.ssh_config(alias).get("hostname", alias).lower()
+    name = git.ssh_config(alias).get("hostname", alias).lower()
+    return SSH_ONLY.get(name, name)
 
 
 def reached(address: str) -> tuple[tuple[str, ...], str] | None:
