@@ -403,7 +403,8 @@ at the next build. Out of contribution mode, the command says so and changes not
   rebuild and is named. So does a merge made by hand that changes more than what it
   merges.
 - **Nothing changed** since the last build: nothing is built nor pushed. A pull request
-  left out by `--skip` counts as unchanged until something else is.
+  left out by `--skip` counts as unchanged until something else is: the last merge says
+  so, and a build left with none forgets it.
 - **The fork's default branch** is fast-forwarded to upstream's, here and on `origin`. One
   that holds commits upstream lacks is left as it is, and said. `--move-default COMMIT`,
   with the commit it is at, creates the integration branch from it when there is none,
