@@ -8,7 +8,7 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from pacenotes import config, contribution, following
@@ -19,6 +19,9 @@ from pacenotes.inputs import InputError
 from pacenotes.store import now
 
 AT_ONCE = 8
+MARGIN = timedelta(minutes=10)
+"""How far this machine's clock may be ahead of the host's, or the host's search behind
+what it holds, without a pass missing what came between two."""
 
 
 @dataclass
@@ -44,13 +47,15 @@ def _since(given: str | None) -> str:
     if not given:
         return ""
     try:
-        return (
-            datetime.fromisoformat(given).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        )
+        return _written(datetime.fromisoformat(given))
     except (ValueError, OverflowError):
         raise InputError(
             f"--since {given}: a time as 2026-01-31T09:00:00Z is needed"
         ) from None
+
+
+def _written(when: datetime) -> str:
+    return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _name(host: Host, number: int, change_request: bool) -> str:
@@ -172,7 +177,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     since, started = _since(args.since), now()
     found = _look(host, mode, since)
     # What was not read is still to report: the next pass starts where this one did.
-    after = since if found.unread else started
+    after = since if found.unread else _written(moment(started) - MARGIN)
     if args.json:
         print(_as_json(host, found, after))
     else:

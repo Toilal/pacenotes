@@ -465,7 +465,9 @@ title and the link. It keeps nothing: what waits is worked out from the host eac
   `-bot`, `_bot`, `-robot` or `_robot`.
 - **`--since TIME`** (`2026-01-31T09:00:00Z`) keeps what is from then on, and adds what
   was merged or closed since. A conflict, without a date, is always kept. The last line,
-  `next_since` in `--json`, gives the time to pass next.
+  `next_since` in `--json`, gives the time to pass next: ten minutes before this pass,
+  for a clock ahead of the host's or a search that lags, so what came in between is
+  told twice.
 - **What cannot be read** is named, the command exits with 1, and it never says then that
   nothing waits; the time to pass next stays the one given.
 - `--json` gives the texts, the id of each review thread and what was merged or closed.
