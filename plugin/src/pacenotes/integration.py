@@ -429,8 +429,7 @@ class Build:
             self._learn([*others, *merges], state)
             if before:
                 built = _merges(before.at, before.base, self.into, self.main)
-                there = {merge.item.number for merge in built if merge.item}
-                state.fixes += [f for f in before.fixes if f.number not in there]
+                state.fixes += before.fixes
                 state.settled = [*before.settled]
                 self._learn(built, state, last=True)
             lost = [
