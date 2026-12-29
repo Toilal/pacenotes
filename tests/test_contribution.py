@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import json
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from pacenotes import config, contribution, git, github, gitlab, hosts
+from pacenotes import config, contribution, git, github, gitlab, hosts, review_place
 from pacenotes.cli import main
 from pacenotes.host import HostError
 
@@ -419,6 +420,45 @@ def test_branch_takes_the_kind_no_label_tells(
     assert main(["branch", "7", *given]) == (0 if named else 1)
 
     assert capsys.readouterr().out == named
+
+
+@pytest.mark.parametrize("state", ["OPEN", "MERGED"])
+@pytest.mark.parametrize(("own", "found"), [(True, 9), (False, 20)])
+def test_the_user_s_own_pull_request_comes_before_a_newer_one(
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    state: str,
+    own: bool,
+    found: int,
+) -> None:
+    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
+    fake_git.on("branch", fails="HEAD is detached")
+    for number, source in ((9, FORK if own else "a/r"), (20, "b/r")):
+        merged = f"2026-12-{number:02d}T00:00:00Z" if state == "MERGED" else None
+        pull = _pull(number, source, state=state, mergedAt=merged)
+        fake_gh.on("pr", "view", str(number), returns=pull)
+    item = replace(github.issue_of(_item(state="OPEN")), closed_by=(9, 20))
+
+    pulled = review_place.pull_request(7, item, github.GitHub(UP, FORK))
+
+    assert pulled is not None
+    assert pulled.number == found
+
+
+def test_branch_goes_on_with_the_user_s_own_pull_request(
+    fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
+    fake_gh.on("pr", "view", "9", returns=_pull(9, FORK))
+    fake_gh.on("pr", "view", "20", returns=_pull(20, "b/r", headRefName="theirs"))
+    closing = [{"number": n, "url": f"{PULL_URL}/{n}"} for n in (9, 20)]
+    item = _item(state="OPEN", closedByPullRequestsReferences=closing)
+    fake_gh.on("issue", "view", returns=item)
+
+    assert main(["branch", "7"]) == 0
+
+    assert capsys.readouterr().out == "feat-7-trips\n"
 
 
 # Pull requests
