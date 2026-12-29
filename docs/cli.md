@@ -386,9 +386,9 @@ hold is that of the one the others are built on. When that one moved since and n
 tells which it is, a commit you wrote is taken as one of your pull requests', another as
 one of someone else's, then as the first opened's: a line says when that keeps one in.
 Yours waits too when you rebased it over a conflict in a commit you accepted: what it
-holds is not what you read. A pull request
-of yours goes in whole: what it holds of a pull request neither yours nor in
-`contribution.include`, or that no pull request has any more, goes in with it.
+holds is not what you read. A pull request of yours goes in whole: what it holds of a
+pull request neither yours nor in `contribution.include`, or that no pull request has any
+more, goes in with it.
 
 - **Someone else's pull request** goes in only at a commit you accepted, given by its
   full sha: `--accept N@COMMIT`. That commit is read back from its merge at the next
