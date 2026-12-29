@@ -1329,7 +1329,8 @@ pacenotes hook session-start|stop
 
 What one of Claude Code's hooks answers, from the JSON it gives on stdin; the plugin's
 `hooks/hooks.json` runs it. In a repository set up with pacenotes (its
-`.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the
+`.pacenotes/config.yaml`, a fork's own configuration, an issue template carrying
+pacenotes' marker, or the
 line `setup` adds to its `CLAUDE.md` or `AGENTS.md`),
 `session-start` gives Claude the status block to end each turn that called tools with,
 its three last lines in the language it talks to you in:

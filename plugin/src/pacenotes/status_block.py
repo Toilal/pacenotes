@@ -173,9 +173,9 @@ def _checkout(cwd: object) -> Path | None:
 
 
 def _set_up(root: Path) -> bool:
-    from pacenotes.config import REPO_FILE
+    from pacenotes.config import NOTES_FILE, REPO_FILE
 
-    if (root / REPO_FILE).is_file():
+    if any((root / file).is_file() for file in (REPO_FILE, NOTES_FILE)):
         return True
     from pacenotes.decisions import where_told
     from pacenotes.templates import glance, issue_templates, marked
@@ -187,11 +187,11 @@ def _set_up(root: Path) -> bool:
 
 def asked_in(cwd: object) -> bool:
     """Whether the block is asked for in a session at `cwd`: a checkout set up with
-    pacenotes (its configuration, an issue template of its own carrying pacenotes'
-    marker, or the line `setup` adds to its `CLAUDE.md` or `AGENTS.md`, for one that
-    inherits its templates), where neither the configuration in force nor the personal
-    files alone turn it off, so a repository never turns it on for whoever turned it
-    off."""
+    pacenotes (its configuration, or a fork's with its notes, an issue template of its
+    own carrying pacenotes' marker, or the line `setup` adds to its `CLAUDE.md` or
+    `AGENTS.md`, for one that inherits its templates), where neither the
+    configuration in force nor the personal files alone turn it off, so a repository
+    never turns it on for whoever turned it off."""
     root = _checkout(cwd)
     if root is None or not _set_up(root):
         return False

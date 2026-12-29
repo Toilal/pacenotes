@@ -107,7 +107,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   `merge` does. A build of `integrate` is in `.pacenotes/integrate/` until it is pushed or
   dropped.
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
-  `.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the
+  `.pacenotes/config.yaml`, a fork's own configuration, an issue template carrying
+  pacenotes' marker, or the
   line `setup` adds to its `CLAUDE.md` or `AGENTS.md`): at session
   start, `pacenotes hook session-start` asks Claude to end each turn that called tools
   with three lines, what is still running, what comes next and what it waits for from
