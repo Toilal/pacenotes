@@ -602,6 +602,41 @@ def test_branch_leaves_the_user_s_own_branch_to_them_beside_another_s_pull_reque
     assert capsys.readouterr().out == "bug-7-words\n"
 
 
+@pytest.mark.parametrize(
+    ("fork", "pulls", "skill"),
+    [
+        (FORK, {}, "implement"),
+        (FORK, {"p20": "b/r"}, "implement"),
+        (FORK, {"p12": UP}, "implement"),
+        (FORK, {"p9": FORK}, "merge"),
+        (FORK, {"p9": FORK, "p20": "b/r"}, "merge"),
+        ("", {"p20": "b/r"}, "merge"),
+    ],
+)
+def test_without_a_review_only_the_user_s_own_pull_request_says_it_is_built(
+    tmp_path: Path,
+    fake_gh: FakeGh,
+    fake_git: FakeGit,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fork: str,
+    pulls: dict[str, str],
+    skill: str,
+) -> None:
+    (tmp_path / ".git").mkdir()
+    _config(tmp_path, "review: {mode: none}\nacceptance: false\n")
+    monkeypatch.chdir(tmp_path)
+    fake_git.on("branch", fails="HEAD is detached")
+    sources = {name: {"source": source} for name, source in pulls.items()}
+    _closed_by(fake_gh, monkeypatch, **sources)
+    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, fork))
+    fake_gh.answers["issue", "view"]["labels"] = [{"name": "status:doing"}]
+
+    assert main(["show", "7", "--json"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["next"]["skill"] == skill
+
+
 # Pull requests
 
 
