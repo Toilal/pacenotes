@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -997,6 +997,32 @@ def holds(descendant: str, commit: str, cwd: Path) -> bool:
     except GitError:
         return False
     return True
+
+
+def changes(commits: Collection[str], cwd: Path) -> dict[str, str]:
+    """What each commit changes, by its hash: the same for one rebased, whitespace
+    included. The commit itself for a merge, an empty commit, or a git older than
+    2.39."""
+    asked = "".join(f"{sha}\n" for sha in commits).encode()
+    diff = ["diff-tree", "--stdin", "-p", "--root", "--binary"]
+    plain = ["--no-ext-diff", "--no-textconv", "--no-color"]
+    shown = subprocess.run(
+        ["git", *diff, *plain], cwd=cwd, input=asked, capture_output=True, check=False
+    )
+    if shown.returncode:
+        raise GitError(shown.stderr.decode("utf-8", errors="replace").strip())
+    hashed = subprocess.run(
+        ["git", "patch-id", "--verbatim"],
+        cwd=cwd,
+        input=shown.stdout,
+        capture_output=True,
+        check=False,
+    )
+    found = {sha: sha for sha in commits}
+    for line in hashed.stdout.decode("ascii").splitlines():
+        change, sha = line.split()
+        found[sha] = change
+    return found
 
 
 def known(commit: str, cwd: Path) -> bool:
