@@ -981,6 +981,35 @@ def _unmerged(index: dict[str, tuple[Entry, ...]]) -> list[str]:
 # The branches, here and on origin
 
 
+def may_go_over(name: str, cwd: Path) -> str:
+    """The commit this clone last read of that branch of origin, '' for never: the one
+    a push of the branch here is leased to. Refused when the push would drop commits
+    that the branch never held, by its reflog: any fetch of the clone may have brought
+    someone else's."""
+    ref = f"refs/heads/{name}"
+    read, here = git.last_read(name, cwd), git.tip(ref, cwd)
+    if not read:
+        return ""
+    held = was_at(ref, cwd)
+    dropped = beyond(read, [here, *held], cwd, merges=True)
+    if not dropped:
+        return read
+    if held:
+        why = f"{name} has commits on {ORIGIN} that this one never held"
+    else:
+        why = (
+            f"git keeps no reflog of {name}, which would tell whether it ever held "
+            f"these commits of {ORIGIN}"
+        )
+    raise git.GitError(
+        f"{why}, and a push would drop:\n"
+        + "".join(f"  {line}\n" for line in dropped)
+        + f"{ORIGIN} is left as it is. `git -c core.logAllRefUpdates=true reset "
+        f"--keep {read}` takes them in; what was only here, up to {here}, is then to "
+        f"be put back on top (`git cherry-pick`)"
+    )
+
+
 def push_over(name: str, commit: str, lease: str, cwd: Path) -> None:
     """Pushes the commit as that branch of origin, only while origin still has it at
     `lease`, '' for no such branch."""
