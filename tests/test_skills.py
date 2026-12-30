@@ -1518,6 +1518,10 @@ def test_an_update_takes_in_what_origin_s_branch_has_before_the_rebase(
         "take in."
     ) in body
     assert "the commit origin's is at, `COMMIT` below" in body
+    assert (
+        "Origin's said not to be known here: run the command given to read it, then "
+        "this one again."
+    ) in body
     assert "origin/NAME" not in body
     assert "git fetch" not in body
 

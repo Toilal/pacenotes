@@ -972,8 +972,10 @@ def test_what_moved_where_the_push_goes_is_read_as_the_refusal_says(
         ref = f"refs/heads/{HEAD}"
         git.run(["update-ref", "-d", ref], fork.parent / "me/r")
     assert main(["pr", "9", "--pr"]) == 1
-    fetch, drop = re.findall(r"`git ([^`]+)`", capsys.readouterr().err)
+    fetch, lost, drop = re.findall(r"`git ([^`]+)`", capsys.readouterr().err)
     subprocess.run(f"git {drop if gone else fetch}", shell=True, cwd=fork, check=True)
+    if not gone:
+        assert git.run(shlex.split(lost), fork) == ""
 
     if not gone:
         assert main(["pr", "9", "--pr"]) == 1
@@ -1077,6 +1079,48 @@ def test_what_refuses_the_push_of_a_commit_taken_in_by_hand_is_said(
     assert "not today" in err
     assert "moved on origin" not in err
     assert _on_fork(fork) == theirs
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_branch_this_clone_does_not_know_where_the_push_goes_is_said_to_be(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pushed = f"file://{fork.parent / 'me/r'}"
+    git.run(["remote", "set-url", "--push", "origin", pushed], fork)
+    git.run(["update-ref", "-d", REF], fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    err = capsys.readouterr().err
+    assert "no such branch there" not in err
+    assert "a push would publish" not in err
+    way = re.search(rf"origin/{HEAD}: not known here .*, `(git fetch .+)` reads", err)
+    assert way
+    subprocess.run(way[1], shell=True, cwd=fork, check=True)
+    assert main(["branch", "9", "--pr"]) == 0
+    assert f"origin/{HEAD}: at {_on_fork(fork)}\n" in capsys.readouterr().err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_what_was_removed_where_the_push_goes_is_named_as_the_refusal_says(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pushed = f"file://{fork.parent / 'me/r'}"
+    git.run(["remote", "set-url", "--push", "origin", pushed], fork)
+    _, kept = _removed(fork)
+    _commit(fork, "more.txt")
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    assert _on_fork(fork) == kept
+    err = capsys.readouterr().err
+    fetch, lost, _ = re.findall(r"`git ([^`]+)`", err)
+    assert "names what it lost, not to be put back" in err
+    subprocess.run(f"git {fetch}", shell=True, cwd=fork, check=True)
+    assert "feat: secret.txt" in git.run(shlex.split(lost), fork)
+    assert "feat: more.txt" not in git.run(shlex.split(lost), fork)
 
 
 # A clone whose refspec maps origin's branches onto its own
