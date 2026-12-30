@@ -1008,6 +1008,21 @@ def test_notes_deleted_do_not_come_back(
     assert there == ["issues/8.md", store.MARK]
 
 
+def test_the_last_fetch_of_deleted_notes_is_dropped_once(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The first change pushes the notes, which are then on origin again."""
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    _deleted(fork)
+    kept = notes.Notes.at(fork)
+
+    kept.change_issue(8, "body", _worded("Mine.\n"))
+    kept.change_issue(8, "body", _worded("Mine.\n"))
+
+    assert capsys.readouterr().err.count("is dropped") == 1
+    assert git.resolve(store.TRACKED, fork) == git.resolve(store.HERE, fork)
+
+
 def test_notes_deleted_on_origin_alone_are_pushed_again(fork: Path, up: World) -> None:
     up.labels(may=False)
     assert main(["set", "7", "--size", "S"]) == 0
