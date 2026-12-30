@@ -39,7 +39,7 @@ nothing changed nor pushed, and the report names it and says why.
 - **Built on others**: they are updated first, or it would keep old copies of their
   commits. Ask for all of them at once, since each is pushed, unless the user has
   answered for them already; under `autonomy`, take them all. Then run this skill on the
-  last one named, with `--pr` and its number, which goes through the others the same way.
+  last one named, with `--pr`, its number and `autonomy` when given, which goes through the others the same way.
   Once it is pushed with its checks green, go on with this one: step 1 brings in that
   one's branch, and moves only the commits of its own. One of them refused or left as it
   is: leave this one too. Leave it also when it cannot follow them. When nothing tells which
