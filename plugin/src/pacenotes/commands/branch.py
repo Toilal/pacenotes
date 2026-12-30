@@ -13,7 +13,7 @@ from pathlib import Path
 
 from pacenotes import git, sessions
 from pacenotes.commands import pr
-from pacenotes.config import for_checkout
+from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import OPEN, ChangeRequest, Host, HostError
 from pacenotes.issues import Issue
 from pacenotes.models import native_review
@@ -124,8 +124,10 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
     said.append(f"its base: {base}")
     said.append(f"{named} closes no open issue of its own: its work goes on by --pr")
     config = for_checkout(None)
-    level = str(config.get("review.native.next.M"))
-    native = native_review(config, args.assistant, level, f"{base}...HEAD")
+    native = TURNED_OFF
+    if config.get(REVIEW_MODE) != NONE:
+        level = str(config.get("review.native.next.M"))
+        native = native_review(config, args.assistant, level, f"{base}...HEAD")
     said.append(f"native review: {native}")
     return _told(head, said)
 
