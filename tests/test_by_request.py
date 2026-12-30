@@ -334,6 +334,22 @@ def test_the_base_of_a_pull_request_is_fetched_whichever_it_is(
     assert fetched == git.run(["rev-parse", "main"], up).strip()
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_an_issue_that_cannot_be_read_is_not_taken_for_none(
+    fork: Path, pull: Shown, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = f"https://github.com/{UP}/issues/7"
+    pull(closingIssuesReferences=[{"number": 7, "url": url}])
+    fake_gh.on("issue", "view", "7", fails="HTTP 502")
+
+    assert main(["branch", "9", "--pr"]) == 1
+
+    out, err = capsys.readouterr()
+    assert not out
+    assert "HTTP 502" in err
+
+
 @pytest.mark.parametrize(
     "more", [["10"], ["--desc", "x"], ["--kind", "bug"], ["--new"]]
 )
