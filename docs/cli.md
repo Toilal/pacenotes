@@ -685,8 +685,9 @@ pacenotes main-checkout
 
 Prints the absolute path of the repository's main checkout, alone, from any of its
 worktrees, a git folder kept elsewhere included ([which one it is](#cli)). When git
-cannot tell it, or outside a repository, it prints nothing on stdout, says why on stderr
-with what to do about it, and exits 1. It reads git alone, never the host, and writes
+cannot tell it, or outside a repository, it prints nothing on stdout, says why on stderr,
+with the command that sets `core.worktree` when the git folder is kept elsewhere, and
+exits 1. It reads git alone, never the host, and writes
 nothing.
 
 ```
