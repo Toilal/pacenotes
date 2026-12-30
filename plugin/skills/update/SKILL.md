@@ -38,11 +38,14 @@ Then:
 - **By the issue it closes**: go on with that issue's number as `<N>`, in the checkout on
   its branch; checked out nowhere, step 2 of `pacenotes:implement`, alone, puts it back
   first. The rest of this list is for the others, but its last item.
-- **By `--pr`**: go on its branch: in its worktree under `.claude/worktrees/` (`EnterWorktree` with its
+- **By `--pr`**: go on its branch: in the checkout the run started in when it is on it
+  already, with no worktree made, and only when `git status --porcelain` prints nothing:
+  with changes pending, stop and say so. Else in its worktree under `.claude/worktrees/` (`EnterWorktree` with its
   path), else `EnterWorktree` under its name, or `pr-N` when it refuses that name, `git
   switch NAME`, or `git switch --no-track -c NAME origin/NAME` when it is not here yet, and
   `git branch -D` on the `worktree-` one it was made with; then `git merge --ff-only origin/NAME`. Refused, as the two
   have diverged, or checked out anywhere else: stop, and say so instead of reusing it.
+  Held by a worktree that is gone: stop, and give the user the command that frees it.
   `START` is the commit it is at then, before step 1.
 - `pacenotes pr N --pr` pushes it, `pacenotes checks N --pr --watch` waits
   for its checks, and the native review that `pacenotes branch N --pr` gives, run as it
@@ -58,7 +61,14 @@ Then:
 - **At the end**, updated or not and whatever its work goes by, leave the worktree entered
   here, before the report: `ExitWorktree` with `keep`, or `remove` for one made here for
   the pull request alone, once its checks are green (`discard_changes: true` only when all it holds is
-  pushed); its branch stays.
+  pushed); its branch stays. The
+  checkout the run started in is left on the branch it was on.
+
+**When the work goes by the issue**, `--pr` given or not, what was pushed to its branch,
+`NAME`, comes in first: with a remote and that branch on origin, `git fetch origin
++refs/heads/NAME:refs/remotes/origin/NAME`, then `git merge --ff-only origin/NAME`.
+Refused, as the two have diverged: `pacenotes pr <N>`, which pushes over what this branch
+held, and else says how to take in what it never did.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a
