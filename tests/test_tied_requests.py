@@ -133,6 +133,15 @@ def test_one_that_brings_commits_of_the_branch_another_targets_is_tied(
     _refused(fork, 2, "it shares commits with PR #1")
 
 
+def test_one_whose_branch_is_gone_from_origin_refuses(fork: Fork) -> None:
+    _open(fork, 1)
+    _open(fork, 2, on="b1")
+    git.run(["push", "--quiet", str(fork.me), "--delete", "b1"], fork.seed)
+
+    _refused(fork, 1, "nothing tells if it shares commits with PR #2")
+    _refused(fork, 2, "nothing tells if it shares commits with PR #1")
+
+
 def test_two_that_target_one_branch_are_not_tied(fork: Fork) -> None:
     fork.pull(9)
     _to_upstream(fork, "b9:refs/heads/next")
