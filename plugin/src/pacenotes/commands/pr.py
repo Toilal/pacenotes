@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import contribution, description, git, inputs
+from pacenotes import contribution, description, git, inputs, integration
 from pacenotes.description import with_closes
 from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -70,7 +70,8 @@ def own_request(number: int, host: Host) -> ChangeRequest:
 
 def _push_alone(args: argparse.Namespace, host: Host) -> int:
     """Pushes the change request of that number, its title and description as they
-    are."""
+    are, over the commit last read from origin: one this branch held, since any worktree
+    of the clone may have fetched another."""
     if args.title or args.body or args.fill or args.ready:
         raise SectionError("--pr pushes alone, with no other option")
     root = Path.cwd()
@@ -84,16 +85,20 @@ def _push_alone(args: argparse.Namespace, host: Host) -> int:
     if not git.has_remote(root):
         print(f"{branch}: not pushed, the repository has no remote")
         return 0
-    again = f"`pacenotes branch {pull.number} --pr` reads what origin has"
-    if not git.known(f"refs/remotes/origin/{branch}", root):
-        raise git.GitError(f"{branch} was never read from origin here: {again}")
-    try:
-        git.push(branch, root, held=True)
-    except git.GitError as error:
+    read = git.tip(f"refs/remotes/origin/{branch}", root)
+    if not read:
         raise git.GitError(
-            f"{error}\n{named} is left as it is. When its branch has commits this one "
-            f"never held, {again}: start again from them"
-        ) from None
+            f"{branch} was never read from origin here: `pacenotes branch "
+            f"{pull.number} --pr` reads it"
+        )
+    here = git.head(root)
+    held = integration.was_at(f"refs/heads/{branch}", root)
+    if integration.lacking(read, [here, *held], root):
+        raise git.GitError(
+            f"{branch} has commits on origin that this one never held, at {read}: "
+            f"left as it is, start again from them"
+        )
+    integration.push_over(branch, here, read, root)
     print(f"{named} pushed: {pull.url}")
     if mode and (behind := contribution.left_behind(mode, pull.number, root)):
         print(behind)
