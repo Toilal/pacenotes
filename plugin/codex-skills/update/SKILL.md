@@ -43,8 +43,9 @@ not the user's to push: stop there, and say why.
   branch N --pr` fetched them, and step 1.
 - One that cannot be settled: `git rebase --abort` or `git merge --abort`, push nothing,
   and say so.
-- A worktree made for it is removed once its checks are green, `git worktree remove` from the
-  main checkout; its branch stays.
+- **At the end**, updated or not and whatever its work goes by, leave the worktree entered
+  here, before the report: go back to the folder the run started in, and `git worktree remove` one made
+  here `By --pr` once its checks are green; its branch stays.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a

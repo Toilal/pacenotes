@@ -1449,6 +1449,10 @@ def test_a_pull_request_that_closes_no_issue_is_updated_by_its_number(
     for command in ("branch N --pr", "pr N --pr", "checks N --pr --watch"):
         assert f"`pacenotes {command}`" in body
     assert "Nothing is written on the pull request but its commits" in body
+    assert (
+        "**At the end**, updated or not and whatever its work goes by, leave the "
+        "worktree entered here, before the report:" in body
+    )
     assert "with args `--pr N`" in _follow(version)
 
 
