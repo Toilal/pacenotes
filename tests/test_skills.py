@@ -1189,8 +1189,8 @@ def test_preview_writes_nothing_where_the_main_checkout_is_not_known(
     assert (
         "written in the main checkout, the folder `pacenotes main-checkout` prints "
         "(refused, or an issue's worktree, this one or another, as in a bare clone "
-        "with none on the default branch: say so, write it nowhere, and go on), for "
-        "the person to commit on the default branch" in body
+        "with none on the default branch: say so, with what it says, write it "
+        "nowhere, and go on), for the person to commit on the default branch" in body
     )
 
 
@@ -1202,9 +1202,9 @@ def test_codexs_merge_asks_for_the_main_checkout_before_it_removes_the_worktree(
     assert (
         "Removing it starts, still in it, with `pacenotes main-checkout`, which prints "
         "the main checkout. When it refuses, or prints an issue's worktree, this one "
-        "or another, as in a bare clone with none on the default branch: say so, and "
-        "leave the worktree and its branch, with the two commands below for the user "
-        "to run from the git folder. "
+        "or another, as in a bare clone with none on the default branch: say so, "
+        "with what it says, and leave the worktree and its branch, with the two "
+        "commands below for the user to run from the git folder. "
         "Else go to the folder it prints, where the session goes on, and run there "
         "`git worktree remove` on the worktree's folder (`--force` only when all it "
         "holds is merged), then `git branch -D` on its branch." in body
