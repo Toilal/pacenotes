@@ -688,12 +688,13 @@ stderr also gives the native review to run on what the conflicts change, at the 
 `review.native.next` for a size `M`. One [`pr --pr`](#shipping) would refuse for what it
 is, someone else's or closed, is refused. No other option goes with it.
 
-stderr also lists the commits origin's branch had when this clone last read it, by a fetch or
-a push, and no longer has: they were removed there, and a push of the branch is refused
-rather than put them back. With none, it lists the commits the branch has here that
-origin's and its base lack: a push would publish them, or, when origin's has some too, the
-two have diverged. With none, it lists those origin's has and the branch here never held, to
-take in before anything else.
+stderr also lists the commits origin's branch had when this clone last read it, by a fetch
+or a push, and no longer has: they were removed there, and a push of the branch is refused
+rather than put them back. The command that lets an update go on once the branch here holds
+none of them, or is not here, is given. With none, it lists the commits the branch has here
+that origin's and its base lack: a push would publish them, or, when origin's has some too,
+the two have diverged. With none, it lists those origin's has and the branch here never
+held, to take in before anything else.
 
 A branch held by a worktree whose folder is gone, which git refuses to check out elsewhere,
 is said to be, with what frees it: `git worktree prune`, after `git worktree unlock` for a
@@ -971,7 +972,8 @@ push that would drop commits of origin is refused, and what it says to run start
 refused too when origin's lost commits since this clone last read it, by a fetch or a push,
 and names them, or when it is gone, with the git command that lets it through.
 Origin's branch is read at its push address, the first when there are several: the one it is
-fetched from may be that of a mirror that lags behind.
+fetched from may be that of a mirror that lags behind. With a push address of its own, only
+what this clone pushed there tells what it lost: a fetch reads the other one.
 The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
 neither its other names nor its `+`, which forces every push, are followed.
 A pull request from another repository than `origin` with the same branch name is ignored. If only a fork

@@ -1474,7 +1474,9 @@ def test_commits_never_pushed_are_asked_about_before_anything_changes(
         "Show them, and ask whether they go with the update, the recommended answer "
         "being to leave the pull request as it is; under `autonomy`, or with nobody to "
         "answer, leave it. Diverged from origin's, commits removed from it there, or "
-        "no such branch there: leave it, without asking."
+        "no such branch there: leave it, without asking. A pull request left as it is "
+        "has nothing changed nor pushed, and the report names it and says why, with "
+        "the command given to go on without the commits removed, for the user to run."
     ) in body
     asked = body.index("Commits here that origin lacks")
     assert asked < body.index("**By the issue it closes**") < body.index("--ff-only")
@@ -1546,7 +1548,7 @@ def test_a_pull_request_tied_to_another_is_left_as_it_is(version: str) -> None:
     ) in body
     assert (
         "A pull request left as it is has nothing changed nor pushed, and the report "
-        "names it and says why."
+        "names it and says why"
     ) in body
     assert (
         "One refused, or that it cannot settle, stays as it is: its conflict is "

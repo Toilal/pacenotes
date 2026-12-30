@@ -31,7 +31,8 @@ goes by: the push would publish them. Show them, and ask whether they go with th
 update, the recommended answer being to leave the pull request as it is; under
 `autonomy`, or with nobody to answer, leave it. Diverged from origin's, commits removed
 from it there, or no such branch there: leave it, without asking. A pull request left as
-it is has nothing changed nor pushed, and the report names it and says why.
+it is has nothing changed nor pushed, and the report names it and says why, with the
+command given to go on without the commits removed, for the user to run.
 
 Then:
 
