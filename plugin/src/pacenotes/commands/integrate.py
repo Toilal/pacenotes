@@ -14,7 +14,6 @@ from pacenotes.host import OPEN, ChangeRequest, Host
 from pacenotes.integration import (
     BUILT,
     STOPPED,
-    Branch,
     Build,
     Fork,
     Item,
@@ -124,25 +123,7 @@ def _plan(
 
     pulls = {n: pull for n, pull in pulls.items() if not merged(heads[n])}
     going = {n for n in pulls if n in taken and not merged(taken[n])}
-    brings, has = {}, {}
-    for n, pull in pulls.items():
-        commit = taken.get(n, heads[n])
-        apart = [up, *([targets[pull.base]] if pull.base in targets else [])]
-        brings[n] = integration.lacking(commit, [up], main)
-        has[n] = integration.lacking(commit, apart, main)
-        has[n] |= integration.lacking(heads[n], apart, main)
-    every = frozenset().union(*brings.values(), *has.values())
-    origin = {sha: told[:2] for sha, told in git.written(every, main).items()}
-    branches = [
-        Branch(
-            Item(pull.head, n, taken.get(n, heads[n])),
-            pull.base if targets.get(pull.base) in {None, *heads.values()} else "",
-            frozenset(origin[sha] for sha in brings[n]),
-            frozenset(origin[sha] for sha in has[n]),
-            n in mine,
-        )
-        for n, pull in pulls.items()
-    ]
+    branches = integration.branches(pulls, mine, taken, heads, up, targets, main)
     owner = integration.owners(branches, git.addresses(main))
     under = integration.bases(branches, owner)
     shares = integration.sharing(branches, owner)

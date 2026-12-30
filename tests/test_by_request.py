@@ -3,6 +3,8 @@ its branch read, pushed and its checks told by its own number."""
 
 from __future__ import annotations
 
+import re
+import shlex
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -482,3 +484,155 @@ def test_the_checks_of_a_pull_request_need_no_issue(
     assert "check(s), pending left\n" in out
     assert out.endswith("check(s), none failed nor pending\n")
     assert not [call for call in fake_gh.calls if call[0] == "issue"]
+
+
+# The commits here that origin lacks
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("by_issue", [False, True])
+def test_commits_never_pushed_are_listed(
+    fork: Path,
+    pull: Shown,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    by_issue: bool,
+) -> None:
+    if by_issue:
+        _closing(pull, fake_gh, "OPEN", [9])
+    assert main(["branch", "9", "--pr"]) == 0
+    assert "lacks" not in capsys.readouterr().err
+    _commit(fork, "kept.txt")
+    git.run(["merge", "--quiet", "--no-ff", "-m", "Merge main", "upstream/main"], fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    err = capsys.readouterr().err
+    assert (
+        f"{HEAD}: 2 commit(s) here that origin/{HEAD} lacks, which a push would publish"
+    ) in err
+    assert " feat: kept.txt\n" in err
+    assert " Merge main\n" in err
+    assert "feat: later.txt" not in err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_branch_rebased_elsewhere_is_told_from_one_only_ahead(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = git.head(fork)
+    _rebased(fork)
+    assert main(["pr", "9", "--pr"]) == 0
+    git.run(["reset", "--quiet", "--hard", old], fork)
+    capsys.readouterr()
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    err = capsys.readouterr().err
+    assert "the two have diverged:\n" in err
+    assert "a push would publish" not in err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_branch_only_behind_has_nothing_to_list(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _moved(fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    assert "lacks" not in capsys.readouterr().err
+
+
+# The fork's default branch
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("command", ["pr", "branch"])
+def test_the_fork_s_default_branch_is_refused_whatever_its_name(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    origin = fork.parent / "me/r"
+    git.run(["symbolic-ref", "HEAD", f"refs/heads/{HEAD}"], origin)
+    before, here = _on_fork(fork), _commit(fork, "more.txt")
+
+    assert main([command, "9", "--pr"]) == 1
+
+    assert f"it comes from {HEAD}, the fork's default branch" in capsys.readouterr().err
+    assert _on_fork(fork) == before
+    assert git.head(fork) == here
+
+
+# Without a reflog
+
+
+def _forgotten(root: Path, how: str) -> None:
+    """Has git keep no reflog of the branch, or drop what it had."""
+    if how == "off":
+        git.run(["config", "core.logAllRefUpdates", "false"], root)
+        git.run(["switch", "--quiet", "main"], root)
+        git.run(["branch", "--quiet", "-D", HEAD], root)
+        git.run(["switch", "--quiet", "--no-track", "-c", HEAD, REF], root)
+    else:
+        _expired(root)
+
+
+def _expired(root: Path) -> None:
+    now = ["--expire=now", "--expire-unreachable=now"]
+    git.run(["reflog", "expire", *now, f"refs/heads/{HEAD}"], root)
+
+
+def _advised(err: str) -> list[str]:
+    told = re.search(r"`git ([^`]+)`", err)
+    assert told, err
+    return shlex.split(told[1])
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("how", ["off", "expired"])
+@pytest.mark.parametrize("theirs", [False, True])
+def test_without_a_reflog_the_refusal_gives_a_way_out(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str], how: str, theirs: bool
+) -> None:
+    _forgotten(fork, how)
+    _rebased(fork)
+    if theirs:
+        _moved(fork)
+        git.run(["fetch", "--quiet", "origin", f"+refs/heads/{HEAD}:{REF}"], fork)
+    if how == "expired":
+        _expired(fork)
+    before = _on_fork(fork)
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    err = capsys.readouterr().err
+    assert f"git keeps no reflog of {HEAD}" in err
+    assert _on_fork(fork) == before
+    git.run(_advised(err), fork)
+    assert main(["branch", "9", "--pr"]) == 0
+    here = _rebased(fork)
+    assert (fork / "theirs.txt").exists() is theirs
+    assert main(["pr", "9", "--pr"]) == 0
+    assert _on_fork(fork) == here
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_reflog_expired_before_the_update_still_tells_where_it_started(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str], moved: bool
+) -> None:
+    _expired(fork)
+    _rebased(fork)
+    theirs = _moved(fork) if moved else ""
+    git.run(["fetch", "--quiet", "origin", f"+refs/heads/{HEAD}:{REF}"], fork)
+
+    assert main(["pr", "9", "--pr"]) == int(moved)
+
+    assert _on_fork(fork) == (theirs or git.head(fork))
+    assert "no reflog" not in capsys.readouterr().err

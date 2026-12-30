@@ -9,9 +9,10 @@ import argparse
 import re
 import sys
 import unicodedata
+from dataclasses import replace
 from pathlib import Path
 
-from pacenotes import git, sessions
+from pacenotes import contribution, git, integration, sessions
 from pacenotes.commands import pr
 from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import OPEN, ChangeRequest, Host, HostError
@@ -97,10 +98,82 @@ def _closed(pull: ChangeRequest, host: Host) -> int | None:
     return None
 
 
+def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
+    """What is said of the commits the branch has here, which neither origin's, at
+    `origin`, nor its base does."""
+    here = git.tip(f"refs/heads/{head}", root)
+    if not here:
+        return []
+    found = integration.beyond(here, [origin, base], root, merges=True)
+    if not found:
+        return []
+    told = f"{head}: {len(found)} commit(s) here that origin/{head} lacks"
+    if git.holds(here, origin, root):
+        told += ", which a push would publish:"
+    else:
+        told += f", and origin/{head} has some this one lacks, the two have diverged:"
+    return [told, *(f"  {line}" for line in found)]
+
+
+def _under(pull: ChangeRequest, host: Host, root: Path) -> list[str]:
+    """What is said of the user's other open change requests whose commits this one
+    holds, those to update before it."""
+    mine = {p.number: p for p in host.my_change_requests()}
+    if len(mine) < 2:
+        return []
+    default = host.settings().default_branch
+    up, remote = git.upstream(default, root), ""
+    source = {n: f"refs/heads/{p.head}" for n, p in mine.items() if not p.from_fork}
+    other = {n: host.head_ref(n) for n, p in mine.items() if p.from_fork}
+    bases = {p.base: f"refs/heads/{p.base}" for p in mine.values() if p.base != default}
+    if git.has_remote(root):
+        remote = contribution.base_remote(root)
+    ours = integration.read({*source.values()}, remote and contribution.ORIGIN, root)
+    theirs = integration.read({*other.values(), *bases.values()}, remote, root)
+    heads = {n: ours[ref] for n, ref in source.items() if ref in ours}
+    heads |= {n: theirs[ref] for n, ref in other.items() if ref in theirs}
+    heads = {n: sha for n, sha in heads.items() if not git.holds(up, sha, root)}
+    if pull.number not in heads:
+        return []
+    pulls = {
+        n: replace(mine[n], base="" if mine[n].base == default else mine[n].base)
+        for n in heads
+    }
+    targets = {base: theirs[ref] for base, ref in bases.items() if ref in theirs}
+    every = integration.branches(pulls, mine, {}, heads, up, targets, root)
+    owner = integration.owners(every, git.addresses(root))
+    under = integration.bases(every, owner)
+    on = under[pull.number]
+    if not on:
+        return []
+    items = {branch.item.number: branch.item for branch in every}
+    first = [i.number for i in integration.ordered([items[n] for n in on], under)]
+    named, top = host.words.of(pull.number), first[-1]
+    told = f"{named} is built on {', '.join(map(host.words.of, first))}"
+    apart = "to update first: its own commits are those after"
+    start = integration.own_start(items[pull.number], up, owner, root)
+    if {*first} - {top, *under[top]}:
+        said = [f"{told}, which are not built on one another: it cannot follow them"]
+    elif not start:
+        said = [f"{told}, its own commits mixed with theirs: it cannot follow them"]
+    else:
+        onto = f"origin/{items[top].name}" if remote else items[top].name
+        said = [f"{told}, {apart} {start}, to move onto {onto}"]
+    shares = integration.sharing(every, owner)
+    said += [
+        f"{host.words.of(n)} has commits of its own that {named} lacks: maybe it is "
+        f"the one built on the other, or neither is"
+        for n in first
+        if pull.number in shares[n] and pull.base != items[n].name
+    ]
+    return said
+
+
 def _of_request(args: argparse.Namespace, host: Host) -> int:
-    """The branch of the user's change request, where it is checked out, and what its
-    work goes by. No ref of a branch an issue may be pushed from is fetched: that push
-    goes over whatever was fetched last."""
+    """The branch of the user's change request, where it is checked out, what it has
+    here that origin lacks, the others it is built on, and what its work goes by. No ref
+    of a branch an issue may be pushed from is fetched: that push goes over whatever was
+    fetched last."""
     if len(args.numbers) > 1 or args.desc is not None or args.kind or args.new:
         raise HostError("--pr takes one number and no other option")
     pull = pr.own_request(args.numbers[0], host)
@@ -113,17 +186,23 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
         said = [f"{head}: checked out in {', '.join(map(str, folders))}"]
     named = host.words.of(pull.number)
     issue = _closed(pull, host)
-    if issue is not None:
-        said.append(f"{named} closes #{issue}: its work goes on by that issue")
-        return _told(head, said)
     if git.has_remote(root):
-        ref = f"refs/remotes/origin/{head}"
-        git.fetch(f"+refs/heads/{head}:{ref}", root)
-        said.append(f"origin/{head}: at {git.resolve(ref, root)}")
+        if issue is None:
+            ref = f"refs/remotes/origin/{head}"
+            git.fetch(f"+refs/heads/{head}:{ref}", root)
+            origin = git.resolve(ref, root)
+            said.append(f"origin/{head}: at {origin}")
+        else:
+            origin = git.fetched_commit(head, root, contribution.ORIGIN)
         if base == host.settings().default_branch:
             base = git.fetched_base(base, root)
         else:
             base = git.fetched_commit(base, root)
+        said += _lacked(head, origin, base, root)
+    said += _under(pull, host, root)
+    if issue is not None:
+        said.append(f"{named} closes #{issue}: its work goes on by that issue")
+        return _told(head, said)
     said.append(f"its base: {pull.base}, {base}")
     said.append(f"{named} closes no open issue of its own: its work goes on by --pr")
     config = for_checkout(None)

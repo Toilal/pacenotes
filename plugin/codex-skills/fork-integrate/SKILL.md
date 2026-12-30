@@ -41,7 +41,8 @@ else's pull request, or always leave one out, is the user's to ask:
      of them: the conflict is then settled once, and upstream can merge again. Say what it
      costs: a push, often forced, that everyone sees upstream, runs the checks again and
      may detach review comments.
-   - Each one chosen, one after the other: the `pacenotes:update` skill with args `--pr N`.
+   - Each one chosen, one after the other: the `pacenotes:update` skill with args `--pr N`,
+     which takes those it is built on first, and leaves it when one of them was refused.
    - One refused, or that it cannot settle, stays as it is: its conflict is resolved in
      step 4.
    - Under `autonomy`, or with nobody to answer, ask nothing and push to none: go on, and

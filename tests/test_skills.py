@@ -1456,6 +1456,58 @@ def test_a_pull_request_that_closes_no_issue_is_updated_by_its_number(
     assert "with args `--pr N`" in _follow(version)
 
 
+def _update(version: str) -> str:
+    return " ".join(_body(PLUGIN / version / "update" / "SKILL.md").split())
+
+
+@FOLLOW
+def test_commits_never_pushed_are_asked_about_before_anything_changes(
+    version: str,
+) -> None:
+    body = _update(version)
+
+    assert (
+        "Two things it may say are settled before anything is changed, whatever its "
+        "work goes by. A pull request left as it is there has nothing changed nor "
+        "pushed, and the report names it and says why."
+    ) in body
+    assert (
+        "Show them, and ask whether they go with the update, the recommended answer "
+        "being to leave the pull request as it is; under `autonomy`, or with nobody to "
+        "answer, leave it. Diverged from origin's: leave it, without asking."
+    ) in body
+    asked = body.index("**Commits here that origin lacks**")
+    assert asked < body.index("**By the issue it closes**") < body.index("--ff-only")
+    assert "plus `autonomy` when given" in _follow(version)
+
+
+@FOLLOW
+def test_a_push_refused_drops_what_the_run_made_alone(version: str) -> None:
+    body = _update(version)
+
+    assert "`START` is the commit it is at then, before step 1." in body
+    assert (
+        "Drop what this run made, and nothing else: `git -c "
+        "core.logAllRefUpdates=true reset --keep START`"
+    ) in body
+    assert "reset --hard" not in body
+
+
+@FOLLOW
+def test_the_pull_request_below_is_updated_first(version: str) -> None:
+    body = _update(version)
+    integrate = " ".join(
+        _body(PLUGIN / version / "fork-integrate" / "SKILL.md").split()
+    )
+
+    assert "**Built on others**: they are updated first" in body
+    assert "One of them refused or left as it is: leave this one too." in body
+    assert "`git rebase --onto BELOW AFTER`" in body
+    first = "takes those it is built on first, and leaves it when one of them was"
+    assert first in integrate
+    assert "takes first those it is built on" in _follow(version)
+
+
 def test_no_skill_pre_approves_a_push() -> None:
     for path in SKILLS:
         approved = {re.split(r"[ :]", rule)[0] for rule in _pre_approved(path)}
