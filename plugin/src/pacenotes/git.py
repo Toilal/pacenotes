@@ -727,21 +727,24 @@ def fetched_base(base: str, cwd: Path) -> str:
     return f"{remote}/{base}"
 
 
-def push(branch: str, cwd: Path) -> None:
+def push(branch: str, cwd: Path, *, held: bool = False) -> None:
     """Pushes the branch to origin, over its history there only when origin still has
     what this clone last knew of it. A clone that fetches other branches alone keeps
     no such record: git is told where to write it for this push. Nothing else
     refreshes it, so a commit taken from origin since then is looked for. Both sides
     are named: git maps a branch named alone through `remote.origin.push`, whose `+`
-    forces the push whatever the lease says."""
+    forces the push whatever the lease says. With `held`, what origin was last known
+    to have must be a commit this branch held too: a fetch alone, which any worktree
+    may have made, does not let it be pushed over."""
+    leased = ["--force-with-lease", *(["--force-if-includes"] if held else [])]
     pushed = ["-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}"]
     if _fetches(branch, cwd):
-        run(["push", "--force-with-lease", *pushed], cwd)
+        run(["push", *leased, *pushed], cwd)
         return
     ref = f"refs/remotes/origin/{branch}"
     refspec = f"+refs/heads/{branch}:{ref}"
     push = ["-c", f"remote.origin.fetch={refspec}", "push"]
-    lease = ["--force-with-lease"] if known(ref, cwd) else []
+    lease = leased if known(ref, cwd) else []
     try:
         run([*push, *lease, *pushed], cwd)
     except GitError as error:

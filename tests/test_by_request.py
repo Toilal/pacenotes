@@ -1,0 +1,355 @@
+"""`--pr`: the commands of the `update` skill given a pull request that closes no issue,
+its branch read, pushed and its checks told by its own number."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pacenotes import git, hosts
+from pacenotes.cli import main
+from pacenotes.commands import checks
+from pacenotes.commands.pr import own_request
+from pacenotes.host import Check, HostError
+
+from .conftest import FakeGh, FakeGlab, issue
+from .test_contribution import FORK, PULL_URL, UP, _commit, _integration, _pull, fork
+from .test_host import GitHubWorld, GitLabWorld, World
+
+__all__ = ["fork"]
+HEAD = "fix-typo"
+REF = f"refs/remotes/origin/{HEAD}"
+Shown = Callable[..., dict[str, Any]]
+
+
+@pytest.fixture
+def pull(fork: Path, fake_gh: FakeGh) -> Shown:
+    """The user's open pull request 9, from the fork's branch, which closes no
+    issue; called with fields, it takes them."""
+    git.run(["switch", "--quiet", "-c", HEAD], fork)
+    _commit(fork, "typo.txt")
+    git.run(["push", "--quiet", "origin", HEAD], fork)
+
+    def shown(*, mine: bool = True, **more: Any) -> dict[str, Any]:
+        fields = {"headRefName": HEAD, "body": "By hand.", **more}
+        source = fields.pop("source", FORK)
+        item = _pull(9, source, **fields)
+        fake_gh.on("pr", "view", "9", returns=item)
+        fake_gh.on("pr", "list", returns=[item] if mine else [])
+        return item
+
+    shown()
+    return shown
+
+
+def _on_fork(root: Path) -> str:
+    return git.run(["rev-parse", f"refs/heads/{HEAD}"], root.parent / "me/r").strip()
+
+
+def _rebased(root: Path) -> str:
+    git.run(["rebase", "--quiet", git.fetched_base("main", root)], root)
+    return git.head(root)
+
+
+def _moved(root: Path) -> str:
+    """Someone else's commit on the branch, on origin."""
+    other = root.parent / "other"
+    source = str(root.parent / "me/r")
+    git.run(["clone", "--quiet", "-b", HEAD, source, str(other)], root.parent)
+    theirs = _commit(other, "theirs.txt")
+    git.run(["push", "--quiet", "origin", HEAD], other)
+    return theirs
+
+
+def _single(root: Path) -> None:
+    """Has the clone follow no other branch of origin than main."""
+    only = "+refs/heads/main:refs/remotes/origin/main"
+    git.run(["config", "remote.origin.fetch", only], root)
+
+
+def _edits(fake: FakeGh) -> list[list[str]]:
+    return [call for call in fake.calls if call[:2] == ["pr", "edit"]]
+
+
+def _world(name: str, fake_gh: FakeGh, fake_glab: FakeGlab) -> World:
+    return GitHubWorld(fake_gh) if name == "github" else GitLabWorld(fake_glab)
+
+
+on_each = pytest.mark.parametrize("host", ["github", "gitlab"])
+
+
+@on_each
+def test_on_each_host_the_user_s_open_request_from_the_repository_is_theirs(
+    fake_gh: FakeGh, fake_glab: FakeGlab, host: str
+) -> None:
+    world = _world(host, fake_gh, fake_glab)
+    fake_gh.on("api", returns={"default_branch": "develop"})
+    world.change_request(9, head=HEAD)
+    assert own_request(9, world.host()).head == HEAD
+
+    world.change_request(9, head=HEAD, from_fork=True)
+    with pytest.raises(HostError, match="another repository"):
+        own_request(9, world.host())
+
+    world.change_request(9, head=HEAD, state="closed")
+    with pytest.raises(HostError, match="it is closed"):
+        own_request(9, world.host())
+
+
+# The push
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_pull_request_is_pushed_over_what_was_read(
+    fork: Path, pull: Shown, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["branch", "9", "--pr"]) == 0
+    here = _rebased(fork)
+
+    assert main(["pr", "9", "--pr"]) == 0
+
+    assert _on_fork(fork) == here
+    assert f"PR #9 pushed: {PULL_URL}/9\n" in capsys.readouterr().out
+    assert not _edits(fake_gh)
+    assert not [call for call in fake_gh.calls if call[0] == "issue"]
+
+    _commit(fork, "again.txt")
+    git.run(["commit", "--quiet", "--amend", "-m", "fix: reworded"], fork)
+    assert main(["pr", "9", "--pr"]) == 0
+    assert _on_fork(fork) == git.head(fork)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("single", [False, True])
+@pytest.mark.parametrize("fetched", [False, True])
+def test_a_branch_that_moved_since_is_not_pushed_over(
+    fork: Path,
+    pull: Shown,
+    capsys: pytest.CaptureFixture[str],
+    fetched: bool,
+    single: bool,
+) -> None:
+    if single:
+        _single(fork)
+    assert main(["branch", "9", "--pr"]) == 0
+    _rebased(fork)
+    theirs = _moved(fork)
+    if fetched:
+        git.run(["fetch", "--quiet", "origin", f"+refs/heads/{HEAD}:{REF}"], fork)
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    assert _on_fork(fork) == theirs
+    assert "PR #9 is left as it is" in capsys.readouterr().err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_commits_taken_in_since_let_the_push_through(fork: Path, pull: Shown) -> None:
+    _moved(fork)
+    assert main(["branch", "9", "--pr"]) == 0
+    git.run(["merge", "--quiet", "--ff-only", REF], fork)
+    here = _rebased(fork)
+
+    assert main(["pr", "9", "--pr"]) == 0
+
+    assert _on_fork(fork) == here
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_branch_never_read_is_not_pushed(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _single(fork)
+    before = _on_fork(fork)
+    _commit(fork, "more.txt")
+    git.run(["update-ref", "-d", REF], fork)
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    assert _on_fork(fork) == before
+    assert "`pacenotes branch 9 --pr`" in capsys.readouterr().err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("command", ["pr", "branch"])
+@pytest.mark.parametrize(
+    ("fields", "why"),
+    [
+        ({"mine": False}, "someone else's"),
+        ({"state": "CLOSED"}, "it is closed"),
+        ({"state": "MERGED"}, "it is merged"),
+        ({"source": "someone/r"}, "in another repository"),
+        ({"source": ""}, "in another repository"),
+        ({"headRefName": "main"}, "a default branch"),
+    ],
+)
+def test_a_pull_request_that_is_not_the_user_s_to_push_is_refused(
+    fork: Path,
+    pull: Shown,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    fields: dict[str, Any],
+    why: str,
+) -> None:
+    pull(**fields)
+    before = _on_fork(fork)
+    _commit(fork, "more.txt")
+
+    assert main([command, "9", "--pr"]) == 1
+
+    assert _on_fork(fork) == before
+    assert why in capsys.readouterr().err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_only_the_branch_of_the_pull_request_is_pushed(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _on_fork(fork)
+    git.run(["switch", "--quiet", "-c", "another"], fork)
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    assert _on_fork(fork) == before
+    assert f"on another, not on {HEAD}" in capsys.readouterr().err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_what_integration_gathers_is_not_pushed(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _on_fork(fork)
+    _integration(fork)
+    git.run(["branch", "--quiet", "--force", HEAD, "integration"], fork)
+    git.run(["switch", "--quiet", HEAD], fork)
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    assert _on_fork(fork) == before
+    assert "holds a merge of integration" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "more", [["--title", "T"], ["--body", "f"], ["--fill", "a=f"], ["--ready"]]
+)
+def test_the_push_of_a_pull_request_takes_nothing_else(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], more: list[str]
+) -> None:
+    assert main(["pr", "9", "--pr", *more]) == 1
+
+    assert "no other option" in capsys.readouterr().err
+    assert not fake_gh.calls
+
+
+# The branch
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_the_branch_of_a_pull_request_is_named_and_read(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    theirs = _moved(fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == f"{HEAD}\n"
+    assert err.splitlines()[-5:] == [
+        f"{HEAD}: checked out in {fork}",
+        f"origin/{HEAD}: at {theirs}",
+        "its base: upstream/main",
+        "PR #9 closes no open issue: its work goes on by --pr",
+        'native review: the `code-review` skill, args "medium upstream/main...HEAD"',
+    ]
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("kept", [False, True])
+def test_a_branch_checked_out_nowhere_is_said(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str], kept: bool
+) -> None:
+    git.run(["switch", "--quiet", "main"], fork)
+    if not kept:
+        git.run(["branch", "--quiet", "-D", HEAD], fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    told = f"{HEAD}: {'here' if kept else 'not here yet'}, checked out nowhere"
+    assert told in capsys.readouterr().err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize(
+    ("state", "told"),
+    [("OPEN", "closes #7: its work goes on by that issue"), ("CLOSED", "by --pr")],
+)
+def test_a_pull_request_that_closes_an_open_issue_goes_by_it(
+    fork: Path,
+    pull: Shown,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    state: str,
+    told: str,
+) -> None:
+    url = f"https://github.com/{UP}/issues/7"
+    pull(closingIssuesReferences=[{"number": 7, "url": url}])
+    fake_gh.on("issue", "view", "7", returns={**issue(7), "state": state, "url": url})
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    err = capsys.readouterr().err
+    assert told in err
+    assert ("native review:" in err) is (state == "CLOSED")
+
+
+@pytest.mark.parametrize(
+    "more", [["10"], ["--desc", "x"], ["--kind", "bug"], ["--new"]]
+)
+def test_the_branch_of_a_pull_request_takes_nothing_else(
+    fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], more: list[str]
+) -> None:
+    assert main(["branch", "9", *more, "--pr"]) == 1
+
+    assert "no other option" in capsys.readouterr().err
+    assert not fake_gh.calls
+
+
+# The checks
+
+
+@on_each
+def test_the_checks_of_a_pull_request_need_no_issue(
+    fake_gh: FakeGh,
+    fake_glab: FakeGlab,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    host: str,
+) -> None:
+    world = _world(host, fake_gh, fake_glab)
+    monkeypatch.setattr(hosts, "find", lambda repo: world.host())
+    world.change_request(9, head=HEAD)
+    world.checks(9, Check("tests", "pending"))
+    monkeypatch.setattr(
+        checks.time, "sleep", lambda _: world.checks(9, Check("tests", "passed"))
+    )
+
+    assert main(["checks", "9", "--pr"]) == 1
+    assert main(["checks", "9", "--pr", "--watch"]) == 0
+
+    out = capsys.readouterr().out
+    assert "check(s), pending left\n" in out
+    assert out.endswith("check(s), none failed nor pending\n")
+    assert not [call for call in fake_gh.calls if call[0] == "issue"]

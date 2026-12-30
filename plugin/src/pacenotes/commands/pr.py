@@ -50,6 +50,56 @@ def pull_request(number: int | None, host: Host) -> ChangeRequest:
     return found
 
 
+def own_request(number: int, host: Host) -> ChangeRequest:
+    """The user's open change request of that number, refused when pacenotes may not
+    push to its branch."""
+    need(host, CHANGE_REQUESTS, "--pr")
+    pull = host.change_request(number)
+    if pull.state != OPEN:
+        why = f"it is {pull.state}"
+    elif pull.from_fork:
+        why = "its branch is in another repository than the one yours are pushed to"
+    elif number not in {mine.number for mine in host.my_change_requests()}:
+        why = "it is someone else's"
+    elif pull.head == host.settings().default_branch:
+        why = f"it comes from {pull.head}, a default branch"
+    else:
+        return pull
+    raise HostError(f"{host.words.of(number)} is left as it is: {why}")
+
+
+def _push_alone(args: argparse.Namespace, host: Host) -> int:
+    """Pushes the change request of that number, its title and description as they
+    are."""
+    if args.title or args.body or args.fill or args.ready:
+        raise SectionError("--pr pushes alone, with no other option")
+    root = Path.cwd()
+    pull = own_request(args.number, host)
+    named, branch = host.words.of(pull.number), git.branch(root)
+    if branch != pull.head:
+        raise git.GitError(f"on {branch}, not on {pull.head}, the branch of {named}")
+    mode = contribution.at(root) if host.fork else None
+    if mode:
+        contribution.refuse_integration(mode, branch, pull.base, root)
+    if not git.has_remote(root):
+        print(f"{branch}: not pushed, the repository has no remote")
+        return 0
+    again = f"`pacenotes branch {pull.number} --pr` reads what origin has"
+    if not git.known(f"refs/remotes/origin/{branch}", root):
+        raise git.GitError(f"{branch} was never read from origin here: {again}")
+    try:
+        git.push(branch, root, held=True)
+    except git.GitError as error:
+        raise git.GitError(
+            f"{error}\n{named} is left as it is. When its branch has commits this one "
+            f"never held, {again}: start again from them"
+        ) from None
+    print(f"{named} pushed: {pull.url}")
+    if mode and (behind := contribution.left_behind(mode, pull.number, root)):
+        print(behind)
+    return 0
+
+
 def _closable(host: Host, number: int, pull: ChangeRequest) -> Issue:
     """The issue a line of the change request is about to close, refused unread."""
     try:
@@ -131,6 +181,8 @@ def _standing(
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    if args.change_request:
+        return _push_alone(args, host)
     if args.ready:
         # merge imports this module.
         from pacenotes.commands import merge

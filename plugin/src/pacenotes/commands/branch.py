@@ -1,6 +1,7 @@
 """The name of an issue's branch and worktree: the branch of its open pull request,
 where its work goes on, else `<kind>-<number>-<description>`. In contribution mode, only
-the user's own pull request counts: those of others are said."""
+the user's own pull request counts: those of others are said. Given a pull request, its
+branch and what it takes to work on it."""
 
 from __future__ import annotations
 
@@ -10,9 +11,12 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from pacenotes import git
-from pacenotes.host import OPEN, ChangeRequest, Host
+from pacenotes import contribution, git, sessions
+from pacenotes.commands import pr
+from pacenotes.config import for_checkout
+from pacenotes.host import OPEN, ChangeRequest, Host, HostError
 from pacenotes.issues import Issue
+from pacenotes.models import native_review
 
 PREFIXES = {"feature": "feat", "bug": "bug", "tech": "tech"}
 # What Claude Code takes for the name of a worktree.
@@ -75,7 +79,55 @@ def _unsettled(number: int) -> list[str]:
     return sorted(n for n in names if own.fullmatch(n))
 
 
+def _closed(pull: ChangeRequest, host: Host) -> int | None:
+    """The first open issue the change request closes, None when none can be worked
+    on."""
+    for number in pull.closes:
+        try:
+            if host.issue(number).state == OPEN:
+                return number
+        except HostError:
+            continue
+    return None
+
+
+def _of_request(args: argparse.Namespace, host: Host) -> int:
+    """The branch of the user's change request, as origin has it now, where it is
+    checked out, and what its work goes by."""
+    if len(args.numbers) > 1 or args.desc is not None or args.kind or args.new:
+        raise HostError("--pr takes one number and no other option")
+    pull = pr.own_request(args.numbers[0], host)
+    root, head, base = Path.cwd(), pull.head, pull.base
+    here = git.known(f"refs/heads/{head}", root)
+    said = [f"{head}: {'here' if here else 'not here yet'}, checked out nowhere"]
+    trees = sessions.worktrees(root)
+    folders = [w.folder for w in trees if w.present and w.branch == head]
+    if folders:
+        said = [f"{head}: checked out in {', '.join(map(str, folders))}"]
+    if git.has_remote(root):
+        ref = f"refs/remotes/origin/{head}"
+        git.fetch(f"+refs/heads/{head}:{ref}", root)
+        said.append(f"origin/{head}: at {git.resolve(ref, root)}")
+        base = f"{contribution.base_remote(root)}/{base}"
+    said.append(f"its base: {base}")
+    named = host.words.of(pull.number)
+    issue = _closed(pull, host)
+    if issue is not None:
+        said.append(f"{named} closes #{issue}: its work goes on by that issue")
+    else:
+        config = for_checkout(None)
+        level = str(config.get("review.native.next.M"))
+        native = native_review(config, args.assistant, level, f"{base}...HEAD")
+        said.append(f"{named} closes no open issue: its work goes on by --pr")
+        said.append(f"native review: {native}")
+    print(head)
+    sys.stderr.write("".join(f"{line}\n" for line in said))
+    return 0
+
+
 def run(args: argparse.Namespace, host: Host) -> int:
+    if args.change_request:
+        return _of_request(args, host)
     first = args.numbers[0]
     issue = host.issue(first)
     opened = [p for p in _linked(issue, host) if p.state == OPEN]

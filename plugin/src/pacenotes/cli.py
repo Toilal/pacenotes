@@ -203,6 +203,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     new.add_argument("--json", action="store_true", help="print JSON")
 
+    of_request = argparse.ArgumentParser(add_help=False)
+    of_request.add_argument(
+        "--pr",
+        dest="change_request",
+        action="store_true",
+        help="the number is that of a pull request, which may close no issue",
+    )
+
     set_ = _add_command(
         sub,
         "set",
@@ -355,8 +363,10 @@ def build_parser() -> argparse.ArgumentParser:
     branch = _add_command(
         sub,
         "branch",
-        "The name of the branch and the worktree of issues: changes nothing.",
+        "The name of the branch and the worktree of issues: changes nothing. With "
+        "--pr, the branch of your pull request, fetched, and where it is.",
         repo,
+        of_request,
     )
     branch.add_argument(
         "numbers", type=int, nargs="+", metavar="NUMBER", help="the issues"
@@ -512,9 +522,11 @@ def build_parser() -> argparse.ArgumentParser:
         sub,
         "pr",
         "Push the current branch and open its draft pull request closing the "
-        "issue, or update it; say where its description stands.",
+        "issue, or update it; say where its description stands. With --pr, push your "
+        "pull request of that number alone.",
         repo,
         fills,
+        of_request,
     )
     pr.add_argument("number", type=int, help="the issue it closes")
     pr.add_argument("--title", help="the title (default: the issue's)")
@@ -710,6 +722,7 @@ def build_parser() -> argparse.ArgumentParser:
         "The checks of the issue's pull request and the state of each; exits 1 while "
         "one failed or is pending.",
         repo,
+        of_request,
     )
     checks.add_argument("number", type=int, help="the issue it closes")
     checks.add_argument(
@@ -762,6 +775,7 @@ def _writes(args: argparse.Namespace) -> bool:
         or (args.command == "ac" and bool(args.ids or args.format))
         or (args.command == "review" and args.action is not None)
         or (args.command == "adopt" and args.apply)
+        or (args.command == "branch" and args.change_request)
     )
 
 
