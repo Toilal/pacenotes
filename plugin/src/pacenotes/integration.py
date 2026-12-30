@@ -981,13 +981,30 @@ def _unmerged(index: dict[str, tuple[Entry, ...]]) -> list[str]:
 # The branches, here and on origin
 
 
+def last_known(name: str, cwd: Path) -> str:
+    """The commit this clone last knew that branch to be at where a push to origin goes,
+    '' for none. With a push address of its own, a fetch reads another repository, which
+    may lag behind: only a push and `git update-ref` tell, by the ref's reflog."""
+    kept = git.tracking(name, cwd)
+    tip = git.tip(kept, cwd)
+    if not tip or git.push_side(cwd)[0] == ORIGIN:
+        return tip
+    log = ["log", "-g", "--no-show-signature", "--format=%H %gs", kept]
+    for line in git.run(log, cwd).splitlines():
+        sha, _, how = line.partition(" ")
+        if how in ("", "update by push"):
+            return sha
+    return ""
+
+
 def on_origin(name: str, cwd: Path) -> tuple[str, list[str]]:
     """The commit that branch is at where a push to origin goes, '' for no such branch,
-    read with no ref moved, and the commits it had when this clone last read it and no
-    longer has."""
-    ref, last = f"refs/heads/{name}", git.tip(git.tracking(name, cwd), cwd)
+    read with no ref moved, and the commits it had when last known and no longer has."""
+    ref, last = f"refs/heads/{name}", last_known(name, cwd)
     at = read_pushed([ref], cwd).get(ref, "")
-    return at, beyond(last, [at], cwd, merges=True) if at and last else []
+    if not at or not last or at == git.tip(git.tracking(name, cwd), cwd):
+        return at, []
+    return at, beyond(last, [at], cwd, merges=True)
 
 
 def may_go_over(name: str, cwd: Path) -> str:
@@ -996,7 +1013,7 @@ def may_go_over(name: str, cwd: Path) -> str:
     here never held, by its reflog, or could put back some that were removed there."""
     ref, kept = f"refs/heads/{name}", git.tracking(name, cwd)
     at, removed = on_origin(name, cwd)
-    if not at and not git.known(kept, cwd):
+    if not at and not last_known(name, cwd):
         return ""
     if not at:
         raise git.GitError(
