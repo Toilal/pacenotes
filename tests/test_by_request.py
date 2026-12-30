@@ -519,6 +519,22 @@ def test_commits_never_pushed_are_listed(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
+def test_the_branch_of_an_issue_that_origin_lacks_is_named_all_the_same(
+    fork: Path, pull: Shown, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _closing(pull, fake_gh, "OPEN", [9])
+    git.run(["push", "--quiet", "origin", "--delete", HEAD], fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == f"{HEAD}\n"
+    assert f"{HEAD}: 1 commit(s) here that origin/{HEAD} lacks, which a push" in err
+    assert "its work goes on by that issue" in err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
 def test_a_branch_rebased_elsewhere_is_told_from_one_only_ahead(
     fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
 ) -> None:
