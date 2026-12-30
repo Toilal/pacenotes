@@ -151,7 +151,9 @@ def _shipped(host: Host, requests: list[ChangeRequest]) -> list[Shipped]:
                 if number in request.closes:
                     found[number] = Shipped(number, unread=str(error))
                 continue
-            if number in request.closes or closes(request.body, number, item.url):
+            if number in request.closes or closes(
+                request.body, number, *item.addresses
+            ):
                 _, criteria, _ = acceptance.of_issue(item.body)
                 found[number] = Shipped(
                     number, item.title, item.url, item.state, criteria

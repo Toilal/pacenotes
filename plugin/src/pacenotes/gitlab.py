@@ -63,6 +63,9 @@ COMPUTING = {"unchecked", "checking", "preparing"}
 OUTDATED = {"conflict", "need_rebase"}
 MERGEABLE_WAIT = (1, 2, 3)
 DRAFT = re.compile(r"^\s*(?:\[draft\]|\(draft\)|draft:)\s*", re.I)
+ADDRESS = re.compile(r"(.+)/-/(issues|work_items|merge_requests)/(\d+)")
+OTHER_FORM = {"issues": "work_items", "work_items": "issues"}
+"""GitLab opens an issue at either address, and gives the one or the other."""
 NOTE = re.compile(r"/-/(issues|work_items|merge_requests)/(\d+)#note_(\d+)$")
 RUN = re.compile(r"https://\S+/-/(?:pipelines|jobs)/\d+")
 DESCRIPTION = "%{description}"
@@ -106,7 +109,16 @@ def _text(value: Any) -> str:
 
 
 def home_of(url: str) -> str:
-    return re.split(r"/-/(?:issues|merge_requests)/", url, maxsplit=1)[0]
+    found = ADDRESS.match(url)
+    return found[1] if found else url
+
+
+def _other_url(url: str) -> str:
+    """The issue's address in the form GitLab did not give."""
+    found = ADDRESS.fullmatch(url)
+    if not found or found[2] not in OTHER_FORM:
+        return ""
+    return f"{found[1]}/-/{OTHER_FORM[found[2]]}/{found[3]}"
 
 
 def _state(job: dict[str, Any], held: bool) -> str:
@@ -125,12 +137,13 @@ def _downstream(bridge: dict[str, Any]) -> dict[str, Any]:
     return {**bridge, "status": downstream["status"]} if downstream else bridge
 
 
-def _numbers(items: Sequence[Mapping[str, Any]], within: str) -> tuple[int, ...]:
-    """The numbers of the items whose address is under `within`."""
+def _numbers(items: Sequence[Mapping[str, Any]], url: str) -> tuple[int, ...]:
+    """The numbers of the items in the project of what is at `url`."""
+    home = home_of(url)
     return tuple(
         int(item["iid"])
         for item in items
-        if str(item.get("web_url", "")).startswith(within)
+        if home_of(str(item.get("web_url", ""))) == home
     )
 
 
@@ -309,6 +322,7 @@ class GitLab:
             host_labels=tuple(label_of(label) for label in item.get("labels") or []),
             created_at=str(item.get("created_at", "")),
             url=str(item.get("web_url", "")),
+            other_url=_other_url(str(item.get("web_url", ""))),
             body=_text(item.get("description")),
             state=state,
             closed_as="" if state == OPEN else "done",
@@ -325,10 +339,9 @@ class GitLab:
         if not items:
             raise HostError(f"no issue #{number} in {self.project}")
         found = self._issue_of(items[0], number)
-        within = f"{home_of(found.url)}/-/merge_requests/"
         closing = self._pages(f"issues/{number}/closed_by")
         notes = self._comments(f"issues/{number}", found.url) if comments else ()
-        return replace(found, closed_by=_numbers(closing, within), comments=notes)
+        return replace(found, closed_by=_numbers(closing, found.url), comments=notes)
 
     def issues(
         self, *, closed: bool = False, words: str = "", limit: int | None = 500
@@ -1043,10 +1056,9 @@ class GitLab:
     def change_request(self, number: int) -> ChangeRequest:
         item = self._get(f"merge_requests/{number}")
         found = change_request_of(item, number, self._source)
-        within = f"{home_of(found.url)}/-/issues/"
         closing = self._pages(f"merge_requests/{number}/closes_issues")
         notes = self._comments(f"merge_requests/{number}", found.url)
-        return replace(found, closes=_numbers(closing, within), comments=notes)
+        return replace(found, closes=_numbers(closing, found.url), comments=notes)
 
     def merged_into(
         self, base: str, since: str, *, split: str | None = None
@@ -1062,9 +1074,8 @@ class GitLab:
             request = change_request_of(item, own=self._source)
             if request.merged_at[:10] < since:
                 continue
-            within = f"{home_of(request.url)}/-/issues/"
             closing = self._pages(f"merge_requests/{request.number}/closes_issues")
-            merged.append(replace(request, closes=_numbers(closing, within)))
+            merged.append(replace(request, closes=_numbers(closing, request.url)))
         return merged
 
     def state(self, number: int) -> str:

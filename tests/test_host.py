@@ -45,12 +45,12 @@ HOST_WORDS = re.compile(
     r"|nameWithOwner|headRefName|baseRefName|isCrossRepository|isDraft|mergedAt"
     r"|closingIssuesReferences|viewerMergeBodyText|graphql|\"default_branch\""
     r"|allow_\w+_merge|merge_commit_message|delete_branch_on_merge|PR_BODY"
-    r"|/blob/|/issues/|/pull/|/commit/|#L\d|actions/runs|issuecomment"
+    r"|/blob/|/issues/|work_items|/pull/|/commit/|#L\d|actions/runs|issuecomment"
     r"|\bglab\b|/-/|merge_requests|source_branch|target_branch|squash_option"
     r"|merge_method|closes_issues|web_url|\biid\b|#note_|head_pipeline"
 )
-# A closing line names an issue by its link as every host of issues writes it.
-CLOSING_LINK = "https?://[^\\s,]+/issues/\\d+"
+# A closing line names an issue by its link, in the forms the hosts write it.
+CLOSING_LINK = "https?://[^\\s,]+/(?:issues|-/work_items)/\\d+"
 SHA = "a" * 40
 HEAD_SHA = "c" * 40
 
@@ -556,8 +556,10 @@ class GitLabWorld:
     BASE = "projects/o%2Fr"
     USER = 1
 
-    def __init__(self, fake: FakeGlab) -> None:
+    def __init__(self, fake: FakeGlab, shown_as: str = "issues") -> None:
+        """`shown_as`: what the address of an issue names it, `work_items` too."""
         self.fake = fake
+        self.shown_as = shown_as
         self.items: dict[int, dict[str, Any]] = {}
         self.requests: dict[int, dict[str, Any]] = {}
         self.project: dict[str, Any] = {
@@ -604,7 +606,7 @@ class GitLabWorld:
         closed_by: Sequence[int] = (),
         comments: Sequence[Comment] = (),
     ) -> None:
-        url = f"{self.URL}/-/issues/{number}"
+        url = f"{self.URL}/-/{self.shown_as}/{number}"
         item = {
             "iid": number,
             "title": title,
@@ -773,9 +775,16 @@ class GitLabWorld:
         self.requests[number] = item
         path = f"{self.BASE}/merge_requests"
         self.fake.on("GET", f"{path}/{number}", returns=item)
-        issues = [{"iid": n, "web_url": f"{self.URL}/-/issues/{n}"} for n in closes]
-        other = {"iid": 99, "web_url": "https://gitlab.com/x/y/-/issues/99"}
-        self.fake.on("GET", f"{path}/{number}/closes_issues", returns=[*issues, other])
+        issues = [
+            {"iid": n, "web_url": f"{self.URL}/-/{self.shown_as}/{n}"} for n in closes
+        ]
+        others = [
+            {"iid": 99, "web_url": f"https://gitlab.com/{home}/-/{self.shown_as}/99"}
+            for home in ("x/y", "o/r/deeper", "groups/o")
+        ]
+        self.fake.on(
+            "GET", f"{path}/{number}/closes_issues", returns=[*issues, *others]
+        )
         shown = [(a, "2026-01-01T00:00:00Z", b, own) for a, b, own in comments]
         self.fake.on("GET", f"{path}/{number}/notes", returns=self._notes(url, shown))
         listed = f"{path}?per_page=100&source_branch={head}"
