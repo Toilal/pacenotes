@@ -56,9 +56,10 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    next start is then the same. It is the project's, not the issue's: written in the
    main checkout, the folder `pacenotes main-checkout` prints (refused, or an
    issue's worktree, this one or another, as in a bare clone with none on the default
-   branch: say so, write it nowhere, and go on), for the person to commit on the default branch; when the issue is built in that checkout,
-   only once merged and back on that branch: written before, it would hold the way back. Never against real data or services: what needs
-   them is said, and the person decides.
+   branch: say so, with what it says, write it nowhere, and go on), for the
+   person to commit on the default branch; when the issue is built in that checkout, only
+   once merged and back on that branch: written before, it would hold the way back. Never
+   against real data or services: what needs them is said, and the person decides.
 3. **Land on the change**: from the issue's `screens` section and the routes and files
    the diff touches, the exact entry point. A web application's page opens in the
    person's browser at its URL, with the system's opener (`xdg-open` on Linux, `open` on

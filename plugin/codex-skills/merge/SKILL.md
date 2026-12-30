@@ -61,7 +61,7 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    `ask` to remove it, `remove` it, or `keep` it. Removing it starts, still in it, with
    `pacenotes main-checkout`, which prints the main checkout. When it refuses, or prints
    an issue's worktree, this one or another, as in a bare clone with none on the default
-   branch: say so, and leave the worktree and its branch, with the two commands below for
+   branch: say so, with what it says, and leave the worktree and its branch, with the two commands below for
    the user to run from the git folder. Else go to the folder it prints, where the session goes on, and run there `git worktree remove` on the
    worktree's folder (`--force` only when all it holds is merged), then
    `git branch -D` on its branch. Never touch another session's.
