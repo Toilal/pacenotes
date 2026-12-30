@@ -60,9 +60,11 @@ class PullNote:
 
 @dataclass
 class ConfigFile:
-    """The text of the fork's configuration, None when the notes have none."""
+    """The text of the fork's configuration, None when the notes have none; `gone` when
+    origin has no notes any more: nothing written then comes from their last fetch."""
 
     text: str | None = None
+    gone: bool = False
 
 
 class Notes(store.Store):
@@ -79,7 +81,9 @@ class Notes(store.Store):
         committed and left alone."""
         self._lockable = True
         self._out_of_reach = False
-        """Whether origin was asked for its notes and did not answer."""
+        """Whether origin, last asked for its notes, did not answer."""
+        self._gone = False
+        """Whether origin, at its last answer, had none."""
 
     @classmethod
     def at(cls, cwd: Path) -> Notes:
@@ -243,7 +247,7 @@ class Notes(store.Store):
 
         def read(path: Path) -> ConfigFile:
             try:
-                return ConfigFile(self._content(path))
+                return ConfigFile(self._content(path), self._gone)
             except (OSError, UnicodeDecodeError) as error:
                 raise HostError(f"{path} cannot be read: {error}") from None
 
@@ -251,7 +255,7 @@ class Notes(store.Store):
             self.folder / CONFIG,
             f"configuration: {told}",
             read,
-            ConfigFile,
+            lambda: ConfigFile(gone=self._gone),
             change,
             lambda config: config.text or "",
             None,
@@ -372,7 +376,36 @@ class Notes(store.Store):
             self._out_of_reach = True
             _say(f"the fork's notes cannot be read from origin: {_line(error)}")
             return ""
-        return store.tip(listed, OF_NOTES, "on origin")
+        tip = store.tip(listed, OF_NOTES, "on origin")
+        self._out_of_reach, self._gone = False, not tip
+        return tip
+
+    def _set_aside(self) -> None:
+        """Moves the last fetch of notes that origin has no more to a ref that nothing
+        reads, unless origin has some again. Asked under the lock of the change just
+        committed, and once the commit to move is known: a ref that has moved since is
+        refused by git."""
+        main = self._main()
+        last = git.tip(TRACKED, main)
+        if not last or self._on_origin():
+            return
+        if self._out_of_reach:
+            raise git.GitError("their last fetch is not set aside")
+        ref = store.dropped(last, main)
+        git.run(["update-ref", ref, last], main, hooks=False)
+        try:
+            git.run(["update-ref", "-d", TRACKED, last], main, hooks=False)
+        except git.GitError:
+            if store.has(main, TRACKED):
+                raise
+        told = (
+            f"origin has no branch {BRANCH} any more: its last fetch is set aside at "
+            f"{ref}"
+        )
+        if store.holds(last, main) == OF_NOTES:
+            merge = shlex.join(["git", "-C", str(self.folder), "merge", ref])
+            told += f", bring its notes back with `{merge}`"
+        _say(told)
 
     def _make(self, tip: str) -> None:
         """Checks the branch out, from the one here, else from origin's at `tip`, else
@@ -398,7 +431,7 @@ class Notes(store.Store):
         main = self._main()
         if tip:
             return self._fetched(tip)
-        if store.has(main, TRACKED) and store.holds(TRACKED, main) == OF_NOTES:
+        if not self._gone and store.holds(TRACKED, main) == OF_NOTES:
             return TRACKED
         return store.first_commit(main, OF_NOTES)
 
@@ -468,14 +501,17 @@ class Notes(store.Store):
 
     def _push(self) -> None:
         """Pushes the branch, once what another machine pushed meanwhile is taken. A
-        push that fails is only said: the notes are here."""
+        push that fails is only said: the notes are here. It moves the last fetch,
+        which is first set aside when origin has no notes any more."""
         why = ""
         for _ in range(PUSHES):
             try:
+                if self._gone:
+                    self._set_aside()
                 push = ["push", "--quiet", "origin", f"{HERE}:{HERE}"]
                 git.run(push, self.folder, hooks=False)
                 return
-            except git.GitError as error:
+            except (git.GitError, HostError) as error:
                 why = _line(error)
             try:
                 tip = self._on_origin()

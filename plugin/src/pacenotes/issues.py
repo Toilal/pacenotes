@@ -47,7 +47,8 @@ class Issue:
     """An issue as pacenotes reads it from its host. `waits_on`: its open blockers,
     `#N` in its repository and `owner/repo#N` in another; `blockers`: those of its
     repository, open or closed; `closed_by`: the change requests of its repository
-    that close it; `closed_as`: `done`, `turned down` or `duplicate` once closed;
+    that close it; `other_url`: its other address, on a host that gives an issue two;
+    `closed_as`: `done`, `turned down` or `duplicate` once closed;
     `note`: the fork's, in contribution mode."""
 
     number: int
@@ -55,6 +56,7 @@ class Issue:
     host_labels: tuple[Label, ...]
     created_at: str
     url: str
+    other_url: str = ""
     waits_on: tuple[str, ...] = ()
     body: str = ""
     state: str = "open"
@@ -64,6 +66,10 @@ class Issue:
     closed_by: tuple[int, ...] = ()
     comments: tuple[Comment, ...] = ()
     note: Noted | None = None
+
+    @property
+    def addresses(self) -> tuple[str, ...]:
+        return tuple(filter(None, (self.url, self.other_url)))
 
     @property
     def labels(self) -> tuple[str, ...]:

@@ -52,7 +52,7 @@ PRE_APPROVED = {
     ],
     "prototype": ["prototype:*", "show:*", "config:*"],
     "prerelease": ["prerelease:*", "search:*"],
-    "preview": ["show:*", "ac:*"],
+    "preview": ["show:*", "ac:*", "main-checkout"],
     "autopilot": ["next:*", "show:*"],
     "implement": ["show:*", "set:*", "branch:*", "base", "config:*", "decisions:*"],
     "merge": ["config:*"],
@@ -313,13 +313,13 @@ def test_the_documents_name_the_pre_approved_commands_and_which_only_read(
     text = " ".join(doc.read_text().split())
     said = re.search(r"[Pp]re-approves?\b(.+?)\. ", text)
     assert said, doc
-    named = set(re.findall(r"`([a-z]+)`", said[1])) - {"pacenotes"}
+    named = set(re.findall(r"`([a-z-]+)`", said[1])) - {"pacenotes"}
     reading = re.search(r"only read \(([^)]*)\)", said[1])
     assert reading, said[1]
     approved = {rule.split(":")[0] for rules in PRE_APPROVED.values() for rule in rules}
 
     assert named == approved
-    assert set(re.findall(r"`([a-z]+)`", reading[1])) == (
+    assert set(re.findall(r"`([a-z-]+)`", reading[1])) == (
         approved - PRE_APPROVED_WRITES
     )
 
@@ -1164,6 +1164,50 @@ def test_preview_keeps_the_start_up_skill_out_of_the_issue_s_branch(
         "for the person to commit on the default branch; when the issue is built in "
         "that checkout, only once merged and back on that branch: written before, it "
         "would hold the way back." in body
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "name"),
+    [("skills", "preview"), ("codex-skills", "preview"), ("codex-skills", "merge")],
+)
+def test_a_skill_takes_the_main_checkout_from_pacenotes(
+    version: str, name: str
+) -> None:
+    body = _body(PLUGIN / version / name / "SKILL.md")
+
+    assert "pacenotes main-checkout" in _shown(PLUGIN / version / name / "SKILL.md")
+    assert "git worktree list" not in body
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_preview_writes_nothing_where_the_main_checkout_is_not_known(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "preview" / "SKILL.md").split())
+
+    assert (
+        "written in the main checkout, the folder `pacenotes main-checkout` prints "
+        "(refused, or an issue's worktree, this one or another, as in a bare clone "
+        "with none on the default branch: say so, with what it says, write it "
+        "nowhere, and go on), for the person to commit on the default branch" in body
+    )
+
+
+def test_codexs_merge_asks_for_the_main_checkout_before_it_removes_the_worktree() -> (
+    None
+):
+    body = " ".join(_body(PLUGIN / "codex-skills" / "merge" / "SKILL.md").split())
+
+    assert (
+        "Removing it starts, still in it, with `pacenotes main-checkout`, which prints "
+        "the main checkout. When it refuses, or prints an issue's worktree, this one "
+        "or another, as in a bare clone with none on the default branch: say so, "
+        "with what it says, and leave the worktree and its branch, with the two "
+        "commands below for the user to run from the git folder. "
+        "Else go to the folder it prints, where the session goes on, and run there "
+        "`git worktree remove` on the worktree's folder (`--force` only when all it "
+        "holds is merged), then `git branch -D` on its branch." in body
     )
 
 

@@ -1090,6 +1090,7 @@ def test_the_message_of_a_commit_holds_what_github_shows() -> None:
         ("Context line\nThe trips, also closes #9\n\n", "Closes #7", ""),
         ("", "Closes owner/repo#7", ""),
         ("", "Closes https://example.com/o/r/issues/7", ""),
+        ("", "Closes https://example.com/o/r/-/work_items/7", ""),
         ("", "Closes #", ""),
         ("Context line\nThe trips, also fixes o/r#7\n\n", "Closes #7", ""),
         ("", "Closing #7", ""),
@@ -1232,7 +1233,8 @@ def test_the_commit_holds_nothing_of_a_template_left_as_it_is(
 def test_the_numbers_a_description_may_close_are_those_a_keyword_names() -> None:
     body = (
         "Closes #7\nfixes https://gitlab.example.com/g/r/-/issues/12 and resolves #3.\n"
+        "Closes https://gitlab.example.com/g/r/-/work_items/14\n"
         "See #9, and `Closes #5` in code."
     )
 
-    assert description.closing_numbers(body) == [3, 7, 12]
+    assert description.closing_numbers(body) == [3, 7, 12, 14]

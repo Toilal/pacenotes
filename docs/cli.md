@@ -227,7 +227,8 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
 - **One copy**: the issues are on a branch of their own, `pacenotes`, with no
   history in common with the code, checked out as a worktree at `.pacenotes/store/` of
   the main checkout. Every worktree of the repository reads and writes that copy, so an
-  issue set to `doing` in one is `doing` everywhere. The code's branches leave the
+  issue set to `doing` in one is `doing` everywhere. Your ignore rules do not keep a
+  change there from being committed. The code's branches leave the
   folder out (`.gitignore`, else the repository's `info/exclude` while `setup` leaves
   `.gitignore` to the user): none carries the issues, and they never conflict at a
   merge. Found in the git folder instead, when that one is kept elsewhere, they are not
@@ -518,7 +519,15 @@ names the note.
 
 - The branch is checked out at `.pacenotes/store/` of the main checkout, left out of git
   by the repository's `info/exclude`, never by a file it tracks. It is made with the
-  first note, or taken from `origin` when another clone made it.
+  first note, or taken from `origin` when another clone made it. When `origin` cannot be
+  asked, it starts from the notes as last fetched. When it answers that it has none, as
+  once they were deleted, the first change written takes nothing from that last fetch, the
+  configuration in it included, and moves it to `refs/pacenotes/dropped/<short commit>`, a
+  ref of this clone alone that nothing reads, fetches nor pushes. It says so, with the
+  `git merge` that brings those notes back, which the next change pushes. A command that
+  is refused or changes nothing leaves the last fetch where it is, its configuration in
+  force.
+- The notes are committed whatever your ignore rules say.
 - One file per issue (`issues/N.md`) and per pull request (`pulls/N.md`), one commit per
   change, pushed to `origin` at once. A push that fails is said, the note is kept, and
   the next push takes it along; the command ends as it would have.
@@ -673,6 +682,17 @@ pacenotes base
 Fetches the branch a new one starts from and prints its ref: `origin/main`, or
 `upstream/main` in [contribution mode](#contributing-to-another-project); the local
 branch with no remote.
+
+```
+pacenotes main-checkout
+```
+
+Prints the absolute path of the repository's main checkout, alone, from any of its
+worktrees, a git folder kept elsewhere included ([which one it is](#cli)). When git
+cannot tell it, or outside a repository, it prints nothing on stdout, says why on stderr,
+with the command that sets `core.worktree` when the git folder is kept elsewhere, and
+exits 1. It reads git alone, never the host, and writes
+nothing.
 
 ```
 pacenotes start NAME [--resume]
@@ -922,8 +942,9 @@ through. Any other push is refused, with the git command that lets it through.
 With the pull request open, pushes and updates its title or description when given, and
 adds a missing `Closes #NUMBER`: it reads the issue first, refuses one it cannot read
 and changes nothing then, and says that the pull request now also closes it. A closing
-line naming the issue by its own link, as the host gives it, closes it as `#NUMBER`
-does; a link to an issue of another repository, or of another number, does not.
+line naming the issue by its own link closes it as `#NUMBER` does, on GitLab in either
+form, `/-/issues/NUMBER` or `/-/work_items/NUMBER`; a link to an issue of another
+repository, or of another number, does not.
 
 - **`--fill ID=FILE`** writes a section and keeps the others, what was changed by hand
   included; one the description lacks is added where the template has it. The root cause
@@ -1308,6 +1329,9 @@ request nor the integration branch does, and every clone of the fork reads it.
   says so and leaves it to you.
 - Each change is one commit, pushed to `origin` as the notes are: a push that fails is
   said, and the change is kept.
+- Once [the notes are deleted on `origin`](#the-forks-notes), the keys of their last fetch
+  stay in force until a change is written. `unset`, for one of them, says that it comes
+  from there, and gives the command that sets the whole last fetch aside.
 - The first time, when the configuration is on another of the fork's branches (its own
   one, the integration branch, its default one), the file starts from it, and the command
   names that branch: the file there is of no use any more, and is left for you to remove.
@@ -1379,6 +1403,6 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
-| `preview` | `show`, `ac` | `review` |
+| `preview` | `show`, `ac`, `main-checkout` | `review` |
 | `update` | `base`, `pr`, `checks`, `config` | `review` |
 | `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |

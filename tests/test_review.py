@@ -1974,6 +1974,19 @@ def test_a_later_pass_only_checks_the_fixes_and_what_they_break(
     assert "- it holds: in the" not in later
 
 
+def test_the_brief_names_the_rules_of_every_assistant(
+    fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _world(fake_gh, fake_git, _comment(_opened(Review(), [])))
+
+    assert main(["review", "7", "brief"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert (
+        "The rules: the repository's `CLAUDE.md` and `AGENTS.md` files, those of the "
+        "folders the change touches included."
+    ) in out
+
+
 def test_the_brief_says_that_a_misuse_is_minor_and_the_scope_is_the_issues(
     fake_gh: FakeGh, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -4,6 +4,7 @@ pull requests where upstream does not take it, on real git repositories."""
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -36,6 +37,7 @@ from pacenotes.issues import Issue
 from pacenotes.schema import LABELS
 from pacenotes.upstream import OF_ITS_OWNER, Upstream, digest
 
+from . import files_repo
 from . import test_contribution as contributing
 from .conftest import FakeGh, FakeGlab, issue
 
@@ -974,6 +976,362 @@ def test_notes_started_out_of_reach_of_origin_are_merged_with_its_own(
     listed = ["ls-tree", "-r", "--name-only", "pacenotes"]
     there = git.run(listed, fork.parent / "me/r").splitlines()
     assert there == ["issues/7.md", "issues/8.md", "issues/9.md", store.MARK]
+
+
+def _deleted(fork: Path) -> None:
+    """The notes deleted on origin and here, but for their last fetch."""
+    git.run(["update-ref", "-d", store.HERE], fork.parent / "me/r")
+    if (fork / store.PLACE).exists():
+        git.run(["worktree", "remove", "--force", str(fork / store.PLACE)], fork)
+        git.run(["branch", "--quiet", "-D", store.BRANCH], fork)
+    assert store.has(fork, store.TRACKED)
+
+
+def test_notes_deleted_do_not_come_back(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    assert main(["fork", "set", "next.limit", "9"]) == 0
+    _deleted(fork)
+    capsys.readouterr()
+
+    assert main(["show", "7"]) == 0
+    assert "size:S" not in capsys.readouterr().out
+    assert store.has(fork, store.TRACKED)
+
+    assert main(["set", "8", "--size", "M"]) == 0
+
+    assert "origin has no branch pacenotes any more" in capsys.readouterr().err
+    assert _noted(fork) == ["issue 8: labels +size:M", STARTED]
+    listed = ["ls-tree", "-r", "--name-only", store.BRANCH]
+    there = git.run(listed, fork.parent / "me/r").splitlines()
+    assert there == ["issues/8.md", store.MARK]
+
+
+def _dropped(fork: Path) -> list[str]:
+    """The commits set aside, each under a ref that names it."""
+    listed = ["for-each-ref", "--format=%(objectname) %(refname)", store.DROPPED]
+    found = [line.split() for line in git.run(listed, fork).splitlines()]
+    assert all(ref == f"{store.DROPPED}/{sha[:7]}" for sha, ref in found)
+    return [sha for sha, _ in found]
+
+
+def _brought_back(err: str) -> None:
+    """Runs the command the message gives."""
+    command = err.split("bring its notes back with `")[1].split("`")[0]
+    subprocess.run(shlex.split(command), check=True, capture_output=True)
+
+
+def test_the_last_fetch_of_deleted_notes_is_set_aside_once(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The first change pushes the notes, which are then on origin again."""
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    kept = notes.Notes.at(fork)
+
+    kept.change_issue(8, "body", _worded("Mine.\n"))
+    kept.change_issue(8, "body", _worded("Yours.\n"))
+
+    assert capsys.readouterr().err.count("is set aside") == 1
+    assert _dropped(fork) == [last]
+    assert git.resolve(store.TRACKED, fork) == git.resolve(store.HERE, fork)
+
+
+def test_the_notes_set_aside_are_brought_back_by_the_command_told(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    assert main(["fork", "set", "next.limit", "9"]) == 0
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    capsys.readouterr()
+    assert main(["set", "8", "--size", "M"]) == 0
+    err = capsys.readouterr().err
+    assert f"{store.DROPPED}/{last[:7]}" in err
+
+    _brought_back(err)
+
+    kept = notes.Notes.at(fork).issues()
+    assert {n: note.labels for n, note in kept.items()} == {
+        7: ["size:S"],
+        8: ["size:M"],
+    }
+    assert (fork / store.PLACE / notes.CONFIG).read_text() == "next:\n  limit: 9\n"
+    assert main(["set", "9", "--size", "L"]) == 0
+    assert git.is_ancestor(last, fork.parent / "me/r", store.HERE)
+
+
+@pytest.mark.parametrize("case", ["refused", "same", "upstream", "commit"])
+def test_a_change_not_written_leaves_the_last_fetch(
+    fork: Path, up: World, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    kept = notes.Notes.at(fork)
+
+    def fails(*_: object, **__: object) -> None:
+        raise HostError("no")
+
+    if case == "same":
+        kept.change_issue(8, "body", lambda note: None)
+    else:
+        if case == "commit":
+            monkeypatch.setattr(store.Store, "_commit", fails)
+        with pytest.raises(HostError, match="no"):
+            kept.change_issue(
+                *(8, "body", fails if case == "refused" else _worded("Mine.\n")),
+                upstream=fails if case == "upstream" else None,
+            )
+
+    assert git.resolve(store.TRACKED, fork) == last
+    assert _dropped(fork) == []
+
+
+def test_another_machine_s_notes_not_merged_here_are_set_aside(
+    fork: Path, up: World
+) -> None:
+    """Both sides changed a note, so origin's were never merged here."""
+    here = notes.Notes.at(fork)
+    here.change_issue(7, "body", _worded("First.\n"))
+    other = _clone(fork)
+    _keep_from(fork.parent / "me/r", "closed")
+    here.change_issue(7, "body", _worded("Here.\n"))
+    _keep_from(fork.parent / "me/r")
+    notes.Notes.at(other).change_issue(7, "body", _worded("There.\n"))
+    assert notes.Notes.at(fork).issue(7)
+    theirs = git.resolve(store.TRACKED, fork)
+    assert not git.is_ancestor(theirs, fork, store.HERE)
+    git.run(["update-ref", "-d", store.HERE], fork.parent / "me/r")
+
+    notes.Notes.at(fork).change_issue(8, "body", _worded("Mine.\n"))
+
+    assert _dropped(fork) == [theirs]
+    assert not git.is_ancestor(theirs, fork.parent / "me/r", store.HERE)
+
+
+@pytest.mark.parametrize("tracks", [True, False])
+@pytest.mark.parametrize("here", [True, False])
+@pytest.mark.parametrize("at", [1, 2])
+def test_two_commands_at_once_after_the_notes_were_deleted(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    at: int,
+    here: bool,
+    tracks: bool,
+) -> None:
+    """The other command runs whole once this one has seen that origin has no notes, or
+    once their folder is made; a push moves the last fetch, or no refspec does."""
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    if here:
+        git.run(["update-ref", "-d", store.HERE], fork.parent / "me/r")
+    else:
+        _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    if not tracks:
+        git.run(["config", "remote.origin.fetch", "+refs/heads/main:refs/x/main"], fork)
+    mine, other = notes.Notes.at(fork), notes.Notes.at(fork)
+    opened, seen = mine._open, 0
+
+    def meanwhile(*, making: bool = False) -> bool:
+        nonlocal seen
+        there = opened(making=making)
+        seen += 1
+        if seen == at:
+            other.change_issue(8, "body", _worded("Theirs.\n"))
+        return there
+
+    monkeypatch.setattr(mine, "_open", meanwhile)
+
+    mine.change_issue(9, "body", _worded("Mine.\n"))
+
+    assert seen == 2
+    before = ["issue 7: body"] if here else []
+    assert _noted(fork) == ["issue 9: body", "issue 8: body", *before, STARTED]
+    assert _dropped(fork) == [last]
+    assert "not pushed" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("answers", [True, False])
+def test_origin_is_asked_again_before_the_last_fetch_is_set_aside(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    answers: bool,
+) -> None:
+    """Meanwhile another machine pushes new notes, or origin gets out of reach."""
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    other = _clone(fork)
+    git.run(["update-ref", "-d", f"refs/remotes/origin/{store.BRANCH}"], other)
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    commit = store.Store._commit
+    mine = notes.Notes.at(fork)
+
+    def then(self: store.Store, *given: Any) -> None:
+        commit(self, *given)
+        if self is not mine:
+            return
+        if answers:
+            notes.Notes.at(other).change_issue(8, "body", _worded("Theirs.\n"))
+        else:
+            gone = str(fork.parent / "gone/r")
+            git.run(["remote", "set-url", "origin", gone], fork)
+
+    monkeypatch.setattr(store.Store, "_commit", then)
+
+    mine.change_issue(9, "body", _worded("Mine.\n"))
+
+    assert _dropped(fork) == []
+    if answers:
+        there = notes.Notes.at(fork).issues()
+        assert sorted(there) == [8, 9]
+        assert "issue 9: body" in _noted(fork)
+    else:
+        assert git.resolve(store.TRACKED, fork) == last
+        assert "not pushed to origin" in capsys.readouterr().err
+
+
+def test_the_last_fetch_is_set_aside_where_text_given_to_git_ends_in_crlf(
+    fork: Path, up: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As on Windows, where Python writes each line end so to a program."""
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    ran = git.run
+
+    def run(*args: Any, given: str = "", **more: Any) -> str:
+        return ran(*args, given=given.replace("\n", "\r\n"), **more)
+
+    monkeypatch.setattr(git, "run", run)
+
+    notes.Notes.at(fork).change_issue(8, "body", _worded("Mine.\n"))
+
+    assert _dropped(fork) == [last]
+    assert _noted(fork) == ["issue 8: body", STARTED]
+
+
+def test_a_branch_in_the_way_seen_after_the_commit_leaves_the_note_kept(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    commit = store.Store._commit
+
+    def then(*given: Any) -> None:
+        commit(*given)
+        taken = f"{store.HERE}/x"
+        git.run(["update-ref", taken, "main"], fork.parent / "me/r")
+
+    monkeypatch.setattr(store.Store, "_commit", then)
+
+    notes.Notes.at(fork).change_issue(
+        8, "body", _worded("Mine.\n"), upstream=lambda: None
+    )
+
+    err = capsys.readouterr().err
+    assert "the notes are kept in" in err
+    assert "leaves no room for pacenotes" in err
+    assert git.resolve(store.TRACKED, fork) == last
+
+
+def test_a_last_fetch_that_goes_away_meanwhile_does_not_keep_from_pushing(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """As a `git fetch --prune` run while origin is asked again."""
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    mine, asked = notes.Notes.at(fork), 0
+    on_origin = mine._on_origin
+
+    def then() -> str:
+        nonlocal asked
+        asked += 1
+        tip = on_origin()
+        if asked == 2:
+            git.run(["update-ref", "-d", store.TRACKED], fork)
+        return tip
+
+    monkeypatch.setattr(mine, "_on_origin", then)
+
+    mine.change_issue(8, "body", _worded("Mine.\n"))
+
+    assert asked == 2
+    assert _noted(fork) == ["issue 8: body", STARTED]
+    assert _dropped(fork) == [last]
+    assert "not pushed" not in capsys.readouterr().err
+
+
+def test_a_last_fetch_that_holds_no_notes_is_set_aside_with_nothing_to_bring_back(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git.run(["update-ref", store.TRACKED, "main"], fork)
+    last = git.resolve(store.TRACKED, fork)
+
+    notes.Notes.at(fork).change_issue(8, "body", _worded("Mine.\n"))
+
+    err = capsys.readouterr().err
+    assert f"is set aside at {store.DROPPED}/{last[:7]}\n" in err
+    assert _dropped(fork) == [last]
+    assert _noted(fork) == ["issue 8: body", STARTED]
+
+
+def test_notes_deleted_on_origin_alone_are_pushed_again(fork: Path, up: World) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    git.run(["update-ref", "-d", store.HERE], fork.parent / "me/r")
+
+    assert main(["set", "8", "--size", "M"]) == 0
+
+    told = ["issue 8: labels +size:M", "issue 7: labels +size:S", STARTED]
+    assert _noted(fork) == told
+
+
+def test_notes_out_of_reach_go_on_from_those_last_fetched(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    _deleted(fork)
+    git.run(["remote", "set-url", "origin", str(fork.parent / "gone/r")], fork)
+
+    assert main(["set", "8", "--size", "M"]) == 0
+
+    assert "cannot be read from origin" in capsys.readouterr().err
+    folder = fork / store.PLACE / "issues"
+    assert sorted(path.name for path in folder.iterdir()) == ["7.md", "8.md"]
+    assert git.is_ancestor(store.TRACKED, fork, store.BRANCH)
+
+
+@pytest.mark.parametrize("where", ["exclude", "global"])
+@pytest.mark.parametrize("rule", ["issues/", "pulls/", "*.md"])
+def test_a_note_is_kept_whatever_git_ignores(
+    fork: Path, up: World, monkeypatch: pytest.MonkeyPatch, rule: str, where: str
+) -> None:
+    files_repo.ignoring(fork, rule, where, monkeypatch)
+    kept = notes.Notes.at(fork)
+
+    kept.change_issue(7, "body", _worded("Mine.\n"))
+    kept.change_pull(9, "review", lambda note: setattr(note, "review", "Clean.\n"))
+
+    told = ["change request 9: review", "issue 7: body", STARTED]
+    assert _noted(fork) == told
 
 
 def test_a_note_pushed_from_elsewhere_during_a_change_is_merged(

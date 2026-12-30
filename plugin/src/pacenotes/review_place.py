@@ -25,7 +25,7 @@ def pull_request(number: int, item: Issue, host: Host) -> ChangeRequest | None:
     linked = set(item.closed_by)
     own = _of_branch(host)
     if own and own.state != CLOSED:
-        if own.number in linked or closes(own.body, number, item.url):
+        if own.number in linked or closes(own.body, number, *item.addresses):
             return own
     found = [host.change_request(n) for n in linked]
     opened = [p for p in found if p.state == OPEN]

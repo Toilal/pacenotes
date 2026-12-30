@@ -234,7 +234,7 @@ def _options(parser: argparse.ArgumentParser) -> set[str]:
 def test_the_docs_name_only_commands_and_options_there_are(path: Path) -> None:
     commands = _commands(build_parser())
     parts = re.split(r"^```.*$", path.read_text(), flags=re.M)
-    command = r"pacenotes\s+([a-z]+)\b([^`\n]*)"
+    command = r"pacenotes\s+([a-z-]+)\b([^`\n]*)"
     shown = [
         *re.findall(f"`{command}", "\n".join(parts[0::2])),
         *re.findall(f"^{command}", "\n".join(parts[1::2]), flags=re.M),

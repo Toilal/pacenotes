@@ -109,7 +109,11 @@ def _closer(body: str, issue: Issue) -> str:
     """What closes the issue once the merge reaches the default branch."""
     if closes(body, issue.number):
         return f"`Closes #{issue.number}`"
-    return "its closing link" if closes(body, issue.number, issue.url) else "the host"
+    return (
+        "its closing link"
+        if closes(body, issue.number, *issue.addresses)
+        else "the host"
+    )
 
 
 def _close(host: Host, issues: list[Issue], body: str) -> None:
@@ -452,7 +456,7 @@ def _delete_local(here: Path, head: str, merged: str | None) -> None:
 
 def _closed_by(host: Host, number: int, pr: ChangeRequest) -> Issue:
     issue = host.issue(number, comments=True)
-    if not closes(pr.body, number, issue.url):
+    if not closes(pr.body, number, *issue.addresses):
         raise HostError(
             f"{host.words.of(pr.number)} does not close #{number}: "
             f"`pacenotes pr {number}` adds `Closes #{number}`"

@@ -65,8 +65,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   the end; it may offer to write how the application starts as a skill of the project,
   for you to commit.
 - **Pre-approves** only these commands: those that only read (`labels`, `next`,
-  `issues`, `show`, `search`, `template`, `branch`, `base`, `config`, `checks`,
-  `prerelease`, `follow`);
+  `issues`, `show`, `search`, `template`, `branch`, `base`,
+  `main-checkout`, `config`, `checks`, `prerelease`, `follow`);
   `decisions`,
   which lists the decisions or writes one in a file of the checkout, never on the host;
   `prototype`, which makes or removes an issue's folder `.pacenotes/prototype/<N>/` in

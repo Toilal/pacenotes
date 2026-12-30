@@ -22,6 +22,7 @@ from pacenotes.cli import main
 from pacenotes.config import ConfigError
 from pacenotes.fork_config import drop, put
 
+from . import files_repo
 from . import test_contribution as contributing
 from . import test_notes as noting
 from .conftest import FakeGh
@@ -474,6 +475,154 @@ def test_a_first_write_out_of_reach_goes_on_from_the_notes_last_fetched(
     written = (fork / FILE).read_text(encoding="utf-8")
     assert written == "next: {limit: 9}\nreview:\n  passes: 3\n"
     assert git.is_ancestor(store.TRACKED, fork, store.BRANCH)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("first", ["set", "unset", "note"])
+def test_a_configuration_deleted_with_the_notes_does_not_come_back(
+    fork: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    first: str,
+) -> None:
+    """Origin's notes are fetched by no refspec, so a push leaves their last fetch."""
+    _with_notes(fork, "next: {limit: 9}\n")
+    git.run(["fetch", "--quiet", "origin"], fork)
+    git.run(["config", "remote.origin.fetch", "+refs/heads/main:refs/x/main"], fork)
+    noting._deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    if first == "note":
+        notes.Notes.at(fork).change_issue(7, "body", noting._worded("Mine.\n"))
+        assert "is set aside" in capsys.readouterr().err
+    if first == "unset":
+        assert main(["fork", "unset", "next.limit"]) == 0
+        command = capsys.readouterr().out.split("`")[1]
+        subprocess.run(command, shell=True, cwd=fork, check=True)
+        assert noting._dropped(fork) == [last]
+        assert not store.has(fork, store.TRACKED)
+        assert not store.has(fork, store.HERE)
+    else:
+        assert main(["fork", "set", "review.passes", "3"]) == 0
+
+        there = git.run(["show", "pacenotes:config.yaml"], fork.parent / "me/r")
+        assert there == "review:\n  passes: 3\n"
+    contributing._forget(monkeypatch)
+    assert _source("next.limit", capsys) == (5, "default")
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize(
+    ("args", "code", "said"),
+    [
+        (["unset", "next.limit"], 0, "next.limit: not set in {file}, but in {last}"),
+        (["unset", "next"], 0, "next: not set in {file}, but in {last}"),
+        (["unset", "nxt.limit"], 1, "nxt.limit is no key"),
+        (["unset", "review.passes"], 0, "review.passes: not set in {file}\n"),
+        (["unset", "review.pases"], 1, "review.pases is no key"),
+        (["set", "review.passes", "99"], 1, "99 is not allowed"),
+    ],
+)
+def test_a_key_of_deleted_notes_stays_until_a_change_is_written(
+    fork: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    code: int,
+    said: str,
+) -> None:
+    _with_notes(fork, "next: {limit: 9}\nnxt: {limit: 1}\n")
+    git.run(["fetch", "--quiet", "origin"], fork)
+    noting._deleted(fork)
+    refs = git.run(REFS, fork)
+    capsys.readouterr()
+
+    assert main(["fork", *args]) == code
+
+    out, err = capsys.readouterr()
+    told = "the last fetch of notes that origin has no more"
+    assert said.format(file=FILE, last=told) in out + err
+    assert "is set aside" not in err
+    assert git.run(REFS, fork) == refs
+    contributing._forget(monkeypatch)
+    assert _source("next.limit", capsys) == (9, "config.yaml of origin/pacenotes")
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_last_fetch_that_goes_away_does_not_fail_unset(
+    fork: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Another command sets it aside before this one says what it found."""
+    _with_notes(fork, "next: {limit: 9}\n")
+    git.run(["fetch", "--quiet", "origin"], fork)
+    noting._deleted(fork)
+    changes = notes.Notes.change_config
+
+    def then(*given: Any) -> None:
+        changes(*given)
+        git.run(["update-ref", "-d", store.TRACKED], fork)
+
+    monkeypatch.setattr(notes.Notes, "change_config", then)
+
+    assert main(["fork", "unset", "next.limit"]) == 0
+
+    assert f"next.limit: not set in {FILE}" in capsys.readouterr().out
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_key_the_notes_here_hide_is_not_said_to_come_from_the_deleted_ones(
+    fork: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["fork", "set", "next.limit", "9"]) == 0
+    noting._keep_from(fork.parent / "me/r", "closed")
+    assert main(["fork", "unset", "next.limit"]) == 0
+    noting._keep_from(fork.parent / "me/r")
+    git.run(["update-ref", "-d", store.HERE], fork.parent / "me/r")
+    capsys.readouterr()
+
+    assert main(["fork", "unset", "next.limit"]) == 0
+
+    assert capsys.readouterr().out == f"next.limit: not set in {FILE}\n"
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_first_write_goes_on_from_notes_origin_has_that_are_not_taken(
+    fork: Path,
+) -> None:
+    """A note changed on both sides keeps origin's from being merged."""
+    here = notes.Notes.at(fork)
+    here.change_issue(7, "body", noting._worded("First.\n"))
+    other = noting._clone(fork)
+    noting._keep_from(fork.parent / "me/r", "closed")
+    here.change_issue(7, "body", noting._worded("Here.\n"))
+    noting._keep_from(fork.parent / "me/r")
+    there = notes.Notes.at(other)
+    there.change_issue(7, "body", noting._worded("There.\n"))
+    there.change_config("set", lambda file: setattr(file, "text", "autonomy: null\n"))
+
+    assert main(["fork", "set", "review.passes", "3"]) == 0
+
+    written = (fork / FILE).read_text(encoding="utf-8")
+    assert written == "autonomy: null\nreview:\n  passes: 3\n"
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("where", ["exclude", "global"])
+def test_a_key_is_set_whatever_git_ignores(
+    fork: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    files_repo.ignoring(fork, "config.yaml", where, monkeypatch)
+
+    assert main(["fork", "set", "contribution.include", "625"]) == 0
+    assert main(["fork", "set", "contribution.include", "626"]) == 0
+
+    there = git.run(["show", "pacenotes:config.yaml"], fork.parent / "me/r")
+    assert there == "contribution:\n  include: [626]\n"
 
 
 @pytest.mark.spawns

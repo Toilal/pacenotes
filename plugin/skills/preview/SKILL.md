@@ -2,7 +2,7 @@
 name: preview
 description: "Try an issue by hand: start the application on its branch, open it where the change shows, list what to check, and record the criteria the person confirms. 'let me try #12', 'show me the change', 'preview #12'."
 argument-hint: "<issue number>"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)"]
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes ac:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes main-checkout)"]
 ---
 
 # Try an issue by hand
@@ -54,10 +54,12 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    variable above) as one, in the folder named above, and in the
    other of `.claude/skills/` and `.agents/skills/` too when the repository has it: the
    next start is then the same. It is the project's, not the issue's: written in the
-   main checkout (the first of `git worktree list`), never in the issue's worktree, for
-   the person to commit on the default branch; when the issue is built in that checkout,
-   only once merged and back on that branch: written before, it would hold the way back. Never against real data or services: what needs
-   them is said, and the person decides.
+   main checkout, the folder `pacenotes main-checkout` prints (refused, or an
+   issue's worktree, this one or another, as in a bare clone with none on the default
+   branch: say so, with what it says, write it nowhere, and go on), for the
+   person to commit on the default branch; when the issue is built in that checkout, only
+   once merged and back on that branch: written before, it would hold the way back. Never
+   against real data or services: what needs them is said, and the person decides.
 3. **Land on the change**: from the issue's `screens` section and the routes and files
    the diff touches, the exact entry point. A web application's page opens in the
    person's browser at its URL, with the system's opener (`xdg-open` on Linux, `open` on

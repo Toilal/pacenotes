@@ -382,6 +382,12 @@ def build_parser() -> argparse.ArgumentParser:
         "The ref a new branch starts from, fetched: the default branch of origin, or "
         "of upstream in contribution mode.",
     )
+    _add_command(
+        sub,
+        "main-checkout",
+        "The folder of the repository's main checkout, from any of its worktrees, "
+        "read-only and without the host; refused when git cannot tell it.",
+    )
 
     integrate = _add_command(
         sub,
@@ -784,7 +790,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     from pacenotes.sections import SectionError
     from pacenotes.templates import TemplateError
 
-    module = importlib.import_module(f"pacenotes.commands.{args.command}")
+    name = args.command.replace("-", "_")
+    module = importlib.import_module(f"pacenotes.commands.{name}")
     try:
         if getattr(args, "repo", None) and _writes(args):
             refuse_other(args.repo, Path.cwd())

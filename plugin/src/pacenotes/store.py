@@ -28,6 +28,9 @@ from pacenotes.host import HostError
 BRANCH = "pacenotes"
 HERE = f"refs/heads/{BRANCH}"
 TRACKED = f"refs/remotes/origin/{BRANCH}"
+DROPPED = "refs/pacenotes/dropped"
+"""Where the last fetch of a branch that origin has no more is set aside, each named by
+its short commit: nothing reads, fetches nor pushes them."""
 PLACE = Path(".pacenotes") / "store"
 IGNORED = f"/{PLACE.as_posix()}/"
 LOCK = f"{BRANCH}.lock"
@@ -214,8 +217,9 @@ class Store:
 
     def _commit(self, texts: Mapping[Path, str | None], message: str) -> None:
         """Writes each path's text, deleting the paths given None, and commits them
-        as one change: when the writing or the commit fails, each path gets back what
-        it held, and what was staged of them is unstaged."""
+        as one change, whatever the ignore rules say: when the writing or the commit
+        fails, each path gets back what it held, and what was staged of them is
+        unstaged."""
         try:
             held = {path: _held(path) for path in texts}
             head = git.head(self.folder)
@@ -228,7 +232,8 @@ class Store:
                 else:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     self._write(path, text.encode("utf-8"))
-            git.commit(self.folder, list(texts), message, hooks=False)
+            paths = list(texts)
+            git.commit(self.folder, paths, message, hooks=False, ignored=True)
         except BaseException as error:
             if _moved(self.folder, head):
                 raise
@@ -337,6 +342,11 @@ def check_fetched(main: Path, wanted: str) -> bool:
         return False
     check(TRACKED, wanted, "on origin, as last fetched by `git fetch --prune`,", main)
     return True
+
+
+def dropped(commit: str, root: Path) -> str:
+    """The ref that commit is set aside at."""
+    return f"{DROPPED}/{git.run(['rev-parse', '--short=7', commit], root).strip()}"
 
 
 def settled(folder: Path, wanted: str) -> bool:

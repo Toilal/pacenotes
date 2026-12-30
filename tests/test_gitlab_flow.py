@@ -22,13 +22,14 @@ URL = "https://gitlab.example.com/team/trips"
 BASE = "projects/team%2Ftrips"
 SHA = "a" * 40
 GATES_OFF = "acceptance: false\nreview: {mode: none}\n"
-CLOSES = re.compile(r"\bCloses #(\d+)\b")
+CLOSES = re.compile(rf"\bCloses (?:#|{URL}/-/(?:issues|work_items)/)(\d+)\b")
 
 
 class GitLabServer:
     """The part of GitLab's REST API pacenotes uses, on one project."""
 
     def __init__(self) -> None:
+        self.shown_as = "issues"
         self.project = {
             "web_url": URL,
             "default_branch": "main",
@@ -96,7 +97,7 @@ class GitLabServer:
                     "description": sent["description"],
                     "labels": [x for x in sent["labels"].split(",") if x],
                     "state": "opened",
-                    "web_url": f"{URL}/-/issues/{number}",
+                    "web_url": f"{URL}/-/{self.shown_as}/{number}",
                     "created_at": "2026-12-01T00:00:00Z",
                 }
                 return self._issue(self.issues[number])
@@ -343,6 +344,40 @@ def test_an_issue_goes_from_new_to_merge_on_gitlab(
     assert server.hostnames == {"gitlab.example.com"}
     assert server.callers == {"pacenotes.gitlab"}
     assert fake_gh.calls == []
+
+
+@pytest.mark.real_host
+@pytest.mark.parametrize("shown_as", ["issues", "work_items"])
+@pytest.mark.parametrize("written", ["issues", "work_items"])
+def test_a_merge_request_closing_an_issue_by_its_link_is_merged_on_gitlab(
+    shown_as: str,
+    written: str,
+    server: GitLabServer,
+    fake_git: FakeGit,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    server.shown_as = shown_as
+    folder = tmp_path / ".pacenotes"
+    folder.mkdir()
+    _write(folder, "config.yaml", "acceptance: false\n")
+    server.files["main", ".pacenotes/config.yaml"] = "acceptance: false\n"
+    _git(fake_git, "main")
+    server.labels.update(
+        {x.name: {"name": x.name, "color": f"#{x.color}"} for x in LABELS}
+    )
+    assert main(["new", "feature", "--title", "Trips", "--size", "S"]) == 0
+    assert main(["check", "1", "--all", "--ready"]) == 0
+    _git(fake_git, "feat-1-trips")
+    text = f"What and why.\n\nCloses {URL}/-/{written}/1\n"
+
+    assert main(["pr", "1", "--body", _write(tmp_path, "body.md", text)]) == 0
+
+    assert server.requests[1]["description"].endswith(text)
+    _reviewed(tmp_path, capsys)
+    assert len(server.notes["merge_requests/1"]) == 1
+    assert main(["merge", "1"]) == 0
+    assert "#1 closed" in capsys.readouterr().out
 
 
 @pytest.mark.real_host

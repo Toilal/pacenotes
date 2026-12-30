@@ -16,6 +16,21 @@ def identity(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.org")
 
 
+def ignoring(
+    root: Path, rule: str, where: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """That ignore rule in the repository's `info/exclude`, or in a global ignore file
+    set for the test alone."""
+    if where == "exclude":
+        with git.exclude_file(root).open("a", encoding="utf-8") as exclude:
+            exclude.write(f"{rule}\n")
+        return
+    rules, settings = root.parent / "ignored", root.parent / "gitconfig"
+    rules.write_text(f"{rule}\n", encoding="utf-8")
+    git.run(["config", "--file", str(settings), "core.excludesFile", str(rules)], root)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+
+
 def made(root: Path, monkeypatch: pytest.MonkeyPatch) -> files.Files:
     """A repository at `root`, one commit on `main`, its issues' worktree made."""
     identity(monkeypatch)
