@@ -142,31 +142,33 @@ def _under(pull: ChangeRequest, host: Host, root: Path) -> list[str]:
     targets = {base: theirs[ref] for base, ref in bases.items() if ref in theirs}
     every = integration.branches(pulls, mine, {}, heads, up, targets, root)
     owner = integration.owners(every, git.addresses(root))
-    under = integration.bases(every, owner)
-    on = under[pull.number]
+    under, shares = (f(every, owner) for f in (integration.bases, integration.sharing))
+    found = {branch.item.number: branch for branch in every}
+    one, named = found[pull.number], host.words.of(pull.number)
+    said = [
+        f"{named} shares commits with {host.words.of(n)} and each has others: nothing "
+        f"tells which is built on the other, if any is"
+        for n, other in sorted(found.items())
+        if (pull.number in shares[n] or n in shares[pull.number])
+        and one.target != other.item.name
+        and other.target != one.item.name
+    ]
+    on = [found[n] for n in under[pull.number]]
     if not on:
-        return []
-    items = {branch.item.number: branch.item for branch in every}
-    first = [i.number for i in integration.ordered([items[n] for n in on], under)]
-    named, top = host.words.of(pull.number), first[-1]
+        return said
+    first = [i.number for i in integration.ordered([b.item for b in on], under)]
+    top = first[-1]
     told = f"{named} is built on {', '.join(map(host.words.of, first))}"
     apart = "to update first: its own commits are those after"
-    start = integration.own_start(items[pull.number], up, owner, root)
+    start = integration.own_start(one, on, up, root)
     if {*first} - {top, *under[top]}:
-        said = [f"{told}, which are not built on one another: it cannot follow them"]
+        told += ", which are not built on one another: it cannot follow them"
     elif not start:
-        said = [f"{told}, its own commits mixed with theirs: it cannot follow them"]
+        told += ", its own commits mixed with theirs: it cannot follow them"
     else:
-        onto = f"origin/{items[top].name}" if remote else items[top].name
-        said = [f"{told}, {apart} {start}, to move onto {onto}"]
-    shares = integration.sharing(every, owner)
-    said += [
-        f"{host.words.of(n)} has commits of its own that {named} lacks: maybe it is "
-        f"the one built on the other, or neither is"
-        for n in first
-        if pull.number in shares[n] and pull.base != items[n].name
-    ]
-    return said
+        onto = f"origin/{found[top].item.name}" if remote else found[top].item.name
+        told += f", {apart} {start}, to move onto {onto}"
+    return [told, *said]
 
 
 def _of_request(args: argparse.Namespace, host: Host) -> int:

@@ -39,8 +39,9 @@ nothing changed nor pushed, and the report names it and says why.
   last one named, with `--pr` and its number, which goes through the others the same way.
   Once it is pushed with its checks green, go on with this one: step 1 brings in that
   one's branch, and moves only the commits of its own. One of them refused or left as it
-  is: leave this one too. Leave it also when it cannot follow them; when it may not be
-  built on them, ask, and leave it under `autonomy` or with nobody to answer.
+  is: leave this one too. Leave it also when it cannot follow them. When nothing tells which
+  is built on the other, ask; leave it under `autonomy` or with nobody to answer, and
+  when the user says that it is built on one not named as below it.
 
 Then:
 
