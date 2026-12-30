@@ -110,6 +110,22 @@ def test_issues_in_files_refuse_a_branch_that_holds_something_else(
     assert _state(code) == before
 
 
+@pytest.mark.parametrize("holding", [store.OF_NOTES, ""], ids=["notes", "own"])
+def test_a_branch_renamed_in_its_checkout_is_not_read_as_the_issues(
+    code: Path, capsys: pytest.CaptureFixture[str], holding: str
+) -> None:
+    _branch(code, holding, "checked out")
+    git.run(["branch", "-m", store.BRANCH, "mine"], code)
+    before = _state(code)
+
+    assert main(["next"]) == 1
+
+    err = capsys.readouterr().err
+    assert f"{code / store.PLACE} is not the worktree of pacenotes" in err
+    assert "move the conflicting folder aside and run `pacenotes setup --files" in err
+    assert _state(code) == before
+
+
 def test_issues_in_files_refuse_a_branch_that_leaves_no_room(
     code: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
