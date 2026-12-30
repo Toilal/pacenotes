@@ -519,7 +519,9 @@ names the note.
 
 - The branch is checked out at `.pacenotes/store/` of the main checkout, left out of git
   by the repository's `info/exclude`, never by a file it tracks. It is made with the
-  first note, or taken from `origin` when another clone made it.
+  first note, or taken from `origin` when another clone made it. When `origin` cannot be
+  asked, it starts from the notes as last fetched; when it answers that it has none, as
+  once they were deleted, from nothing.
 - The notes are committed whatever your ignore rules say.
 - One file per issue (`issues/N.md`) and per pull request (`pulls/N.md`), one commit per
   change, pushed to `origin` at once. A push that fails is said, the note is kept, and
