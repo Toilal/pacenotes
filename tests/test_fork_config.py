@@ -479,6 +479,53 @@ def test_a_first_write_out_of_reach_goes_on_from_the_notes_last_fetched(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
+@pytest.mark.parametrize("noted", [False, True])
+def test_a_configuration_deleted_with_the_notes_does_not_come_back(
+    fork: Path, capsys: pytest.CaptureFixture[str], noted: bool
+) -> None:
+    """Origin's notes are fetched by no refspec, so a push leaves their last fetch."""
+    _with_notes(fork, "next: {limit: 9}\n")
+    git.run(["fetch", "--quiet", "origin"], fork)
+    git.run(["config", "remote.origin.fetch", "+refs/heads/main:refs/x/main"], fork)
+    noting._deleted(fork)
+    if noted:
+        notes.Notes.at(fork).change_issue(7, "body", noting._worded("Mine.\n"))
+
+    assert main(["fork", "unset", "next.limit"]) == 0
+    assert capsys.readouterr().out == f"next.limit: not set in {FILE}\n"
+    assert main(["fork", "set", "review.passes", "3"]) == 0
+
+    there = git.run(["show", "pacenotes:config.yaml"], fork.parent / "me/r")
+    assert there == "review:\n  passes: 3\n"
+    kept = ["issue 7: body"] if noted else []
+    told = ["configuration: set review.passes", *kept, noting.STARTED]
+    assert noting._noted(fork) == told
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_first_write_goes_on_from_notes_origin_has_that_are_not_taken(
+    fork: Path,
+) -> None:
+    """A note changed on both sides keeps origin's from being merged."""
+    here = notes.Notes.at(fork)
+    here.change_issue(7, "body", noting._worded("First.\n"))
+    other = noting._clone(fork)
+    noting._keep_from(fork.parent / "me/r", "closed")
+    here.change_issue(7, "body", noting._worded("Here.\n"))
+    noting._keep_from(fork.parent / "me/r")
+    there = notes.Notes.at(other)
+    there.change_issue(7, "body", noting._worded("There.\n"))
+    there.change_config("set", lambda file: setattr(file, "text", "autonomy: null\n"))
+
+    assert main(["fork", "set", "review.passes", "3"]) == 0
+
+    written = (fork / FILE).read_text(encoding="utf-8")
+    assert written == "autonomy: null\nreview:\n  passes: 3\n"
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
 @pytest.mark.parametrize("where", ["exclude", "global"])
 def test_a_key_is_set_whatever_git_ignores(
     fork: Path, monkeypatch: pytest.MonkeyPatch, where: str

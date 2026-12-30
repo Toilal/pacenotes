@@ -45,7 +45,8 @@ def _write(root: Path, name: str, value: object) -> str:
         started, changed = "", False
         text, shown = file.text, SHOWN
         if text is None:
-            found = config.noted_file(root) or config.committed_file(root)
+            noted = config.noted_file(root, fetched=file.fetched)
+            found = noted or config.committed_file(root)
             if found:
                 text, shown = found.text, found.shown
                 started = found.branch

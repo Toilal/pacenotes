@@ -977,6 +977,48 @@ def test_notes_started_out_of_reach_of_origin_are_merged_with_its_own(
     assert there == ["issues/7.md", "issues/8.md", "issues/9.md", store.MARK]
 
 
+def _deleted(fork: Path) -> None:
+    """The notes deleted on origin and here, but for their last fetch."""
+    git.run(["update-ref", "-d", store.HERE], fork.parent / "me/r")
+    if (fork / store.PLACE).exists():
+        git.run(["worktree", "remove", "--force", str(fork / store.PLACE)], fork)
+        git.run(["branch", "--quiet", "-D", store.BRANCH], fork)
+    assert store.has(fork, store.TRACKED)
+
+
+def test_notes_deleted_do_not_come_back(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    assert main(["fork", "set", "next.limit", "9"]) == 0
+    _deleted(fork)
+
+    assert main(["set", "8", "--size", "M"]) == 0
+
+    assert capsys.readouterr().err == ""
+    assert _noted(fork) == ["issue 8: labels +size:M", STARTED]
+    listed = ["ls-tree", "-r", "--name-only", store.BRANCH]
+    there = git.run(listed, fork.parent / "me/r").splitlines()
+    assert there == ["issues/8.md", store.MARK]
+
+
+def test_notes_out_of_reach_go_on_from_those_last_fetched(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    _deleted(fork)
+    git.run(["remote", "set-url", "origin", str(fork.parent / "gone/r")], fork)
+
+    assert main(["set", "8", "--size", "M"]) == 0
+
+    assert "cannot be read from origin" in capsys.readouterr().err
+    folder = fork / store.PLACE / "issues"
+    assert sorted(path.name for path in folder.iterdir()) == ["7.md", "8.md"]
+    assert git.is_ancestor(store.TRACKED, fork, store.BRANCH)
+
+
 @pytest.mark.parametrize("where", ["exclude", "global"])
 @pytest.mark.parametrize("rule", ["issues/", "pulls/", "*.md"])
 def test_a_note_is_kept_whatever_git_ignores(
