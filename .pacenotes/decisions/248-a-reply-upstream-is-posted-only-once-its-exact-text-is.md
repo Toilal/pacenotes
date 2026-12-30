@@ -1,7 +1,7 @@
 ---
 issue: 248
 date: 2026-12-29
-paths: ["skills/follow/SKILL.md", "plugin/src/pacenotes/commands/reply.py"]
+paths: ["skills/fork-follow/SKILL.md", "plugin/src/pacenotes/commands/reply.py"]
 ---
 # A reply upstream is posted only once its exact text is approved, autonomy or not
 

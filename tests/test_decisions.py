@@ -490,3 +490,11 @@ def test_a_personal_file_never_turns_them_off(
 
     told = "decisions: false is the repository's to choose: set it in its "
     assert capsys.readouterr().err.count(f"{told}.pacenotes/config.yaml") == 2
+
+
+def test_this_repository_s_decisions_are_about_files_that_exist() -> None:
+    root = Path(__file__).resolve().parents[1]
+    kept = decisions.in_force(decisions.read(root)[0])
+
+    assert kept
+    assert [(d.name, p) for d in kept for p in d.paths if not (root / p).exists()] == []
