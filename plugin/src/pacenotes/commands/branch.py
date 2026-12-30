@@ -100,15 +100,15 @@ def _closed(pull: ChangeRequest, host: Host) -> int | None:
 
 def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     """What is said of the commits the branch has here, which neither origin's, at
-    `origin`, nor its base does."""
+    `origin`, '' when it has none, nor its base does."""
     here = git.tip(f"refs/heads/{head}", root)
     if not here:
         return []
-    found = integration.beyond(here, [origin, base], root, merges=True)
+    found = integration.beyond(here, [*filter(None, [origin]), base], root, merges=True)
     if not found:
         return []
     told = f"{head}: {len(found)} commit(s) here that origin/{head} lacks"
-    if git.holds(here, origin, root):
+    if not origin or git.holds(here, origin, root):
         told += ", which a push would publish:"
     else:
         told += f", and origin/{head} has some this one lacks, the two have diverged:"
@@ -198,7 +198,8 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
             origin = git.resolve(ref, root)
             said.append(f"origin/{head}: at {origin}")
         else:
-            origin = git.fetched_commit(head, root, contribution.ORIGIN)
+            ref = f"refs/heads/{head}"
+            origin = integration.read([ref], contribution.ORIGIN, root).get(ref, "")
         if base == host.settings().default_branch:
             base = git.fetched_base(base, root)
         else:

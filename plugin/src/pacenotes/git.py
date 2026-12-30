@@ -727,11 +727,10 @@ def fetched_base(base: str, cwd: Path) -> str:
     return f"{remote}/{base}"
 
 
-def fetched_commit(base: str, cwd: Path, remote: str = "") -> str:
-    """The commit the branch is at on that remote, else on that of the bases, fetched
-    with no ref moved: a push reads from them what this clone last knew of the branch it
-    goes over."""
-    fetch(f"refs/heads/{base}", cwd, remote or _base_remote(cwd), "--refmap=")
+def fetched_commit(base: str, cwd: Path) -> str:
+    """The commit the base is at on its remote, fetched with no ref moved: a push reads
+    from them what this clone last knew of the branch it goes over."""
+    fetch(f"refs/heads/{base}", cwd, _base_remote(cwd), "--refmap=")
     return resolve("FETCH_HEAD", cwd)
 
 
