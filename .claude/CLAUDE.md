@@ -181,7 +181,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       or the temporary folder, their symlinks resolved, else refused by option and
       path.
     - `skill_versions.py` — the skills' two versions, from their source in `skills/`.
-    - `cli.py` — the argument parser; `commands/<name>.py` holds each command.
+    - `cli.py` — the argument parser; `commands/<name>.py` holds each command,
+      `_` for a `-` of its name.
       `commands/prototype.py` keeps an issue's throwaway prototype in
       `.pacenotes/prototype/<N>/` of the main checkout, which `setup` has `.gitignore`
       ignore (`info/exclude` until then: it never changes a tracked file) and `merge`

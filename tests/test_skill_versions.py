@@ -246,8 +246,8 @@ def test_codex_works_in_the_issues_worktree_and_leaves_it_to_remove_it() -> None
     merge = " ".join((skills / "merge/SKILL.md").read_text().split())
     assert "run every command of the issue in its folder from then on" in implement
     assert (
-        "`git branch -D` on its branch, both run from the main checkout, the first "
-        "folder `git worktree list` gives" in merge
+        "go to the folder it prints, where the session goes on, and run there `git "
+        "worktree remove`" in merge
     )
 
 

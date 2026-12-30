@@ -680,6 +680,16 @@ Fetches the branch a new one starts from and prints its ref: `origin/main`, or
 branch with no remote.
 
 ```
+pacenotes main-checkout
+```
+
+Prints the absolute path of the repository's main checkout, alone, from any of its
+worktrees, a git folder kept elsewhere included ([which one it is](#cli)). When git
+cannot tell it, or outside a repository, it prints nothing on stdout, says why on stderr
+with what to do about it, and exits 1. It reads git alone, never the host, and writes
+nothing.
+
+```
 pacenotes start NAME [--resume]
 ```
 
@@ -1385,6 +1395,6 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
-| `preview` | `show`, `ac` | `review` |
+| `preview` | `show`, `ac`, `main-checkout` | `review` |
 | `update` | `base`, `pr`, `checks`, `config` | `review` |
 | `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |
