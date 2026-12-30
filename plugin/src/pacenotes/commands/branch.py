@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import sys
 import unicodedata
 from collections.abc import Collection
@@ -100,13 +101,19 @@ def _closed(pull: ChangeRequest, host: Host) -> int | None:
 
 def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     """What is said of the commits the branch has here, which neither origin's, at
-    `origin`, '' when it has none, nor its base does."""
+    `origin`, '' when it has none, nor its base does; with none, of those that origin's
+    has and it lacks."""
     here = git.tip(f"refs/heads/{head}", root)
     if not here:
         return []
     found = integration.beyond(here, [*filter(None, [origin]), base], root, merges=True)
     if not found:
-        return []
+        theirs = integration.beyond(origin, [here], root, merges=True) if origin else []
+        told = (
+            f"origin/{head}: {len(theirs)} commit(s) there that {head} lacks here, to "
+            f"take in before anything else:"
+        )
+        return [told, *(f"  {line}" for line in theirs)] if theirs else []
     told = f"{head}: {len(found)} commit(s) here that origin/{head} lacks"
     if not origin or git.holds(here, origin, root):
         told += ", which a push would publish:"
@@ -115,13 +122,10 @@ def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     return [told, *(f"  {line}" for line in found)]
 
 
-def _targets(one: ChangeRequest, other: ChangeRequest, host: Host) -> bool:
-    """Whether one targets the branch of the other. A fork's default branch has the
-    name of the one its change requests target, and is another."""
-    apart = host.fork or other.from_fork
-    if apart and other.head == host.settings().default_branch:
-        return False
-    return one.base == other.head
+def _targets(one: ChangeRequest, other: ChangeRequest, default: str) -> bool:
+    """Whether one targets the branch of the other. The default branch of another
+    repository often has the name of this one's, and is another."""
+    return one.base == other.head and not (other.from_fork and other.head == default)
 
 
 def _heads(
@@ -139,11 +143,17 @@ def _heads(
 def _refuse_tied(pull: ChangeRequest, host: Host, root: Path) -> None:
     """Refuses a change request tied to another open one of the user's: updated alone,
     it could lose commits or keep old copies of them, and nothing sure tells which of
-    the two is built on the other."""
-    mine = {p.number: p for p in host.my_change_requests()}
+    the two is built on the other. One from a default branch ties none: no update
+    rewrites that branch."""
+    default = host.settings().default_branch
+    kept = {default, pr.fork_default(host)}
+    mine = {
+        p.number: p
+        for p in host.my_change_requests()
+        if p.from_fork or p.head not in kept
+    }
     if not mine.keys() - {pull.number}:
         return
-    default = host.settings().default_branch
     up = git.upstream(default, root)
     remote = contribution.base_remote(root) if git.has_remote(root) else ""
     heads = _heads(mine.values(), host, remote, root)
@@ -157,9 +167,9 @@ def _refuse_tied(pull: ChangeRequest, host: Host, root: Path) -> None:
     for n, other in sorted(mine.items()):
         if n == pull.number:
             continue
-        if _targets(pull, other, host):
+        if _targets(pull, other, default):
             ties.append(f"it targets the branch of {host.words.of(n)}")
-        elif _targets(other, pull, host):
+        elif _targets(other, pull, default):
             ties.append(f"{host.words.of(n)} targets its branch")
         elif not {n, pull.number} <= found.keys():
             ties.append(f"nothing tells if it shares commits with {host.words.of(n)}")
@@ -172,10 +182,17 @@ def _refuse_tied(pull: ChangeRequest, host: Host, root: Path) -> None:
         )
 
 
+def _freed(gone: sessions.Worktree) -> str:
+    """What has git let go of the branch of a worktree whose folder is gone."""
+    unlock = f"`git worktree unlock {shlex.quote(str(gone.folder))}`, then "
+    return f"{unlock if gone.locked else ''}`git worktree prune`"
+
+
 def _of_request(args: argparse.Namespace, host: Host) -> int:
     """The branch of the user's change request, where it is checked out, what it has
-    here that origin lacks, and what its work goes by. No ref of a branch an issue may
-    be pushed from is fetched: that push goes over whatever was fetched last."""
+    here that origin lacks, or the reverse, and what its work goes by. The ref
+    of an issue's branch is left as it was: its push would put back a commit someone
+    removed from origin, once this clone has read it without."""
     if len(args.numbers) > 1 or args.desc is not None or args.kind or args.new:
         raise HostError("--pr takes one number and no other option")
     pull = pr.own_request(args.numbers[0], host)
@@ -185,8 +202,15 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
     said = [f"{head}: {'here' if here else 'not here yet'}, checked out nowhere"]
     trees = sessions.worktrees(root)
     folders = [w.folder for w in trees if w.present and w.branch == head]
+    gone = [w for w in trees if not w.present and w.branch == head]
     if folders:
         said = [f"{head}: checked out in {', '.join(map(str, folders))}"]
+    elif gone:
+        said = [
+            f"{head}: held by the worktree {w.folder}, which is gone: {_freed(w)} "
+            f"frees it"
+            for w in gone
+        ]
     named = host.words.of(pull.number)
     issue = _closed(pull, host)
     if git.has_remote(root):

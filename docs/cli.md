@@ -688,14 +688,20 @@ review to run on what the conflicts change, at the level of `review.native.next`
 refused. No other option goes with it.
 
 stderr also lists the commits the branch has here that origin's and its base lack: a push
-would publish them, or, when origin's has some too, the two have diverged.
+would publish them, or, when origin's has some too, the two have diverged. With none, it
+lists those origin's has and the branch here lacks, to take in before anything else.
+
+A branch held by a worktree whose folder is gone, which git refuses to check out elsewhere,
+is said to be, with what frees it: `git worktree prune`, after `git worktree unlock` for a
+locked one.
 
 One tied to another open pull request of yours is refused too, before anything is changed,
 and left for you to update; the refusal names each other one. Two are tied, whichever is
 given, when one targets the other's branch, or when a commit of one is in the other, known
 once rebased as for [`integrate`](#the-integration-branch). A commit made by the same author
 at the same second counts as the same; a branch missing on origin, which cannot be
-compared, ties too.
+compared, ties too. One from a default branch, the repository's or the fork's, as a
+release's, ties none: no update rewrites that branch.
 
 ```
 pacenotes base
@@ -951,9 +957,14 @@ pacenotes pr NUMBER --ready
 pacenotes pr NUMBER --pr
 ```
 
-Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
+Pushes the current branch and opens its pull request as a draft
 against the default branch, titled as the issue, its description on the
 [pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
+A branch rebased or amended is pushed over origin's, never over a commit it does not know:
+the push is refused when origin's moved since this clone last read it, and when that one
+has commits the branch here never held, though a fetch brought them. The refusal names them
+and says how to take them in. The branch's reflog tells what it held: with none, any push
+that would drop commits of origin is refused, and what it says to run starts one.
 The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
 neither its other names nor its `+`, which forces every push, are followed.
 A pull request from another repository than `origin` with the same branch name is ignored. If only a fork
@@ -983,11 +994,9 @@ repository, or of another number, does not.
   [merge](#shipping). It pushes nothing and goes with no other option.
 - **`--pr`** takes the number of a pull request instead of an issue's, for one that may
   close none, and only pushes: its title and description stay as they are, and no other
-  option goes with it. It runs on the branch of that pull request, and forces the push
-  only over a commit this branch held, read from origin by `branch NUMBER --pr`: when the
-  branch moved since, even fetched here meanwhile, the push is refused. With no reflog of
-  the branch, which tells what it held, it is refused too, with the command that starts
-  one. So is that of a pull request that is someone else's, closed, from another
+  option goes with it. It runs on the branch of that pull request, once
+  `branch NUMBER --pr` read it from origin, and is refused as any push above. So is that
+  of a pull request that is someone else's, closed, from another
   repository than `origin`, or from a default branch, the repository's or the fork's.
 
 A text with a code block or a comment never closed is refused before the push: the host

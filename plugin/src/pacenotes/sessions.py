@@ -133,12 +133,14 @@ class Worktree:
     """A folder git lists for the checkout, with the branch checked out or being
     rebased there, '' for none. `present`: its folder is there and is still a
     worktree; git goes on listing one whose folder is gone, prunable or locked.
+    `locked`: git keeps it listed until it is unlocked.
     `known`: git tells which folder it is, not only its git folder kept elsewhere."""
 
     folder: Path
     branch: str
     present: bool
     known: bool = True
+    locked: bool = False
 
 
 def worktrees(cwd: Path) -> list[Worktree]:
@@ -160,7 +162,9 @@ def worktrees(cwd: Path) -> list[Worktree]:
         )
         if present and not branch and "detached" in lines:
             branch = _rebasing(folder)
-        found.append(Worktree(folder, branch, present, git.UNKNOWN not in lines))
+        locked = any(line.split(" ")[0] == "locked" for line in lines)
+        known = git.UNKNOWN not in lines
+        found.append(Worktree(folder, branch, present, known, locked))
     return found
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import shutil
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -310,9 +311,15 @@ def test_the_branch_of_a_pull_request_is_named_and_read(
 
     out, err = capsys.readouterr()
     assert out == f"{HEAD}\n"
-    assert err.splitlines()[-5:] == [
+    behind = (
+        f"origin/{HEAD}: 1 commit(s) there that {HEAD} lacks here, to take in before "
+        f"anything else:"
+    )
+    assert err.splitlines()[-7:] == [
         f"{HEAD}: checked out in {fork}",
         f"origin/{HEAD}: at {theirs}",
+        behind,
+        f"  {git.run(['rev-parse', '--short', theirs], fork).strip()} feat: theirs.txt",
         "its base: main, upstream/main",
         "PR #9 closes no open issue of its own: its work goes on by --pr",
         'native review: the `code-review` skill, args "medium upstream/main...HEAD"',
@@ -554,14 +561,55 @@ def test_a_branch_rebased_elsewhere_is_told_from_one_only_ahead(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-def test_a_branch_only_behind_has_nothing_to_list(
-    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("by_issue", [False, True])
+def test_the_commits_of_origin_that_the_branch_lacks_are_listed(
+    fork: Path,
+    pull: Shown,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    by_issue: bool,
 ) -> None:
+    if by_issue:
+        _closing(pull, fake_gh, "OPEN", [9])
     _moved(fork)
 
     assert main(["branch", "9", "--pr"]) == 0
 
-    assert "lacks" not in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert f"origin/{HEAD}: 1 commit(s) there that {HEAD} lacks here, to take" in err
+    assert " feat: theirs.txt\n" in err
+    assert "a push would publish" not in err
+
+
+# A worktree that is gone
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("locked", [False, True])
+def test_a_branch_held_by_a_worktree_that_is_gone_is_said_with_what_frees_it(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str], locked: bool
+) -> None:
+    git.run(["switch", "--quiet", "main"], fork)
+    tree = fork.parent / "a tree"
+    git.run(["worktree", "add", "--quiet", str(tree), HEAD], fork)
+    if locked:
+        git.run(["worktree", "lock", "--reason", "away", str(tree)], fork)
+    shutil.rmtree(tree)
+    with pytest.raises(git.GitError):
+        git.run(["switch", "--quiet", HEAD], fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    err = capsys.readouterr().err
+    [told] = [line for line in err.splitlines() if "held by the worktree" in line]
+    assert str(tree) in told
+    assert "checked out nowhere" not in err
+    ways = re.findall(r"`git ([^`]+)`", told)
+    assert len(ways) == 1 + locked
+    for way in ways:
+        git.run(shlex.split(way), fork)
+    git.run(["switch", "--quiet", HEAD], fork)
 
 
 # The fork's default branch
