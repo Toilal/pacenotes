@@ -173,7 +173,7 @@ def _go(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
 
 def _noted(root: Path) -> list[str]:
     """The subjects of the notes' commits on origin, the newest first."""
-    log = ["log", "--format=%s", "refs/heads/pacenotes-notes"]
+    log = ["log", "--format=%s", "refs/heads/pacenotes"]
     return git.run(log, root.parent / "me/r").splitlines()
 
 
@@ -276,10 +276,10 @@ def test_a_refined_issue_and_its_review_are_read_on_another_clone(
 
     assert "bug · size:S · ready" in shown
     assert "contribution mode: upstream's issue, the fork is me/r" in shown
-    assert "note: .pacenotes/notes/issues/7.md" in shown
+    assert "note: .pacenotes/store/issues/7.md" in shown
     assert "after 1 pass: nothing left to settle" in shown
     assert "upstream's text changed" not in shown
-    assert (other / ".pacenotes/notes/pulls/9.md").is_file()
+    assert (other / ".pacenotes/store/pulls/9.md").is_file()
 
 
 def test_next_ranks_by_the_notes(
@@ -446,6 +446,7 @@ def test_the_templates_upstream_inherits_are_its_own(
 # The criteria in the issue of an upstream that does not use pacenotes
 
 THEIRS = "### What happened\r\n\r\nTrips are lost.  \r\n"
+STARTED = "pacenotes: the notes"
 FIRST = "When a trip ends, then it is listed."
 
 
@@ -488,7 +489,7 @@ def test_the_criteria_are_kept_in_an_issue_the_user_may_edit(
         "",
         "<!-- pacenotes:criteria-end -->",
     ]
-    note = (fork / ".pacenotes/notes/issues/7.md").read_text(encoding="utf-8")
+    note = (fork / ".pacenotes/store/issues/7.md").read_text(encoding="utf-8")
     assert FIRST not in note
     assert "pacenotes:section specs" not in text
     assert "--add-label" not in str(up.writes)
@@ -524,7 +525,7 @@ def test_an_issue_opened_with_its_criteria_has_them_read_back(
     block = opened[opened.index("<!-- pacenotes:criteria -->") :]
     assert opened.index("See below.") < opened.index(FIRST) < opened.index("## More")
     assert "#" not in block[: block.index("<!-- pacenotes:criteria-end -->")]
-    assert not (fork / ".pacenotes/notes/issues/7.md").read_text("utf-8").count(FIRST)
+    assert not (fork / ".pacenotes/store/issues/7.md").read_text("utf-8").count(FIRST)
     capsys.readouterr()
     assert main(["ac", "7"]) == 0
     assert "AC-1  pending" in capsys.readouterr().out
@@ -622,7 +623,7 @@ def test_the_criteria_of_a_note_go_in_the_issue_once_the_user_may_edit_it(
     assert main(["ac", "7", "AC-1", "--proof", "seen"]) == 0
 
     assert "- [x] <!-- pacenotes:ac AC-1" in up.issue["body"]
-    note = (fork / ".pacenotes/notes/issues/7.md").read_text(encoding="utf-8")
+    note = (fork / ".pacenotes/store/issues/7.md").read_text(encoding="utf-8")
     assert FIRST not in note
 
 
@@ -774,7 +775,7 @@ def test_upstream_s_own_pacenotes_is_followed(
     assert "<!-- pacenotes:section brief -->" in up.pull["body"]
     _passed(fork, capsys)
     assert "<!-- pacenotes:review -->" in up.pull["comments"][0]["body"]
-    assert not (fork / ".pacenotes/notes/pulls").exists()
+    assert not (fork / ".pacenotes/store/pulls").exists()
 
 
 @pytest.mark.parametrize("push", [False, True])
@@ -945,7 +946,7 @@ def test_a_push_that_fails_is_said_and_the_next_one_takes_the_note(
     _keep_from(origin)
     assert main(["set", "8", "--size", "M"]) == 0
     assert capsys.readouterr().err == ""
-    told = ["issue 8: labels +size:M", "issue 7: labels +size:S", notes.FIRST]
+    told = ["issue 8: labels +size:M", "issue 7: labels +size:S", STARTED]
     assert _noted(fork) == told
 
 
@@ -968,11 +969,11 @@ def test_notes_started_out_of_reach_of_origin_are_merged_with_its_own(
 
     captured = capsys.readouterr()
     assert captured.err == ""
-    folder = other / ".pacenotes/notes/issues"
+    folder = other / ".pacenotes/store/issues"
     assert sorted(path.name for path in folder.iterdir()) == ["7.md", "8.md", "9.md"]
-    listed = ["ls-tree", "-r", "--name-only", "pacenotes-notes"]
+    listed = ["ls-tree", "-r", "--name-only", "pacenotes"]
     there = git.run(listed, fork.parent / "me/r").splitlines()
-    assert there == ["issues/7.md", "issues/8.md", "issues/9.md"]
+    assert there == ["issues/7.md", "issues/8.md", "issues/9.md", store.MARK]
 
 
 def test_a_note_pushed_from_elsewhere_during_a_change_is_merged(
@@ -996,7 +997,7 @@ def test_a_note_pushed_from_elsewhere_during_a_change_is_merged(
 
     assert main(["set", "8", "--size", "M"]) == 0
 
-    folder = fork / ".pacenotes/notes/issues"
+    folder = fork / ".pacenotes/store/issues"
     assert sorted(path.name for path in folder.iterdir()) == ["7.md", "8.md", "9.md"]
     assert _noted(fork)[0] == "notes merged"
 
@@ -1034,18 +1035,18 @@ def test_the_same_note_changed_on_two_machines_is_refused(
     captured = capsys.readouterr()
     assert "size:M" in captured.out
     assert "neither is overwritten" in captured.err
-    assert "size:L" in git.run(["show", "pacenotes-notes:issues/7.md"], origin)
+    assert "size:L" in git.run(["show", "pacenotes:issues/7.md"], origin)
 
     assert main(["set", "8", "--size", "S"]) == 0
     assert "not pushed to origin" in capsys.readouterr().err
 
-    folder = fork / ".pacenotes/notes"
-    merge = ["merge", "--quiet", "-X", "theirs", "origin/pacenotes-notes"]
+    folder = fork / ".pacenotes/store"
+    merge = ["merge", "--quiet", "-X", "theirs", "origin/pacenotes"]
     git.run(["fetch", "--quiet", "origin"], fork)
     git.run(merge, folder)
     assert main(["set", "7", "--size", "XS"]) == 0
     assert capsys.readouterr().err == ""
-    assert "size:XS" in git.run(["show", "pacenotes-notes:issues/7.md"], origin)
+    assert "size:XS" in git.run(["show", "pacenotes:issues/7.md"], origin)
 
 
 def test_the_notes_are_one_for_every_worktree(
@@ -1058,10 +1059,10 @@ def test_the_notes_are_one_for_every_worktree(
 
     assert main(["set", "7", "--size", "S"]) == 0
 
-    assert (fork / ".pacenotes/notes/issues/7.md").is_file()
+    assert (fork / ".pacenotes/store/issues/7.md").is_file()
     assert not (tree / ".pacenotes").exists()
     exclude = (fork / ".git/info/exclude").read_text(encoding="utf-8")
-    assert exclude.splitlines().count(notes.IGNORED) == 1
+    assert exclude.splitlines().count(store.IGNORED) == 1
     assert git.run(["status", "--porcelain"], fork) == ""
 
 
@@ -1070,26 +1071,26 @@ def test_reading_an_issue_without_a_note_starts_none(fork: Path, up: World) -> N
     assert main(["set", "7", "--status", "none"]) == 0
 
     assert not (fork / ".pacenotes").exists()
-    assert "pacenotes-notes" not in git.run(["for-each-ref"], fork)
+    assert "refs/heads/pacenotes" not in git.run(["for-each-ref"], fork)
 
 
 def test_a_folder_in_the_place_of_the_notes_is_left_as_it_is(
     fork: Path, up: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    folder = fork / ".pacenotes/notes"
+    folder = fork / ".pacenotes/store"
     folder.mkdir(parents=True)
     (folder / "mine.txt").write_text("Mine.\n", encoding="utf-8")
 
     assert main(["set", "7", "--size", "S"]) == 1
 
-    assert "is not the worktree of pacenotes-notes" in capsys.readouterr().err
+    assert "is not the worktree of pacenotes" in capsys.readouterr().err
     assert [path.name for path in folder.iterdir()] == ["mine.txt"]
 
 
 def test_the_notes_folder_removed_is_made_again(fork: Path, up: World) -> None:
     up.labels(may=False)
     assert main(["set", "7", "--size", "S"]) == 0
-    folder = fork / ".pacenotes/notes"
+    folder = fork / ".pacenotes/store"
     subprocess.run(["rm", "-r", str(folder)], check=True)
 
     assert main(["show", "7"]) == 0
@@ -1114,7 +1115,7 @@ def test_a_note_that_cannot_be_read_is_said(
 ) -> None:
     up.labels(may=False)
     assert main(["set", "7", "--size", "S"]) == 0
-    path = fork / ".pacenotes/notes/issues/7.md"
+    path = fork / ".pacenotes/store/issues/7.md"
     path.write_text(f"---\n{front}\n---\n", encoding="utf-8")
 
     assert main(["show", "7"]) == 1
@@ -1133,7 +1134,7 @@ def _conflicting(
     change()
     _keep_from(origin)
     there = notes.Notes.at(other)
-    if folder == notes.ISSUES:
+    if folder == store.ISSUES:
         there.change_issue(7, "size", lambda note: setattr(note, "labels", ["size:XL"]))
     else:
         there.change_pull(9, "review", lambda note: setattr(note, "review", "Theirs."))
@@ -1143,10 +1144,10 @@ def _conflicting(
 
 def _merging(fork: Path) -> Path:
     """The user merges origin's notes, and the merge conflicts."""
-    folder = fork / ".pacenotes/notes"
+    folder = fork / ".pacenotes/store"
     git.run(["fetch", "--quiet", "origin"], fork)
     with pytest.raises(git.GitError):
-        git.run(["merge", "--quiet", "origin/pacenotes-notes"], folder)
+        git.run(["merge", "--quiet", "origin/pacenotes"], folder)
     return folder / "issues/7.md"
 
 
@@ -1170,7 +1171,7 @@ def test_a_merge_under_way_in_the_notes_is_left_alone(
 
     monkeypatch.setattr(git, "run", before_2_44)
     other = _conflicting(
-        fork, monkeypatch, notes.ISSUES, lambda: _done("set", "7", "--size", "M")
+        fork, monkeypatch, store.ISSUES, lambda: _done("set", "7", "--size", "M")
     )
     path = _merging(fork)
     assert "<<<<" in path.read_text(encoding="utf-8")
@@ -1212,13 +1213,13 @@ def test_a_merge_begun_while_the_notes_are_fetched_is_left_alone(
     other = _clone(fork)
     theirs = notes.Notes.at(other)
     theirs.change_issue(8, "body", _worded("Theirs.\n"))
-    folder = fork / ".pacenotes/notes"
+    folder = fork / ".pacenotes/store"
     path = folder / "issues/7.md"
     fetch = git.fetch
 
     def meanwhile(*args: Any, **more: Any) -> None:
         fetch(*args, **more)
-        git.run(["merge", "--no-ff", "--no-commit", notes.TRACKED], folder)
+        git.run(["merge", "--no-ff", "--no-commit", store.TRACKED], folder)
         path.write_text("Resolved by hand.\n", encoding="utf-8")
         if fails:
             raise git.GitError("network down")
@@ -1246,7 +1247,7 @@ def test_a_merge_of_the_notes_that_fails_is_given_up(
     theirs.change_issue(8, "body", _worded("Theirs.\n"))
     origin = fork.parent / "me/r"
     _keep_from(origin, "closed")
-    folder = fork / ".pacenotes/notes"
+    folder = fork / ".pacenotes/store"
     path = folder / "issues/7.md"
     text = path.read_text(encoding="utf-8").replace("size:S", "size:M")
     path.write_text(text, encoding="utf-8")
@@ -1303,7 +1304,7 @@ def test_the_notes_are_read_where_git_s_folder_cannot_be_written(
     up.labels(may=False)
     if noted:
         assert main(["set", "7", "--size", "S"]) == 0
-    lock = fork / ".git" / notes.Notes.lock
+    lock = fork / ".git" / store.LOCK
     lock.unlink(missing_ok=True)
     (fork / ".git").chmod(0o555)
     capsys.readouterr()

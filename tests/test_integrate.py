@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import config, contribution, git, hosts, integration, notes
+from pacenotes import config, contribution, git, hosts, integration, notes, store
 from pacenotes.cli import main
 from pacenotes.upstream import Upstream
 
@@ -2287,7 +2287,7 @@ def test_the_change_requests_are_read_over_the_notes_of_the_fork(fork: Fork) -> 
 def test_the_notes_of_the_fork_are_left_alone(fork: Fork) -> None:
     kept = notes.Notes.at(fork.root)
     kept.change_pull(1, "review", lambda note: setattr(note, "review", "read"))
-    at = fork.there(notes.BRANCH)
+    at = fork.there(store.BRANCH)
     assert at
     fork.pull(1)
     fork.rebuild()
@@ -2299,17 +2299,17 @@ def test_the_notes_of_the_fork_are_left_alone(fork: Fork) -> None:
     fork.rebuild()
 
     assert fork.merges() == ["Merge b1 (#1) into integration"]
-    assert git.holds(fork.there(notes.BRANCH), at, fork.root)
+    assert git.holds(fork.there(store.BRANCH), at, fork.root)
     assert notes.Notes.at(fork.root).pull(1)
     ignored = git.exclude_file(fork.root).read_text().splitlines()
-    assert {notes.IGNORED, integration.IGNORED} <= {*ignored}
+    assert {store.IGNORED, integration.IGNORED} <= {*ignored}
     assert git.run(["status", "--porcelain"], fork.root) == ""
 
 
 @pytest.mark.parametrize("key", ["branch", "integration"])
 def test_the_branch_of_the_notes_is_never_replaced(fork: Fork, key: str) -> None:
     fork.pull(1)
-    fork.configure(f"{key}: {notes.BRANCH}")
+    fork.configure(f"{key}: {store.BRANCH}")
 
     assert fork.run() == 1
     assert "keeps the fork's notes" in fork.told
@@ -2354,3 +2354,40 @@ def test_a_file_the_fork_s_branch_has_from_upstream_is_not_the_fork_s(
     git.run(["branch", "--quiet", "fork", "upstream/main"], fork.root)
 
     assert config.at(fork.root).get("next.limit") == 9
+
+
+def test_the_fork_s_configuration_stays_out_of_the_integration_branch(
+    fork: Fork,
+) -> None:
+    fork.pull(1)
+    fork.pull(2, mine=False)
+    refs = ["for-each-ref", "--format=%(refname) %(objectname)"]
+
+    def code() -> list[str]:
+        listed = git.run(refs, fork.root).splitlines()
+        return [ref for ref in listed if store.BRANCH not in ref.split()[0].split("/")]
+
+    before = code()
+    assert fork.run("set", "contribution.exclude", "2", command="fork") == 0
+    assert fork.run("set", "review.passes", "3", command="fork") == 0
+    assert fork.run("unset", "review.passes", command="fork") == 0
+    assert code() == before
+    assert git.run(["status", "--porcelain"], fork.root) == ""
+
+    fork.rebuild()
+
+    assert fork.merges() == ["Merge b1 (#1) into integration"]
+    held = git.run(["ls-tree", "-r", "--name-only", fork.here()], fork.root)
+    assert "config" not in held
+
+
+@pytest.mark.parametrize("name", ["pacenotes", "pacenotes/all"])
+def test_the_integration_branch_does_not_take_the_name_of_the_notes(
+    fork: Fork, name: str
+) -> None:
+    fork.pull(1)
+    fork.configure(f"integration: {name}")
+
+    assert fork.run() == 1
+
+    assert "name another branch" in fork.told

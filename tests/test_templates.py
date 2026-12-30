@@ -1099,7 +1099,7 @@ def test_setup_reads_a_gitignore_git_diffs_as_binary(
 
 
 @pytest.mark.spawns
-@pytest.mark.parametrize("committed", ["build/", "/.pacenotes/issues/\n"])
+@pytest.mark.parametrize("committed", ["build/", "/.pacenotes/store/\n"])
 def test_setup_commits_the_line_its_run_with_no_commit_wrote(
     real_repo: Path, labelled: FakeGh, committed: str
 ) -> None:

@@ -8,7 +8,7 @@ from collections.abc import Callable, Collection
 from dataclasses import replace
 from pathlib import Path
 
-from pacenotes import contribution, git, integration, notes
+from pacenotes import contribution, git, integration, store
 from pacenotes.contribution import ORIGIN, UPSTREAM, Contribution
 from pacenotes.host import OPEN, ChangeRequest, Host
 from pacenotes.integration import (
@@ -42,8 +42,13 @@ def _accepted(given: list[str]) -> dict[int, str]:
 def _check_names(mode: Contribution, defaults: set[str], cwd: Path) -> None:
     into, own = mode.integration, mode.branch
     for name in (into, own):
-        if name == notes.BRANCH:
+        if name == store.BRANCH:
             raise git.GitError(f"{name} keeps the fork's notes, name another branch")
+        if name.startswith(f"{store.BRANCH}/"):
+            raise git.GitError(
+                f"{name} leaves no room for {store.BRANCH}, which keeps the fork's "
+                f"notes, name another branch"
+            )
         if name.startswith("-"):
             raise git.GitError(f"{name} is no branch name")
         git.run(["check-ref-format", "--branch", name], cwd)

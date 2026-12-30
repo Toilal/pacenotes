@@ -4,7 +4,7 @@ import argparse
 import json
 from typing import Any
 
-from pacenotes import acceptance, comments, notes, review_place, templates
+from pacenotes import acceptance, comments, review_place, store, templates
 from pacenotes.commands.next import Holding
 from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError
@@ -241,7 +241,7 @@ def _text(found: dict[str, Any]) -> str:
             f"contribution mode: upstream's issue, the fork is {found['fork']}"
         )
     if found.get("note"):
-        lines.append(f"note: {found['note']}, on the fork's {notes.BRANCH} branch")
+        lines.append(f"note: {found['note']}, on the fork's {store.BRANCH} branch")
     if found.get("criteria_in") in CRITERIA_IN:
         lines.append(f"criteria: {CRITERIA_IN[found['criteria_in']]}")
     if found.get("upstream_changed_since"):

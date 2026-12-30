@@ -50,7 +50,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   checks (`checks`), and, in a fork's checkout, builds the branch that gathers its open
   pull requests in a worktree under `.pacenotes/integrate/`, replaces that branch by a
   forced push to the fork, never over a push it has not seen, and fast-forwards the fork's
-  default branch, or resets it when given the commit to leave (`integrate`), reads what others
+  default branch, or resets it when given the commit to leave (`integrate`), changes the fork's
+  configuration, a file beside its notes, by a commit it pushes to the fork (`fork`), reads what others
   wrote on the issues and pull requests you take part in upstream (`follow`), and posts
   there a reply whose text you approved (`reply`).
 - The skills also have Claude run `git` directly, for the commits, as each skill says. When Claude Code's advisor is on, the `refine`,
@@ -72,12 +73,12 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   the main checkout, adding it to the repository's `info/exclude` when `.gitignore`
   lacks it; `set`, `check`, `section`, `ac`, `seal` and `review`, which change one
   issue's labels, readiness boxes, sections, acceptance criteria and their seal, or the
-  review comment of its pull request. `start`, `pr`, `merge`, `integrate` and `reply` always ask. Any command reads a file it is given only in
+  review comment of its pull request. `start`, `pr`, `merge`, `integrate`, `fork` and `reply` always ask. Any command reads a file it is given only in
   the checkout or the temporary folder, and writes to no other repository than the
   checkout's, but `new`, which always asks. A fork's checkout has two: its issues and
   pull requests are those of its `upstream` remote, its branches go to `origin`. There,
   the commands that change an issue or a review also commit to the fork's branch
-  `pacenotes-notes` and push it to `origin`, and those that read an issue fetch it.
+  `pacenotes` and push it to `origin`, and those that read an issue fetch it.
 - **Needs** [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.5.17 or newer (`uv self update`): at the first
   run, it downloads Python 3.12 or newer if the machine has none, and the libraries
   the script's header and its lock file `scripts/pacenotes.lock` name, then keeps them
@@ -85,7 +86,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   network.
 - **Reads** its configuration, when there is one: `~/.pacenotes/config.yaml`,
   `pacenotes.yaml` in Claude Code's folder and `.pacenotes/config.yaml` in the
-  repository
+  repository, or `config.yaml` on a fork's branch `pacenotes`
   ([docs/configuration.md](https://github.com/Toilal/pacenotes/blob/main/docs/configuration.md)).
   For an issue being built (`next`, `show`), the files Claude Code keeps of its
   sessions running on the machine (`sessions/*.json` in its folder): their process and
@@ -93,11 +94,11 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 - **Stores** nothing else on the machine: the state is the issues on their host, and the
   decisions are files of the repository, versioned with its code. With `host: files`,
   the host is the repository itself: the issues are Markdown files on its branch
-  `pacenotes-issues`, checked out at `.pacenotes/issues/`, with each branch's change
+  `pacenotes`, checked out at `.pacenotes/store/`, with each branch's change
   request and its review, committed there and never pushed by pacenotes
   ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#issues-in-files)).
-  In a fork's checkout, what upstream does not take is on the fork's branch
-  `pacenotes-notes`, checked out at `.pacenotes/notes/` of the main checkout and left out
+  In a fork's checkout, what upstream does not take, and the fork's configuration, are on the fork's branch
+  `pacenotes`, checked out at `.pacenotes/store/` of the main checkout and left out
   of git by `info/exclude`
   ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#the-forks-notes)).
   The `prototype` skill keeps an issue's throwaway code in `.pacenotes/prototype/<N>/`

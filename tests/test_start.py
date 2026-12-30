@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 import pacenotes.gh
-from pacenotes import config, files, git
+from pacenotes import config, files, git, store
 from pacenotes.cli import main
 from pacenotes.commands.review import _source
 from pacenotes.github import GitHub
@@ -1042,7 +1042,7 @@ def test_an_issue_in_files_is_built_and_merged_in_the_checkout_with_no_remote(
     assert git.branch(root) == "main"
     assert (root / "trips.txt").exists()
     assert _tip("refs/heads/feat-1-trips", root) is None
-    assert files.Files(root / files.FOLDER).issue(1).state == "closed"
+    assert files.Files(root / store.PLACE).issue(1).state == "closed"
     assert f"{root}: back on main" in capsys.readouterr().out
 
 

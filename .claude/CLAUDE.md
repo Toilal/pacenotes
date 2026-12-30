@@ -32,16 +32,16 @@ ships as a Claude Code plugin named `pacenotes` (nineteen skills, also slash com
   several at once (`autopilot.parallel`), each in a subagent and a worktree of its own,
   merged one at a time;
 - `deliver`: take a ready issue to its merge, through `implement`, `review`, `verify`
-  and `merge`, then `integrate` on a fork;
+  and `merge`, then `fork-integrate` on a fork;
 - `implement`: build it in a Claude worktree, or in the checkout
   (`implement.worktree: false`), with tests and a draft PR;
 - `review`: the review loop: at each pass, Claude Code's native `code-review`,
   then a fresh reviewer who sorts its findings, all in one comment of the pull request;
 - `verify`: prove each acceptance criterion and record it on the issue;
-- `integrate`: on a fork, rebuild the branch that gathers its open pull requests, have
-  others' code accepted, resolve the conflicts, test it, replace it;
-- `follow`: on a fork, what waits on the user upstream, a change proposed and a reply
-  drafted for each, posted only once they approved its text;
+- `fork-integrate`: on a fork, rebuild the branch that gathers its open pull requests,
+  have others' code accepted, resolve the conflicts, test it, replace it;
+- `fork-follow`: on a fork, what waits on the user upstream, a change proposed and a
+  reply drafted for each, posted only once they approved its text;
 - `update`: bring the branch up to date, its conflicts reviewed, its checks green;
 - `merge`: `update` first, the merge gate, the PR description, the merge, the cleanup.
 
@@ -100,7 +100,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `sections.py` — an issue body cut at its anchors: a section read or replaced
       alone.
     - `config.py` — the configuration: up to three YAML files merged key by key, each
-      value checked; `config.schema.json` its schema (`docs/configuration.md`). A key
+      value checked, a fork's own one read from the branch of its notes;
+      `config.schema.json` its schema (`docs/configuration.md`). A key
       `of_repository` is only the repository's file's to give; `at_branch` reads that
       file on another branch through the host, as `merge` does for the gates.
     - `models.py` — the model a step runs on, for the assistant running the CLI
@@ -145,16 +146,17 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `gitlab.py` — GitLab, the second adapter: the only code that knows GitLab's REST
       API, its fields and its links.
     - `glab.py` — how that adapter runs `glab api`, with the user's login and host.
-    - `files.py` — the issues as Markdown files, the third adapter: on the branch
-      `pacenotes-issues`, checked out at `.pacenotes/issues/` of the main checkout,
-      one commit per change; a branch's change request is a file there too, merged by
-      git; it lacks checks and comments on issues.
-    - `store.py` — a branch of its own that holds Markdown files, checked out as a
-      worktree in the main checkout: its lock, its commits, for `files.py` and
-      `notes.py`.
-    - `notes.py` — a fork's notes, on its branch `pacenotes-notes`, checked out at
-      `.pacenotes/notes/`: one file per issue and per change request, pushed to
+    - `files.py` — the issues as Markdown files, the third adapter: on the
+      branch `store.py` keeps, one commit per change; a branch's change request is a
+      file there too, merged by git; it lacks checks and comments on issues.
+    - `store.py` — the branch `pacenotes`, checked out as a worktree at
+      `.pacenotes/store/` of the main checkout, for `files.py` or `notes.py`: which of
+      the two it holds (`store.yaml`), its lock, its commits.
+    - `notes.py` — a fork's notes, on that branch of the fork: one file per issue
+      and per change request, and the fork's configuration, `config.yaml`, pushed to
       `origin` at each change, merged with those of another machine.
+    - `fork_config.py` — the text of that configuration, one key set or removed at a
+      time, the comments and the layout left as they are, for `pacenotes fork`.
     - `upstream.py` — the host in contribution mode: upstream's adapter with the notes
       laid over it, and what goes to one or the other, by whether upstream uses
       pacenotes and what the user may do there.

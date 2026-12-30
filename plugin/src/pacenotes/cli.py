@@ -97,7 +97,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument(
         "--files",
         action="store_true",
-        help="keep the issues as Markdown files in .pacenotes/issues, with no "
+        help="keep the issues as Markdown files in .pacenotes/store, with no "
         "issue tracker, whatever the remote",
     )
     setup.add_argument(
@@ -487,6 +487,21 @@ def build_parser() -> argparse.ArgumentParser:
     config.add_argument("key", nargs="?", help="one key, or a group of keys")
     config.add_argument("--json", action="store_true", help="print JSON")
 
+    fork = _add_command(
+        sub,
+        "fork",
+        "In contribution mode, change the fork's configuration, kept with its notes, "
+        "off the project's code; `config` shows it.",
+    )
+    changes = fork.add_subparsers(dest="action", required=True, metavar="ACTION")
+    given = changes.add_parser("set", help="give a key its value")
+    given.add_argument("key", help="the key, or `review.native.first` for every size")
+    given.add_argument(
+        "value", nargs="+", help="the value, as YAML; several for a key that is a list"
+    )
+    removed = changes.add_parser("unset", help="take a key out, or a group of keys")
+    removed.add_argument("key")
+
     pr = _add_command(
         sub,
         "pr",
@@ -735,7 +750,7 @@ def _writes(args: argparse.Namespace) -> bool:
         args.command
         in (
             *("set", "check", "seal", "start", "pr", "merge", "link", "integrate"),
-            "reply",
+            *("reply", "fork"),
         )
         or (args.command == "section" and bool(args.fill))
         or (args.command == "ac" and bool(args.ids or args.format))

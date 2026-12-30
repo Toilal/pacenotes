@@ -8,6 +8,7 @@ general to the closest; the closest wins:
 | `~/.pacenotes/config.yaml` | yourself, everywhere |
 | `pacenotes.yaml` in Claude Code's folder: `$CLAUDE_CONFIG_DIR`, else `~/.claude` | yourself, with this Claude account |
 | `.pacenotes/config.yaml` at the root of the checkout, versioned | everyone on the project |
+| `config.yaml` on the branch `pacenotes` of a fork, in its place | your [fork](#a-forks-configuration) of a project that is not yours |
 
 The files merge key by key, at every depth: a file gives only what it changes. A value
 replaces the whole one before it, and `null` goes back to the default. An option given
@@ -156,13 +157,8 @@ review:
   `contribution.branch` is the fork's branch that keeps its own commits, never a default
   one, merged last into it, `contribution.include` the numbers of other contributors' pull requests that go in
   too, which [`follow`](cli.md#upstreams-discussions) follows with yours, `contribution.exclude` those of the pull requests that do not.
-  A branch made from upstream does not hold the fork's `.pacenotes/config.yaml`: in that
-  mode, a checkout without one takes the main checkout's, else the one committed on
-  `contribution.branch`, else on the integration branch, else on the fork's default
-  branch, each here then on `origin`, and never from another branch, which may be someone
-  else's work, nor from a pull request merged into the integration branch. A name other than the default for one of the first two is read from the
-  personal files or the main checkout's, the only ones read before the branches are.
-  These keys are the fork's even where upstream has a file of its own.
+  They are set with the rest of [the fork's configuration](#a-forks-configuration), and
+  are the fork's even where upstream has a file of its own.
 - `decisions` is whether the repository keeps the [decisions](cli.md#decisions) taken on
   its issues in `.pacenotes/decisions/`. With `false`, for a team that keeps them
   elsewhere or wants none, the skills neither read nor add any, a pass's reviewer is
@@ -187,9 +183,35 @@ review:
   in the language it talks to you in: what is still running, what comes next, what it
   waits for from you (`In progress:`, `Next:`, `Waiting on you:`). The plugin's hooks
   ask for it in a repository set up with pacenotes; `false` there, or in a personal
-  file, turns them off.
+  file, turns them off. A fork's configuration kept with its notes does not make the
+  project one set up with pacenotes.
 
 Nothing sets the anchors and the names of the labels, the format of the issues.
+
+## A fork's configuration
+
+In [contribution mode](cli.md#contributing-to-another-project), the project's code never
+holds your configuration: it is `config.yaml` on the branch `pacenotes` of the fork, beside
+[its notes](cli.md#the-forks-notes), and stands for the repository's file.
+[`pacenotes fork set`](cli.md#the-forks-configuration) changes it, commits it and pushes
+it:
+
+```
+pacenotes fork set contribution.include 625 626
+pacenotes fork set review.mode native
+pacenotes fork unset review.mode
+```
+
+A checkout that has no `.pacenotes/config.yaml` takes the first of these there is, alone:
+
+1. the main checkout's `.pacenotes/config.yaml`;
+2. the notes' `config.yaml`: in their checkout, `.pacenotes/store/`, else on the branch
+   `pacenotes` here, else on `origin`'s as last fetched. Reading it fetches nothing;
+3. a `.pacenotes/config.yaml` committed on `contribution.branch`, else on the integration
+   branch, else on the fork's default branch, each here then on `origin`; never on another
+   branch, which may be someone else's work, nor from a pull request merged into the
+   integration branch. To name one of the first two otherwise than by default, use the
+   personal files, the main checkout's or the notes', read before these branches are.
 
 ## The gates
 
@@ -229,8 +251,9 @@ proof, lets an open finding through, or turns `--force` on. Three can be turned 
 
 What keeps them the team's choice:
 
-- **Only the repository's `.pacenotes/config.yaml` sets them.** In a personal file, the
-  command stops and says where to set them, as for `host: files`.
+- **Only the repository's `.pacenotes/config.yaml` sets them**, or [the fork's
+  configuration](#a-forks-configuration) where upstream does not use pacenotes. In a
+  personal file, the command stops and says where to set them, as for `host: files`.
 - **The merge reads them on the branch the pull request targets**, as the host has it
   (with the issues in files, on the local base branch), never on the issue's own branch:
   a pull request cannot turn off its own review, and one that tries is merged only once

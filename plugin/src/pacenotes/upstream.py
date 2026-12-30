@@ -25,10 +25,10 @@ from pacenotes.host import (
     IncompleteRead,
 )
 from pacenotes.issues import Comment, Issue, Noted
-from pacenotes.notes import ISSUES, PLACE, PULLS, IssueNote, Notes, PullNote
+from pacenotes.notes import PULLS, IssueNote, Notes, PullNote
 from pacenotes.schema import LABELS, Label, current_name, group_of
 from pacenotes.sections import parse
-from pacenotes.store import now
+from pacenotes.store import ISSUES, PLACE, now
 from pacenotes.templates import marked
 
 UPSTREAM, NOTE, REMOVED = "upstream", "note", "removed"

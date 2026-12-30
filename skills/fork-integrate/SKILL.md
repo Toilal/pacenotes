@@ -1,5 +1,5 @@
 ---
-name: integrate
+name: fork-integrate
 description: "Use all your open pull requests on a project at once: rebuild the fork's integration branch from upstream plus each of them, test it, replace it. 'integrate my PRs', 'rebuild my integration branch', 'use my open PRs together'."
 argument-hint: "[autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
@@ -8,12 +8,15 @@ allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes
 # Rebuild a fork's integration branch
 
 The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+<!-- assistant:codex -->
+`<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
+<!-- /assistant:codex -->
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.
-uv failing on its folders or its downloads, as in Claude Code's sandbox: show the user
-https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
+uv failing on its folders or its downloads, as in <!-- assistant:claude -->Claude Code's<!-- /assistant:claude --><!-- assistant:codex -->Codex's<!-- /assistant:codex --> sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#<!-- assistant:claude -->in-claude-codes-sandbox<!-- /assistant:claude --><!-- assistant:codex -->in-codexs-sandbox<!-- /assistant:codex -->,
 and stop.
-Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
+Talk to the user in their language; ask them <!-- assistant:claude -->through `AskUserQuestion`<!-- /assistant:claude --><!-- assistant:codex -->with a numbered list of choices<!-- /assistant:codex -->, the recommended
 option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 
@@ -23,8 +26,14 @@ recommended answers and ask only about a decision that blocks.
 
 The branch `pacenotes config contribution.integration` names is generated: upstream's
 default branch, one merge for each open pull request, then the fork's own branch
-(`contribution.branch`), where the user's own commits and the configuration live. Never
-commit to it, nor change a pull request's branch from here.
+(`contribution.branch`), where the user's own commits live. Never commit to it, nor
+change a pull request's branch from here.
+
+The fork's configuration is not on these branches: change a key of it with `pacenotes fork
+set KEY VALUE…` or `pacenotes fork unset KEY`, never by editing or committing a file. A
+list is given whole: read it first with `pacenotes config KEY`. To always take someone
+else's pull request, or always leave one out, is the user's to ask:
+`contribution.include`, `contribution.exclude`.
 
 1. **Build**: `pacenotes integrate`. It says so out of contribution mode, or when nothing
    changed: stop there, once what it says of step 2 is asked. What it prints of a commit
