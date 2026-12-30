@@ -101,7 +101,8 @@ def _closed(pull: ChangeRequest, host: Host) -> int | None:
 
 def _against(head: str, base: str, root: Path) -> list[str]:
     """What is said of the branch on origin: the commit it is at, then the commits
-    removed there since this clone last read it; with none, what `_lacked` says."""
+    removed there since this clone last read it and how to go on without them; with
+    none, what `_lacked` says."""
     origin, removed = integration.on_origin(head, root)
     at = f"origin/{head}: " + (f"at {origin}" if origin else "no such branch there")
     if not removed:
@@ -110,7 +111,11 @@ def _against(head: str, base: str, root: Path) -> list[str]:
         f"origin/{head}: {len(removed)} commit(s) it had when last read here and no "
         f"longer has, removed there, not to be put back:"
     )
-    return [at, told, *(f"  {line}" for line in removed)]
+    way = (
+        f"once {head} here holds none of them, nor any copy, "
+        f"{integration.known_at(head, origin, root)} lets an update go on"
+    )
+    return [at, told, *(f"  {line}" for line in removed), way]
 
 
 def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:

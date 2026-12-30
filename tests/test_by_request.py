@@ -776,6 +776,15 @@ def test_a_commit_removed_from_origin_is_named_and_never_put_back(
         assert "no longer has on origin commits it had" in capsys.readouterr().err
         assert _on_fork(fork) == kept
 
+    git.run(["reset", "--quiet", "--hard", kept], fork)
+    for way in _advised(err):
+        git.run(way, fork)
+    assert main(["branch", "9", "--pr"]) == 0
+    assert "removed there" not in capsys.readouterr().err
+    made = _commit(fork, "more.txt")
+    assert main(["pr", "9", "--pr"]) == 0
+    assert _on_fork(fork) == made
+
 
 @pytest.mark.spawns
 @pytest.mark.real_host

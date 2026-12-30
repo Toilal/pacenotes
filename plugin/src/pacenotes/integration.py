@@ -1007,6 +1007,12 @@ def on_origin(name: str, cwd: Path) -> tuple[str, list[str]]:
     return at, beyond(last, [at], cwd, merges=True)
 
 
+def known_at(name: str, at: str, cwd: Path) -> str:
+    """The command that has this clone know that branch of origin to be at the commit,
+    whichever repository a fetch would read."""
+    return f"`git update-ref {shlex.quote(git.tracking(name, cwd))} {at}`"
+
+
 def may_go_over(name: str, cwd: Path) -> str:
     """The commit that branch of origin is at, '' for no such branch: the one a push of
     the branch here is leased to. Refused when the push would drop commits the branch
@@ -1024,7 +1030,7 @@ def may_go_over(name: str, cwd: Path) -> str:
     dropped = beyond(at, [here, *held], cwd, merges=True)
     if not dropped and not removed:
         return at
-    read_there = f"`git update-ref {shlex.quote(kept)} {at}`"
+    read_there = known_at(name, at, cwd)
     said = []
     if dropped and held:
         said.append(f"{name} has commits on {ORIGIN} that this one never held:")
