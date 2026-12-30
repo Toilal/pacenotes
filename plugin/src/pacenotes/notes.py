@@ -20,7 +20,7 @@ from typing import Any
 
 from pacenotes import git, store
 from pacenotes.host import HostError
-from pacenotes.store import BRANCH, DROPPED, HERE, ISSUES, OF_NOTES, PLACE, TRACKED
+from pacenotes.store import BRANCH, HERE, ISSUES, OF_NOTES, PLACE, TRACKED
 
 PULLS = "pulls"
 CONFIG = "config.yaml"
@@ -391,8 +391,7 @@ class Notes(store.Store):
             return
         if self._out_of_reach:
             raise git.GitError("their last fetch is not set aside")
-        short = git.run(["rev-parse", "--short=7", last], main).strip()
-        ref = f"{DROPPED}/{short}"
+        ref = store.dropped(last, main)
         git.run(["update-ref", ref, last], main, hooks=False)
         try:
             git.run(["update-ref", "-d", TRACKED, last], main, hooks=False)
