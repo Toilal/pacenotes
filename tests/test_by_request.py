@@ -874,6 +874,74 @@ def _synced(root: Path) -> None:
 
 @pytest.mark.spawns
 @pytest.mark.real_host
+def test_what_a_mirror_still_has_is_not_taken_for_removed(
+    mirrored: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _synced(mirrored)
+    _rebased(mirrored)
+    assert main(["pr", "9", "--pr"]) == 0
+    git.run(["fetch", "--quiet", "origin"], mirrored)
+    assert git.resolve(REF, mirrored) != _on_fork(mirrored)
+    git.run(["commit", "--quiet", "--amend", "-m", "fix: reworded"], mirrored)
+    capsys.readouterr()
+
+    assert main(["branch", "9", "--pr"]) == 0
+    assert "removed there" not in capsys.readouterr().err
+    assert main(["pr", "9", "--pr"]) == 0
+
+    assert _on_fork(mirrored) == git.head(mirrored)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_branch_the_mirror_alone_has_is_pushed_as_a_new_one(
+    mirrored: Path, pull: Shown
+) -> None:
+    _synced(mirrored)
+    git.run(["update-ref", "-d", REF], mirrored)
+    git.run(["fetch", "--quiet", "origin"], mirrored)
+    bare = mirrored.parent / "me/r"
+    git.run(["update-ref", "-d", f"refs/heads/{HEAD}"], bare)
+
+    assert main(["pr", "9", "--pr"]) == 0
+
+    assert _on_fork(mirrored) == git.head(mirrored)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("fetched", [False, True])
+def test_a_commit_removed_where_the_push_goes_is_named_beside_a_mirror(
+    mirrored: Path, pull: Shown, capsys: pytest.CaptureFixture[str], fetched: bool
+) -> None:
+    kept = git.head(mirrored)
+    _synced(mirrored)
+    first = _commit(mirrored, "first.txt")
+    git.run(["push", "--quiet", "origin", HEAD], mirrored)
+    _commit(mirrored, "secret.txt")
+    git.run(["push", "--quiet", "origin", HEAD], mirrored)
+    bare = mirrored.parent / "me/r"
+    git.run(["update-ref", f"refs/heads/{HEAD}", first], bare)
+    if fetched:
+        git.run(["fetch", "--quiet", "origin"], mirrored)
+        assert git.resolve(REF, mirrored) == kept
+
+    assert main(["branch", "9", "--pr"]) == 0
+    err = capsys.readouterr().err
+    assert "1 commit(s) it had when last read here and no longer has" in err
+    assert main(["pr", "9", "--pr"]) == 1
+    assert _on_fork(mirrored) == first
+
+    git.run(["reset", "--quiet", "--hard", first], mirrored)
+    made = _commit(mirrored, "more.txt")
+    for way in _advised(capsys.readouterr().err):
+        git.run(way, mirrored)
+    assert main(["pr", "9", "--pr"]) == 0
+    assert _on_fork(mirrored) == made
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
 def test_a_git_older_than_2_31_reads_the_push_address_too(
     mirrored: Path, pull: Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
