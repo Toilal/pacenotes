@@ -14,6 +14,10 @@ from . import files_repo
 from .test_integrate import FORK, Fork, fork
 
 __all__ = ["fork"]
+DOUBT = (
+    "PR #{} shares commits with PR #{} and each has others: nothing tells which is "
+    "built on the other, if any is\n"
+)
 pytestmark = [pytest.mark.spawns, pytest.mark.real_host]
 
 
@@ -99,7 +103,7 @@ def test_the_branch_it_targets_is_the_one_it_is_built_on(fork: Fork) -> None:
     told = _told(fork, 2)
     assert "PR #2 is built on PR #1, to update first: " in told
     assert f"those after {lower}, to move onto origin/b1\n" in told
-    assert "maybe" not in told
+    assert "nothing tells" not in told
 
     _rebase(fork, 1, fork.upstream("later.txt"), "main~1")
     _open(fork, 1, "since.txt")
@@ -107,7 +111,7 @@ def test_the_branch_it_targets_is_the_one_it_is_built_on(fork: Fork) -> None:
 
     told = _told(fork, 2)
     assert f"those after {lower}, to move onto origin/b1\n" in told
-    assert "maybe" not in told
+    assert "nothing tells" not in told
 
 
 def test_one_built_on_two_apart_follows_neither(fork: Fork) -> None:
@@ -148,7 +152,31 @@ def test_a_lower_one_with_commits_since_is_said_not_to_be_sure(fork: Fork) -> No
     told = _told(fork, 2)
     assert "PR #2 is built on PR #1, to update first: its own commits are " in told
     assert f"those after {shared}, to move onto origin/b1\n" in told
-    assert "PR #1 has commits of its own that PR #2 lacks: maybe" in told
+    assert DOUBT.format(2, 1) in told
+    assert DOUBT.format(1, 2) in _told(fork, 1)
+
+
+def test_one_opened_before_the_one_below_is_said_not_to_be_sure(fork: Fork) -> None:
+    _open(fork, 5)
+    _open(fork, 2, on="b5")
+    assert DOUBT.format(2, 5) not in _told(fork, 2)
+    _open(fork, 5, "since.txt")
+
+    assert DOUBT.format(2, 5) in _told(fork, 2)
+
+
+def test_the_one_it_targets_is_below_whichever_was_opened_first(fork: Fork) -> None:
+    lower = _open(fork, 5)
+    _open(fork, 2, on="b5", base="b5")
+    _rebase(fork, 5, fork.upstream("later.txt"), "main~1")
+    _open(fork, 5, "since.txt")
+    git.run(["push", "--quiet", str(fork.up), "b5"], fork.seed)
+
+    told = _told(fork, 2)
+    assert "PR #2 is built on PR #5, to update first: " in told
+    assert f"those after {lower}, to move onto origin/b5\n" in told
+    assert "nothing tells" not in told
+    assert "nothing tells" not in _told(fork, 5)
 
 
 def test_no_branch_of_the_repository_moves_when_its_requests_are_read(
