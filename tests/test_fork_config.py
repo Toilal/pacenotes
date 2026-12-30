@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -491,15 +492,13 @@ def test_a_configuration_deleted_with_the_notes_does_not_come_back(
     git.run(["fetch", "--quiet", "origin"], fork)
     git.run(["config", "remote.origin.fetch", "+refs/heads/main:refs/x/main"], fork)
     noting._deleted(fork)
-    last = git.run(["rev-parse", "--short=7", store.TRACKED], fork).strip()
     if first == "note":
         notes.Notes.at(fork).change_issue(7, "body", noting._worded("Mine.\n"))
-        assert f"its last fetch, at {last}, is dropped" in capsys.readouterr().err
+        assert "is set aside" in capsys.readouterr().err
     if first == "unset":
         assert main(["fork", "unset", "next.limit"]) == 0
-        said = capsys.readouterr()
-        assert said.out == f"next.limit: not set in {FILE}\n"
-        assert f"its last fetch, at {last}, is dropped" in said.err
+        command = capsys.readouterr().out.split("`")[1]
+        subprocess.run(shlex.split(command), cwd=fork, check=True)
         assert not store.has(fork, store.HERE)
     else:
         assert main(["fork", "set", "review.passes", "3"]) == 0
@@ -508,6 +507,62 @@ def test_a_configuration_deleted_with_the_notes_does_not_come_back(
         assert there == "review:\n  passes: 3\n"
     contributing._forget(monkeypatch)
     assert _source("next.limit", capsys) == (5, "default")
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize(
+    ("args", "code", "said"),
+    [
+        (["unset", "next.limit"], 0, "next.limit: not set in {file}, but in {last}"),
+        (["unset", "next"], 0, "next: not set in {file}, but in {last}"),
+        (["unset", "nxt.limit"], 1, "nxt.limit is no key"),
+        (["unset", "review.passes"], 0, "review.passes: not set in {file}\n"),
+        (["unset", "review.pases"], 1, "review.pases is no key"),
+        (["set", "review.passes", "99"], 1, "99 is not allowed"),
+    ],
+)
+def test_a_key_of_deleted_notes_stays_until_a_change_is_written(
+    fork: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    code: int,
+    said: str,
+) -> None:
+    _with_notes(fork, "next: {limit: 9}\nnxt: {limit: 1}\n")
+    git.run(["fetch", "--quiet", "origin"], fork)
+    noting._deleted(fork)
+    refs = git.run(REFS, fork)
+    last = git.run(["rev-parse", "--short=7", store.TRACKED], fork).strip()
+    capsys.readouterr()
+
+    assert main(["fork", *args]) == code
+
+    out, err = capsys.readouterr()
+    told = f"the last fetch of notes that origin has no more, at {last}"
+    assert said.format(file=FILE, last=told) in out + err
+    assert "set aside" not in err
+    assert git.run(REFS, fork) == refs
+    contributing._forget(monkeypatch)
+    assert _source("next.limit", capsys) == (9, "config.yaml of origin/pacenotes")
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_key_the_notes_here_hide_is_not_said_to_come_from_the_deleted_ones(
+    fork: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["fork", "set", "next.limit", "9"]) == 0
+    noting._keep_from(fork.parent / "me/r", "closed")
+    assert main(["fork", "unset", "next.limit"]) == 0
+    noting._keep_from(fork.parent / "me/r")
+    git.run(["update-ref", "-d", store.HERE], fork.parent / "me/r")
+    capsys.readouterr()
+
+    assert main(["fork", "unset", "next.limit"]) == 0
+
+    assert capsys.readouterr().out == f"next.limit: not set in {FILE}\n"
 
 
 @pytest.mark.spawns

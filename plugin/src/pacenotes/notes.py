@@ -20,7 +20,7 @@ from typing import Any
 
 from pacenotes import git, store
 from pacenotes.host import HostError
-from pacenotes.store import BRANCH, HERE, ISSUES, OF_NOTES, PLACE, TRACKED
+from pacenotes.store import BRANCH, DROPPED, HERE, ISSUES, OF_NOTES, PLACE, TRACKED
 
 PULLS = "pulls"
 CONFIG = "config.yaml"
@@ -60,9 +60,11 @@ class PullNote:
 
 @dataclass
 class ConfigFile:
-    """The text of the fork's configuration, None when the notes have none."""
+    """The text of the fork's configuration, None when the notes have none; `gone` when
+    origin has no notes any more: nothing written then comes from their last fetch."""
 
     text: str | None = None
+    gone: bool = False
 
 
 class Notes(store.Store):
@@ -79,9 +81,9 @@ class Notes(store.Store):
         committed and left alone."""
         self._lockable = True
         self._out_of_reach = False
-        """Whether origin was asked for its notes and did not answer."""
+        """Whether origin, last asked for its notes, did not answer."""
         self._gone = False
-        """Whether origin answered that it has none, their last fetch not dropped."""
+        """Whether origin, at its last answer, had none."""
 
     @classmethod
     def at(cls, cwd: Path) -> Notes:
@@ -245,7 +247,7 @@ class Notes(store.Store):
 
         def read(path: Path) -> ConfigFile:
             try:
-                return ConfigFile(self._content(path))
+                return ConfigFile(self._content(path), self._gone)
             except (OSError, UnicodeDecodeError) as error:
                 raise HostError(f"{path} cannot be read: {error}") from None
 
@@ -253,7 +255,7 @@ class Notes(store.Store):
             self.folder / CONFIG,
             f"configuration: {told}",
             read,
-            ConfigFile,
+            lambda: ConfigFile(gone=self._gone),
             change,
             lambda config: config.text or "",
             None,
@@ -279,8 +281,6 @@ class Notes(store.Store):
             return None if note == before else note
 
         there = self._open()
-        if self._gone:
-            self._forget()
         with self._reading() if there else contextlib.nullcontext():
             same = changed() is None
         if same:
@@ -377,25 +377,28 @@ class Notes(store.Store):
             _say(f"the fork's notes cannot be read from origin: {_line(error)}")
             return ""
         tip = store.tip(listed, OF_NOTES, "on origin")
-        self._gone = not tip
+        self._out_of_reach, self._gone = False, not tip
         return tip
 
-    def _forget(self) -> None:
-        """Drops the last fetch of notes that origin has no more, so that neither what
-        is written nor the configuration in force comes from it."""
-        self._gone = False
+    def _set_aside(self) -> None:
+        """Moves the last fetch of notes that origin has no more to a ref that nothing
+        reads, unless origin has some again. Asked under the lock of the change just
+        committed, and once the commit to move is known: a ref that has moved since is
+        refused by git."""
         main = self._main()
-        if not store.has(main, TRACKED):
+        last = git.tip(TRACKED, main)
+        if not last or self._on_origin():
             return
-        try:
-            last = git.resolve(TRACKED, main)
-            git.run(["update-ref", "-d", TRACKED, last], main, hooks=False)
-        except git.GitError as error:
-            told = f"origin has no notes any more, their last fetch stays: {error}"
-            raise HostError(told) from None
+        if self._out_of_reach:
+            raise git.GitError("their last fetch is not set aside")
+        short = git.run(["rev-parse", "--short=7", last], main).strip()
+        ref = f"{DROPPED}/{short}"
+        moved = f"update {ref} {last}\ndelete {TRACKED} {last}\n"
+        git.run(["update-ref", "--stdin"], main, hooks=False, given=moved)
+        merge = shlex.join(["git", "-C", str(self.folder), "merge", ref])
         _say(
-            f"origin has no branch {BRANCH} any more: its last fetch, at {last[:7]}, "
-            "is dropped"
+            f"origin has no branch {BRANCH} any more: its last fetch is set aside at "
+            f"{ref}, bring its notes back with `{merge}`"
         )
 
     def _make(self, tip: str) -> None:
@@ -422,7 +425,7 @@ class Notes(store.Store):
         main = self._main()
         if tip:
             return self._fetched(tip)
-        if store.has(main, TRACKED) and store.holds(TRACKED, main) == OF_NOTES:
+        if not self._gone and store.holds(TRACKED, main) == OF_NOTES:
             return TRACKED
         return store.first_commit(main, OF_NOTES)
 
@@ -492,10 +495,13 @@ class Notes(store.Store):
 
     def _push(self) -> None:
         """Pushes the branch, once what another machine pushed meanwhile is taken. A
-        push that fails is only said: the notes are here."""
+        push that fails is only said: the notes are here. It moves the last fetch,
+        which is first set aside when origin has no notes any more."""
         why = ""
         for _ in range(PUSHES):
             try:
+                if self._gone:
+                    self._set_aside()
                 push = ["push", "--quiet", "origin", f"{HERE}:{HERE}"]
                 git.run(push, self.folder, hooks=False)
                 return

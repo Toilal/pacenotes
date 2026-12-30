@@ -38,14 +38,15 @@ def _write(root: Path, name: str, value: object) -> str:
     """Changes the key, and gives the branch whose file the new one started from, ''
     when it did not."""
     removing = value is fork_config.GONE
-    started, changed = "", False
+    started, changed, left = "", False, False
 
     def change(file: notes.ConfigFile) -> None:
-        nonlocal started, changed
+        nonlocal started, changed, left
         started, changed = "", False
         text, shown = file.text, SHOWN
         if text is None:
-            found = config.noted_file(root) or config.committed_file(root)
+            noted = config.noted_file(root, fetched=not file.gone)
+            found = noted or config.committed_file(root)
             if found:
                 text, shown = found.text, found.shown
                 started = found.branch
@@ -55,6 +56,7 @@ def _write(root: Path, name: str, value: object) -> str:
         else:
             after = fork_config.put(before, name, value, shown)
         changed = after != before
+        left = removing and not changed and file.gone and _fetched(root, name)
         known = config.settable(name) or name in config.GROUPS
         if removing and not changed and not known:
             raise config.ConfigError(f"fork unset: {name} is no key")
@@ -63,10 +65,28 @@ def _write(root: Path, name: str, value: object) -> str:
 
     told = f"{'unset' if removing else 'set'} {name}"
     notes.Notes.at(root).change_config(told, change)
-    if removing:
+    if left:
+        last = git.run(["rev-parse", "--short=7", store.TRACKED], root).strip()
+        drop = f"git branch --delete --remotes origin/{store.BRANCH}"
+        print(
+            f"{name}: not set in {SHOWN}, but in the last fetch of notes that origin "
+            f"has no more, at {last}, read until a change is written, which sets it "
+            f"aside; delete it with `{drop}`"
+        )
+    elif removing:
         print(f"{name}: unset in {SHOWN}" if changed else f"{name}: not set in {SHOWN}")
     elif changed:
         print(f"{name}: set in {SHOWN}")
     else:
         print(f"{name}: already so in {SHOWN}")
     return started if changed or not removing else ""
+
+
+def _fetched(root: Path, name: str) -> bool:
+    """Whether the key is given by origin's notes as last fetched, those here having no
+    configuration."""
+    if config.noted_file(root, fetched=False):
+        return False
+    last = config.noted_file(root)
+    given = config.given(last.text or "", last.shown) if last else {}
+    return any(key == name or key.startswith(f"{name}.") for key in given)

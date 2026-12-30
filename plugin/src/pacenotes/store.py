@@ -28,6 +28,9 @@ from pacenotes.host import HostError
 BRANCH = "pacenotes"
 HERE = f"refs/heads/{BRANCH}"
 TRACKED = f"refs/remotes/origin/{BRANCH}"
+DROPPED = "refs/pacenotes/dropped"
+"""Where the last fetch of a branch that origin has no more is set aside, each named by
+its short commit: nothing reads, fetches nor pushes them."""
 PLACE = Path(".pacenotes") / "store"
 IGNORED = f"/{PLACE.as_posix()}/"
 LOCK = f"{BRANCH}.lock"
