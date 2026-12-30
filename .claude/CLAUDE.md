@@ -241,8 +241,9 @@ module is imported only when it runs.
   neither host: it says "issue" and "pull request", and the CLI prints the host's words
   (`host.words`). No token handling, no HTTP of our own. A link
   pacenotes wrote is read back by its own rule: into the repository, at a full
-  commit; a closing line names an issue by `#N` or a link ending in `/issues/N`, as
-  every host of issues writes it.
+  commit; a closing line names an issue by `#N` or by a link ending in `/issues/N`, or in
+  `/-/work_items/N` as GitLab also writes it. That the two are one issue is the
+  adapter's to say (`Issue.addresses`).
 - **Tests never reach a host**: the autouse `no_real_gh` fixture refuses any program a
   test starts without `@pytest.mark.spawns`; the `fake_gh`, `fake_glab` and `fake_git`
   fixtures answer `gh`, `glab api` and `git` calls and record them. The tests of the

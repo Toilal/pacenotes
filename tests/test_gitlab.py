@@ -10,14 +10,109 @@ import pytest
 
 from pacenotes.commands import checks
 from pacenotes.commands.merge import _merge
+from pacenotes.commands.prerelease import _shipped
+from pacenotes.description import closes, with_closes
 from pacenotes.gitlab import GitLab, GitLabAddresses
 from pacenotes.glab import GlabError
 from pacenotes.host import Check, Settings
+from pacenotes.review_place import pull_request
 from pacenotes.schema import Label
 from tests.conftest import FakeGit, FakeGlab
-from tests.test_host import HEAD_SHA, SHA, GitLabWorld
+from tests.test_host import HEAD_SHA, SHA, SINCE, GitLabWorld
 
 URL = "https://gitlab.com/o/r"
+SHOWN_AS = pytest.mark.parametrize("shown_as", ["issues", "work_items"])
+
+
+@SHOWN_AS
+def test_an_issue_and_its_merge_request_are_linked_at_either_address(
+    fake_glab: FakeGlab, shown_as: str
+) -> None:
+    world = GitLabWorld(fake_glab, shown_as)
+    world.issue(5, closed_by=[9])
+    world.change_request(
+        9, head="trips", closes=[5], state="merged", merged_at=f"{SINCE}T10:00:00Z"
+    )
+    host = world.host()
+
+    found = host.issue(5)
+
+    assert found.url == f"{URL}/-/{shown_as}/5"
+    assert found.closed_by == (9,)
+    assert host.change_request(9).closes == (5,)
+    [merged] = host.merged_into("develop", SINCE)
+    assert merged.closes == (5,)
+    assert [shipped.number for shipped in _shipped(host, [merged])] == [5]
+    assert host.links(found.url).file(SHA, "a.py", 3) == f"{URL}/-/blob/{SHA}/a.py#L3"
+
+
+@SHOWN_AS
+@pytest.mark.parametrize("written", ["issues", "work_items"])
+def test_a_closing_line_names_the_issue_by_either_address(
+    fake_glab: FakeGlab, shown_as: str, written: str
+) -> None:
+    world = GitLabWorld(fake_glab, shown_as)
+    world.issue(5)
+    addresses = world.host().issue(5).addresses
+    line = f"Closes {URL}/-/{written}/5"
+
+    assert closes(line, 5, *addresses)
+    assert with_closes(line, 5, *addresses) == line
+
+
+@SHOWN_AS
+@pytest.mark.parametrize("written", ["issues", "work_items"])
+def test_a_release_ships_the_issues_its_merge_requests_name_by_either_address(
+    fake_glab: FakeGlab, shown_as: str, written: str
+) -> None:
+    world = GitLabWorld(fake_glab, shown_as)
+    world.issue(5)
+    body = f"Closes {URL}/-/{written}/5"
+    world.change_request(9, head="trips", body=body)
+    host = world.host()
+
+    shipped = _shipped(host, [host.change_request(9)])
+
+    assert [item.number for item in shipped] == [5]
+
+
+@SHOWN_AS
+@pytest.mark.parametrize("written", ["issues", "work_items"])
+def test_the_branchs_merge_request_is_the_issues_it_names_by_either_address(
+    fake_glab: FakeGlab, fake_git: FakeGit, shown_as: str, written: str
+) -> None:
+    world = GitLabWorld(fake_glab, shown_as)
+    world.issue(5)
+    world.change_request(9, head="trips", body=f"Closes {URL}/-/{written}/5")
+    fake_git.on("branch", "--show-current", returns="trips\n")
+    host = world.host()
+
+    found = pull_request(5, host.issue(5), host)
+
+    assert found
+    assert found.number == 9
+
+
+@SHOWN_AS
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://gitlab.com/x/y/-/issues/5",
+        "https://gitlab.com/x/y/-/work_items/5",
+        "https://gitlab.com/o/r/deeper/-/work_items/5",
+        "https://gitlab.com/groups/o/-/work_items/5",
+        "https://gitlab.com/groups/o/r/-/work_items/5",
+        f"{URL}/-/work_items/50",
+        f"{URL}/-/merge_requests/5",
+    ],
+)
+def test_a_closing_line_naming_another_projects_issue_or_an_epic_is_not_the_issues(
+    fake_glab: FakeGlab, shown_as: str, link: str
+) -> None:
+    world = GitLabWorld(fake_glab, shown_as)
+    world.issue(5)
+
+    assert not closes(f"Closes {link}", 5, *world.host().issue(5).addresses)
 
 
 def test_links_open_a_file_its_lines_and_a_commit_on_gitlab() -> None:

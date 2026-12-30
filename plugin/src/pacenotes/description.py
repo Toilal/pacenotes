@@ -17,7 +17,7 @@ WRITTEN = re.compile(
     r"<!-- pacenotes:written ([0-9a-f]{40}|[0-9a-f]{64}) -->[ \t]*(?:\r?\n|\Z)"
 )
 KEYWORD = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
-LINK = r"https?://[^\s,]+/issues/\d+"
+LINK = r"https?://[^\s,]+/(?:issues|-/work_items)/\d+"
 ISSUE = rf"(?:(?:[\w.-]+/[\w.-]+)?#\d*|{LINK})"
 CLOSING_LINE = re.compile(
     rf"^[ \t]*(?:[-*][ \t]+)?{KEYWORD}:?[ \t]+{ISSUE}"
@@ -102,14 +102,19 @@ def whole(text: str, where: str) -> str:
     return text
 
 
-def closes(body: str, number: int, address: str = "") -> bool:
-    """Whether a closing keyword names the issue: by `#N`, or by `address`, the issue's
-    own link as its host gives it, when it is a `LINK` to that number. A link into
+def closes(body: str, number: int, *addresses: str) -> bool:
+    """Whether a closing keyword names the issue: by `#N`, or by one of `addresses`,
+    the issue's own links on its host, when it is a `LINK` to that number. A link into
     another repository names another issue."""
     plain = _plain(body.replace("\r\n", "\n"))
+    own = "|".join(
+        re.escape(address)
+        for address in addresses
+        if re.fullmatch(LINK, address) and address.endswith(f"/{number}")
+    )
     named = rf"#{number}\b"
-    if re.fullmatch(LINK, address) and address.endswith(f"/{number}"):
-        named = rf"(?:{named}|{re.escape(address)}(?=[.,;)]*(?:\s|$)))"
+    if own:
+        named = rf"(?:{named}|(?:{own})(?=[.,;)]*(?:\s|$)))"
     return re.search(rf"\b{KEYWORD}:?\s+{named}", plain, re.I) is not None
 
 
@@ -121,13 +126,13 @@ def closing_numbers(body: str) -> list[int]:
     return sorted({int(re.findall(r"\d+", found)[-1]) for found in named})
 
 
-def with_closes(body: str, number: int, address: str = "") -> str:
+def with_closes(body: str, number: int, *addresses: str) -> str:
     """The description closing that issue: its `Closes #` completed, else one added."""
     blanks = list(UNNUMBERED.finditer(_plain(body)))
     if blanks:
         end = blanks[-1].end(1)
         return f"{body[:end]}{number}{body[end:].lstrip(' ')}"
-    if closes(body, number, address):
+    if closes(body, number, *addresses):
         return body
     body = body.strip("\n")
     return (f"{body}\n\n" if body else "") + f"Closes #{number}\n"

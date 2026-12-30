@@ -927,8 +927,9 @@ through. Any other push is refused, with the git command that lets it through.
 With the pull request open, pushes and updates its title or description when given, and
 adds a missing `Closes #NUMBER`: it reads the issue first, refuses one it cannot read
 and changes nothing then, and says that the pull request now also closes it. A closing
-line naming the issue by its own link, as the host gives it, closes it as `#NUMBER`
-does; a link to an issue of another repository, or of another number, does not.
+line naming the issue by its own link closes it as `#NUMBER` does, on GitLab in either
+form, `/-/issues/NUMBER` or `/-/work_items/NUMBER`; a link to an issue of another
+repository, or of another number, does not.
 
 - **`--fill ID=FILE`** writes a section and keeps the others, what was changed by hand
   included; one the description lacks is added where the template has it. The root cause
