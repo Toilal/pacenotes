@@ -77,8 +77,8 @@ nothing of how it was made: judge it from the code.
 - The spec: $specs (the body; not the comments).
 - The whole change: `git diff $base...$head`.
 - To review now: `git diff $start...$head`.
-- The rules: the repository's `CLAUDE.md` files, those of the folders the change
-  touches included.$decisions
+- The rules: the repository's `CLAUDE.md` and `AGENTS.md` files, those of the folders
+  the change touches included.$decisions
 
 1. The assistant's native review has just read what is to review now and gave the
    findings below, numbered `N1`, `N2`… Its reviewer knew nothing of the earlier passes,
@@ -512,7 +512,8 @@ $rule
 The fix: all that changed since `$head`, the commit pass $pass_ read, committed or
 not: `git diff $head` and `git status`, the new files it lists included; the fixes of
 other findings made since may be among them. The spec:
-$specs. The rules: the repository's `CLAUDE.md` files.
+$specs. The rules: the repository's `CLAUDE.md` and `AGENTS.md` files, those of the
+folders the change touches included.
 
 Check the rule against the cause of the finding, then each case against the code and
 its test, running the tests as they are whenever you can: the author saw each fail

@@ -1110,6 +1110,10 @@ def test_check_prints_the_task_of_whoever_checks_a_reopened_fix(
     said = " ".join(task.split())
     assert "never change, stash, reset or check out anything there" in said
     assert "fails without" not in said
+    assert (
+        "The rules: the repository's `CLAUDE.md` and `AGENTS.md` files, those of the "
+        "folders the change touches included."
+    ) in said
     assert "Your last message, in English (en):" in task
     show = f"{program()} show"
     assert (
