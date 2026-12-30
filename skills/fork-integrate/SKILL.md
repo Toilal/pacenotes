@@ -1,22 +1,26 @@
 ---
-name: integrate
+name: fork-integrate
 description: "Use all your open pull requests on a project at once: rebuild the fork's integration branch from upstream plus each of them, test it, replace it. 'integrate my PRs', 'rebuild my integration branch', 'use my open PRs together'."
+argument-hint: "[autonomy]"
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Rebuild a fork's integration branch
 
-The CLI is `uv run -q --script <plugin>/scripts/pacenotes --assistant codex` (written `pacenotes` below).
+The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
+<!-- assistant:codex -->
 `<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
+<!-- /assistant:codex -->
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.
-uv failing on its folders or its downloads, as in Codex's sandbox: show the user
-https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-codexs-sandbox,
+uv failing on its folders or its downloads, as in <!-- assistant:claude -->Claude Code's<!-- /assistant:claude --><!-- assistant:codex -->Codex's<!-- /assistant:codex --> sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#<!-- assistant:claude -->in-claude-codes-sandbox<!-- /assistant:claude --><!-- assistant:codex -->in-codexs-sandbox<!-- /assistant:codex -->,
 and stop.
-Talk to the user in their language; ask them with a numbered list of choices, the recommended
+Talk to the user in their language; ask them <!-- assistant:claude -->through `AskUserQuestion`<!-- /assistant:claude --><!-- assistant:codex -->with a numbered list of choices<!-- /assistant:codex -->, the recommended
 option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 
-Arguments: what it was given: the args of the skill that runs it, else the user's request: what the user asks for, if anything, then `autonomy` to take the
+Arguments: `$ARGUMENTS`: what the user asks for, if anything, then `autonomy` to take the
 recommended answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 

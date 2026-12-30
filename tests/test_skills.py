@@ -59,8 +59,8 @@ PRE_APPROVED = {
     "review": ["review:*", "show:*", "config:*"],
     "setup": [],
     "deliver": ["show:*", "config:*", "base"],
-    "follow": ["follow:*", "config:*"],
-    "integrate": ["config:*"],
+    "fork-follow": ["follow:*", "config:*"],
+    "fork-integrate": ["config:*"],
     "update": ["checks:*", "base", "config:*"],
     "verify": ["ac:*", "section:*", "seal:*", "config:*"],
 }
@@ -163,15 +163,15 @@ CONTRIBUTES = (
     "decision that blocks, under `autonomy` too."
 )
 SHARED = {
-    CONTRIBUTES: {"new", "refine", "implement", "follow"},
+    CONTRIBUTES: {"new", "refine", "implement", "fork-follow"},
     RESEALS: {"refine", "verify"},
     ASKS: set(PRE_APPROVED),
     UV_MISSING: set(PRE_APPROVED),
     UV_SANDBOXED: set(PRE_APPROVED),
     WRITES: {
         "new",
-        "integrate",
-        "follow",
+        "fork-integrate",
+        "fork-follow",
         "refine",
         "implement",
         "review",
@@ -183,8 +183,8 @@ SHARED = {
     WRITES_ISSUE: {"new", "refine", "review", "verify", "preview"},
     AUTONOMY: {
         "new",
-        "integrate",
-        "follow",
+        "fork-integrate",
+        "fork-follow",
         "refine",
         "prototype",
         "deliver",
@@ -196,8 +196,8 @@ SHARED = {
     },
     CONFIGURED_AUTONOMY: {
         "new",
-        "integrate",
-        "follow",
+        "fork-integrate",
+        "fork-follow",
         "refine",
         "prototype",
         "deliver",
@@ -479,15 +479,24 @@ def test_the_cli_reference_says_what_each_skill_runs_and_hands_off_to() -> None:
         skill: tuple(set(re.findall(r"`([a-z-]+)`", cell)) for cell in cells)
         for skill, *cells in rows
     }
-    names = {p.parent.name for p in SKILLS}
 
     assert listed == {
         p.parent.name: (
             {line.split()[1] for line in _shown(p)},
-            set(re.findall(r"`pacenotes:([a-z]+)`", _body(p))) & names,
+            set(re.findall(r"`pacenotes:([a-z-]+)`", _body(p))),
         )
         for p in SKILLS
     }
+
+
+@pytest.mark.parametrize(
+    "path",
+    [ROOT / "README.md", PLUGIN / "README.md", *sorted((ROOT / "docs").glob("*.md"))],
+    ids=lambda p: str(p.relative_to(ROOT)),
+)
+def test_a_document_names_only_skills_that_exist(path: Path) -> None:
+    named = set(re.findall(r"/pacenotes:([a-z-]+)", path.read_text()))
+    assert named <= set(PRE_APPROVED)
 
 
 def test_the_pull_request_is_titled_in_the_repositorys_language() -> None:
@@ -1307,8 +1316,10 @@ def test_from_a_fork_a_run_ends_with_the_pull_request_ready(version: str) -> Non
         "`pacenotes pr <N> --ready`, which checks the same gates and marks the PR "
         "ready: the merge is upstream's, and 5 comes next." in deliver
     )
-    assert "5. `pacenotes:integrate`" in deliver
-    assert "Its `pacenotes:integrate` is left out of those run at once" in autopilot
+    assert "5. `pacenotes:fork-integrate`" in deliver
+    assert (
+        "Its `pacenotes:fork-integrate` is left out of those run at once" in autopilot
+    )
     assert "nothing is merged, one at a time or several at once" in autopilot
 
 
@@ -1316,7 +1327,7 @@ FOLLOW = pytest.mark.parametrize("version", ["skills", "codex-skills"])
 
 
 def _follow(version: str) -> str:
-    return " ".join(_body(PLUGIN / version / "follow" / "SKILL.md").split())
+    return " ".join(_body(PLUGIN / version / "fork-follow" / "SKILL.md").split())
 
 
 @FOLLOW
@@ -1351,7 +1362,7 @@ def test_a_pass_starts_where_the_last_one_did(version: str) -> None:
     body = _follow(version)
 
     assert "`pacenotes follow --json --since TIME` with its `next_since`" in body
-    assert "run the `pacenotes:integrate` skill with `autonomy`" in body
+    assert "run the `pacenotes:fork-integrate` skill with `autonomy`" in body
 
 
 @in_both
