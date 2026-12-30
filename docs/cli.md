@@ -964,8 +964,8 @@ A branch rebased or amended is pushed over origin's, read first, never over a co
 does not know: the push is refused when origin's has commits the branch here never held, and
 names them, with how to take them in. The branch's reflog tells what it held: with none, any
 push that would drop commits of origin is refused, and what it says to run starts one. It is
-refused too when origin's lost commits since this clone last read it, or is gone, with the
-git command that lets it through.
+refused too when origin's lost commits since this clone last read it, by a fetch or a push,
+and names them, or when it is gone, with the git command that lets it through.
 The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
 neither its other names nor its `+`, which forces every push, are followed.
 A pull request from another repository than `origin` with the same branch name is ignored. If only a fork

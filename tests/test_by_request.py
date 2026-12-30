@@ -664,10 +664,10 @@ def _expired(root: Path) -> None:
     git.run(["reflog", "expire", *now, f"refs/heads/{HEAD}"], root)
 
 
-def _advised(err: str) -> list[str]:
-    told = re.search(r"`git ([^`]+)`", err)
+def _advised(err: str) -> list[list[str]]:
+    told = re.findall(r"`git ([^`]+)`", err)
     assert told, err
-    return shlex.split(told[1])
+    return [shlex.split(way) for way in told]
 
 
 @pytest.mark.spawns
@@ -691,7 +691,8 @@ def test_without_a_reflog_the_refusal_gives_a_way_out(
     err = capsys.readouterr().err
     assert f"git keeps no reflog of {HEAD}" in err
     assert _on_fork(fork) == before
-    git.run(_advised(err), fork)
+    for way in _advised(err):
+        git.run(way, fork)
     assert main(["branch", "9", "--pr"]) == 0
     here = _rebased(fork)
     assert (fork / "theirs.txt").exists() is theirs

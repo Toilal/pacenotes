@@ -256,6 +256,8 @@ def _git(fake_git: FakeGit, branch: str) -> None:
     fake_git.on("branch", "--show-current", returns=f"{branch}\n")
     fake_git.on("merge-base", returns="b" * 40)
     fake_git.on("rev-parse", returns=f"{SHA}\n")
+    never_read = f"refs/remotes/origin/{branch}^{{commit}}"
+    fake_git.on("cat-file", "-e", never_read, fails="")
     fake_git.on("worktree", "list", returns=f"worktree {Path.cwd()}\0\0")
 
 
