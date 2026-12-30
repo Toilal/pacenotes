@@ -149,12 +149,7 @@ def _heads(
     """The last commit of each of the user's change requests, of those that have one."""
     source = {p.number: f"refs/heads/{p.head}" for p in mine if not p.from_fork}
     other = {p.number: host.head_ref(p.number) for p in mine if p.from_fork}
-    named = {*source.values()}
-    ours = (
-        integration.read_pushed(named, root)
-        if remote
-        else integration.read(named, "", root)
-    )
+    ours = integration.read({*source.values()}, remote and contribution.ORIGIN, root)
     theirs = integration.read({*other.values()}, remote, root)
     heads = {n: ours[ref] for n, ref in source.items() if ref in ours}
     return heads | {n: theirs[ref] for n, ref in other.items() if ref in theirs}

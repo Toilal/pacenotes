@@ -864,6 +864,48 @@ def test_a_commit_only_the_push_address_has_is_taken_in_as_the_refusal_says(
     assert _on_fork(mirrored) == here
 
 
+def _synced(root: Path) -> None:
+    """The mirror brought up to date with the repository it copies."""
+    pushed, mirror = root.parent / "me/r", root.parent / "mirror/me/r"
+    every = "+refs/heads/*:refs/heads/*"
+    git.run(["fetch", "--quiet", "--prune", str(pushed), every], mirror)
+
+
+@pytest.mark.spawns
+def test_a_lagging_mirror_ties_no_independent_pull_requests(
+    mirrored: Path,
+    pull: Shown,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pull(isCrossRepository=False)
+    # Commits of one second count as copies of each other.
+    monkeypatch.setenv("GIT_AUTHOR_DATE", "2026-01-02T00:00:00Z")
+    git.run(["switch", "--quiet", "-c", "other-work", "main"], mirrored)
+    _commit(mirrored, "other.txt")
+    git.run(["push", "--quiet", "origin", "other-work"], mirrored)
+    _synced(mirrored)
+    git.run(["remote", "remove", "upstream"], mirrored)
+    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(FORK))
+    fake_gh.on("api", f"repos/{FORK}", returns={"default_branch": "main"})
+    both = [
+        _pull(n, FORK, headRefName=head, isCrossRepository=False)
+        for n, head in ((9, HEAD), (10, "other-work"))
+    ]
+    fake_gh.on("pr", "list", returns=both)
+    monkeypatch.setenv("GIT_AUTHOR_DATE", "2026-01-03T00:00:00Z")
+    git.run(["switch", "--quiet", "main"], mirrored)
+    _commit(mirrored, "ahead.txt")
+    git.run(["push", "--quiet", "origin", "main"], mirrored)
+    for name in ("other-work", HEAD):
+        git.run(["switch", "--quiet", name], mirrored)
+        git.run(["rebase", "--quiet", "main"], mirrored)
+        git.run(["push", "--quiet", "--force", "origin", name], mirrored)
+
+    assert main(["branch", "9", "--pr"]) == 0, capsys.readouterr().err
+
+
 @pytest.mark.spawns
 @pytest.mark.real_host
 @pytest.mark.parametrize("command", ["branch", "pr"])
