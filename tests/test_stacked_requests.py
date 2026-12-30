@@ -129,6 +129,19 @@ def test_one_that_targets_a_branch_it_holds_nothing_of_can_follow_it(
     ) in _told(fork, 2)
 
 
+def test_one_built_on_a_branch_of_another_repository_does_not_follow(
+    fork: Fork,
+) -> None:
+    _open(fork, 1)
+    _open(fork, 2, on="b1")
+    fork.pulls[1]["headRepository"] = {"nameWithOwner": "other/r"}
+
+    assert (
+        "PR #2 is built on PR #1, PR #1 from another repository: it cannot follow "
+        "them\n"
+    ) in _told(fork, 2)
+
+
 def test_one_built_on_two_apart_follows_neither(fork: Fork) -> None:
     _open(fork, 1)
     _open(fork, 2)

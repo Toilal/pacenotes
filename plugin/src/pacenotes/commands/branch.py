@@ -161,7 +161,10 @@ def _under(pull: ChangeRequest, host: Host, root: Path) -> list[str]:
     told = f"{named} is built on {', '.join(map(host.words.of, first))}"
     apart = "to update first: its own commits are those after"
     start = integration.own_start(one, on, up, root)
-    if {*first} - {top, *under[top]}:
+    away = [host.words.of(n) for n in first if mine[n].from_fork]
+    if away:
+        told += f", {', '.join(away)} from another repository: it cannot follow them"
+    elif {*first} - {top, *under[top]}:
         told += ", which are not built on one another: it cannot follow them"
     elif not start:
         told += ", its own commits mixed with theirs: it cannot follow them"
