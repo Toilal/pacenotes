@@ -114,6 +114,21 @@ def test_the_branch_it_targets_is_the_one_it_is_built_on(fork: Fork) -> None:
     assert "nothing tells" not in told
 
 
+def test_one_that_targets_a_branch_it_holds_nothing_of_can_follow_it(
+    fork: Fork,
+) -> None:
+    left = git.head(fork.seed)
+    _open(fork, 1)
+    git.run(["push", "--quiet", str(fork.up), "b1"], fork.seed)
+    fork.upstream("later.txt")
+    _open(fork, 2, on=left, base="b1")
+
+    assert (
+        "PR #2 is built on PR #1, to update first: its own commits are those after "
+        f"{left}, to move onto origin/b1\n"
+    ) in _told(fork, 2)
+
+
 def test_one_built_on_two_apart_follows_neither(fork: Fork) -> None:
     _open(fork, 1)
     _open(fork, 2)

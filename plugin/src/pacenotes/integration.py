@@ -311,15 +311,17 @@ def ordered(items: Sequence[Item], under: dict[int, list[int]]) -> list[Item]:
 
 
 def own_start(one: Branch, below: Sequence[Branch], up: str, cwd: Path) -> str:
-    """The commit after which come the change request's own commits and no other, ''
-    when they are mixed with those of the ones `below`, which it is stacked on."""
+    """The commit after which come the change request's own commits and no other, where
+    it left `up` when it has no other, '' when they are mixed with those of the ones
+    `below`, which it is stacked on."""
     commit = one.item.commit
     listed = ["rev-list", "--topo-order", commit, "--not", up]
     brought = git.run(listed, cwd).split()
     origins = git.written(brought, cwd)
     alone = one.has.difference(*(branch.has for branch in below))
     own = {sha for sha in brought if origins[sha][:2] in alone}
-    last = next((sha for sha in brought if sha not in own), "")
+    left = git.run(["merge-base", up, commit], cwd, missing_ok=True).strip()
+    last = next((sha for sha in brought if sha not in own), left)
     return last if last and lacking(commit, [last, up], cwd) == own else ""
 
 
