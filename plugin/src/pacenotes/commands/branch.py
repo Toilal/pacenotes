@@ -115,12 +115,12 @@ def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     return [told, *(f"  {line}" for line in found)]
 
 
-def _under(pull: ChangeRequest, host: Host, root: Path) -> list[str]:
+def _under(pull: ChangeRequest, host: Host, root: Path) -> tuple[list[str], str]:
     """What is said of the user's other open change requests whose commits this one
-    holds, those to update before it."""
+    holds, those to update before it, and the ref to move it onto, '' for none."""
     mine = {p.number: p for p in host.my_change_requests()}
     if len(mine) < 2:
-        return []
+        return [], ""
     default = host.settings().default_branch
     up, remote = git.upstream(default, root), ""
     source = {n: f"refs/heads/{p.head}" for n, p in mine.items() if not p.from_fork}
@@ -134,7 +134,7 @@ def _under(pull: ChangeRequest, host: Host, root: Path) -> list[str]:
     heads |= {n: theirs[ref] for n, ref in other.items() if ref in theirs}
     heads = {n: sha for n, sha in heads.items() if not git.holds(up, sha, root)}
     if pull.number not in heads:
-        return []
+        return [], ""
     pulls = {
         n: replace(mine[n], base="" if mine[n].base == default else mine[n].base)
         for n in heads
@@ -155,9 +155,9 @@ def _under(pull: ChangeRequest, host: Host, root: Path) -> list[str]:
     ]
     on = [found[n] for n in under[pull.number]]
     if not on:
-        return said
+        return said, ""
     first = [i.number for i in integration.ordered([b.item for b in on], under)]
-    top = first[-1]
+    top, onto = first[-1], ""
     told = f"{named} is built on {', '.join(map(host.words.of, first))}"
     apart = "to update first: its own commits are those after"
     start = integration.own_start(one, on, up, root)
@@ -171,7 +171,7 @@ def _under(pull: ChangeRequest, host: Host, root: Path) -> list[str]:
     else:
         onto = f"origin/{found[top].item.name}" if remote else found[top].item.name
         told += f", {apart} {start}, to move onto {onto}"
-    return [told, *said]
+    return [told, *said], onto
 
 
 def _of_request(args: argparse.Namespace, host: Host) -> int:
@@ -205,7 +205,8 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
         else:
             base = git.fetched_commit(base, root)
         said += _lacked(head, origin, base, root)
-    said += _under(pull, host, root)
+    under, onto = _under(pull, host, root)
+    said += under
     if issue is not None:
         said.append(f"{named} closes #{issue}: its work goes on by that issue")
         return _told(head, said)
@@ -215,7 +216,7 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
     native = TURNED_OFF
     if config.get(REVIEW_MODE) != NONE:
         level = str(config.get("review.native.next.M"))
-        native = native_review(config, args.assistant, level, f"{base}...HEAD")
+        native = native_review(config, args.assistant, level, f"{onto or base}...HEAD")
     said.append(f"native review: {native}")
     return _told(head, said)
 

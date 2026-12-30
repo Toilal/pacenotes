@@ -66,6 +66,7 @@ def test_a_pull_request_built_on_another_names_it(fork: Fork) -> None:
         "PR #2 is built on PR #1, to update first: its own commits are those after "
         f"{lower}, to move onto origin/b1\n"
     ) in _told(fork, 2)
+    assert fork.told.endswith('args "medium origin/b1...HEAD"\n')
     assert "is built on" not in _told(fork, 1)
     assert "is built on" not in _told(fork, 3)
 
