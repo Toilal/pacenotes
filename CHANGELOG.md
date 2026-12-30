@@ -2,6 +2,62 @@
 
 <!-- version list -->
 
+## v0.3.1 (2026-12-30)
+
+### Bug Fixes
+
+- A bare clone's issue worktree is never taken for the main checkout by the skills
+  ([`84d2858`](https://github.com/Toilal/pacenotes/commit/84d28583f626844c289e656067dd7b5e6ae7a5f0))
+
+- A fork's deleted notes are set aside only once a change is written, never dropped
+  ([`c5b5615`](https://github.com/Toilal/pacenotes/commit/c5b56156fea45d27ebc2e59bfbdfc0ecc3683ab8))
+
+- A last fetch gone while origin is asked again no longer keeps the notes from being pushed
+  ([`44ee523`](https://github.com/Toilal/pacenotes/commit/44ee523269f8c7e9536cd2e55648c47c059d0784))
+
+- A note committed is said kept when a branch on origin leaves no room for its push
+  ([`1fa0d2e`](https://github.com/Toilal/pacenotes/commit/1fa0d2e87f3ff39552ec585e0c040be3ce41011a))
+
+- An issue GitLab shows as a work item keeps its merge request
+  ([`0c2e91f`](https://github.com/Toilal/pacenotes/commit/0c2e91f817dcf76506568460fbb97b729c360907))
+
+- Codex's merge gives the commands that remove a worktree it leaves
+  ([`f8e577e`](https://github.com/Toilal/pacenotes/commit/f8e577edb5efebbb4165f61091edeba029127bc5))
+
+- Fork unset gives a command that sets deleted notes aside, not one that loses them
+  ([`a81e0f8`](https://github.com/Toilal/pacenotes/commit/a81e0f89d282a18ba94330fbd620026699b8087a))
+
+- Fork unset no longer fails when another command sets the last fetch aside meanwhile
+  ([`4763587`](https://github.com/Toilal/pacenotes/commit/476358741e52bf8851735facc397b51d253d41fd))
+
+- Keep the notes, a fork's configuration and the issues in files whatever git ignores
+  ([`a8fcc70`](https://github.com/Toilal/pacenotes/commit/a8fcc7026598c04b60afe58dc9d9452fd1883a20))
+
+- Name AGENTS.md beside CLAUDE.md as the rules in the review briefs
+  ([`5cee2ba`](https://github.com/Toilal/pacenotes/commit/5cee2ba981a4834b61da3e92444cbb26d7b41c82))
+
+- No notes are said to come back from a branch set aside that held none
+  ([`d5ca943`](https://github.com/Toilal/pacenotes/commit/d5ca943fe743104e0b064d7396d18048df911a91))
+
+- Notes deleted on a fork no longer come back from their last fetch
+  ([`efa5697`](https://github.com/Toilal/pacenotes/commit/efa569798b1cd91ed127f1ec71e3cde68ec136b0))
+
+- The configuration of deleted notes is no longer in force after a change
+  ([`b199335`](https://github.com/Toilal/pacenotes/commit/b199335340f415727b49296bcffeb4efbd41a7c2))
+
+- The last fetch of deleted notes is dropped once a command
+  ([`a26d43f`](https://github.com/Toilal/pacenotes/commit/a26d43f941acf607abb1e80cb79b41dc45509a3d))
+
+- The last fetch of deleted notes is set aside on Windows too
+  ([`639ae2f`](https://github.com/Toilal/pacenotes/commit/639ae2faced5c5e442e48ed6ba0766adc2703d7c))
+
+- The preview and merge skills take the main checkout from pacenotes main-checkout
+  ([`6865ea4`](https://github.com/Toilal/pacenotes/commit/6865ea489b6a72960e8523c22d39016ce4235824))
+
+- The skills say what main-checkout answers when it refuses
+  ([`38e2c03`](https://github.com/Toilal/pacenotes/commit/38e2c03a90f8591103d8988674dccf16f6d7d92b))
+
+
 ## v0.3.0 (2026-12-30)
 
 ### Bug Fixes
