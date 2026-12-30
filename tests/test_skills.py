@@ -1493,6 +1493,38 @@ def test_a_push_refused_drops_what_the_run_made_alone(version: str) -> None:
 
 
 @FOLLOW
+def test_an_update_takes_in_what_origin_s_branch_has_before_the_rebase(
+    version: str,
+) -> None:
+    body = _update(version)
+
+    first = body.index("**When the work goes by the issue**, `--pr` given or not")
+    taken = body.index("`git merge --ff-only origin/NAME`", first)
+    assert taken < body.index("1. **Bring in the default branch**")
+    assert (
+        "Refused, as the two have diverged: `pacenotes pr <N>`, which pushes over what "
+        "this branch held, and else says how to take in what it never did."
+    ) in body
+
+
+@FOLLOW
+def test_an_update_goes_on_in_the_checkout_already_on_the_branch(version: str) -> None:
+    body = _update(version)
+
+    assert (
+        "in the checkout the run started in when it is on it already, with no worktree "
+        "made, and only when `git status --porcelain` prints nothing: with changes "
+        "pending, stop and say so. Else in its worktree"
+    ) in body
+    assert "or checked out anywhere else: stop" in body
+    assert ("The checkout the run started in is left on the branch it was on.") in body
+    assert (
+        "Held by a worktree that is gone: stop, and give the user the command that "
+        "frees it."
+    ) in body
+
+
+@FOLLOW
 def test_a_pull_request_tied_to_another_is_left_as_it_is(version: str) -> None:
     body = _update(version)
     integrate = " ".join(
