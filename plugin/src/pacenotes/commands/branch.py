@@ -80,15 +80,8 @@ def _unsettled(number: int) -> list[str]:
 
 
 def _closed(pull: ChangeRequest, host: Host) -> int | None:
-    """The first open issue the change request closes, None when none can be worked
-    on."""
-    for number in pull.closes:
-        try:
-            if host.issue(number).state == OPEN:
-                return number
-        except HostError:
-            continue
-    return None
+    """The first open issue the change request closes, None when it closes none."""
+    return next((n for n in pull.closes if host.issue(n).state == OPEN), None)
 
 
 def _of_request(args: argparse.Namespace, host: Host) -> int:
