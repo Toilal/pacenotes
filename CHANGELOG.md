@@ -2,6 +2,49 @@
 
 <!-- version list -->
 
+## v0.3.0 (2026-12-30)
+
+### Bug Fixes
+
+- Ask for the status block in a fork configured with its notes
+  ([`8d3a7f3`](https://github.com/Toilal/pacenotes/commit/8d3a7f3ead09c28a5f5aef58d3d38a80e12a0de1))
+
+- Decision 248 is listed for the skill fork-follow it governs
+  ([`97cd78f`](https://github.com/Toilal/pacenotes/commit/97cd78fc2e667ceb88dd1dc46b05e2591edc5635))
+
+- Judge the contribution group as its keys when a file may hide it
+  ([`d4e27bb`](https://github.com/Toilal/pacenotes/commit/d4e27bbd1a8caa452f9bbfa2f5303b1ab406c114))
+
+- Name no file that hides a key when the notes have no configuration
+  ([`a953f3d`](https://github.com/Toilal/pacenotes/commit/a953f3d1c3782aebeb187579483c442b0d8ea676))
+
+- Refuse host: files in a fork's configuration
+  ([`fd70f37`](https://github.com/Toilal/pacenotes/commit/fd70f3744ebd92a79a6571f97588f1e0d840aba2))
+
+- Refuse to read the issues from a folder on another branch
+  ([`978aea4`](https://github.com/Toilal/pacenotes/commit/978aea470875c81442aeb254c7f62935b990e45b))
+
+- Refuse to unset a key that does not exist
+  ([`6d3bfa4`](https://github.com/Toilal/pacenotes/commit/6d3bfa46db477b5def0e883e19657d0559050ddc))
+
+- Say a push of the notes refused by a branch of the user's own
+  ([`4be71ba`](https://github.com/Toilal/pacenotes/commit/4be71ba5dff86afc88d96d98c1135f5be6eb8796))
+
+- Say when the configuration a fork started from still counts
+  ([`7541a1a`](https://github.com/Toilal/pacenotes/commit/7541a1ae6667a4ef95a00cb8493816e786340386))
+
+### Features
+
+- Keep a fork's configuration with its notes, on the branch pacenotes
+  ([`91f3c62`](https://github.com/Toilal/pacenotes/commit/91f3c62a099030b3c1ee1bc71a1f36d00c56d6c3))
+
+- Keep the issues in files and a fork's notes on one branch, pacenotes
+  ([`5afeed4`](https://github.com/Toilal/pacenotes/commit/5afeed4f5283a1d79174d9c4334c46785161c6da))
+
+- Name the skills that only work on a fork fork-integrate and fork-follow
+  ([`8177af0`](https://github.com/Toilal/pacenotes/commit/8177af022e9b29fd7006539f983ddc391bad004a))
+
+
 ## v0.2.0 (2026-12-29)
 
 ### Bug Fixes
