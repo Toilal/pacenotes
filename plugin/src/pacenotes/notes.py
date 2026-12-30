@@ -393,8 +393,8 @@ class Notes(store.Store):
             raise git.GitError("their last fetch is not set aside")
         short = git.run(["rev-parse", "--short=7", last], main).strip()
         ref = f"{DROPPED}/{short}"
-        moved = f"update {ref} {last}\ndelete {TRACKED} {last}\n"
-        git.run(["update-ref", "--stdin"], main, hooks=False, given=moved)
+        git.run(["update-ref", ref, last], main, hooks=False)
+        git.run(["update-ref", "-d", TRACKED, last], main, hooks=False)
         merge = shlex.join(["git", "-C", str(self.folder), "merge", ref])
         _say(
             f"origin has no branch {BRANCH} any more: its last fetch is set aside at "
