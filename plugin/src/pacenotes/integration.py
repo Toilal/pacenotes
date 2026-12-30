@@ -1025,7 +1025,9 @@ def known_at(name: str, at: str, cwd: Path) -> str:
 def may_go_over(name: str, cwd: Path) -> str:
     """The commit that branch of origin is at, '' for no such branch: the one a push of
     the branch here is leased to. Refused when the push would drop commits the branch
-    here never held, by its reflog, or could put back some that were removed there."""
+    here never held, by its reflog, or could put back some that were removed there. Let
+    through, this clone keeps that commit as read: `_removed` tells by it what the push
+    replaced."""
     ref, kept = f"refs/heads/{name}", git.tracking(name, cwd)
     at, removed = on_origin(name, cwd)
     if not at and not git.known(kept, cwd):
@@ -1038,6 +1040,7 @@ def may_go_over(name: str, cwd: Path) -> str:
     here, held = git.tip(ref, cwd), was_at(ref, cwd)
     dropped = beyond(at, [here, *held], cwd, merges=True)
     if not dropped and not removed:
+        git.run(["update-ref", kept, at], cwd)
         return at
     read_there = known_at(name, at, cwd)
     said = []
