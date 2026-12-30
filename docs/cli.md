@@ -521,8 +521,12 @@ names the note.
   by the repository's `info/exclude`, never by a file it tracks. It is made with the
   first note, or taken from `origin` when another clone made it. When `origin` cannot be
   asked, it starts from the notes as last fetched. When it answers that it has none, as
-  once they were deleted, the first change drops that last fetch, the configuration in it
-  included, says at which commit it was, and starts from nothing.
+  once they were deleted, the first change written takes nothing from that last fetch, the
+  configuration in it included, and moves it to `refs/pacenotes/dropped/<short commit>`, a
+  ref of this clone alone that nothing reads, fetches nor pushes. It says so, with the
+  `git merge` that brings those notes back, which the next change pushes. A command that
+  is refused or changes nothing leaves the last fetch where it is, its configuration in
+  force.
 - The notes are committed whatever your ignore rules say.
 - One file per issue (`issues/N.md`) and per pull request (`pulls/N.md`), one commit per
   change, pushed to `origin` at once. A push that fails is said, the note is kept, and
@@ -1325,6 +1329,9 @@ request nor the integration branch does, and every clone of the fork reads it.
   says so and leaves it to you.
 - Each change is one commit, pushed to `origin` as the notes are: a push that fails is
   said, and the change is kept.
+- Once [the notes are deleted on `origin`](#the-forks-notes), the keys of their last fetch
+  stay in force until a change is written. `unset`, for one of them, says that it comes
+  from there, and gives the command that deletes that last fetch.
 - The first time, when the configuration is on another of the fork's branches (its own
   one, the integration branch, its default one), the file starts from it, and the command
   names that branch: the file there is of no use any more, and is left for you to remove.
