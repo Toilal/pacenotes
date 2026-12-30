@@ -370,6 +370,8 @@ project's code.
 - `integrate` rebuilds the integration branch, below; `pr` says when a push left it
   behind.
 - `follow` lists what waits on you upstream, and `reply` answers there, below.
+- `branch`, `pr` and `checks` take the number of a pull request of yours that closes no
+  issue with [`--pr`](#shipping), so that the `update` skill repairs one that conflicts.
 
 ### The integration branch
 
@@ -655,6 +657,7 @@ issue has a pull request, your own in contribution mode. `--json` gives it as
 
 ```
 pacenotes branch NUMBER… [--desc WORDS] [--kind {feature,bug,tech}] [--new]
+pacenotes branch NUMBER --pr
 ```
 
 The name of the branch and the worktree of an issue, and nothing changed. An issue with
@@ -674,6 +677,13 @@ named for the issue here or on origin as last fetched, in any kind and as a work
 too, are refused: whether their work goes on is the user's to tell; `--new` names a
 new one when it is over, unless a branch has that name already. An issue with no
 kind label is refused, with the command that gives it one, unless `--kind` tells it.
+
+With `--pr`, NUMBER is a pull request of yours, and the name is that of its branch, which
+is fetched from `origin`. stderr says where it is checked out, the commit it is at, its
+base, and the open issue it closes, by which its work goes on; with none, the native review
+to run on what the conflicts change, at the level of `review.native.next` for a size `M`.
+One [`pr --pr`](#shipping) would refuse for what it is, someone else's or closed, is
+refused. No other option goes with it.
 
 ```
 pacenotes base
@@ -926,6 +936,7 @@ They run in the checkout of the work's branch (its worktree, or the main checkou
 ```
 pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
 pacenotes pr NUMBER --ready
+pacenotes pr NUMBER --pr
 ```
 
 Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
@@ -958,6 +969,13 @@ repository, or of another number, does not.
 - **`--ready`** marks the branch's pull request ready and merges nothing. It refuses,
   naming what is missing, while the review or the acceptance criteria would hold a
   [merge](#shipping). It pushes nothing and goes with no other option.
+- **`--pr`** takes the number of a pull request instead of an issue's, for one that may
+  close none, and only pushes: its title and description stay as they are, and no other
+  option goes with it. It runs on the branch of that pull request, and forces the push
+  only over a commit this branch held, read from origin by `branch NUMBER --pr`: when the
+  branch moved since, even fetched here meanwhile, the push is refused. So is that of a
+  pull request that is someone else's, closed, from another repository than `origin`, or
+  from a branch named as the default one.
 
 A text with a code block or a comment never closed is refused before the push: the host
 would take what follows it for code or a comment.
@@ -1140,10 +1158,11 @@ Other details of the actions:
 `--json` adds `next` and `blocking`, the reason a merge waits.
 
 ```
-pacenotes checks NUMBER [--watch]
+pacenotes checks NUMBER [--pr] [--watch]
 ```
 
-Prints each check of the last commit of the issue's pull request (on GitLab, the jobs of
+Prints each check of the last commit of the issue's pull request, or with `--pr` of pull
+request NUMBER (on GitLab, the jobs of
 its merge request's pipeline for that commit, a trigger job standing as its downstream
 pipeline once it has one, as GitLab reports that pipeline's status), its state,
 `passed`, `failed`, `pending`, `skipped` or `blocked` (it waits on someone to start it,
@@ -1398,11 +1417,11 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
 | `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `fork-integrate` |
 | `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `fork-integrate` |
-| `fork-integrate` | `integrate`, `config`, `fork` | |
+| `fork-integrate` | `integrate`, `follow`, `config`, `fork` | `update` |
 | `fork-follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `fork-integrate` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
 | `preview` | `show`, `ac`, `main-checkout` | `review` |
-| `update` | `base`, `pr`, `checks`, `config` | `review` |
+| `update` | `base`, `branch`, `pr`, `checks`, `config` | `review` |
 | `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |

@@ -30,8 +30,11 @@ def _shown(checks: list[Check]) -> str:
 
 def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "checks")
-    item = host.issue(args.number)
-    pull = review_place.pull_request(args.number, item, host)
+    pull = (
+        host.change_request(args.number)
+        if args.change_request
+        else review_place.pull_request(args.number, host.issue(args.number), host)
+    )
     if pull is None:
         raise HostError(f"#{args.number} has no {host.words.change_request}")
     if CHECKS in host.lacks:

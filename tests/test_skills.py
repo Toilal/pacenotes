@@ -60,8 +60,8 @@ PRE_APPROVED = {
     "setup": [],
     "deliver": ["show:*", "config:*", "base"],
     "fork-follow": ["follow:*", "config:*"],
-    "fork-integrate": ["config:*"],
-    "update": ["checks:*", "base", "config:*"],
+    "fork-integrate": ["config:*", "follow:*"],
+    "update": ["checks:*", "base", "branch:*", "config:*"],
     "verify": ["ac:*", "section:*", "seal:*", "config:*"],
 }
 
@@ -1413,6 +1413,45 @@ def test_a_pass_starts_where_the_last_one_did(version: str) -> None:
 
     assert "`pacenotes follow --json --since TIME` with its `next_since`" in body
     assert "run the `pacenotes:fork-integrate` skill with `autonomy`" in body
+
+
+@FOLLOW
+def test_a_conflicting_pull_request_is_offered_for_an_update_before_a_new_build(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "fork-integrate" / "SKILL.md").split())
+    offer, build = body.index("1. **Update**"), body.index("2. **Build**")
+    step = body[offer:build]
+
+    assert "a build is there and goes on first, straight to step 2" in step
+    assert "`requests` whose `kind` is `conflict`" in step
+    assert "None: step 2." in step
+    assert "ask which to update" in step
+    assert "the `pacenotes:update` skill with args `--pr N`" in step
+    assert (
+        "Under `autonomy`, or with nobody to answer, ask nothing and push to none: go "
+        "on, and name in the report those that conflict." in step
+    )
+    assert "those that still conflict with upstream" in body[build:]
+
+
+@FOLLOW
+def test_a_pull_request_that_closes_no_issue_is_updated_by_its_number(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "update" / "SKILL.md").split())
+
+    assert "It closes an open issue: go on by that issue" in body
+    for command in ("branch N --pr", "pr N --pr", "checks N --pr --watch"):
+        assert f"`pacenotes {command}`" in body
+    assert "Nothing is written on the pull request but its commits" in body
+    assert "with args `--pr N`" in _follow(version)
+
+
+def test_no_skill_pre_approves_a_push() -> None:
+    for path in SKILLS:
+        approved = {re.split(r"[ :]", rule)[0] for rule in _pre_approved(path)}
+        assert not approved & {"pr", "integrate", "merge"}, path
 
 
 @in_both

@@ -1,8 +1,8 @@
 ---
 name: update
-description: "Bring an issue's branch up to date with the default branch: rebase or merge as the history does, resolve the conflicts, review what they changed, push, checks green. 'update #12', 'rebase the branch', 'bring #12 up to date'."
-argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes checks:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes base)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
+description: "Bring the branch of an issue or a pull request up to date: rebase or merge as the history does, resolve the conflicts, review what they changed, push, checks green. 'update #12', 'rebase the branch', 'update PR #12'."
+argument-hint: "<issue number | --pr number> [autonomy]"
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes checks:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes base)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes branch:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
 # Bring an issue's branch up to date
@@ -20,10 +20,37 @@ Talk to the user in their language; ask them <!-- assistant:claude -->through `A
 option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 
-Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
-answers and ask only about a decision that blocks.
+Arguments: `$ARGUMENTS`: the issue number, or `--pr N`, the number of a pull request of
+the user's, then `autonomy` to take the recommended answers and ask only about a decision
+that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 Run in the checkout on the issue's branch: its worktree, or this one.
+
+**Given `--pr N`**, `pacenotes branch N --pr` comes first. It names the branch of the pull
+request, `NAME`, as origin has it now, where it is checked out and its base; it refuses
+one that is not the user's to push: stop there, and say why.
+
+- Go on its branch: in its worktree <!-- assistant:claude -->under `.claude/worktrees/` (`EnterWorktree` with its
+  path), else `EnterWorktree` under its name, `git switch NAME`, or `git switch
+  --no-track -c NAME origin/NAME` when it is not here yet, and `git branch -D
+  worktree-NAME`<!-- /assistant:claude --><!-- assistant:codex -->under `.claude/worktrees/`, else `git worktree add .claude/worktrees/NAME NAME`, or `git
+  worktree add --no-track -b NAME .claude/worktrees/NAME origin/NAME` when it is not here
+  yet<!-- /assistant:codex -->; then `git merge --ff-only origin/NAME`. Refused, as the two
+  have diverged, or checked out anywhere else: stop, and say so instead of reusing it.
+- It closes an open issue: go on by that issue, its number as `<N>` below.
+- It closes none: `pacenotes pr N --pr` pushes it, `pacenotes checks N --pr --watch` waits
+  for its checks, and the native review that `pacenotes branch N --pr` gives, run as it
+  says, takes the place of the `pacenotes:review` skill. Its findings are fixed, or shown
+  to the user, a flaky test is named in the report. Nothing is written on the pull request but its commits: neither its title,
+  its description nor a comment.
+- Its push refused because the branch moved: never force it another way. Read the commits
+  that came, then start again from them: `git reset --hard origin/NAME` once `pacenotes
+  branch N --pr` fetched them, and step 1.
+- One that cannot be settled: `git rebase --abort` or `git merge --abort`, push nothing,
+  and say so.
+- A worktree made for it is removed once its checks are green, <!-- assistant:claude -->`ExitWorktree` with `remove`
+  (`discard_changes: true` only when all it holds is pushed)<!-- /assistant:claude --><!-- assistant:codex -->`git worktree remove` from the
+  main checkout<!-- /assistant:codex -->; its branch stays.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a
