@@ -443,10 +443,12 @@ def _fetched(checkout: Path) -> None:
     git.run(["fetch", "--quiet", "origin", refspec], checkout)
 
 
-def _told_to_run(err: str) -> list[str]:
-    told = re.search(r"`git (-c [^`]+)`", err)
-    assert told, err
-    return shlex.split(told[1])
+def _go_on(root: Path, err: str) -> None:
+    """Runs each command a refusal gives, in their order."""
+    ways = re.findall(r"`git ([^`]+)`", err)
+    assert ways, err
+    for way in ways:
+        git.run(shlex.split(way), root)
 
 
 @pytest.fixture(params=["checkout", "worktree", "mapped", "narrow"])
@@ -508,7 +510,7 @@ def test_pr_never_drops_a_commit_fetched_but_never_held(
     assert here in err
     assert git.resolve(BRANCH, origin) == theirs
 
-    git.run(_told_to_run(err), pushed)
+    _go_on(pushed, err)
     _commit(pushed, "two.txt")
     _rewrite(pushed, "rebased")
     assert main(["pr", "7"]) == 0
@@ -577,7 +579,7 @@ def test_pr_without_a_reflog_drops_nothing_and_says_how_to_go_on(
     err = capsys.readouterr().err
     assert f"git keeps no reflog of {BRANCH}" in err
     assert _on_origin(other) == before
-    git.run(_told_to_run(err), pushed)
+    _go_on(pushed, err)
     _rewrite(pushed, "amended")
     assert main(["pr", "7"]) == 0
     assert _on_origin(other) == git.head(pushed)
@@ -647,30 +649,45 @@ def test_pr_never_puts_back_a_commit_someone_else_removed(
     assert _on_origin(checkout) == made
 
 
-def test_pr_goes_on_from_a_branch_someone_else_rebased(
-    pushed: Path, other: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("own", ["nothing", "new", "amended", "rebased"])
+def test_pr_goes_on_from_a_branch_someone_else_rewrote_without_what_they_removed(
+    pushed: Path, other: Path, capsys: pytest.CaptureFixture[str], own: str
 ) -> None:
-    _moved_by_someone_else(other)
-    base = git.run(["rev-parse", "HEAD~2"], other).strip()
-    git.run(["switch", "--quiet", "--detach", base], other)
-    moved = _commit(other, "base.txt")
-    git.run(["rebase", "--quiet", "--onto", moved, base, BRANCH], other)
-    git.run(["push", "--quiet", "--force", "origin", BRANCH], other)
-    _commit(pushed, "two.txt")
-    before = _on_origin(other)
+    kept = git.head(pushed)
+    _commit(pushed, "secret.txt")
+    assert main(["pr", "7"]) == 0
+    git.run(["fetch", "--quiet"], other)
+    git.run(["switch", "--quiet", "--detach", f"{kept}~1"], other)
+    _commit(other, "base.txt")
+    git.run(["cherry-pick", kept], other)
+    theirs = _commit(other, "theirs.txt")
+    git.run(["push", "--quiet", "--force", "origin", f"HEAD:{BRANCH}"], other)
+    if own in ("amended", "rebased"):
+        _rewrite(pushed, own)
+    if own != "nothing":
+        _commit(pushed, "mine.txt")
+    here = git.head(pushed)
     capsys.readouterr()
 
     assert main(["pr", "7"]) == 1
 
     err = capsys.readouterr().err
     assert "that this one never held" in err
-    assert _on_origin(other) == before
-    for way in re.findall(r"`git ((?:fetch|-c) [^`]+)`", err):
-        git.run(shlex.split(way), pushed)
-    made = _commit(pushed, "two.txt")
+    assert _on_origin(other) == theirs
+    gone, _, left = err.partition("rebased or amended here:\n")[2].partition(
+        "origin is left"
+    )
+    assert "feat: secret.txt\n" in gone
+    assert "only its commits never pushed" in left
+    assert here in left
+    _go_on(pushed, err)
+    if own != "nothing":
+        git.run(["cherry-pick", here], pushed)
     assert main(["pr", "7"]) == 0
-    assert _on_origin(other) == made
-    assert (pushed / "theirs.txt").exists()
+    assert _on_origin(other) == git.head(pushed)
+    assert git.is_ancestor(theirs, pushed)
+    assert not (pushed / "secret.txt").exists()
+    assert (pushed / "mine.txt").exists() is (own != "nothing")
 
 
 def test_pr_drops_from_origin_what_was_dropped_here(pushed: Path, other: Path) -> None:
