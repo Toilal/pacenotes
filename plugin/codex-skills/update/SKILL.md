@@ -33,7 +33,8 @@ off the others. Show them, and ask whether the first go with the update, and whe
 others leave the pull request or are taken back (`git merge --ff-only COMMIT`, once on the
 branch), the recommended answer being to leave the pull request as it is; under
 `autonomy`, or with nobody to answer, leave it. Diverged from origin's, commits removed
-from it there, or no such branch there: leave it, without asking. A pull request left as
+from it there, some dropped here beside others to take in, or no such branch there: leave
+it, without asking. A pull request left as
 it is has nothing changed nor pushed, and the report names it and says why, with the
 command given to go on without the commits removed, for the user to run.
 
