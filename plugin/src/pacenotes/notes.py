@@ -394,7 +394,11 @@ class Notes(store.Store):
         short = git.run(["rev-parse", "--short=7", last], main).strip()
         ref = f"{DROPPED}/{short}"
         git.run(["update-ref", ref, last], main, hooks=False)
-        git.run(["update-ref", "-d", TRACKED, last], main, hooks=False)
+        try:
+            git.run(["update-ref", "-d", TRACKED, last], main, hooks=False)
+        except git.GitError:
+            if store.has(main, TRACKED):
+                raise
         merge = shlex.join(["git", "-C", str(self.folder), "merge", ref])
         _say(
             f"origin has no branch {BRANCH} any more: its last fetch is set aside at "
