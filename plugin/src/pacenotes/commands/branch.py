@@ -52,6 +52,11 @@ def _linked(item: Issue, host: Host) -> list[ChangeRequest]:
     return [host.change_request(number) for number in item.closed_by]
 
 
+def _going_on(opened: list[ChangeRequest]) -> ChangeRequest | None:
+    """The one of an issue's open change requests its work goes on with."""
+    return max(opened, key=lambda p: (not p.from_fork, p.number), default=None)
+
+
 def named_for(number: int) -> re.Pattern[str]:
     """A branch named for the issue in any kind, with or without the `worktree-`
     Claude Code puts before a worktree's."""
@@ -80,13 +85,22 @@ def _unsettled(number: int) -> list[str]:
 
 
 def _closed(pull: ChangeRequest, host: Host) -> int | None:
-    """The first open issue the change request closes, None when it closes none."""
-    return next((n for n in pull.closes if host.issue(n).state == OPEN), None)
+    """The first open issue whose work goes on with the change request, None when it
+    closes none."""
+    for number in pull.closes:
+        issue = host.issue(number)
+        if issue.state != OPEN:
+            continue
+        found = _going_on([p for p in _linked(issue, host) if p.state == OPEN])
+        if found and found.number == pull.number:
+            return number
+    return None
 
 
 def _of_request(args: argparse.Namespace, host: Host) -> int:
-    """The branch of the user's change request, as origin has it now, where it is
-    checked out, and what its work goes by."""
+    """The branch of the user's change request, where it is checked out, and what its
+    work goes by. Only one that closes no issue has its branch fetched: the push by an
+    issue goes over whatever was fetched last."""
     if len(args.numbers) > 1 or args.desc is not None or args.kind or args.new:
         raise HostError("--pr takes one number and no other option")
     pull = pr.own_request(args.numbers[0], host)
@@ -97,22 +111,26 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
     folders = [w.folder for w in trees if w.present and w.branch == head]
     if folders:
         said = [f"{head}: checked out in {', '.join(map(str, folders))}"]
+    named = host.words.of(pull.number)
+    issue = _closed(pull, host)
+    if issue is not None:
+        said.append(f"{named} closes #{issue}: its work goes on by that issue")
+        return _told(head, said)
     if git.has_remote(root):
         ref = f"refs/remotes/origin/{head}"
         git.fetch(f"+refs/heads/{head}:{ref}", root)
         said.append(f"origin/{head}: at {git.resolve(ref, root)}")
         base = git.fetched_base(base, root)
     said.append(f"its base: {base}")
-    named = host.words.of(pull.number)
-    issue = _closed(pull, host)
-    if issue is not None:
-        said.append(f"{named} closes #{issue}: its work goes on by that issue")
-    else:
-        config = for_checkout(None)
-        level = str(config.get("review.native.next.M"))
-        native = native_review(config, args.assistant, level, f"{base}...HEAD")
-        said.append(f"{named} closes no open issue: its work goes on by --pr")
-        said.append(f"native review: {native}")
+    said.append(f"{named} closes no open issue of its own: its work goes on by --pr")
+    config = for_checkout(None)
+    level = str(config.get("review.native.next.M"))
+    native = native_review(config, args.assistant, level, f"{base}...HEAD")
+    said.append(f"native review: {native}")
+    return _told(head, said)
+
+
+def _told(head: str, said: list[str]) -> int:
     print(head)
     sys.stderr.write("".join(f"{line}\n" for line in said))
     return 0
@@ -124,7 +142,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     first = args.numbers[0]
     issue = host.issue(first)
     opened = [p for p in _linked(issue, host) if p.state == OPEN]
-    pull = max(opened, key=lambda p: (not p.from_fork, p.number), default=None)
+    pull = _going_on(opened)
     others = opened if host.fork and pull and pull.from_fork else []
     if pull and not others:
         if pull.from_fork:

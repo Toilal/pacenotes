@@ -1441,7 +1441,11 @@ def test_a_pull_request_that_closes_no_issue_is_updated_by_its_number(
 ) -> None:
     body = " ".join(_body(PLUGIN / version / "update" / "SKILL.md").split())
 
-    assert "It closes an open issue: go on by that issue" in body
+    assert (
+        "**By the issue it closes**: go on with that issue's number as `<N>`, in the "
+        "checkout on its branch; checked out nowhere, step 2 of `pacenotes:implement`, "
+        "alone, puts it back first." in body
+    )
     for command in ("branch N --pr", "pr N --pr", "checks N --pr --watch"):
         assert f"`pacenotes {command}`" in body
     assert "Nothing is written on the pull request but its commits" in body

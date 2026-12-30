@@ -23,18 +23,20 @@ that blocks.
 Run in the checkout on the issue's branch: its worktree, or this one.
 
 **Given `--pr N`**, `pacenotes branch N --pr` comes first. It names the branch of the pull
-request, `NAME`, as origin has it now, where it is checked out and its base; it refuses
-one that is not the user's to push: stop there, and say why.
+request, `NAME`, where it is checked out and what its work goes by; it refuses one that is
+not the user's to push: stop there, and say why.
 
-- Go on its branch: in its worktree under `.claude/worktrees/`, else `git worktree add .claude/worktrees/NAME NAME`, or `git
+- **By the issue it closes**: go on with that issue's number as `<N>`, in the checkout on
+  its branch; checked out nowhere, step 2 of `pacenotes:implement`, alone, puts it back
+  first. The rest of this list is for the others, but its last item.
+- **By `--pr`**: go on its branch: in its worktree under `.claude/worktrees/`, else `git worktree add .claude/worktrees/NAME NAME`, or `git
   worktree add --no-track -b NAME .claude/worktrees/NAME origin/NAME` when it is not here
   yet; then `git merge --ff-only origin/NAME`. Refused, as the two
   have diverged, or checked out anywhere else: stop, and say so instead of reusing it.
-- It closes an open issue: go on by that issue, its number as `<N>` below.
-- It closes none: `pacenotes pr N --pr` pushes it, `pacenotes checks N --pr --watch` waits
+- `pacenotes pr N --pr` pushes it, `pacenotes checks N --pr --watch` waits
   for its checks, and the native review that `pacenotes branch N --pr` gives, run as it
   says, takes the place of the `pacenotes:review` skill. Its findings are fixed, or shown
-  to the user, a flaky test is named in the report. Nothing is written on the pull request but its commits: neither its title,
+  to the user; a flaky test is named in the report. Nothing is written on the pull request but its commits: neither its title,
   its description nor a comment.
 - Its push refused because the branch moved: never force it another way. Read the commits
   that came, then start again from them: `git reset --hard origin/NAME` once `pacenotes
