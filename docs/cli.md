@@ -227,7 +227,8 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
 - **One copy**: the issues are on a branch of their own, `pacenotes`, with no
   history in common with the code, checked out as a worktree at `.pacenotes/store/` of
   the main checkout. Every worktree of the repository reads and writes that copy, so an
-  issue set to `doing` in one is `doing` everywhere. The code's branches leave the
+  issue set to `doing` in one is `doing` everywhere. Your ignore rules do not keep a
+  change there from being committed. The code's branches leave the
   folder out (`.gitignore`, else the repository's `info/exclude` while `setup` leaves
   `.gitignore` to the user): none carries the issues, and they never conflict at a
   merge. Found in the git folder instead, when that one is kept elsewhere, they are not
@@ -519,6 +520,7 @@ names the note.
 - The branch is checked out at `.pacenotes/store/` of the main checkout, left out of git
   by the repository's `info/exclude`, never by a file it tracks. It is made with the
   first note, or taken from `origin` when another clone made it.
+- The notes are committed whatever your ignore rules say.
 - One file per issue (`issues/N.md`) and per pull request (`pulls/N.md`), one commit per
   change, pushed to `origin` at once. A push that fails is said, the note is kept, and
   the next push takes it along; the command ends as it would have.

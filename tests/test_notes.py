@@ -36,6 +36,7 @@ from pacenotes.issues import Issue
 from pacenotes.schema import LABELS
 from pacenotes.upstream import OF_ITS_OWNER, Upstream, digest
 
+from . import files_repo
 from . import test_contribution as contributing
 from .conftest import FakeGh, FakeGlab, issue
 
@@ -974,6 +975,21 @@ def test_notes_started_out_of_reach_of_origin_are_merged_with_its_own(
     listed = ["ls-tree", "-r", "--name-only", "pacenotes"]
     there = git.run(listed, fork.parent / "me/r").splitlines()
     assert there == ["issues/7.md", "issues/8.md", "issues/9.md", store.MARK]
+
+
+@pytest.mark.parametrize("where", ["exclude", "global"])
+@pytest.mark.parametrize("rule", ["issues/", "pulls/", "*.md"])
+def test_a_note_is_kept_whatever_git_ignores(
+    fork: Path, up: World, monkeypatch: pytest.MonkeyPatch, rule: str, where: str
+) -> None:
+    files_repo.ignoring(fork, rule, where, monkeypatch)
+    kept = notes.Notes.at(fork)
+
+    kept.change_issue(7, "body", _worded("Mine.\n"))
+    kept.change_pull(9, "review", lambda note: setattr(note, "review", "Clean.\n"))
+
+    told = ["change request 9: review", "issue 7: body", STARTED]
+    assert _noted(fork) == told
 
 
 def test_a_note_pushed_from_elsewhere_during_a_change_is_merged(

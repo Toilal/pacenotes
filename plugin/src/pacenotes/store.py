@@ -214,8 +214,9 @@ class Store:
 
     def _commit(self, texts: Mapping[Path, str | None], message: str) -> None:
         """Writes each path's text, deleting the paths given None, and commits them
-        as one change: when the writing or the commit fails, each path gets back what
-        it held, and what was staged of them is unstaged."""
+        as one change, whatever the ignore rules say: when the writing or the commit
+        fails, each path gets back what it held, and what was staged of them is
+        unstaged."""
         try:
             held = {path: _held(path) for path in texts}
             head = git.head(self.folder)
@@ -228,7 +229,8 @@ class Store:
                 else:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     self._write(path, text.encode("utf-8"))
-            git.commit(self.folder, list(texts), message, hooks=False)
+            paths = list(texts)
+            git.commit(self.folder, paths, message, hooks=False, ignored=True)
         except BaseException as error:
             if _moved(self.folder, head):
                 raise
