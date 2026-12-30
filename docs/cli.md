@@ -1331,7 +1331,7 @@ request nor the integration branch does, and every clone of the fork reads it.
   said, and the change is kept.
 - Once [the notes are deleted on `origin`](#the-forks-notes), the keys of their last fetch
   stay in force until a change is written. `unset`, for one of them, says that it comes
-  from there, and gives the command that deletes that last fetch.
+  from there, and gives the command that sets the whole last fetch aside.
 - The first time, when the configuration is on another of the fork's branches (its own
   one, the integration branch, its default one), the file starts from it, and the command
   names that branch: the file there is of no use any more, and is left for you to remove.

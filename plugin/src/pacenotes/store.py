@@ -344,6 +344,11 @@ def check_fetched(main: Path, wanted: str) -> bool:
     return True
 
 
+def dropped(commit: str, root: Path) -> str:
+    """The ref that commit is set aside at."""
+    return f"{DROPPED}/{git.run(['rev-parse', '--short=7', commit], root).strip()}"
+
+
 def settled(folder: Path, wanted: str) -> bool:
     """Whether the files of the branch's checkout are what is wanted: it is on that
     branch, with no merge under way. Told by files alone, with no program started."""

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import json
-import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -492,13 +491,16 @@ def test_a_configuration_deleted_with_the_notes_does_not_come_back(
     git.run(["fetch", "--quiet", "origin"], fork)
     git.run(["config", "remote.origin.fetch", "+refs/heads/main:refs/x/main"], fork)
     noting._deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
     if first == "note":
         notes.Notes.at(fork).change_issue(7, "body", noting._worded("Mine.\n"))
         assert "is set aside" in capsys.readouterr().err
     if first == "unset":
         assert main(["fork", "unset", "next.limit"]) == 0
         command = capsys.readouterr().out.split("`")[1]
-        subprocess.run(shlex.split(command), cwd=fork, check=True)
+        subprocess.run(command, shell=True, cwd=fork, check=True)
+        assert noting._dropped(fork) == [last]
+        assert not store.has(fork, store.TRACKED)
         assert not store.has(fork, store.HERE)
     else:
         assert main(["fork", "set", "review.passes", "3"]) == 0
@@ -534,15 +536,14 @@ def test_a_key_of_deleted_notes_stays_until_a_change_is_written(
     git.run(["fetch", "--quiet", "origin"], fork)
     noting._deleted(fork)
     refs = git.run(REFS, fork)
-    last = git.run(["rev-parse", "--short=7", store.TRACKED], fork).strip()
     capsys.readouterr()
 
     assert main(["fork", *args]) == code
 
     out, err = capsys.readouterr()
-    told = f"the last fetch of notes that origin has no more, at {last}"
+    told = "the last fetch of notes that origin has no more"
     assert said.format(file=FILE, last=told) in out + err
-    assert "set aside" not in err
+    assert "is set aside" not in err
     assert git.run(REFS, fork) == refs
     contributing._forget(monkeypatch)
     assert _source("next.limit", capsys) == (9, "config.yaml of origin/pacenotes")

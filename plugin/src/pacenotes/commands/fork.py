@@ -66,12 +66,14 @@ def _write(root: Path, name: str, value: object) -> str:
     told = f"{'unset' if removing else 'set'} {name}"
     notes.Notes.at(root).change_config(told, change)
     if left:
-        last = git.run(["rev-parse", "--short=7", store.TRACKED], root).strip()
-        drop = f"git branch --delete --remotes origin/{store.BRANCH}"
+        last = git.resolve(store.TRACKED, root)
+        ref = store.dropped(last, root)
+        aside = f"git update-ref {ref} {last}"
+        gone = f"git update-ref -d {store.TRACKED} {last}"
         print(
             f"{name}: not set in {SHOWN}, but in the last fetch of notes that origin "
-            f"has no more, at {last}, read until a change is written, which sets it "
-            f"aside; delete it with `{drop}`"
+            f"has no more, read until a change is written: set that fetch aside now, "
+            f"all its notes and keys with it, at {ref}, with `{aside} && {gone}`"
         )
     elif removing:
         print(f"{name}: unset in {SHOWN}" if changed else f"{name}: not set in {SHOWN}")
