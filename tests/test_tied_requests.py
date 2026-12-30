@@ -170,23 +170,41 @@ def test_the_fork_s_default_branch_is_not_the_one_the_others_target(
     _given(fork, 1, "upstream/main")
 
 
-def test_without_a_fork_the_default_branch_is_one_as_any_other(fork: Fork) -> None:
-    _open(fork, 1)
-    git.run(["fetch", "--quiet", "origin"], fork.root)
-    lower = git.tip("refs/remotes/origin/b1", fork.root)
-    _open(fork, 2, on="b1")
-    _open(fork, 7)
-    fork.pulls[7] |= {"headRefName": "main", "baseRefName": "release"}
+def _alone(fork: Fork) -> None:
+    """The repository with no upstream, its default branch main."""
     git.run(["remote", "remove", "upstream"], fork.root)
     fork.monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(FORK))
     fork.gh.on("api", f"repos/{FORK}", returns={"default_branch": "main"})
     for pull in fork.pulls.values():
         pull["isCrossRepository"] = False
 
-    _refused(fork, 2, "it shares commits with PR #1", "it targets the branch of PR #7")
+
+def test_one_from_the_default_branch_ties_none(fork: Fork) -> None:
+    _open(fork, 1)
+    git.run(["fetch", "--quiet", "origin"], fork.root)
+    lower = git.tip("refs/remotes/origin/b1", fork.root)
+    _open(fork, 2, on="b1")
+    _open(fork, 3)
+    _open(fork, 7)
+    fork.pulls[7] |= {"headRefName": "main", "baseRefName": "release"}
+    _alone(fork)
+
+    _refused(fork, 2, "it shares commits with PR #1")
+    _given(fork, 3, "origin/main")
 
     assert git.tip("refs/remotes/origin/b1", fork.root) == lower
     assert not git.run(["for-each-ref", "refs/pacenotes"], fork.root)
+
+
+def test_one_from_the_fork_s_default_branch_ties_none_by_its_commits(
+    fork: Fork,
+) -> None:
+    _open(fork, 1)
+    _open(fork, 2, on="b1")
+    _refused(fork, 2, "it shares commits with PR #1")
+    git.run(["symbolic-ref", "HEAD", "refs/heads/b1"], fork.me)
+
+    _given(fork, 2, "upstream/main")
 
 
 def test_a_branch_rewritten_while_it_is_read_is_read_again(fork: Fork) -> None:
