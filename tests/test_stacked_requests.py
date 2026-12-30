@@ -229,6 +229,23 @@ def test_no_branch_of_the_repository_moves_when_its_requests_are_read(
     assert not git.run(["for-each-ref", "refs/pacenotes"], fork.root)
 
 
+def test_a_branch_rewritten_while_it_is_read_is_read_again(fork: Fork) -> None:
+    _open(fork, 1)
+    _open(fork, 2)
+    fetch, left = git.fetch, [1]
+
+    def raced(base: str, cwd: Path, remote: str = "origin", *more: str) -> None:
+        if "--refmap=" in more and left:
+            left.pop()
+            _rebase(fork, 1, fork.upstream("later.txt"), "main~1")
+        fetch(base, cwd, remote, *more)
+
+    fork.monkeypatch.setattr(git, "fetch", raced)
+
+    _told(fork, 2)
+    assert not left
+
+
 def test_issues_in_files_with_no_remote_tell_it_too(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

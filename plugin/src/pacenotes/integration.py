@@ -23,6 +23,7 @@ IGNORED = f"/{FOLDER.as_posix()}/"
 PULLS = "refs/pacenotes/integrate"
 BUILDING, STOPPED, BUILT = "building", "stopped", "built"
 TREES = ("tree", "tree-2")
+READS = 3
 GITLINK = "160000"
 LEFT_OUT = re.compile(r"^Left-out: [#!](\d+) ([0-9a-f]+)$", re.M)
 MARKERS = re.compile(rb"^(?:<{7,}|>{7,}) ", re.M)
@@ -1097,17 +1098,21 @@ def fetch_heads(refs: dict[int, str], cwd: Path) -> dict[int, str]:
 
 def read(refs: Collection[str], remote: str, cwd: Path) -> dict[str, str]:
     """The commit of each of those refs of the remote, or here for '', those it has,
-    fetched with no ref moved."""
+    fetched with no ref moved; again when one was rewritten meanwhile."""
     if not remote:
         return {ref: git.resolve(ref, cwd) for ref in refs if git.known(ref, cwd)}
     if not refs:
         return {}
-    listed = git.run(["ls-remote", remote, *refs], cwd).splitlines()
-    told = {ref: sha for sha, _, ref in (line.partition("\t") for line in listed)}
-    held = {ref: told[ref] for ref in refs if ref in told}
-    if held:
-        first, *more = held
-        git.fetch(first, cwd, remote, "--refmap=", *more)
+    held: dict[str, str] = {}
+    for _ in range(READS):
+        listed = git.run(["ls-remote", remote, *refs], cwd).splitlines()
+        told = {ref: sha for sha, _, ref in (line.partition("\t") for line in listed)}
+        held = {ref: told[ref] for ref in refs if ref in told}
+        if held:
+            first, *more = held
+            git.fetch(first, cwd, remote, "--refmap=", *more)
+        if all(git.known(sha, cwd) for sha in held.values()):
+            break
     return {ref: git.resolve(sha, cwd) for ref, sha in held.items()}
 
 
