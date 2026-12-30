@@ -246,6 +246,7 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
         ref = f"refs/remotes/origin/{name}^{{commit}}"
         fake.on("cat-file", "-e", ref, fails="")
         fake.on("cat-file", "-e", f"refs/heads/{name}^{{commit}}", fails="")
+    fake.on("ls-remote", "origin")
     fake.on("rev-parse", "--git-dir", returns="/repo/.git/worktrees/trips\n")
     fake.on("rev-parse", "--git-common-dir", returns="/repo/.git\n")
     fake.on("--git-dir=/repo/.git")

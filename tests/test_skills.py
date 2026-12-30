@@ -1498,13 +1498,18 @@ def test_an_update_takes_in_what_origin_s_branch_has_before_the_rebase(
 ) -> None:
     body = _update(version)
 
-    first = body.index("**When the work goes by the issue**, `--pr` given or not")
-    taken = body.index("`git merge --ff-only origin/NAME`", first)
-    assert taken < body.index("1. **Bring in the default branch**")
+    told = (
+        "**When the work goes by the issue**, `--pr` given or not, `pacenotes pr <N>` "
+        "comes first: refused as origin's branch has commits this one never held, take "
+        "them in as it says, before anything else. Refused for another reason: stop, "
+        "and say it."
+    )
+    assert body.index(told) < body.index("1. **Bring in the default branch**")
     assert (
-        "Refused, as the two have diverged: `pacenotes pr <N>`, which pushes over what "
-        "this branch held, and else says how to take in what it never did."
+        "then `git merge --ff-only origin/NAME` when origin's was said to have commits "
+        "to take in."
     ) in body
+    assert "git fetch" not in body
 
 
 @FOLLOW

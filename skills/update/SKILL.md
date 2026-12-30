@@ -48,8 +48,9 @@ Then:
   switch NAME`, or `git switch --no-track -c NAME origin/NAME` when it is not here yet, and
   `git branch -D` on the `worktree-` one it was made with<!-- /assistant:claude --><!-- assistant:codex -->under `.claude/worktrees/`, else `git worktree add .claude/worktrees/NAME NAME`, or `git
   worktree add --no-track -b NAME .claude/worktrees/NAME origin/NAME` when it is not here
-  yet<!-- /assistant:codex -->; then `git merge --ff-only origin/NAME`. Refused, as the two
-  have diverged, or checked out anywhere else: stop, and say so instead of reusing it.
+  yet<!-- /assistant:codex -->; then `git merge --ff-only origin/NAME` when origin's was said to
+  have commits to take in. Refused, as the two have diverged, or checked out anywhere
+  else: stop, and say so instead of reusing it.
   Held by a worktree that is gone: stop, and give the user the command that frees it.
   `START` is the commit it is at then, before step 1.
 - `pacenotes pr N --pr` pushes it, `pacenotes checks N --pr --watch` waits
@@ -70,11 +71,9 @@ Then:
   here for the pull request alone, once its checks are green<!-- /assistant:codex -->; its branch stays. The
   checkout the run started in is left on the branch it was on.
 
-**When the work goes by the issue**, `--pr` given or not, what was pushed to its branch,
-`NAME`, comes in first: with a remote and that branch on origin, `git fetch origin
-+refs/heads/NAME:refs/remotes/origin/NAME`, then `git merge --ff-only origin/NAME`.
-Refused, as the two have diverged: `pacenotes pr <N>`, which pushes over what this branch
-held, and else says how to take in what it never did.
+**When the work goes by the issue**, `--pr` given or not, `pacenotes pr <N>` comes first:
+refused as origin's branch has commits this one never held, take them in as it says, before
+anything else. Refused for another reason: stop, and say it.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a

@@ -102,16 +102,17 @@ def _closed(pull: ChangeRequest, host: Host) -> int | None:
 def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     """What is said of the commits the branch has here, which neither origin's, at
     `origin`, '' when it has none, nor its base does; with none, of those that origin's
-    has and it lacks."""
+    has and it never held."""
     here = git.tip(f"refs/heads/{head}", root)
     if not here:
         return []
     found = integration.beyond(here, [*filter(None, [origin]), base], root, merges=True)
     if not found:
-        theirs = integration.beyond(origin, [here], root, merges=True) if origin else []
+        held = [here, *integration.was_at(f"refs/heads/{head}", root)]
+        theirs = integration.beyond(origin, held, root, merges=True) if origin else []
         told = (
-            f"origin/{head}: {len(theirs)} commit(s) there that {head} lacks here, to "
-            f"take in before anything else:"
+            f"origin/{head}: {len(theirs)} commit(s) there that {head} never held "
+            f"here, to take in before anything else:"
         )
         return [told, *(f"  {line}" for line in theirs)] if theirs else []
     told = f"{head}: {len(found)} commit(s) here that origin/{head} lacks"
