@@ -1199,6 +1199,26 @@ def test_origin_is_asked_again_before_the_last_fetch_is_set_aside(
         assert "not pushed to origin" in capsys.readouterr().err
 
 
+def test_the_last_fetch_is_set_aside_where_text_given_to_git_ends_in_crlf(
+    fork: Path, up: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As on Windows, where Python writes each line end so to a program."""
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    ran = git.run
+
+    def run(*args: Any, given: str = "", **more: Any) -> str:
+        return ran(*args, given=given.replace("\n", "\r\n"), **more)
+
+    monkeypatch.setattr(git, "run", run)
+
+    notes.Notes.at(fork).change_issue(8, "body", _worded("Mine.\n"))
+
+    assert _dropped(fork) == [last]
+    assert _noted(fork) == ["issue 8: body", STARTED]
+
+
 def test_notes_deleted_on_origin_alone_are_pushed_again(fork: Path, up: World) -> None:
     up.labels(may=False)
     assert main(["set", "7", "--size", "S"]) == 0
