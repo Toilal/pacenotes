@@ -1291,8 +1291,9 @@ request nor the integration branch does, and every clone of the fork reads it.
   whole list each time: `pacenotes fork set contribution.include 625 626`.
   `review.native.first` and `review.native.next` take one level for every size. `unset`
   also takes a group of keys, such as `review`.
-- A key or a value that is not allowed is refused and nothing is written; so is
-  `autonomy`, which only your personal files set.
+- A key or a value that is not allowed is refused and nothing is written; so are
+  `autonomy`, which only your personal files set, and `host: files`, as a fork's issues
+  are upstream's.
 - The rest of the file stays as it was: comments, order, layout. When a key cannot be
   changed without changing something else, as one written with a YAML alias, the command
   says so and leaves it to you.
