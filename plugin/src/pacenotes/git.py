@@ -755,6 +755,7 @@ def push(branch: str, lease: str, cwd: Path) -> None:
     forces the push whatever the lease says."""
     ref, kept = f"refs/heads/{branch}", tracking(branch, cwd)
     leased = [f"--force-with-lease={ref}:{lease}"] if lease else []
+    pushed = resolve(ref, cwd)
     try:
         run(["push", *leased, "-u", "origin", f"{ref}:{ref}"], cwd)
     except GitError as error:
@@ -775,7 +776,7 @@ def push(branch: str, lease: str, cwd: Path) -> None:
             f"from there, `git update-ref -d {shlex.quote(kept)}`, before another push."
         ) from None
     with contextlib.suppress(GitError):
-        run(["update-ref", kept, ref], cwd)
+        run(["update-ref", kept, pushed], cwd)
 
 
 def forget(branch: str, cwd: Path) -> None:
