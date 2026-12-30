@@ -99,6 +99,20 @@ def _closed(pull: ChangeRequest, host: Host) -> int | None:
     return None
 
 
+def _against(head: str, base: str, root: Path) -> list[str]:
+    """What is said of the branch on origin: the commit it is at, then the commits
+    removed there since this clone last read it; with none, what `_lacked` says."""
+    origin, removed = integration.on_origin(head, root)
+    at = f"origin/{head}: " + (f"at {origin}" if origin else "no such branch there")
+    if not removed:
+        return [at, *_lacked(head, origin, base, root)]
+    told = (
+        f"origin/{head}: {len(removed)} commit(s) it had when last read here and no "
+        f"longer has, removed there, not to be put back:"
+    )
+    return [at, told, *(f"  {line}" for line in removed)]
+
+
 def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     """What is said of the commits the branch has here, which neither origin's, at
     `origin`, '' when it has none, nor its base does; with none, of those that origin's
@@ -135,7 +149,12 @@ def _heads(
     """The last commit of each of the user's change requests, of those that have one."""
     source = {p.number: f"refs/heads/{p.head}" for p in mine if not p.from_fork}
     other = {p.number: host.head_ref(p.number) for p in mine if p.from_fork}
-    ours = integration.read({*source.values()}, remote and contribution.ORIGIN, root)
+    named = {*source.values()}
+    ours = (
+        integration.read_pushed(named, root)
+        if remote
+        else integration.read(named, "", root)
+    )
     theirs = integration.read({*other.values()}, remote, root)
     heads = {n: ours[ref] for n, ref in source.items() if ref in ours}
     return heads | {n: theirs[ref] for n, ref in other.items() if ref in theirs}
@@ -190,10 +209,9 @@ def _freed(gone: sessions.Worktree) -> str:
 
 
 def _of_request(args: argparse.Namespace, host: Host) -> int:
-    """The branch of the user's change request, where it is checked out, what it has
-    here that origin lacks, or the reverse, and what its work goes by. The ref
-    of an issue's branch is left as it was: its push would put back a commit someone
-    removed from origin, once this clone has read it without."""
+    """The branch of the user's change request, where it is checked out, how it stands
+    against origin's, its base and what its work goes by. The ref this clone keeps of it
+    is left as it was: it tells the push which commits were removed from origin."""
     if len(args.numbers) > 1 or args.desc is not None or args.kind or args.new:
         raise HostError("--pr takes one number and no other option")
     pull = pr.own_request(args.numbers[0], host)
@@ -215,23 +233,15 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
     named = host.words.of(pull.number)
     issue = _closed(pull, host)
     if git.has_remote(root):
-        if issue is None:
-            ref = f"refs/remotes/origin/{head}"
-            git.fetch(f"+refs/heads/{head}:{ref}", root)
-            origin = git.resolve(ref, root)
-            said.append(f"origin/{head}: at {origin}")
-        else:
-            ref = f"refs/heads/{head}"
-            origin = integration.read([ref], contribution.ORIGIN, root).get(ref, "")
         if base == host.settings().default_branch:
             base = git.fetched_base(base, root)
         else:
             base = git.fetched_commit(base, root)
-        said += _lacked(head, origin, base, root)
+        said += _against(head, base, root)
+    said.append(f"its base: {pull.base}, {base}")
     if issue is not None:
         said.append(f"{named} closes #{issue}: its work goes on by that issue")
         return _told(head, said)
-    said.append(f"its base: {pull.base}, {base}")
     said.append(f"{named} closes no open issue of its own: its work goes on by --pr")
     config = for_checkout(None)
     native = TURNED_OFF

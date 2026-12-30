@@ -22,15 +22,16 @@ that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 Run in the checkout on the issue's branch: its worktree, or this one.
 
-**Given `--pr N`**, `pacenotes branch N --pr` comes first. It names the branch of the pull
-request, `NAME`, where it is checked out and what its work goes by. It refuses one that is
-not the user's to push, or that is tied to another open one of theirs: stop there, under
-`autonomy` too. Commits here that origin lacks are settled before anything is changed,
-whatever its work goes by: the push would publish them. Show them, and ask whether they go
-with the update, the recommended answer being to leave the pull request as it is; under
-`autonomy`, or with nobody to answer, leave it. Diverged from origin's: leave it, without
-asking. A pull request left as it is has nothing changed nor pushed, and the report names
-it and says why.
+**Given `--pr N`**, `pacenotes branch N --pr` comes first. It names the branch of the
+pull request, `NAME`, where it is checked out, the commit origin's is at, `COMMIT`
+below, its base and what its work goes by. It refuses one that is not the user's to
+push, or that is tied to another open one of theirs: stop there, under `autonomy` too.
+Commits here that origin lacks are settled before anything is changed, whatever its work
+goes by: the push would publish them. Show them, and ask whether they go with the
+update, the recommended answer being to leave the pull request as it is; under
+`autonomy`, or with nobody to answer, leave it. Diverged from origin's, commits removed
+from it there, or no such branch there: leave it, without asking. A pull request left as
+it is has nothing changed nor pushed, and the report names it and says why.
 
 Then:
 
@@ -40,8 +41,8 @@ Then:
 - **By `--pr`**: go on its branch: in the checkout the run started in when it is on it
   already, with no worktree made, and only when `git status --porcelain` prints nothing:
   with changes pending, stop and say so. Else in its worktree under `.claude/worktrees/`, else `git worktree add .claude/worktrees/NAME NAME`, or `git
-  worktree add --no-track -b NAME .claude/worktrees/NAME origin/NAME` when it is not here
-  yet; then `git merge --ff-only origin/NAME` when origin's was said to
+  worktree add --no-track -b NAME .claude/worktrees/NAME COMMIT` when it is not here
+  yet; then `git merge --ff-only COMMIT` when origin's was said to
   have commits to take in. Refused, as the two have diverged, or checked out anywhere
   else: stop, and say so instead of reusing it.
   Held by a worktree that is gone: stop, and give the user the command that frees it.
@@ -63,8 +64,9 @@ Then:
   checkout the run started in is left on the branch it was on.
 
 **When the work goes by the issue**, `--pr` given or not, `pacenotes pr <N>` comes first:
-refused as origin's branch has commits this one never held, take them in as it says, before
-anything else. Refused for another reason: stop, and say it.
+refused only as origin's branch has commits this one never held, take them in as it says,
+before anything else. Refused for another reason, or for commits origin no longer has as
+well: stop, the pull request left as it is, and say why.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a

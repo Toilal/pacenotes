@@ -981,26 +981,33 @@ def _unmerged(index: dict[str, tuple[Entry, ...]]) -> list[str]:
 # The branches, here and on origin
 
 
+def on_origin(name: str, cwd: Path) -> tuple[str, list[str]]:
+    """The commit that branch is at where a push to origin goes, '' for no such branch,
+    read with no ref moved, and the commits it had when this clone last read it and no
+    longer has."""
+    ref, last = f"refs/heads/{name}", git.tip(git.tracking(name, cwd), cwd)
+    at = read_pushed([ref], cwd).get(ref, "")
+    return at, beyond(last, [at], cwd, merges=True) if at and last else []
+
+
 def may_go_over(name: str, cwd: Path) -> str:
-    """The commit that branch of origin is at, '' for no such branch, read with no ref
-    moved: the one a push of the branch here is leased to. Refused when the push would
-    drop commits the branch here never held, by its reflog, or could put back some that
-    origin no longer has since this clone last read it."""
+    """The commit that branch of origin is at, '' for no such branch: the one a push of
+    the branch here is leased to. Refused when the push would drop commits the branch
+    here never held, by its reflog, or could put back some that were removed there."""
     ref, kept = f"refs/heads/{name}", git.tracking(name, cwd)
-    last, at = git.tip(kept, cwd), read([ref], ORIGIN, cwd).get(ref, "")
-    here, held = git.tip(ref, cwd), was_at(ref, cwd)
-    if not at and not last:
+    at, removed = on_origin(name, cwd)
+    if not at and not git.known(kept, cwd):
         return ""
     if not at:
         raise git.GitError(
             f"{name} is gone from {ORIGIN}: `git update-ref -d {shlex.quote(kept)}` "
             f"lets a push make it again"
         )
-    removed = beyond(last, [at], cwd, merges=True) if last else []
+    here, held = git.tip(ref, cwd), was_at(ref, cwd)
     dropped = beyond(at, [here, *held], cwd, merges=True)
     if not dropped and not removed:
         return at
-    fetch = f"`git fetch {ORIGIN} {shlex.quote(git.reading(name, cwd))}`"
+    read_there = f"`git update-ref {shlex.quote(kept)} {at}`"
     said = []
     if dropped and held:
         said.append(f"{name} has commits on {ORIGIN} that this one never held:")
@@ -1019,12 +1026,14 @@ def may_go_over(name: str, cwd: Path) -> str:
     said.append(f"{ORIGIN} is left as it is.")
     if dropped:
         said.append(
-            f"{fetch}, then `git -c core.logAllRefUpdates=true reset --keep "
+            f"{read_there}, then `git -c core.logAllRefUpdates=true reset --keep "
             f"{shlex.quote(kept)}`, takes in what it has. This one was at {here}: only "
             f"its commits never pushed are then to be put back on top."
         )
     else:
-        said.append(f"Once this one holds none of them, {fetch} lets the push through.")
+        said.append(
+            f"Once this one holds none of them, {read_there} lets the push through."
+        )
     raise git.GitError("\n".join(said))
 
 
@@ -1133,7 +1142,19 @@ def fetch_heads(refs: dict[int, str], cwd: Path) -> dict[int, str]:
     return {number: git.resolve(f"{PULLS}/{number}", cwd) for number in refs}
 
 
-def read(refs: Collection[str], remote: str, cwd: Path) -> dict[str, str]:
+def read_pushed(refs: Collection[str], cwd: Path) -> dict[str, str]:
+    """The commit of each of those refs, as `read` gives it, in the repository a push to
+    origin goes to: the one it is fetched from may be a mirror that lags behind."""
+    remote, env = git.push_side(cwd)
+    return read(refs, remote, cwd, env)
+
+
+def read(
+    refs: Collection[str],
+    remote: str,
+    cwd: Path,
+    env: Mapping[str, str] | None = None,
+) -> dict[str, str]:
     """The commit of each of those refs of the remote, or here for '', those it has,
     fetched with no ref moved; again when one was rewritten meanwhile."""
     if not remote:
@@ -1142,12 +1163,12 @@ def read(refs: Collection[str], remote: str, cwd: Path) -> dict[str, str]:
         return {}
     held: dict[str, str] = {}
     for _ in range(READS):
-        listed = git.run(["ls-remote", remote, *refs], cwd).splitlines()
+        listed = git.run(["ls-remote", remote, *refs], cwd, env=env).splitlines()
         told = {ref: sha for sha, _, ref in (line.partition("\t") for line in listed)}
         held = {ref: told[ref] for ref in refs if ref in told}
         if held:
             first, *more = held
-            git.fetch(first, cwd, remote, "--refmap=", *more)
+            git.fetch(first, cwd, remote, "--refmap=", *more, env=env)
         if all(git.known(sha, cwd) for sha in held.values()):
             break
     return {ref: git.resolve(sha, cwd) for ref, sha in held.items()}

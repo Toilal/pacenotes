@@ -234,7 +234,9 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
         returns="+refs/heads/*:refs/remotes/origin/*\n",
     )
     fake.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
-    fake.on("remote", "get-url", "origin", returns="git@github.com:o/r.git\n")
+    for option in ([], ["--push"]):
+        address = "git@github.com:o/r.git\n"
+        fake.on("remote", "get-url", *option, "origin", returns=address)
     fake.on(
         "rev-parse",
         "--verify",

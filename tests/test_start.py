@@ -642,7 +642,7 @@ def test_pr_never_puts_back_a_commit_someone_else_removed(
     git.run(["reset", "--quiet", "--hard", kept], checkout)
     made = _commit(checkout, "two.txt")
     assert main(["pr", "7"]) == 1
-    way = re.search(r"`git (fetch [^`]+)`", capsys.readouterr().err)
+    way = re.search(r"`git (update-ref [^`]+)`", capsys.readouterr().err)
     assert way
     git.run(way[1].split(), checkout)
     assert main(["pr", "7"]) == 0
