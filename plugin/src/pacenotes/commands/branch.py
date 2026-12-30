@@ -161,9 +161,9 @@ def _refuse_tied(pull: ChangeRequest, host: Host, root: Path) -> None:
             ties.append(f"it targets the branch of {host.words.of(n)}")
         elif _targets(other, pull, host):
             ties.append(f"{host.words.of(n)} targets its branch")
-        elif {n, pull.number} <= heads.keys() and integration.tied(
-            found[pull.number], found[n]
-        ):
+        elif not {n, pull.number} <= found.keys():
+            ties.append(f"nothing tells if it shares commits with {host.words.of(n)}")
+        elif integration.tied(found[pull.number], found[n]):
             ties.append(f"it shares commits with {host.words.of(n)}")
     if ties:
         raise HostError(

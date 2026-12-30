@@ -694,7 +694,8 @@ One tied to another open pull request of yours is refused too, before anything i
 and left for you to update; the refusal names each other one. Two are tied, whichever is
 given, when one targets the other's branch, or when a commit of one is in the other, known
 once rebased as for [`integrate`](#the-integration-branch). A commit made by the same author
-at the same second counts as the same.
+at the same second counts as the same; a branch missing on origin, which cannot be
+compared, ties too.
 
 ```
 pacenotes base
