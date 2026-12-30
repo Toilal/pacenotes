@@ -551,6 +551,28 @@ def test_a_key_of_deleted_notes_stays_until_a_change_is_written(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
+def test_a_last_fetch_that_goes_away_does_not_fail_unset(
+    fork: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Another command sets it aside before this one says what it found."""
+    _with_notes(fork, "next: {limit: 9}\n")
+    git.run(["fetch", "--quiet", "origin"], fork)
+    noting._deleted(fork)
+    changes = notes.Notes.change_config
+
+    def then(*given: Any) -> None:
+        changes(*given)
+        git.run(["update-ref", "-d", store.TRACKED], fork)
+
+    monkeypatch.setattr(notes.Notes, "change_config", then)
+
+    assert main(["fork", "unset", "next.limit"]) == 0
+
+    assert f"next.limit: not set in {FILE}" in capsys.readouterr().out
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
 def test_a_key_the_notes_here_hide_is_not_said_to_come_from_the_deleted_ones(
     fork: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
