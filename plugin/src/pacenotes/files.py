@@ -157,7 +157,10 @@ class Files(store.Store):
         try:
             folder = folder_of(cwd)
             check(folder.parent.parent)
-            return cls(folder, cwd)
+            found = cls(folder, cwd)
+            if folder.exists():
+                found._check_worktree(found._common())
+            return found
         except git.GitError as error:
             raise HostError(
                 f"the issues in files need the main checkout: {error}"
