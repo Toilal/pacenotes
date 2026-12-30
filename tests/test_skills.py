@@ -1501,6 +1501,7 @@ def test_the_pull_request_below_is_updated_first(version: str) -> None:
     )
 
     assert "**Built on others**: they are updated first" in body
+    assert "with `--pr`, its number and `autonomy` when given" in body
     assert "One of them refused or left as it is: leave this one too." in body
     assert "`git rebase --onto BELOW AFTER`" in body
     first = "takes those it is built on first, and leaves it when one of them was"
