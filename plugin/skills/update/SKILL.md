@@ -74,8 +74,10 @@ Then:
 
 **When the work goes by the issue**, `--pr` given or not, `pacenotes pr <N>` comes first:
 refused only as origin's branch has commits this one never held, take them in as it says,
-before anything else. Refused for another reason, or for commits origin no longer has as
-well: stop, the pull request left as it is, and say why.
+before anything else. Refused as the branch moved where a push goes: run what it gives to
+read it and to name what it lost, then `pacenotes pr <N>` again when it lost nothing.
+Refused for another reason, or for commits origin no longer has as well: stop, the pull
+request left as it is, and say why.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a
