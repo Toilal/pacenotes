@@ -1467,16 +1467,15 @@ def test_commits_never_pushed_are_asked_about_before_anything_changes(
     body = _update(version)
 
     assert (
-        "Two things it may say are settled before anything is changed, whatever its "
-        "work goes by. A pull request left as it is there has nothing changed nor "
-        "pushed, and the report names it and says why."
+        "Commits here that origin lacks are settled before anything is changed, "
+        "whatever its work goes by"
     ) in body
     assert (
         "Show them, and ask whether they go with the update, the recommended answer "
         "being to leave the pull request as it is; under `autonomy`, or with nobody to "
         "answer, leave it. Diverged from origin's: leave it, without asking."
     ) in body
-    asked = body.index("**Commits here that origin lacks**")
+    asked = body.index("Commits here that origin lacks")
     assert asked < body.index("**By the issue it closes**") < body.index("--ff-only")
     assert "plus `autonomy` when given" in _follow(version)
 
@@ -1494,19 +1493,28 @@ def test_a_push_refused_drops_what_the_run_made_alone(version: str) -> None:
 
 
 @FOLLOW
-def test_the_pull_request_below_is_updated_first(version: str) -> None:
+def test_a_pull_request_tied_to_another_is_left_as_it_is(version: str) -> None:
     body = _update(version)
     integrate = " ".join(
         _body(PLUGIN / version / "fork-integrate" / "SKILL.md").split()
     )
 
-    assert "**Built on others**: they are updated first" in body
-    assert "with `--pr`, its number and `autonomy` when given" in body
-    assert "One of them refused or left as it is: leave this one too." in body
-    assert "`git rebase --onto BELOW AFTER`" in body
-    first = "takes those it is built on first, and leaves it when one of them was"
-    assert first in integrate
-    assert "takes first those it is built on" in _follow(version)
+    assert (
+        "It refuses one that is not the user's to push, or that is tied to another "
+        "open one of theirs: stop there, under `autonomy` too."
+    ) in body
+    assert (
+        "A pull request left as it is has nothing changed nor pushed, and the report "
+        "names it and says why."
+    ) in body
+    assert (
+        "One refused, or that it cannot settle, stays as it is: its conflict is "
+        "resolved in step 4."
+    ) in integrate
+    assert "one it leaves as it is is reported with why" in _follow(version)
+    for text in (body, integrate, _follow(version)):
+        assert "built on" not in text
+        assert "--onto" not in text
 
 
 def test_no_skill_pre_approves_a_push() -> None:

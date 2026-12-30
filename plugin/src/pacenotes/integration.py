@@ -291,38 +291,9 @@ def sharing(
     }
 
 
-def below(branches: Sequence[Branch]) -> dict[int, list[int]]:
-    """The change requests each one is plainly stacked on, by its number, those these
-    are stacked on included: whose branch it targets, or whose commits it has, all of
-    them and more."""
-    under = {
-        one.item.number: {
-            other.item.number
-            for other in branches
-            if other is not one
-            and (one.target == other.item.name or (other.has and other.has < one.has))
-        }
-        for one in branches
-    }
-    for middle in under:
-        for on in under.values():
-            if middle in on:
-                on |= under[middle]
-    return {number: sorted(on - {number}) for number, on in under.items()}
-
-
-def unsure(
-    one: Branch, branches: Sequence[Branch], under: dict[int, list[int]]
-) -> list[int]:
-    """The other change requests that share commits with this one, though nothing they
-    are both plainly stacked on, nor either of them, accounts for these."""
-    has = {branch.item.number: branch.has for branch in branches}
-    found = []
-    for n in sorted(has.keys() - {one.item.number}):
-        told = {*under[one.item.number], *under[n]}
-        if (one.has & has[n]).difference(*(has[on] for on in told)):
-            found.append(n)
-    return found
+def tied(one: Branch, other: Branch) -> bool:
+    """Whether a commit that either of them has of its own is in the other too."""
+    return bool(one.has & other.brings or other.has & one.brings)
 
 
 def with_stacked(out: Collection[int], under: dict[int, list[int]]) -> set[int]:
@@ -343,21 +314,6 @@ def ordered(items: Sequence[Item], under: dict[int, list[int]]) -> list[Item]:
         placed.append((free or kept)[0])
         kept.remove(placed[-1])
     return placed
-
-
-def own_start(one: Branch, below: Sequence[Branch], up: str, cwd: Path) -> str:
-    """The commit after which come the change request's own commits and no other, where
-    it left `up` when it has no other, '' when they are mixed with those of the ones
-    `below`, which it is stacked on."""
-    commit = one.item.commit
-    listed = ["rev-list", "--topo-order", commit, "--not", up]
-    brought = git.run(listed, cwd).split()
-    origins = git.written(brought, cwd)
-    alone = one.has.difference(*(branch.has for branch in below))
-    own = {sha for sha in brought if origins[sha][:2] in alone}
-    left = git.run(["merge-base", up, commit], cwd, missing_ok=True).strip()
-    last = next((sha for sha in brought if sha not in own), left)
-    return last if last and lacking(commit, [last, up], cwd) == own else ""
 
 
 def was_at(ref: str, cwd: Path) -> list[str]:
