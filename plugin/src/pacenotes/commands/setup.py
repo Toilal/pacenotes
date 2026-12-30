@@ -6,7 +6,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
-from pacenotes import config, contribution, files, git, hosts, label_map, notes
+from pacenotes import config, contribution, files, git, hosts, label_map, store
 from pacenotes.acceptance import ACCEPTANCE
 from pacenotes.commands import adopt, labels, prototype
 from pacenotes.decisions import (
@@ -49,7 +49,7 @@ UPDATED = "chore: update pacenotes' templates"
 IN_FILES = "chore: keep pacenotes' issues in files"
 IGNORED = "chore: keep pacenotes' prototypes out of git"
 LEFT = " (left as it is:"
-OWN_IGNORED = [files.IGNORED, prototype.IGNORED]
+OWN_IGNORED = [store.IGNORED, prototype.IGNORED]
 
 
 def _decisions_line(root: Path, lang: str) -> tuple[Path, str] | None:
@@ -366,8 +366,9 @@ def _in_files(root: Path, apply: bool, commit: bool) -> Host:
         shown = config.REPO_FILE.as_posix()
         raise config.ConfigError(f"{shown}: the file must be a mapping of keys")
     folder = files.folder_of(root)
+    files.check(folder.parent.parent)
     made = "=" if folder.is_dir() else "+"
-    print(f"{made} {files.FOLDER.as_posix()}/: a worktree of {files.BRANCH}")
+    print(f"{made} {store.PLACE.as_posix()}/: a worktree of {store.BRANCH}")
     told = data.get("host") == files.Files.name.lower()
     print(f"{'=' if told else '+'} {config.REPO_FILE.as_posix()}: host: files")
     named = bool(data.get("base_branch"))
@@ -402,8 +403,8 @@ def _no_setup(mode: contribution.Contribution) -> str:
         f"needs no setup, and nothing is written.\n"
         f"- Issues and pull requests are upstream's; branches are pushed to the fork.\n"
         f"- What upstream does not take of pacenotes, labels, refined text, criteria "
-        f"and reviews, is kept in the fork's notes: its {notes.BRANCH} branch, checked "
-        f"out at {notes.PLACE.as_posix()}/ and made with the first one.\n"
+        f"and reviews, is kept in the fork's notes: its {store.BRANCH} branch, checked "
+        f"out at {store.PLACE.as_posix()}/ and made with the first one.\n"
         f"- `{config.CONTRIBUTING}: false` in the configuration turns this off, to set "
         f"the fork up as a repository of its own."
     )

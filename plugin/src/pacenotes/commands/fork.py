@@ -6,10 +6,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from pacenotes import config, contribution, fork_config, git, notes
+from pacenotes import config, contribution, fork_config, git, notes, store
 from pacenotes.host import Host
 
-SHOWN = (notes.PLACE / notes.CONFIG).as_posix()
+SHOWN = (store.PLACE / notes.CONFIG).as_posix()
 
 
 def run(args: argparse.Namespace, host: Host) -> int:

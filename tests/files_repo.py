@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes import files, git
+from pacenotes import files, git, store
 
 
 def identity(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -23,7 +23,7 @@ def made(root: Path, monkeypatch: pytest.MonkeyPatch) -> files.Files:
     git.run(["init", "--quiet", "-b", "main"], root)
     git.run(["commit", "--quiet", "--allow-empty", "-m", "init"], root)
     files.create(root)
-    return files.Files(root / files.FOLDER)
+    return files.Files(root / store.PLACE)
 
 
 def write(
@@ -37,7 +37,8 @@ def write(
     waits_on: list[int] | None = None,
 ) -> Path:
     """An issue's file, written as a person would."""
-    path = folder / f"{number}-issue.md"
+    path = folder / store.ISSUES / f"{number}-issue.md"
+    path.parent.mkdir(exist_ok=True)
     names = "".join(f"\n  - {name}" for name in labels or []) or " []"
     path.write_text(
         f"---\nnumber: {number}\ntitle: '{title}'\nstate: {state}\nlabels:{names}\n"

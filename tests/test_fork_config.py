@@ -28,7 +28,7 @@ from .conftest import FakeGh
 
 fork = contributing.fork
 up = noting.up
-FILE = ".pacenotes/notes/config.yaml"
+FILE = ".pacenotes/store/config.yaml"
 REFS = ["for-each-ref", "--format=%(refname) %(objectname)"]
 
 on_a_fork = [pytest.mark.spawns, pytest.mark.real_host]
@@ -238,11 +238,12 @@ REFUSED = [
 def _with_notes(root: Path, text: str) -> None:
     """The fork's configuration on its notes, on origin alone."""
     there = root.parent / "elsewhere"
-    git.run(["init", "--quiet", "-b", notes.BRANCH, str(there)], root)
+    git.run(["init", "--quiet", "-b", store.BRANCH, str(there)], root)
     (there / notes.CONFIG).write_text(text, encoding="utf-8")
+    (there / store.MARK).write_text("holds: notes\n", encoding="utf-8")
     git.run(["add", "."], there)
     git.run(["commit", "--quiet", "-m", "configuration"], there)
-    git.run(["push", "--quiet", str(root.parent / "me/r"), notes.BRANCH], there)
+    git.run(["push", "--quiet", str(root.parent / "me/r"), store.BRANCH], there)
 
 
 def _own_branch(root: Path, text: str) -> None:
@@ -275,10 +276,10 @@ def test_the_configuration_is_read_from_the_notes(
     git.run(["fetch", "--quiet", "origin"], fork)
     git.fetched_base("main", fork)
     if where != "origin":
-        git.run(["branch", "--no-track", notes.BRANCH, notes.TRACKED], fork)
+        git.run(["branch", "--no-track", store.BRANCH, store.TRACKED], fork)
     if where == "checkout":
         git.run(
-            ["worktree", "add", "--quiet", str(fork / notes.PLACE), notes.BRANCH], fork
+            ["worktree", "add", "--quiet", str(fork / store.PLACE), store.BRANCH], fork
         )
     git.run(["switch", "--quiet", "--no-track", "-c", "x", "upstream/main"], fork)
     root = fork
@@ -301,7 +302,7 @@ def test_the_configuration_is_read_from_the_notes(
     assert (mode.integration, mode.branch) == ("all", "mine")
     assert git.run(REFS, fork) == refs
     assert (fork / ".git/FETCH_HEAD").stat().st_mtime_ns == fetched
-    assert (fork / notes.PLACE).exists() == (where == "checkout")
+    assert (fork / store.PLACE).exists() == (where == "checkout")
 
 
 @pytest.mark.spawns
@@ -340,7 +341,7 @@ def test_while_the_notes_are_merged_their_last_commit_is_read(
     fork: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["fork", "set", "next.limit", "8"]) == 0
-    folder = fork / notes.PLACE
+    folder = fork / store.PLACE
     (folder / "config.yaml").write_text("<<<<<<< HEAD\n", encoding="utf-8")
     merging = Path(git.run(["rev-parse", "--git-path", "MERGE_HEAD"], folder).strip())
     (folder / merging).write_text(f"{git.head(folder)}\n", encoding="utf-8")
@@ -367,7 +368,7 @@ def test_a_key_set_is_in_force_and_pushed_by_one_commit(
     contributing._forget(monkeypatch)
     assert _source("contribution.include", capsys) == ([625, 626], FILE)
     told = "configuration: set contribution.include"
-    assert noting._noted(fork) == [told, notes.FIRST]
+    assert noting._noted(fork) == [told, noting.STARTED]
     there = git.run(["show", "pacenotes:config.yaml"], fork.parent / "me/r")
     assert there == "contribution:\n  include: [625, 626]\n"
 
@@ -472,7 +473,7 @@ def test_a_first_write_out_of_reach_goes_on_from_the_notes_last_fetched(
     assert "not pushed to origin" in capsys.readouterr().err
     written = (fork / FILE).read_text(encoding="utf-8")
     assert written == "next: {limit: 9}\nreview:\n  passes: 3\n"
-    assert git.is_ancestor(notes.TRACKED, fork, notes.BRANCH)
+    assert git.is_ancestor(store.TRACKED, fork, store.BRANCH)
 
 
 @pytest.mark.spawns
@@ -737,7 +738,7 @@ def test_a_checkout_that_is_no_fork_s_starts_no_program(
     (tmp_path / ".git").mkdir()
     (tmp_path / ".git/config").write_text("", encoding="utf-8")
     contributing._config(tmp_path, "next: {limit: 9}\n")
-    folder = tmp_path / notes.PLACE
+    folder = tmp_path / store.PLACE
     folder.mkdir()
     (folder / notes.CONFIG).write_text("next: {limit: 1}\n", encoding="utf-8")
 

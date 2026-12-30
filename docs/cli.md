@@ -56,8 +56,8 @@ Everything at once, from a checkout of the repository; without `--apply`, the pl
 all:
 
 - with `--files`, the [issues in files](#issues-in-files), whatever the remote: the
-  worktree of their branch at `.pacenotes/issues/`, the lines of `.gitignore` that
-  leave it and the [prototypes](#prototypes) out of git (`/.pacenotes/issues/`,
+  worktree of their branch at `.pacenotes/store/`, the lines of `.gitignore` that
+  leave it and the [prototypes](#prototypes) out of git (`/.pacenotes/store/`,
   `/.pacenotes/prototype/`), and `host: files` in `.pacenotes/config.yaml` with
   `base_branch`, the branch checked out (the [configuration](configuration.md)),
   committed together unless `--no-commit`. `.gitignore` follows the rule below: left as
@@ -65,7 +65,7 @@ all:
   out of git by the repository's `info/exclude` meanwhile; refused in a worktree whose main checkout's `.pacenotes/config.yaml`
   says another host, which decides for every worktree. The templates then go to
   `.pacenotes/templates/`, the change request's as `change_request.md`, and the labels
-  to `.pacenotes/issues/labels.yaml`;
+  to `.pacenotes/store/labels.yaml`;
 
 - pacenotes' [templates](templates.md) in `LANG` (by default, the language of the
   repository's own templates, else `en`), against the checkout's
@@ -80,7 +80,7 @@ all:
   (`(not committed)` likewise), committed alone when the templates are
   (`chore: keep pacenotes' prototypes out of git`). It is written and committed only
   when `.gitignore` is as HEAD has it, in the index and the working tree, but for
-  pacenotes' own lines, that one and `/.pacenotes/issues/`: staged, deleted or with
+  pacenotes' own lines, that one and `/.pacenotes/store/`: staged, deleted or with
   other changes, it is left as it is, the user's to commit, the lines it lacks theirs
   to add (`~ … (left as it is: …)`).
   In a repository that [inherits](templates.md#inherited-from-an-organization-or-a-group)
@@ -213,32 +213,39 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
 .pacenotes/
   config.yaml          host: files
   templates/           the issue templates, and the change request's
-  issues/              the worktree of the branch pacenotes-issues
+  store/               the worktree of the branch pacenotes
+    store.yaml         holds: issues
     labels.yaml
-    12-trips-on-the-map.md
+    issues/
+      12-trips-on-the-map.md
     changes/
       13/
         change.md      the change request of a branch, closing #12
         1.md           its review
 ```
 
-- **One copy**: the issues are on a branch of their own, `pacenotes-issues`, with no
-  history in common with the code, checked out as a worktree at `.pacenotes/issues/` of
+- **One copy**: the issues are on a branch of their own, `pacenotes`, with no
+  history in common with the code, checked out as a worktree at `.pacenotes/store/` of
   the main checkout. Every worktree of the repository reads and writes that copy, so an
   issue set to `doing` in one is `doing` everywhere. The code's branches leave the
   folder out (`.gitignore`, else the repository's `info/exclude` while `setup` leaves
   `.gitignore` to the user): none carries the issues, and they never conflict at a
   merge. Found in the git folder instead, when that one is kept elsewhere, they are not
   moved: the command refuses and gives the `git worktree move` that brings them back.
-- **An issue** is one file, `<number>-<words>.md`, readable and editable by hand: a YAML
-  front matter (`number`, `title`, `state` `open` or `closed`, `labels`, `waits_on`
-  issue numbers, `created`, `updated`, and once closed `closed`), then its body, as on
-  any host: the same templates, anchors and criteria. The file is found by its number:
+- **A branch that says what it holds**: a fork's [notes](#the-forks-notes) are on a
+  branch of the same name. `store.yaml`, written with the first commit, tells them
+  apart: `holds: issues`, or `holds: notes`. A branch `pacenotes` that holds the other,
+  or has no such file, here or, when there is none here, on `origin` as last fetched, is
+  left as it is: the command stops, says what it found and asks you to rename it.
+- **An issue** is one file, `issues/<number>-<words>.md`, readable and editable by hand:
+  a YAML front matter (`number`, `title`, `state` `open` or `closed`, `labels`,
+  `waits_on` issue numbers, `created`, `updated`, and once closed `closed`), then its
+  body, as on any host: the same templates, anchors and criteria. The file is found by its number:
   the words are for the reader, and may be renamed. A new issue takes the number after
   the highest one ever given on the branch, including deleted issues and change
   requests. If Git cannot read that history, creation of either stops before
   writing a file. An issue has no comments.
-- **Each change is one commit** of the branch `pacenotes-issues`, touching only what
+- **Each change is one commit** of the branch `pacenotes`, touching only what
   changed; the code's branch and its index are left alone, and the repository's git
   hooks, which are its code's, do not run there. Its subject names the number without
   `#`, `issue 1: opened, Trips`, `change request 2: merged (squash)`: pushed to a host
@@ -247,7 +254,7 @@ writes it), the issues are Markdown files, with no issue tracker, whatever the r
 - **Writers take turns**: two commands writing at once, as two runs of the autopilot,
   take a lock in git's folder, so no number is given twice; each file is written whole,
   aside then renamed. Under that lock, writers and setup verify that the existing
-  issues folder is the root of a worktree of this repository on `pacenotes-issues`.
+  `.pacenotes/store/` is the root of a worktree of this repository on `pacenotes`.
   On a mismatch, save any changes and restore the correct worktree before retrying.
 - **A change is written and committed as one step**: when its writing or its commit
   fails (an `index.lock` left by another git, a full disk), each file it touched gets
@@ -509,7 +516,7 @@ you may not edit the issue, the issues it waits on, and a pull request's review.
 states and comments stay upstream's. The commands read and write as anywhere else; `show`
 names the note.
 
-- The branch is checked out at `.pacenotes/notes/` of the main checkout, left out of git
+- The branch is checked out at `.pacenotes/store/` of the main checkout, left out of git
   by the repository's `info/exclude`, never by a file it tracks. It is made with the
   first note, or taken from `origin` when another clone made it.
 - One file per issue (`issues/N.md`) and per pull request (`pulls/N.md`), one commit per
@@ -517,7 +524,7 @@ names the note.
   the next push takes it along; the command ends as it would have.
 - Notes changed on another machine are merged. A note changed on both sides is not: the
   command says so, neither version is overwritten, and that note takes no change until
-  you merge the branch in `.pacenotes/notes/`. The other notes go on, unpushed until
+  you merge the branch in `.pacenotes/store/`. The other notes go on, unpushed until
   then. While you merge, the notes are read as last committed and none is written.
 - Where git's folder cannot be written, as in a sandbox, the notes are read as they are
   here, and the command says so.
@@ -528,9 +535,11 @@ names the note.
   `upstream_changed_since`). A note of labels alone follows upstream's text;
   one with a text of its own stays about the text it was written from.
 - The notes are as public as the fork.
-- The branch is known by its first commit. Another one you named `pacenotes`, or one named
-  `pacenotes/…`, which leaves no room for it, here or on `origin`, is never written to:
-  the commands that read or write notes stop and ask you to rename it.
+- The branch says `holds: notes` in its `store.yaml`. A branch `pacenotes` that holds
+  [issues in files](#issues-in-files), as one copied from upstream, or that you made
+  yourself, or one named `pacenotes/…`, which leaves no room for it, here or on
+  `origin`, is never written to: the commands that read or write notes stop, say what
+  it holds and ask you to rename it.
 
 What goes where depends on whether upstream uses pacenotes: whether its default branch
 has a `.pacenotes/config.yaml`, or a template with pacenotes' marker.

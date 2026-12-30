@@ -1,10 +1,8 @@
 """Issues as Markdown files, with no issue tracker: the third adapter of the port.
 
-The issues live on a branch of their own, `pacenotes-issues`, with no history in common
-with the code, checked out as a worktree at `.pacenotes/issues/` of the main checkout:
-every worktree of the repository reads and writes that one copy, and each change is
-one commit there. An issue is one file, `<number>-<words>.md`: a YAML front matter,
-then its body, as on any host; `labels.yaml` beside them holds the labels.
+The issues live on the branch `pacenotes` (`store.py`), each change one commit there. An
+issue is one file, `issues/<number>-<words>.md`: a YAML front matter, then its body, as
+on any host; `labels.yaml` holds the labels.
 
 A branch's change request is a folder of `changes/`, named by its number from the
 issues' sequence: `change.md`, its front matter then its description, and each comment
@@ -47,16 +45,13 @@ from pacenotes.host import (
 )
 from pacenotes.issues import Comment, Issue
 from pacenotes.schema import Label
+from pacenotes.store import HERE, IGNORED, ISSUES, OF_ISSUES, PLACE, TRACKED
 from pacenotes.templates import FILES_LAYOUT
 
-BRANCH = "pacenotes-issues"
-FOLDER = Path(".pacenotes") / "issues"
 LABELS = "labels.yaml"
-IGNORED = f"/{FOLDER.as_posix()}/"
 NAMED = re.compile(r"(\d+)(?:-[^/\\]*)?\.md")
 METHODS = frozenset({"squash", "rebase", "merge"})
 FIELDS = ("number", "title", "state", "labels", "waits_on", "created", "updated")
-LOCK = "pacenotes-issues.lock"
 MERGE_LOCK = "pacenotes-merge.lock"
 CHANGES = "changes"
 CHANGE = "change.md"
@@ -123,11 +118,11 @@ def _words(title: str) -> str:
 
 
 def folder_of(cwd: Path) -> Path:
-    return store.folder_of(cwd, FOLDER, Files.what)
+    return store.folder_of(cwd, Files.what)
 
 
 class Files(store.Store):
-    """The issues in the files of `folder`, `.pacenotes/issues/` of the main
+    """The issues in the files of `folder`, `.pacenotes/store/` of the main
     checkout, for the command run in `checkout`, a worktree of it (by default, the
     main checkout)."""
 
@@ -137,7 +132,6 @@ class Files(store.Store):
     words = Words("change request", "change request", "#")
     layout = FILES_LAYOUT
     fork = ""
-    branch, place, lock = BRANCH, FOLDER, LOCK
     what = "the issues"
     remade = "run `pacenotes setup --files --apply`"
 
@@ -161,7 +155,9 @@ class Files(store.Store):
     @classmethod
     def at(cls, cwd: Path) -> Files:
         try:
-            return cls(folder_of(cwd), cwd)
+            folder = folder_of(cwd)
+            check(folder.parent.parent)
+            return cls(folder, cwd)
         except git.GitError as error:
             raise HostError(
                 f"the issues in files need the main checkout: {error}"
@@ -176,7 +172,7 @@ class Files(store.Store):
                 f"creates it"
             )
         found: dict[int, Path] = {}
-        for path in sorted(self.folder.glob("*.md")):
+        for path in sorted((self.folder / ISSUES).glob("*.md")):
             named = NAMED.fullmatch(path.name)
             if not named:
                 raise HostError(f"{path} is not named `<number>-<words>.md`")
@@ -235,7 +231,7 @@ class Files(store.Store):
     def _one(self, number: int) -> _Stored:
         path = self._paths().get(number)
         if path is None:
-            raise HostError(f"no issue #{number} in {self.folder}")
+            raise HostError(f"no issue #{number} in {self.folder / ISSUES}")
         return self._read(path)
 
     def _definitions(self) -> dict[str, Label]:
@@ -354,13 +350,15 @@ class Files(store.Store):
                     "--format=",
                     "--name-only",
                     "-z",
-                    f"refs/heads/{BRANCH}",
+                    HERE,
                     "--",
                 ],
                 self.folder,
             )
         except git.GitError as error:
-            raise HostError(f"cannot read the history of {BRANCH}: {error}") from None
+            raise HostError(
+                f"cannot read the history of {store.BRANCH}: {error}"
+            ) from None
         given = [n for name in named.split("\0") if (n := _given(name))]
         numbers = [*self._paths(), *self._change_paths(), *given]
         return max(numbers, default=0)
@@ -369,7 +367,8 @@ class Files(store.Store):
         with self._locked():
             number = self._highest() + 1
             words = _words(title)
-            path = self.folder / (f"{number}-{words}.md" if words else f"{number}.md")
+            name = f"{number}-{words}.md" if words else f"{number}.md"
+            path = self.folder / ISSUES / name
             now = store.now()
             stored = _Stored(path, number, title, OPEN, list(labels), [], now, now)
             stored.body = body
@@ -1005,6 +1004,13 @@ class Files(store.Store):
         raise HostError(f"{self.name} has no {DISCUSSIONS}")
 
 
+def check(main: Path) -> bool:
+    """Whether the issues' branch is here or on origin, as last fetched. Refuses one
+    that does not hold them."""
+    here = store.check_here(main, OF_ISSUES)
+    return here or store.check_fetched(main, OF_ISSUES)
+
+
 def create(root: Path) -> list[str]:
     """Makes the issues' worktree of the repository whose checkout is `root` and keeps
     it out of git: what was done, nothing when it was there."""
@@ -1017,23 +1023,18 @@ def make(root: Path) -> list[str]:
     folder = folder_of(root)
     main = folder.parent.parent
     store.check_place(main, folder)
+    there = check(main)
     if folder.exists() or folder.is_symlink():
         with Files(folder, root)._locked():
             return []
     try:
-        if not (
-            store.has(main, f"refs/heads/{BRANCH}")
-            or store.has(main, f"refs/remotes/origin/{BRANCH}")
-        ):
-            git.run(
-                ["branch", BRANCH, store.first_commit(main, "pacenotes: the issues")],
-                main,
-                hooks=False,
-            )
-        store.add(main, folder, BRANCH)
+        if not store.has(main, HERE):
+            start = TRACKED if there else store.first_commit(main, OF_ISSUES)
+            git.run(["branch", store.BRANCH, start], main, hooks=False)
+        store.add(main, folder)
     except git.GitError as error:
         raise HostError(f"{folder} cannot be made: {error}") from None
-    return [f"{FOLDER.as_posix()}/: a worktree of {BRANCH}"]
+    return [f"{PLACE.as_posix()}/: a worktree of {store.BRANCH}"]
 
 
 def keep_out(root: Path) -> list[str]:
@@ -1052,7 +1053,7 @@ def _given(name: str) -> int:
     """The number a file of the issues' branch was given: an issue's, a change
     request's; 0 for any other file."""
     parts = Path(name).parts
-    if len(parts) == 1 and (found := NAMED.fullmatch(parts[0])):
+    if len(parts) == 2 and parts[0] == ISSUES and (found := NAMED.fullmatch(parts[1])):
         return int(found[1])
     if len(parts) == 3 and (parts[0], parts[2]) == (CHANGES, CHANGE):
         return int(parts[1]) if parts[1].isdigit() else 0

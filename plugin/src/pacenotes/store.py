@@ -1,6 +1,10 @@
-"""Files kept on a branch of their own, with no history in common with the code, checked
-out as a worktree in the main checkout: every worktree of the repository reads and
-writes that one copy, and each change is one commit there, made under a lock."""
+"""What pacenotes keeps in git for a project, the issues in files or a fork's notes, on
+one branch, `pacenotes`, with no history in common with the code, checked out as a
+worktree at `.pacenotes/store/` of the main checkout: every worktree of the repository
+reads and writes that one copy, and each change is one commit there, made under a lock.
+
+`store.yaml`, written with the first commit, says which of the two the branch holds: one
+that holds the other, or that lacks it, is refused and left as it is."""
 
 from __future__ import annotations
 
@@ -21,6 +25,32 @@ from ruamel.yaml import YAML
 from pacenotes import git
 from pacenotes.host import HostError
 
+BRANCH = "pacenotes"
+HERE = f"refs/heads/{BRANCH}"
+TRACKED = f"refs/remotes/origin/{BRANCH}"
+PLACE = Path(".pacenotes") / "store"
+IGNORED = f"/{PLACE.as_posix()}/"
+LOCK = f"{BRANCH}.lock"
+MARK = "store.yaml"
+MARKED = re.compile(r"^holds: *(\w+)\s*$", re.M)
+OF_ISSUES, OF_NOTES = "issues", "notes"
+HELD = {
+    OF_ISSUES: "the issues in files",
+    OF_NOTES: "a fork's notes and configuration",
+}
+ISSUES = "issues"
+"""The folder of the issues' files, whichever the branch holds."""
+SAME_START = {
+    f"GIT_{who}_{what}": value
+    for who in ("AUTHOR", "COMMITTER")
+    for what, value in (
+        ("NAME", "pacenotes"),
+        ("EMAIL", "pacenotes@localhost"),
+        ("DATE", "1700000000 +0000"),
+    )
+}
+"""Who the first commit is by, and when: the same on every clone, so that two started
+apart have a history in common to be merged by."""
 FRONT = re.compile(r"\A---\n(.*?)\n---\n?(.*)\Z", re.S)
 
 
@@ -46,11 +76,11 @@ def now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def folder_of(cwd: Path, place: Path, what: str) -> Path:
+def folder_of(cwd: Path, what: str) -> Path:
     """Where `what` is kept, from any worktree of the repository. Refuses while it is
     in its git folder, kept elsewhere, where nobody looks."""
-    folder = git.main_checkout(cwd) / place
-    misplaced = git.misplaced(place, cwd)
+    folder = git.main_checkout(cwd) / PLACE
+    misplaced = git.misplaced(PLACE, cwd)
     if misplaced and not folder.exists():
         steps = [["git", "worktree", "move", str(misplaced), str(folder)]]
         if not folder.parent.is_dir():
@@ -70,10 +100,6 @@ class Store:
     """The files of `folder`, for the command run in `checkout`, a worktree of the
     repository."""
 
-    branch: str
-    place: Path
-    """Where `folder` is in the main checkout."""
-    lock: str
     what: str
     """What the files hold, as a message names it."""
     remade: str
@@ -112,9 +138,8 @@ class Store:
             raise HostError(f"{self.what} cannot be locked: {error}") from None
 
     @contextlib.contextmanager
-    def _lock(self, name: str = "") -> Iterator[Path]:
+    def _lock(self, name: str = LOCK) -> Iterator[Path]:
         """Locks in the Git directory shared by all worktrees, which it gives."""
-        name = name or self.lock
         common = self._common()
         with contextlib.ExitStack() as held:
             try:
@@ -142,7 +167,7 @@ class Store:
             yield common
 
     @contextlib.contextmanager
-    def _locked(self, name: str = "") -> Iterator[None]:
+    def _locked(self, name: str = LOCK) -> Iterator[None]:
         """The lock, held on the worktree the branch is to be in."""
         with self._lock(name) as common:
             self._check_worktree(common)
@@ -150,7 +175,7 @@ class Store:
 
     def _check_worktree(self, common: Path) -> None:
         try:
-            expected = git.main_checkout(self.checkout).resolve() / self.place
+            expected = git.main_checkout(self.checkout).resolve() / PLACE
             folder = self.folder
             top = git.run(["rev-parse", "--show-toplevel"], folder).strip()
             shared = git.run(
@@ -165,14 +190,13 @@ class Store:
                 and folder.resolve() == expected
                 and Path(top).resolve() == folder.resolve()
                 and Path(shared).resolve() == common.resolve()
-                and git.run(["symbolic-ref", "-q", "HEAD"], folder).strip()
-                == f"refs/heads/{self.branch}"
+                and git.run(["symbolic-ref", "-q", "HEAD"], folder).strip() == HERE
             ):
                 return
         except (git.GitError, OSError, RuntimeError):
             pass
         raise HostError(
-            f"{self.folder} is not the worktree of {self.branch} in this repository. "
+            f"{self.folder} is not the worktree of {BRANCH} in this repository. "
             "Preserve any changes, restore the expected worktree or move the "
             f"conflicting folder aside and {self.remade}"
         )
@@ -202,6 +226,7 @@ class Store:
                 if text is None:
                     path.unlink(missing_ok=True)
                 else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
                     self._write(path, text.encode("utf-8"))
             git.commit(self.folder, list(texts), message, hooks=False)
         except BaseException as error:
@@ -247,10 +272,85 @@ class Store:
         return ident.split(" <", 1)[0].strip() or "pacenotes"
 
 
-def add(main: Path, folder: Path, branch: str) -> None:
+def add(main: Path, folder: Path) -> None:
     """Checks the branch out at `folder`."""
     git.run(["worktree", "prune"], main)
-    git.run(["worktree", "add", str(folder), branch], main, hooks=False)
+    git.run(["worktree", "add", str(folder), BRANCH], main, hooks=False)
+
+
+def holds(commit: str, root: Path) -> str:
+    """What the branch holds at that commit, by its `store.yaml`: '' when it is not one
+    pacenotes made."""
+    return _holding(git.file_at(commit, MARK, root) or "")
+
+
+def _holding(text: str) -> str:
+    found = MARKED.search(text)
+    return found[1] if found and found[1] in HELD else ""
+
+
+def check(commit: str, wanted: str, where: str, root: Path) -> None:
+    """Refuses the branch at that commit when it does not hold what is wanted."""
+    found = holds(commit, root)
+    if found == wanted:
+        return
+    said = (
+        f"holds {HELD[found]}, not {HELD[wanted]}"
+        if found
+        else f"is not one pacenotes made, with a {MARK} that says what it holds"
+    )
+    raise HostError(
+        f"the branch {BRANCH} {where} {said}: it is left as it is, rename it"
+    )
+
+
+def tip(listed: str, wanted: str, where: str) -> str:
+    """The commit of the branch among those listed, each a commit and a ref, '' when it
+    is not there. Refuses one whose name leaves no room for it."""
+    found = ""
+    for line in listed.splitlines():
+        commit, ref = line.split(maxsplit=1)
+        name = ref.removeprefix("refs/heads/")
+        if name == BRANCH:
+            found = commit
+        elif name.startswith(f"{BRANCH}/"):
+            raise HostError(
+                f"the branch {name} {where} leaves no room for {BRANCH}, which keeps "
+                f"{HELD[wanted]}: rename it"
+            )
+    return found
+
+
+def check_here(main: Path, wanted: str) -> bool:
+    """Whether the branch is here, refused when it does not hold what is wanted or when
+    another one has its name."""
+    listed = ["for-each-ref", "--format=%(objectname) %(refname)", HERE]
+    found = tip(git.run(listed, main), wanted, "here")
+    if found:
+        check(found, wanted, "here", main)
+    return bool(found)
+
+
+def check_fetched(main: Path, wanted: str) -> bool:
+    """The same for origin's, as last fetched."""
+    if not has(main, TRACKED):
+        return False
+    check(TRACKED, wanted, "on origin, as last fetched by `git fetch --prune`,", main)
+    return True
+
+
+def settled(folder: Path, wanted: str) -> bool:
+    """Whether the files of the branch's checkout are what is wanted: it is on that
+    branch, with no merge under way. Told by files alone, with no program started."""
+    try:
+        link = (folder / ".git").read_text(encoding="utf-8").strip()
+        admin = folder / link.removeprefix("gitdir: ")
+        head = (admin / "HEAD").read_text(encoding="utf-8").strip()
+        held = _holding((folder / MARK).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return False
+    on = head == f"ref: {HERE}" and held == wanted
+    return on and not (admin / "MERGE_HEAD").exists()
 
 
 def check_place(main: Path, folder: Path) -> None:
@@ -261,16 +361,19 @@ def check_place(main: Path, folder: Path) -> None:
         raise HostError(f"{folder} cannot be made: {error}") from None
 
 
-def first_commit(root: Path, message: str, env: Mapping[str, str] | None = None) -> str:
-    """A commit of an empty tree, with no parent: the start of such a branch,
+def first_commit(root: Path, holding: str) -> str:
+    """The start of the branch, a commit with no parent that has `store.yaml` alone,
     made by what every git has, where `worktree add --orphan` needs git 2.42."""
-    handle, empty = tempfile.mkstemp()
-    os.close(handle)
-    try:
-        tree = git.run(["hash-object", "-t", "tree", "-w", empty], root).strip()
-    finally:
-        os.unlink(empty)
-    return git.run(["commit-tree", tree, "-m", message], root, env=env).strip()
+    with tempfile.TemporaryDirectory() as aside:
+        mark, index = Path(aside) / MARK, Path(aside) / "index"
+        mark.write_bytes(f"holds: {holding}\n".encode())
+        written = ["hash-object", "-w", "--no-filters", str(mark)]
+        entry = f"100644,{git.run(written, root).strip()},{MARK}"
+        listed = ["update-index", "--add", "--cacheinfo", entry]
+        git.run(listed, root, index=index, hooks=False)
+        tree = git.run(["write-tree"], root, index=index, hooks=False).strip()
+    made = ["commit-tree", tree, "-m", f"pacenotes: the {holding}"]
+    return git.run(made, root, env={**os.environ, **SAME_START}).strip()
 
 
 def _held(path: Path) -> bytes | None:

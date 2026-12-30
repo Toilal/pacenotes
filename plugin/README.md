@@ -94,11 +94,11 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
 - **Stores** nothing else on the machine: the state is the issues on their host, and the
   decisions are files of the repository, versioned with its code. With `host: files`,
   the host is the repository itself: the issues are Markdown files on its branch
-  `pacenotes-issues`, checked out at `.pacenotes/issues/`, with each branch's change
+  `pacenotes`, checked out at `.pacenotes/store/`, with each branch's change
   request and its review, committed there and never pushed by pacenotes
   ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#issues-in-files)).
   In a fork's checkout, what upstream does not take, and the fork's configuration, are on the fork's branch
-  `pacenotes`, checked out at `.pacenotes/notes/` of the main checkout and left out
+  `pacenotes`, checked out at `.pacenotes/store/` of the main checkout and left out
   of git by `info/exclude`
   ([docs/cli.md](https://github.com/Toilal/pacenotes/blob/main/docs/cli.md#the-forks-notes)).
   The `prototype` skill keeps an issue's throwaway code in `.pacenotes/prototype/<N>/`
