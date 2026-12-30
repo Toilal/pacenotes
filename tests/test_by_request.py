@@ -903,18 +903,80 @@ def test_what_a_mirror_still_has_is_not_taken_for_removed(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-def test_a_branch_the_mirror_alone_has_is_pushed_as_a_new_one(
-    mirrored: Path, pull: Shown
+@pytest.mark.parametrize("moved_on", [False, True])
+def test_what_a_mirror_had_when_it_was_cloned_is_not_taken_for_removed(
+    mirrored: Path,
+    pull: Shown,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    moved_on: bool,
 ) -> None:
     _synced(mirrored)
-    git.run(["update-ref", "-d", REF], mirrored)
-    git.run(["fetch", "--quiet", "origin"], mirrored)
-    bare = mirrored.parent / "me/r"
-    git.run(["update-ref", "-d", f"refs/heads/{HEAD}"], bare)
+    parent = mirrored.parent
+    mirror, pushed = str(parent / "mirror/me/r"), str(parent / "me/r")
+    root = parent / "cloned"
+    git.run(["clone", "--quiet", "-b", HEAD, mirror, str(root)], parent)
+    git.run(["remote", "set-url", "--push", "origin", pushed], root)
+    git.run(["remote", "add", "upstream", str(parent / "up/r")], root)
+    monkeypatch.chdir(root)
+    git.run(["commit", "--quiet", "--amend", "-m", "fix: reworded"], root)
+    assert main(["pr", "9", "--pr"]) == 0
+    if moved_on:
+        theirs = _moved(root)
+        git.run(["fetch", "--quiet", pushed, HEAD], root)
+        git.run(["merge", "--quiet", "--ff-only", theirs], root)
+    git.run(["fetch", "--quiet", "origin"], root)
+    _commit(root, "more.txt")
+    capsys.readouterr()
 
+    assert main(["branch", "9", "--pr"]) == 0
+    assert "removed there" not in capsys.readouterr().err
     assert main(["pr", "9", "--pr"]) == 0
 
-    assert _on_fork(mirrored) == git.head(mirrored)
+    assert _on_fork(root) == git.head(root)
+
+
+@pytest.fixture(params=["one address", "two addresses", "no reflog"])
+def addressed(request: pytest.FixtureRequest, fork: Path) -> Path:
+    """The fork's checkout, which reads origin and pushes to it by one address, or by
+    two of the same repository, as over https and SSH, with a reflog of its refs or
+    not."""
+    if request.param != "one address":
+        pushed = f"file://{fork.parent / 'me/r'}"
+        git.run(["remote", "set-url", "--push", "origin", pushed], fork)
+    if request.param == "no reflog":
+        git.run(["config", "core.logAllRefUpdates", "false"], fork)
+    return fork
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("pushed_from", ["here", "elsewhere"])
+def test_what_was_removed_is_known_whichever_address_read_it(
+    addressed: Path,
+    pull: Shown,
+    capsys: pytest.CaptureFixture[str],
+    pushed_from: str,
+) -> None:
+    kept = git.head(addressed)
+    if pushed_from == "here":
+        _commit(addressed, "theirs.txt")
+        git.run(["push", "--quiet", "origin", HEAD], addressed)
+    else:
+        _moved(addressed)
+        git.run(["fetch", "--quiet", "origin"], addressed)
+        git.run(["merge", "--quiet", "--ff-only", REF], addressed)
+    bare = addressed.parent / "me/r"
+    git.run(["update-ref", f"refs/heads/{HEAD}", kept], bare)
+
+    assert main(["branch", "9", "--pr"]) == 0
+    assert "removed there, not to be put back:\n" in capsys.readouterr().err
+    assert main(["pr", "9", "--pr"]) == 1
+    assert _on_fork(addressed) == kept
+
+    git.run(["update-ref", "-d", f"refs/heads/{HEAD}"], bare)
+    assert main(["pr", "9", "--pr"]) == 1
+    assert "is gone from origin" in capsys.readouterr().err
 
 
 @pytest.mark.spawns
@@ -945,8 +1007,27 @@ def test_a_commit_removed_where_the_push_goes_is_named_beside_a_mirror(
     made = _commit(mirrored, "more.txt")
     for way in _advised(capsys.readouterr().err):
         git.run(way, mirrored)
+    git.run(["fetch", "--quiet", "origin"], mirrored)
     assert main(["pr", "9", "--pr"]) == 0
     assert _on_fork(mirrored) == made
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_branch_rebased_elsewhere_names_its_old_commits_as_removed(
+    addressed: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = addressed.parent / "elsewhere"
+    source = str(addressed.parent / "me/r")
+    git.run(["clone", "--quiet", "-b", HEAD, source, str(other)], addressed.parent)
+    git.run(["commit", "--quiet", "--amend", "-m", "feat: other words"], other)
+    git.run(["push", "--quiet", "--force", "origin", HEAD], other)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    err = capsys.readouterr().err
+    assert "removed there, not to be put back:\n" in err
+    assert " feat: typo.txt\n" in err
 
 
 @pytest.mark.spawns

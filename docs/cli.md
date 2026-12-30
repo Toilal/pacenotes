@@ -972,8 +972,8 @@ push that would drop commits of origin is refused, and what it says to run start
 refused too when origin's lost commits since this clone last read it, by a fetch or a push,
 and names them, or when it is gone, with the git command that lets it through.
 Origin's branch is read at its push address, the first when there are several: the one it is
-fetched from may be that of a mirror that lags behind. With a push address of its own, only
-what this clone pushed there tells what it lost: a fetch reads the other one.
+fetched from may be that of a mirror that lags behind. What a push of this clone replaced
+there is not taken for lost, though a fetch from that mirror brings it back.
 The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
 neither its other names nor its `+`, which forces every push, are followed.
 A pull request from another repository than `origin` with the same branch name is ignored. If only a fork
