@@ -491,12 +491,18 @@ def test_the_cli_reference_says_what_each_skill_runs_and_hands_off_to() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    [ROOT / "README.md", PLUGIN / "README.md", *sorted((ROOT / "docs").glob("*.md"))],
+    [
+        *(ROOT / name for name in ("README.md", "SECURITY.md", "plugin/README.md")),
+        *sorted((ROOT / "docs").glob("*.md")),
+    ],
     ids=lambda p: str(p.relative_to(ROOT)),
 )
 def test_a_document_names_only_skills_that_exist(path: Path) -> None:
-    named = set(re.findall(r"/pacenotes:([a-z-]+)", path.read_text()))
-    assert named <= set(PRE_APPROVED)
+    text = " ".join(path.read_text().split())
+    named = re.findall(r"/pacenotes:([a-z-]+)", text)
+    for names in re.findall(r"((?:`[a-z-]+`(?:, | and |, and )?)+) skills?\b", text):
+        named += re.findall(r"`([a-z-]+)`", names)
+    assert set(named) <= {*PRE_APPROVED, "code-review"}
 
 
 def test_the_pull_request_is_titled_in_the_repositorys_language() -> None:
