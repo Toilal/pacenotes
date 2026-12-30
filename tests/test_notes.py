@@ -1219,6 +1219,34 @@ def test_the_last_fetch_is_set_aside_where_text_given_to_git_ends_in_crlf(
     assert _noted(fork) == ["issue 8: body", STARTED]
 
 
+def test_a_branch_in_the_way_seen_after_the_commit_leaves_the_note_kept(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    commit = store.Store._commit
+
+    def then(*given: Any) -> None:
+        commit(*given)
+        taken = f"{store.HERE}/x"
+        git.run(["update-ref", taken, "main"], fork.parent / "me/r")
+
+    monkeypatch.setattr(store.Store, "_commit", then)
+
+    notes.Notes.at(fork).change_issue(
+        8, "body", _worded("Mine.\n"), upstream=lambda: None
+    )
+
+    err = capsys.readouterr().err
+    assert "the notes are kept in" in err
+    assert "leaves no room for pacenotes" in err
+    assert git.resolve(store.TRACKED, fork) == last
+
+
 def test_notes_deleted_on_origin_alone_are_pushed_again(fork: Path, up: World) -> None:
     up.labels(may=False)
     assert main(["set", "7", "--size", "S"]) == 0

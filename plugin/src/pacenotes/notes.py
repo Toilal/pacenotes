@@ -505,7 +505,7 @@ class Notes(store.Store):
                 push = ["push", "--quiet", "origin", f"{HERE}:{HERE}"]
                 git.run(push, self.folder, hooks=False)
                 return
-            except git.GitError as error:
+            except (git.GitError, HostError) as error:
                 why = _line(error)
             try:
                 tip = self._on_origin()
