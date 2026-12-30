@@ -50,7 +50,8 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    variable above) as one, in the folder named above, and in the
    other of `.claude/skills/` and `.agents/skills/` too when the repository has it: the
    next start is then the same. It is the project's, not the issue's: written in the
-   main checkout (the first of `git worktree list`), never in the issue's worktree, for
+   main checkout, the folder `pacenotes main-checkout` prints (refused: say what it
+   says, write it nowhere, and go on), never in the issue's worktree, for
    the person to commit on the default branch; when the issue is built in that checkout,
    only once merged and back on that branch: written before, it would hold the way back. Never against real data or services: what needs
    them is said, and the person decides.

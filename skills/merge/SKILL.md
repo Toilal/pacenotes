@@ -62,11 +62,16 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    back to the default branch and deleted the issue's: `merge.worktree` has no effect,
    and nothing is left to do but report what it says it left, with what to run. In a
    worktree, `pacenotes config merge.worktree` says what becomes of the worktree:
-   `ask` to remove it, `remove` it, or `keep` it. Removing it is <!-- assistant:claude -->`ExitWorktree` with
+   `ask` to remove it, `remove` it, or `keep` it. Removing it <!-- assistant:claude -->is `ExitWorktree` with
    `remove` (`discard_changes: true` only when all it holds is merged); one entered by its
    path, which `ExitWorktree` does not remove, is left with `keep`, then `git worktree
-   remove` on its folder (`--force` only when all it holds is merged)<!-- /assistant:claude --><!-- assistant:codex -->`git worktree remove` on its folder (`--force` only when all it holds is merged)<!-- /assistant:codex -->, then
-   `git branch -D` on its branch<!-- assistant:codex -->, both run from the main checkout, the first folder `git worktree list` gives, where the session goes on<!-- /assistant:codex -->. Never touch another session's.
+   remove` on its folder (`--force` only when all it holds is merged)<!-- /assistant:claude --><!-- assistant:codex -->starts, still in it, with
+   `pacenotes main-checkout`, which prints the main checkout. When it refuses, or prints
+   this very worktree, as a bare clone can: say so, with what it says, and leave the
+   worktree and its branch. Else go to the folder it prints, where the session goes on,
+   and run there `git worktree remove` on the worktree's folder (`--force` only when all
+   it holds is merged)<!-- /assistant:codex -->, then
+   `git branch -D` on its branch. Never touch another session's.
 
 Code changed here, by a fix, goes through the `pacenotes:review` skill before the merge.
 
