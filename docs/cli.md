@@ -691,13 +691,15 @@ stderr also gives what is to be settled before that branch is updated:
 
 - the commits the branch has here that origin's and its base lack, one per line: a push
   would publish them, or, when origin's has some too, the two have diverged;
-- your other open pull requests whose commits it holds, those to update before it, as
-  [`integrate`](#the-integration-branch) works it out: the commit its own come after, and
-  the branch to move them onto, which the native review then starts from. It says so when
+- your other open pull requests it is built on, those to update before it: whose branch
+  it targets, or whose commits it all has, known once rebased as for
+  [`integrate`](#the-integration-branch). It gives the commit its own come after, and the
+  branch to move them onto, which the native review then starts from. It says so when
   it cannot follow them: one is from another repository, they are not built on one
   another, or their commits and its own are mixed;
-- those that share commits with it, each having others, unless one targets the other's
-  branch: nothing tells then which is built on which.
+- those that share other commits with it, as when the one below got new commits since:
+  nothing tells then which is built on which, and what to do is given for the case where
+  it is this one.
 
 ```
 pacenotes base

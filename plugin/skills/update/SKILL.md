@@ -40,8 +40,8 @@ nothing changed nor pushed, and the report names it and says why.
   Once it is pushed with its checks green, go on with this one: step 1 brings in that
   one's branch, and moves only the commits of its own. One of them refused or left as it
   is: leave this one too. Leave it also when it cannot follow them. When nothing tells which
-  is built on the other, ask; leave it under `autonomy` or with nobody to answer, and
-  when the user says that it is built on one not named as below it.
+  is built on the other, ask, and leave it under `autonomy` or with nobody to answer:
+  built on that one, it follows it as said there; else go on without that one.
 
 Then:
 
