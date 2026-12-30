@@ -693,8 +693,11 @@ stderr also gives what is to be settled before that branch is updated:
   would publish them, or, when origin's has some too, the two have diverged;
 - your other open pull requests whose commits it holds, those to update before it, as
   [`integrate`](#the-integration-branch) works it out: the commit its own come after, and
-  the branch to move them onto. It says so when they are not built on one another, when
-  their commits and its own are mixed, or when nothing tells which is built on which.
+  the branch to move them onto, which the native review then starts from. It says so when
+  it cannot follow them: one is from another repository, they are not built on one
+  another, or their commits and its own are mixed;
+- those that share commits with it, each having others, unless one targets the other's
+  branch: nothing tells then which is built on which.
 
 ```
 pacenotes base
