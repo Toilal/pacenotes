@@ -22,6 +22,7 @@ from pacenotes.cli import main
 from pacenotes.config import ConfigError
 from pacenotes.fork_config import drop, put
 
+from . import files_repo
 from . import test_contribution as contributing
 from . import test_notes as noting
 from .conftest import FakeGh
@@ -474,6 +475,21 @@ def test_a_first_write_out_of_reach_goes_on_from_the_notes_last_fetched(
     written = (fork / FILE).read_text(encoding="utf-8")
     assert written == "next: {limit: 9}\nreview:\n  passes: 3\n"
     assert git.is_ancestor(store.TRACKED, fork, store.BRANCH)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("where", ["exclude", "global"])
+def test_a_key_is_set_whatever_git_ignores(
+    fork: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    files_repo.ignoring(fork, "config.yaml", where, monkeypatch)
+
+    assert main(["fork", "set", "contribution.include", "625"]) == 0
+    assert main(["fork", "set", "contribution.include", "626"]) == 0
+
+    there = git.run(["show", "pacenotes:config.yaml"], fork.parent / "me/r")
+    assert there == "contribution:\n  include: [626]\n"
 
 
 @pytest.mark.spawns

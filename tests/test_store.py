@@ -229,6 +229,40 @@ def test_the_issues_in_files_are_never_pushed(code: Path) -> None:
     assert _refs(origin).split()[1:] == ["commit", "refs/heads/main"]
 
 
+@pytest.mark.parametrize("where", ["exclude", "global"])
+@pytest.mark.parametrize("rule", ["issues/", "changes/", files.LABELS])
+def test_issues_in_files_are_kept_whatever_git_ignores(
+    code: Path, monkeypatch: pytest.MonkeyPatch, rule: str, where: str
+) -> None:
+    files_repo.ignoring(code, rule, where, monkeypatch)
+    assert main(["setup", "--files", "--apply"]) == 0
+    assert main(["new", "bug", "--title", "Trips"]) == 0
+    git.run(["switch", "--quiet", "-c", "bug-1-trips"], code)
+    contributing._commit(code, "trips.txt")
+    assert main(["pr", "1"]) == 0
+
+    listed = git.run(["ls-tree", "-r", "--name-only", store.BRANCH], code).split()
+
+    kept = ["changes/2/change.md", "issues/1-trips.md", files.LABELS, store.MARK]
+    assert listed == kept
+
+
+@pytest.mark.parametrize("where", ["exclude", "global"])
+def test_the_code_s_checkout_obeys_what_git_ignores(
+    code: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    where: str,
+) -> None:
+    files_repo.ignoring(code, "bug.md", where, monkeypatch)
+
+    assert main(["setup", "--files", "--apply"]) == 1
+
+    assert ".pacenotes/templates/bug.md" in capsys.readouterr().err
+    committed = ["ls-tree", "-r", "--name-only", "HEAD", ".pacenotes/templates/"]
+    assert git.run(committed, code) == ""
+
+
 def test_issues_pushed_by_hand_are_taken_by_another_clone(
     code: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

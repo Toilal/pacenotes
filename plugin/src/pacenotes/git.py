@@ -787,12 +787,19 @@ def is_checkout_of(repo: str, root: Path) -> bool:
 
 
 def commit(
-    root: Path, paths: Sequence[Path], message: str, *, hooks: bool = True
+    root: Path,
+    paths: Sequence[Path],
+    message: str,
+    *,
+    hooks: bool = True,
+    ignored: bool = False,
 ) -> bool:
     """Commits these paths alone; False when they hold nothing new. Without `hooks`,
-    none of the repository's hooks, which are its code's, runs."""
+    none of the repository's hooks, which are its code's, runs; `ignored` commits those
+    an ignore rule matches too, which git refuses otherwise."""
     names = [str(path.relative_to(root)) for path in paths]
-    run(["add", "--", *names], root, hooks=hooks)
+    forced = ["--force"] if ignored else []
+    run(["add", *forced, "--", *names], root, hooks=hooks)
     if not run(["diff", "--cached", "--name-only", "--", *names], root).strip():
         return False
     run(["commit", "--only", "-m", message, "--", *names], root, hooks=hooks)
