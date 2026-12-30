@@ -38,10 +38,10 @@ def _write(root: Path, name: str, value: object) -> str:
     """Changes the key, and gives the branch whose file the new one started from, ''
     when it did not."""
     removing = value is fork_config.GONE
-    started, changed, left = "", False, False
+    started, changed, last = "", False, ""
 
     def change(file: notes.ConfigFile) -> None:
-        nonlocal started, changed, left
+        nonlocal started, changed, last
         started, changed = "", False
         text, shown = file.text, SHOWN
         if text is None:
@@ -56,7 +56,8 @@ def _write(root: Path, name: str, value: object) -> str:
         else:
             after = fork_config.put(before, name, value, shown)
         changed = after != before
-        left = removing and not changed and file.gone and _fetched(root, name)
+        if removing and not changed and file.gone:
+            last = _fetched(root, name)
         known = config.settable(name) or name in config.GROUPS
         if removing and not changed and not known:
             raise config.ConfigError(f"fork unset: {name} is no key")
@@ -65,8 +66,7 @@ def _write(root: Path, name: str, value: object) -> str:
 
     told = f"{'unset' if removing else 'set'} {name}"
     notes.Notes.at(root).change_config(told, change)
-    if left:
-        last = git.resolve(store.TRACKED, root)
+    if last:
         ref = store.dropped(last, root)
         aside = f"git update-ref {ref} {last}"
         gone = f"git update-ref -d {store.TRACKED} {last}"
@@ -84,11 +84,13 @@ def _write(root: Path, name: str, value: object) -> str:
     return started if changed or not removing else ""
 
 
-def _fetched(root: Path, name: str) -> bool:
-    """Whether the key is given by origin's notes as last fetched, those here having no
-    configuration."""
-    if config.noted_file(root, fetched=False):
-        return False
-    last = config.noted_file(root)
-    given = config.given(last.text or "", last.shown) if last else {}
-    return any(key == name or key.startswith(f"{name}.") for key in given)
+def _fetched(root: Path, name: str) -> str:
+    """The commit of origin's notes as last fetched when they give the key, those here
+    having no configuration, else ''."""
+    last = git.tip(store.TRACKED, root)
+    if not last or config.noted_file(root, fetched=False):
+        return ""
+    file = config.noted_file(root)
+    given = config.given(file.text or "", file.shown) if file else {}
+    found = any(key == name or key.startswith(f"{name}.") for key in given)
+    return last if found else ""
