@@ -635,22 +635,58 @@ def test_a_commit_dropped_here_is_told_from_one_never_held(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-@pytest.mark.parametrize("how", ["rebased", "amended", "nothing left"])
+@pytest.mark.parametrize("how", ["rebased", "amended"])
 def test_what_a_rewrite_replaced_is_not_said_to_be_dropped(
     fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str], how: str
 ) -> None:
     if how == "amended":
         git.run(["commit", "--quiet", "--amend", "-m", "fix: reworded"], fork)
-    elif how == "rebased":
-        _rebased(fork)
     else:
-        git.run(["reset", "--quiet", "--hard", git.fetched_base("main", fork)], fork)
+        _rebased(fork)
 
     assert main(["branch", "9", "--pr"]) == 0
 
     err = capsys.readouterr().err
     assert "dropped here" not in err
     assert "feat: typo.txt\n" not in err.partition("diverged:")[0]
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("theirs", [False, True])
+def test_a_branch_reset_onto_a_newer_base_is_said_to_drop_its_commits(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str], theirs: bool
+) -> None:
+    pushed = _on_fork(fork)
+    base = git.fetched_base("main", fork)
+    assert not git.holds(pushed, base, fork)
+    if theirs:
+        _moved(fork)
+    git.run(["reset", "--quiet", "--hard", base], fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    never, _, dropped = capsys.readouterr().err.partition("held and dropped here")
+    assert "feat: typo.txt\n" in dropped
+    assert dropped.count("feat: ") == 1
+    assert ("feat: theirs.txt\n" in never) is theirs
+    assert "feat: typo.txt" not in never
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("moved", [False, True])
+def test_commits_dropped_here_are_taken_back_by_the_skill_s_command(
+    fork: Path, pull: Shown, moved: bool
+) -> None:
+    pushed = _on_fork(fork)
+    onto = git.fetched_base("main", fork) if moved else "HEAD~1"
+    git.run(["reset", "--quiet", "--hard", onto], fork)
+
+    git.run(["reset", "--quiet", "--keep", pushed], fork)
+
+    assert git.head(fork) == pushed
+    assert git.run(["status", "--porcelain"], fork) == ""
 
 
 # A worktree that is gone

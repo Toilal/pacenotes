@@ -1473,7 +1473,7 @@ def test_commits_never_pushed_are_asked_about_before_anything_changes(
     ) in body
     assert (
         "Show them, and ask whether the first go with the update, and whether the "
-        "others leave the pull request or are taken back (`git merge --ff-only "
+        "others leave the pull request or are taken back (`git reset --keep "
         "COMMIT`, once on the branch), the recommended "
         "answer being to leave the pull request as it is; under `autonomy`, or with "
         "nobody to answer, leave it. Diverged from origin's, commits removed from it "

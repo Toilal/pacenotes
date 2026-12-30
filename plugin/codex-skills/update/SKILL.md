@@ -30,7 +30,7 @@ Origin's said not to be known here: run the command given to read it, then this 
 Commits here that origin lacks, or some of origin's dropped here, are settled before
 anything is changed, whatever its work goes by: the push would publish the first and take
 off the others. Show them, and ask whether the first go with the update, and whether the
-others leave the pull request or are taken back (`git merge --ff-only COMMIT`, once on the
+others leave the pull request or are taken back (`git reset --keep COMMIT`, once on the
 branch), the recommended answer being to leave the pull request as it is; under
 `autonomy`, or with nobody to answer, leave it. Diverged from origin's, commits removed
 from it there, some dropped here beside others to take in, or no such branch there: leave

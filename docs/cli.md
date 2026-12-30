@@ -696,8 +696,8 @@ rather than put them back. The command that lets an update go on once the branch
 none of them, or is not here, is given. With none, it lists the commits the branch has here
 that origin's and its base lack: a push would publish them, or, when origin's has some too,
 the two have diverged. With none, it lists those origin's has and the branch here never
-held, to take in before anything else, then, the branch here not rewritten since, those it
-held and dropped: a push would take them off.
+held, to take in before anything else, then those it held and dropped, which the base lacks
+too: a push would take them off.
 
 A branch held by a worktree whose folder is gone, which git refuses to check out elsewhere,
 is said to be, with what frees it: `git worktree prune`, after `git worktree unlock` for a
