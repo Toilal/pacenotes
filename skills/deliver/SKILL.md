@@ -51,9 +51,9 @@ Run each step <!-- assistant:claude -->with the `Skill` tool (`pacenotes:<name>`
    merge is upstream's, and 5 comes next. Once upstream has merged it, that skill
    whole, for its cleanup.
 
-5. `pacenotes:integrate`, with `autonomy` alone as args when given, in contribution mode
-   (`pacenotes base` prints `upstream/…`), whether 4 merged or left that to upstream, once
-   the branch `pacenotes config contribution.integration` names exists, here or on
+5. `pacenotes:fork-integrate`, with `autonomy` alone as args when given, in contribution
+   mode (`pacenotes base` prints `upstream/…`), whether 4 merged or left that to upstream,
+   once the branch `pacenotes config contribution.integration` names exists, here or on
    origin: the fork's branch that gathers every open pull request.
 
 Leave out 2 when `show` says that the review is turned off by the configuration, 3 when

@@ -27,8 +27,8 @@ in a file of the checkout, and `prototype`, which makes or removes an issue's fo
 adds that folder to the repository's `info/exclude` when `.gitignore` lacks it;
 everything else Claude runs meets your permission rules. `fork`, which changes a fork's
 configuration, turns gates off and says whose pull requests are gathered, is among these.
-`reply` posts in public, a text
-the `follow` skill has you approve first, word for word. `prerelease` fetches origin's
+`reply` posts in public, a text the `fork-follow` skill has you approve first, word for
+word. `prerelease` fetches origin's
 tags and default branch first, and `base` that branch, as `git fetch` does. Whether pre-approved or not, a
 command reads a file it is given only in the checkout or the temporary folder, writes no
 file at a path it is given, and writes to no other repository than the checkout's, but

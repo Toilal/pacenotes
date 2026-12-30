@@ -1,5 +1,5 @@
 ---
-name: follow
+name: fork-follow
 description: "Follow what waits on you on a project you contribute to: maintainers' comments, reviews, failing checks, conflicts; propose the changes and draft the replies. 'what do the maintainers want', 'follow my PRs', 'answer the reviews'."
 argument-hint: "[autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes follow:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
@@ -8,15 +8,12 @@ allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes
 # Follow upstream's discussions
 
 The CLI is `uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes` (written `pacenotes` below).
-<!-- assistant:codex -->
-`<plugin>` is the folder that holds `codex-skills/`, two levels above this skill's own folder.
-<!-- /assistant:codex -->
 With no uv (`uv: command not found`), show the user how to install it
 (https://docs.astral.sh/uv/getting-started/installation/), and stop.
-uv failing on its folders or its downloads, as in <!-- assistant:claude -->Claude Code's<!-- /assistant:claude --><!-- assistant:codex -->Codex's<!-- /assistant:codex --> sandbox: show the user
-https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#<!-- assistant:claude -->in-claude-codes-sandbox<!-- /assistant:claude --><!-- assistant:codex -->in-codexs-sandbox<!-- /assistant:codex -->,
+uv failing on its folders or its downloads, as in Claude Code's sandbox: show the user
+https://github.com/Toilal/pacenotes/blob/main/plugin/README.md#in-claude-codes-sandbox,
 and stop.
-Talk to the user in their language; ask them <!-- assistant:claude -->through `AskUserQuestion`<!-- /assistant:claude --><!-- assistant:codex -->with a numbered list of choices<!-- /assistant:codex -->, the recommended
+Talk to the user in their language; ask them through `AskUserQuestion`, the recommended
 option first. What goes to git and to the host is in the repository's language, without
 personal data, credentials or internal names.
 
@@ -68,8 +65,8 @@ empty, leave `--since` out. Report only what you did not tell already: what came
 the last pass comes back, a conflict or a check without a date does until it is settled,
 and so does everything after a pass that could not read it all. Then,
 once the branch `pacenotes config contribution.integration` names exists, here or on
-origin, run the `pacenotes:integrate` skill with `autonomy`: it stops by itself when neither
-upstream nor a pull request moved.
+origin, run the `pacenotes:fork-integrate` skill with `autonomy`: it stops by itself when
+neither upstream nor a pull request moved.
 
 Report what waits on the user, what was changed and pushed, the replies posted with their
 links, and the drafts that wait for approval.

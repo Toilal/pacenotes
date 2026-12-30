@@ -80,9 +80,9 @@ the series starts after it; the others go on.
 
 **In contribution mode** (pacenotes prints a `contribution mode:` line), nothing is merged, one at a time or several at
 once: each run is the `pacenotes:deliver` skill, up to the PR marked ready, and its line
-is `READY #N`. Its `pacenotes:integrate` is left out of those run at once, which share
-one build: run it here, once, after them all. An issue the series starts after another is left until
-upstream has merged that one.
+is `READY #N`. Its `pacenotes:fork-integrate` is left out of those run at once, which
+share one build: run it here, once, after them all. An issue the series starts after
+another is left until upstream has merged that one.
 
 Report one table, a row per issue: its PR, the review (passes, findings fixed), the
 criteria (proved, deferred), "turned off" for the one the configuration turns off, the

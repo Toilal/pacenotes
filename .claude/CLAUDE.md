@@ -32,16 +32,16 @@ ships as a Claude Code plugin named `pacenotes` (nineteen skills, also slash com
   several at once (`autopilot.parallel`), each in a subagent and a worktree of its own,
   merged one at a time;
 - `deliver`: take a ready issue to its merge, through `implement`, `review`, `verify`
-  and `merge`, then `integrate` on a fork;
+  and `merge`, then `fork-integrate` on a fork;
 - `implement`: build it in a Claude worktree, or in the checkout
   (`implement.worktree: false`), with tests and a draft PR;
 - `review`: the review loop: at each pass, Claude Code's native `code-review`,
   then a fresh reviewer who sorts its findings, all in one comment of the pull request;
 - `verify`: prove each acceptance criterion and record it on the issue;
-- `integrate`: on a fork, rebuild the branch that gathers its open pull requests, have
-  others' code accepted, resolve the conflicts, test it, replace it;
-- `follow`: on a fork, what waits on the user upstream, a change proposed and a reply
-  drafted for each, posted only once they approved its text;
+- `fork-integrate`: on a fork, rebuild the branch that gathers its open pull requests,
+  have others' code accepted, resolve the conflicts, test it, replace it;
+- `fork-follow`: on a fork, what waits on the user upstream, a change proposed and a
+  reply drafted for each, posted only once they approved its text;
 - `update`: bring the branch up to date, its conflicts reviewed, its checks green;
 - `merge`: `update` first, the merge gate, the PR description, the merge, the cleanup.
 
