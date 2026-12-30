@@ -291,6 +291,40 @@ def sharing(
     }
 
 
+def below(branches: Sequence[Branch]) -> dict[int, list[int]]:
+    """The change requests each one is plainly stacked on, by its number, those these
+    are stacked on included: whose branch it targets, or whose commits it has, all of
+    them and more."""
+    under = {
+        one.item.number: {
+            other.item.number
+            for other in branches
+            if other is not one
+            and (one.target == other.item.name or (other.has and other.has < one.has))
+        }
+        for one in branches
+    }
+    for middle in under:
+        for on in under.values():
+            if middle in on:
+                on |= under[middle]
+    return {number: sorted(on - {number}) for number, on in under.items()}
+
+
+def unsure(
+    one: Branch, branches: Sequence[Branch], under: dict[int, list[int]]
+) -> list[int]:
+    """The other change requests that share commits with this one, though nothing they
+    are both plainly stacked on, nor either of them, accounts for these."""
+    has = {branch.item.number: branch.has for branch in branches}
+    found = []
+    for n in sorted(has.keys() - {one.item.number}):
+        told = {*under[one.item.number], *under[n]}
+        if (one.has & has[n]).difference(*(has[on] for on in told)):
+            found.append(n)
+    return found
+
+
 def with_stacked(out: Collection[int], under: dict[int, list[int]]) -> set[int]:
     """Those numbers and all that is stacked on them, which would bring them in."""
     found = set(out)

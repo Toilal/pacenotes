@@ -9,6 +9,7 @@ import argparse
 import re
 import sys
 import unicodedata
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from pacenotes import contribution, git, integration, sessions
 from pacenotes.commands import pr
 from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import OPEN, ChangeRequest, Host, HostError
+from pacenotes.integration import Branch
 from pacenotes.issues import Issue
 from pacenotes.models import native_review
 
@@ -115,6 +117,35 @@ def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     return [told, *(f"  {line}" for line in found)]
 
 
+def _following(
+    one: Branch,
+    on: Collection[int],
+    every: Sequence[Branch],
+    under: dict[int, list[int]],
+    away: Collection[int],
+    up: str,
+    host: Host,
+    root: Path,
+) -> tuple[str, str]:
+    """How a change request built on those follows them once they are updated: what is
+    said of it, and the ref to move it onto, '' when it cannot; `away`, those whose
+    branch is in another repository."""
+    found = {branch.item.number: branch for branch in every}
+    first = [i.number for i in integration.ordered([found[n].item for n in on], under)]
+    top = found[first[-1]].item
+    named = ", ".join(map(host.words.of, first))
+    if {*first} & {*away}:
+        return f"{named}, not all of this repository: it cannot follow them", ""
+    if {*first} - {top.number, *under[top.number]}:
+        return f"{named}, not built on one another: it cannot follow them", ""
+    start = integration.own_start(one, [found[n] for n in on], up, root)
+    if not start:
+        return f"{named}, its own commits mixed with theirs: it cannot follow them", ""
+    onto = f"origin/{top.name}" if git.has_remote(root) else top.name
+    told = f"{named}, to update first: its own commits are those after {start}"
+    return f"{told}, to move onto {onto}", onto
+
+
 def _under(pull: ChangeRequest, host: Host, root: Path) -> tuple[list[str], str]:
     """What is said of the user's other open change requests whose commits this one
     holds, those to update before it, and the ref to move it onto, '' for none."""
@@ -141,37 +172,22 @@ def _under(pull: ChangeRequest, host: Host, root: Path) -> tuple[list[str], str]
     }
     targets = {base: theirs[ref] for base, ref in bases.items() if ref in theirs}
     every = integration.branches(pulls, mine, {}, heads, up, targets, root)
-    owner = integration.owners(every, git.addresses(root))
-    under, shares = (f(every, owner) for f in (integration.bases, integration.sharing))
-    found = {branch.item.number: branch for branch in every}
-    one, named = found[pull.number], host.words.of(pull.number)
-    said = [
-        f"{named} shares commits with {host.words.of(n)} and each has others: nothing "
-        f"tells which is built on the other, if any is"
-        for n, other in sorted(found.items())
-        if (pull.number in shares[n] or n in shares[pull.number])
-        and one.target != other.item.name
-        and other.target != one.item.name
-    ]
-    on = [found[n] for n in under[pull.number]]
-    if not on:
-        return said, ""
-    first = [i.number for i in integration.ordered([b.item for b in on], under)]
-    top, onto = first[-1], ""
-    told = f"{named} is built on {', '.join(map(host.words.of, first))}"
-    apart = "to update first: its own commits are those after"
-    start = integration.own_start(one, on, up, root)
-    away = [host.words.of(n) for n in first if mine[n].from_fork]
-    if away:
-        told += f", {', '.join(away)} from another repository: it cannot follow them"
-    elif {*first} - {top, *under[top]}:
-        told += ", which are not built on one another: it cannot follow them"
-    elif not start:
-        told += ", its own commits mixed with theirs: it cannot follow them"
-    else:
-        onto = f"origin/{found[top].item.name}" if remote else found[top].item.name
-        told += f", {apart} {start}, to move onto {onto}"
-    return [told, *said], onto
+    under = integration.below(every)
+    one = next(b for b in every if b.item.number == pull.number)
+    named, on = host.words.of(pull.number), under[pull.number]
+    said, onto = [], ""
+
+    if on:
+        told, onto = _following(one, on, every, under, other, up, host, root)
+        said.append(f"{named} is built on {told}")
+    for n in integration.unsure(one, every, under):
+        both = {*on, n, *under[n]} - {pull.number}
+        told, _ = _following(one, both, every, under, other, up, host, root)
+        said.append(
+            f"{named} shares commits with {host.words.of(n)}, and nothing tells which "
+            f"is built on the other, if any is; were it this one, it is on {told}"
+        )
+    return said, onto
 
 
 def _of_request(args: argparse.Namespace, host: Host) -> int:
