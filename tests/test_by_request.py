@@ -315,6 +315,25 @@ def test_a_pull_request_that_closes_an_open_issue_goes_by_it(
     assert ("native review:" in err) is (state == "CLOSED")
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_the_base_of_a_pull_request_is_fetched_whichever_it_is(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    up = fork.parent / "up/r"
+    pull(baseRefName="release-2")
+    git.run(["branch", "release-2", "main~1"], up)
+    assert main(["branch", "9", "--pr"]) == 0
+    git.run(["branch", "--force", "release-2", "main"], up)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    err = capsys.readouterr().err
+    assert "its base: upstream/release-2\n" in err
+    fetched = git.run(["rev-parse", "refs/remotes/upstream/release-2"], fork).strip()
+    assert fetched == git.run(["rev-parse", "main"], up).strip()
+
+
 @pytest.mark.parametrize(
     "more", [["10"], ["--desc", "x"], ["--kind", "bug"], ["--new"]]
 )

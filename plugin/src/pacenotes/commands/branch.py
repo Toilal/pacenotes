@@ -11,7 +11,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from pacenotes import contribution, git, sessions
+from pacenotes import git, sessions
 from pacenotes.commands import pr
 from pacenotes.config import for_checkout
 from pacenotes.host import OPEN, ChangeRequest, Host, HostError
@@ -108,7 +108,7 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
         ref = f"refs/remotes/origin/{head}"
         git.fetch(f"+refs/heads/{head}:{ref}", root)
         said.append(f"origin/{head}: at {git.resolve(ref, root)}")
-        base = f"{contribution.base_remote(root)}/{base}"
+        base = git.fetched_base(base, root)
     said.append(f"its base: {base}")
     named = host.words.of(pull.number)
     issue = _closed(pull, host)
