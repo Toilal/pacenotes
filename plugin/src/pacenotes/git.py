@@ -727,6 +727,13 @@ def fetched_base(base: str, cwd: Path) -> str:
     return f"{remote}/{base}"
 
 
+def fetched_commit(base: str, cwd: Path) -> str:
+    """The commit the base is at on its remote, fetched with no ref moved: a push reads
+    from them what this clone last knew of the branch it goes over."""
+    fetch(f"refs/heads/{base}", cwd, _base_remote(cwd), "--refmap=")
+    return resolve("FETCH_HEAD", cwd)
+
+
 def push(branch: str, cwd: Path) -> None:
     """Pushes the branch to origin, over its history there only when origin still has
     what this clone last knew of it. A clone that fetches other branches alone keeps

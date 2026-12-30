@@ -99,8 +99,8 @@ def _closed(pull: ChangeRequest, host: Host) -> int | None:
 
 def _of_request(args: argparse.Namespace, host: Host) -> int:
     """The branch of the user's change request, where it is checked out, and what its
-    work goes by. Only one that closes no issue has its branch fetched: the push by an
-    issue goes over whatever was fetched last."""
+    work goes by. No ref of a branch an issue may be pushed from is fetched: that push
+    goes over whatever was fetched last."""
     if len(args.numbers) > 1 or args.desc is not None or args.kind or args.new:
         raise HostError("--pr takes one number and no other option")
     pull = pr.own_request(args.numbers[0], host)
@@ -120,8 +120,11 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
         ref = f"refs/remotes/origin/{head}"
         git.fetch(f"+refs/heads/{head}:{ref}", root)
         said.append(f"origin/{head}: at {git.resolve(ref, root)}")
-        base = git.fetched_base(base, root)
-    said.append(f"its base: {base}")
+        if base == host.settings().default_branch:
+            base = git.fetched_base(base, root)
+        else:
+            base = git.fetched_commit(base, root)
+    said.append(f"its base: {pull.base}, {base}")
     said.append(f"{named} closes no open issue of its own: its work goes on by --pr")
     config = for_checkout(None)
     native = TURNED_OFF
