@@ -9,7 +9,7 @@ from pathlib import Path
 from pacenotes import config, contribution, fork_config, git, notes
 from pacenotes.host import Host
 
-SHOWN = config.NOTES_FILE.as_posix()
+SHOWN = (notes.PLACE / notes.CONFIG).as_posix()
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
