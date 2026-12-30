@@ -1247,6 +1247,37 @@ def test_a_branch_in_the_way_seen_after_the_commit_leaves_the_note_kept(
     assert git.resolve(store.TRACKED, fork) == last
 
 
+def test_a_last_fetch_that_goes_away_meanwhile_does_not_keep_from_pushing(
+    fork: Path,
+    up: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """As a `git fetch --prune` run while origin is asked again."""
+    notes.Notes.at(fork).change_issue(7, "body", _worded("First.\n"))
+    _deleted(fork)
+    last = git.resolve(store.TRACKED, fork)
+    mine, asked = notes.Notes.at(fork), 0
+    on_origin = mine._on_origin
+
+    def then() -> str:
+        nonlocal asked
+        asked += 1
+        tip = on_origin()
+        if asked == 2:
+            git.run(["update-ref", "-d", store.TRACKED], fork)
+        return tip
+
+    monkeypatch.setattr(mine, "_on_origin", then)
+
+    mine.change_issue(8, "body", _worded("Mine.\n"))
+
+    assert asked == 2
+    assert _noted(fork) == ["issue 8: body", STARTED]
+    assert _dropped(fork) == [last]
+    assert "not pushed" not in capsys.readouterr().err
+
+
 def test_notes_deleted_on_origin_alone_are_pushed_again(fork: Path, up: World) -> None:
     up.labels(may=False)
     assert main(["set", "7", "--size", "S"]) == 0
