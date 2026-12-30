@@ -1509,9 +1509,11 @@ def test_an_update_takes_in_what_origin_s_branch_has_before_the_rebase(
     told = (
         "**When the work goes by the issue**, `--pr` given or not, `pacenotes pr <N>` "
         "comes first: refused only as origin's branch has commits this one never held, "
-        "take them in as it says, before anything else. Refused for another reason, or "
-        "for commits origin no longer has as well: stop, the pull request left as it "
-        "is, and say why."
+        "take them in as it says, before anything else. Refused as the branch moved "
+        "where a push goes: run what it gives to read it and to name what it lost, "
+        "then `pacenotes pr <N>` again when it lost nothing. Refused for another "
+        "reason, or for commits origin no longer has as well: stop, the pull request "
+        "left as it is, and say why."
     )
     assert body.index(told) < body.index("1. **Bring in the default branch**")
     assert (
