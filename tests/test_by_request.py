@@ -189,7 +189,8 @@ def test_a_branch_that_moved_since_is_not_pushed_over(
     assert main(["pr", "9", "--pr"]) == 1
 
     assert _on_fork(fork) == theirs
-    assert "left as it is, start again from" in capsys.readouterr().err
+    told = "that this one never held" if fetched else "left as it is, start again from"
+    assert told in capsys.readouterr().err
 
 
 @pytest.mark.spawns

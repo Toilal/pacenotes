@@ -50,6 +50,11 @@ def pull_request(number: int | None, host: Host) -> ChangeRequest:
     return found
 
 
+def fork_default(host: Host) -> str:
+    """The default branch of the fork, '' for no fork or none named."""
+    return integration.default_and_held([], Path.cwd())[0] if host.fork else ""
+
+
 def own_request(number: int, host: Host) -> ChangeRequest:
     """The user's open change request of that number, refused when pacenotes may not
     push to its branch."""
@@ -63,7 +68,7 @@ def own_request(number: int, host: Host) -> ChangeRequest:
         why = "it is someone else's"
     elif pull.head == host.settings().default_branch:
         why = f"it comes from {pull.head}, a default branch"
-    elif host.fork and pull.head == integration.default_and_held([], Path.cwd())[0]:
+    elif pull.head == fork_default(host):
         why = f"it comes from {pull.head}, the fork's default branch"
     else:
         return pull
@@ -72,8 +77,7 @@ def own_request(number: int, host: Host) -> ChangeRequest:
 
 def _push_alone(args: argparse.Namespace, host: Host) -> int:
     """Pushes the change request of that number, its title and description as they
-    are, over the commit last read from origin: one this branch held, since any worktree
-    of the clone may have fetched another."""
+    are, over the commit last read from origin."""
     if args.title or args.body or args.fill or args.ready:
         raise SectionError("--pr pushes alone, with no other option")
     root = Path.cwd()
@@ -87,27 +91,13 @@ def _push_alone(args: argparse.Namespace, host: Host) -> int:
     if not git.has_remote(root):
         print(f"{branch}: not pushed, the repository has no remote")
         return 0
-    read = git.tip(f"refs/remotes/origin/{branch}", root)
+    read = integration.may_go_over(branch, root)
     if not read:
         raise git.GitError(
             f"{branch} was never read from origin here: `pacenotes branch "
             f"{pull.number} --pr` reads it"
         )
-    here = git.head(root)
-    held = integration.was_at(f"refs/heads/{branch}", root)
-    if integration.lacking(read, [here, *held], root):
-        if not held:
-            raise git.GitError(
-                f"git keeps no reflog of {branch}, which would tell whether it ever "
-                f"held the commits of origin, at {read}: left as it is. `git -c "
-                f"core.logAllRefUpdates=true reset --keep {read}` starts one there, "
-                f"and drops what was committed here since: start again from it"
-            )
-        raise git.GitError(
-            f"{branch} has commits on origin that this one never held, at {read}: "
-            f"left as it is, start again from them"
-        )
-    integration.push_over(branch, here, read, root)
+    integration.push_over(branch, git.head(root), read, root)
     print(f"{named} pushed: {pull.url}")
     if mode and (behind := contribution.left_behind(mode, pull.number, root)):
         print(behind)
@@ -251,7 +241,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     body = written(found[0].body if found else "")
     pushed = git.has_remote(root)
     if pushed:
-        git.push(branch, root)
+        git.push(branch, integration.may_go_over(branch, root), root)
     if found:
         pull = found[0]
         current = host.change_request(pull.number).body
