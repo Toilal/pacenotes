@@ -936,6 +936,30 @@ def test_what_a_mirror_had_when_it_was_cloned_is_not_taken_for_removed(
     assert _on_fork(root) == git.head(root)
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_what_was_taken_in_where_the_push_goes_then_rewritten_is_not_removed(
+    mirrored: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _synced(mirrored)
+    theirs = _moved(mirrored)
+    assert main(["branch", "9", "--pr"]) == 0
+    git.run(["merge", "--quiet", "--ff-only", theirs], mirrored)
+    git.run(["commit", "--quiet", "--amend", "-m", "feat: reworded"], mirrored)
+    _synced(mirrored)
+    assert main(["pr", "9", "--pr"]) == 0
+    git.run(["fetch", "--quiet", "origin"], mirrored)
+    assert git.resolve(REF, mirrored) == theirs
+    _commit(mirrored, "more.txt")
+    capsys.readouterr()
+
+    assert main(["branch", "9", "--pr"]) == 0
+    assert "removed there" not in capsys.readouterr().err
+    assert main(["pr", "9", "--pr"]) == 0
+
+    assert _on_fork(mirrored) == git.head(mirrored)
+
+
 @pytest.fixture(params=["one address", "two addresses", "no reflog"])
 def addressed(request: pytest.FixtureRequest, fork: Path) -> Path:
     """The fork's checkout, which reads origin and pushes to it by one address, or by
