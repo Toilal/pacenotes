@@ -26,6 +26,7 @@ Run in the checkout on the issue's branch: its worktree, or this one.
 pull request, `NAME`, where it is checked out, the commit origin's is at, `COMMIT`
 below, its base and what its work goes by. It refuses one that is not the user's to
 push, or that is tied to another open one of theirs: stop there, under `autonomy` too.
+Origin's said not to be known here: run the command given to read it, then this one again.
 Commits here that origin lacks, or some of origin's dropped here, are settled before
 anything is changed, whatever its work goes by: the push would publish the first and take
 off the others. Show them, and ask whether the first go with the update, and whether the

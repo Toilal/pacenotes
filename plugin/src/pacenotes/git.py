@@ -768,15 +768,22 @@ def push(branch: str, lease: str, cwd: Path) -> None:
         if tip != lease and lease and holds(tip, lease, cwd) and holds(ref, tip, cwd):
             push(branch, tip, cwd)
             return
-        read = shlex.quote(f"+{ref}:{kept}")
+        there = shlex.quote(kept)
+        lost = f"`git log {there}..{lease}` names what it lost, not to be put back"
         raise GitError(
             f"{error}\n{branch} moved on origin since this clone last knew it there, "
-            f"at {lease or 'no commit'}: left as it is. Read what it gained and lost "
-            f'with `git fetch "$(git remote get-url --push origin)" {read}`, or, gone '
-            f"from there, `git update-ref -d {shlex.quote(kept)}`, before another push."
+            f"at {lease or 'no commit'}: left as it is. Before another push, "
+            f"{reading(branch, cwd)} reads it{f', then {lost}' if lease else ''}. "
+            f"Gone from there: `git update-ref -d {there}`."
         ) from None
     with contextlib.suppress(GitError):
         run(["update-ref", kept, pushed], cwd)
+
+
+def reading(branch: str, cwd: Path) -> str:
+    """The command that reads that branch where a push to origin goes."""
+    refspec = shlex.quote(f"+refs/heads/{branch}:{tracking(branch, cwd)}")
+    return f'`git fetch "$(git remote get-url --push origin)" {refspec}`'
 
 
 def forget(branch: str, cwd: Path) -> None:

@@ -104,6 +104,9 @@ def _against(head: str, base: str, root: Path) -> list[str]:
     removed there since this clone last read it and how to go on without them; with
     none, what `_lacked` says."""
     origin, removed = integration.on_origin(head, root)
+    if not origin and git.pushes_elsewhere(root):
+        way = git.reading(head, root)
+        return [f"origin/{head}: not known here where a push goes, {way} reads it"]
     at = f"origin/{head}: " + (f"at {origin}" if origin else "no such branch there")
     if not removed:
         return [at, *_lacked(head, origin, base, root)]
