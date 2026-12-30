@@ -34,9 +34,9 @@ not the user's to push: stop there, and say why.
   its branch; checked out nowhere, step 2 of `pacenotes:implement`, alone, puts it back
   first. The rest of this list is for the others, but its last item.
 - **By `--pr`**: go on its branch: in its worktree <!-- assistant:claude -->under `.claude/worktrees/` (`EnterWorktree` with its
-  path), else `EnterWorktree` under its name, `git switch NAME`, or `git switch
-  --no-track -c NAME origin/NAME` when it is not here yet, and `git branch -D
-  worktree-NAME`<!-- /assistant:claude --><!-- assistant:codex -->under `.claude/worktrees/`, else `git worktree add .claude/worktrees/NAME NAME`, or `git
+  path), else `EnterWorktree` under its name, or `pr-N` when it refuses that name, `git
+  switch NAME`, or `git switch --no-track -c NAME origin/NAME` when it is not here yet, and
+  `git branch -D` on the `worktree-` one it was made with<!-- /assistant:claude --><!-- assistant:codex -->under `.claude/worktrees/`, else `git worktree add .claude/worktrees/NAME NAME`, or `git
   worktree add --no-track -b NAME .claude/worktrees/NAME origin/NAME` when it is not here
   yet<!-- /assistant:codex -->; then `git merge --ff-only origin/NAME`. Refused, as the two
   have diverged, or checked out anywhere else: stop, and say so instead of reusing it.
