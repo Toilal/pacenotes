@@ -95,19 +95,12 @@ def _base_remote(cwd: Path) -> str:
     return contribution.base_remote(cwd)
 
 
-def fetch(
-    base: str,
-    cwd: Path,
-    remote: str = "origin",
-    *more: str,
-    options: Sequence[str] = (),
-    env: Mapping[str, str] | None = None,
-) -> None:
+def fetch(base: str, cwd: Path, remote: str = "origin", *more: str) -> None:
     """Fetches `base`, and `more` refs with it, from the remote, again when another
     fetch of the repository, from one of its worktrees, was moving the same refs."""
     for wait in (*FETCH_WAIT, None):
         try:
-            run([*options, "fetch", "--quiet", remote, base, *more], cwd, env=env)
+            run(["fetch", "--quiet", remote, base, *more], cwd)
             return
         except GitError as error:
             if wait is None or not REF_RACE.search(str(error)):
@@ -577,12 +570,14 @@ def _config_keys(root: Path) -> set[str]:
     return keys
 
 
-def _alone(address: str, root: Path) -> tuple[str, list[str], dict[str, str]]:
-    """A remote of one command alone, at that address: its name, the options and the
-    environment that make it, with origin's proxy."""
+def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
+    """Use a per-command remote so a concurrent change to origin cannot
+    append a second destination. An explicit push URL bypasses pushInsteadOf.
+    Copy origin's fetch refspecs so Git updates the usual tracking ref."""
     name = f"pacenotes-{secrets.token_hex(12)}"
     # Git applies insteadOf once. Map a fresh, exact alias straight to
-    # the address, whatever the rules for origin or its resolved URL.
+    # the verified destination in the push process, even if a rule for
+    # origin or its resolved URL changes between checking and deleting.
     alias = name + ":"
     options = [
         "-c",
@@ -602,7 +597,13 @@ def _alone(address: str, root: Path) -> tuple[str, list[str], dict[str, str]]:
         env[f"GIT_CONFIG_VALUE_{index}"] = alias
     else:
         options.extend(["-c", f"url.{address}.insteadOf={alias}"])
+    if (
+        _address(run([*options, "ls-remote", "--get-url", name], root, env=env))
+        != address
+    ):
+        raise GitError("cannot verify push destination")
     if address.startswith(("http://", "https://")):
+        options.extend(["-c", "http.followRedirects=false"])
         # An empty proxy explicitly disables a general proxy. Keep any
         # credentials in the environment, out of the command line.
         keys = _config_keys(root)
@@ -612,30 +613,6 @@ def _alone(address: str, root: Path) -> tuple[str, list[str], dict[str, str]]:
                 value = run(["config", "--get", f"remote.origin.{key}"], root)
                 env[variable] = value.removesuffix("\n")
                 options.append(f"--config-env=remote.{name}.{key}={variable}")
-    return name, options, env
-
-
-def push_side(cwd: Path) -> tuple[str, list[str], dict[str, str] | None]:
-    """The remote that reads the repository a push to origin goes to, the first when
-    there are several, with the options and the environment git needs for it."""
-    asked = ["remote", "get-url"]
-    read = run([*asked, "origin"], cwd).removesuffix("\n")
-    pushed = run([*asked, "--push", "origin"], cwd).removesuffix("\n")
-    return ("origin", [], None) if pushed == read else _alone(pushed, cwd)
-
-
-def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
-    """Use a per-command remote so a concurrent change to origin cannot
-    append a second destination. An explicit push URL bypasses pushInsteadOf.
-    Copy origin's fetch refspecs so Git updates the usual tracking ref."""
-    name, options, env = _alone(address, root)
-    if (
-        _address(run([*options, "ls-remote", "--get-url", name], root, env=env))
-        != address
-    ):
-        raise GitError("cannot verify push destination")
-    if address.startswith(("http://", "https://")):
-        options.extend(["-c", "http.followRedirects=false"])
     try:
         mappings = run(["config", "--get-all", "remote.origin.fetch"], root)
     except GitError:
@@ -765,20 +742,40 @@ def fetched_commit(base: str, cwd: Path) -> str:
     return resolve("FETCH_HEAD", cwd)
 
 
+def pushes_elsewhere(cwd: Path) -> bool:
+    """Whether a push to origin goes to another address than the one it is read at."""
+    asked = ["remote", "get-url"]
+    return run([*asked, "--push", "origin"], cwd) != run([*asked, "origin"], cwd)
+
+
 def push(branch: str, lease: str, cwd: Path) -> None:
     """Pushes the branch to origin, over its history there only when origin still has
-    it at `lease`, what `integration.may_go_over` gives, '' for no such branch. A clone
-    that fetches other branches alone is told where to keep what it reads of it. Both
-    sides are named: git maps a branch named alone through `remote.origin.push`, whose
-    `+` forces the push whatever the lease says."""
-    ref = f"refs/heads/{branch}"
-    kept = (
-        []
-        if _followed(branch, cwd)
-        else ["-c", f"remote.origin.fetch={reading(branch, cwd)}"]
-    )
-    leased = f"--force-with-lease={ref}:{lease}"
-    run([*kept, "push", leased, "-u", "origin", f"{ref}:{ref}"], cwd)
+    it at `lease`, what `integration.may_go_over` gives, '' for none known. Both sides
+    are named: git maps a branch named alone through `remote.origin.push`, whose `+`
+    forces the push whatever the lease says."""
+    ref, kept = f"refs/heads/{branch}", tracking(branch, cwd)
+    leased = [f"--force-with-lease={ref}:{lease}"] if lease else []
+    try:
+        run(["push", *leased, "-u", "origin", f"{ref}:{ref}"], cwd)
+    except GitError as error:
+        if "[rejected]" not in str(error):
+            raise
+        with contextlib.suppress(GitError):
+            # A commit taken in by hand may have left the ref of origin's branch behind.
+            tip = run(["ls-remote", "origin", ref], cwd).partition("\t")[0]
+            newer = lease and tip != lease and holds(tip, lease, cwd)
+            if newer and holds(ref, tip, cwd):
+                push(branch, tip, cwd)
+                return
+        read = shlex.quote(f"+{ref}:{kept}")
+        raise GitError(
+            f"{error}\n{branch} moved on origin since this clone last knew it there, "
+            f"at {lease or 'no commit'}: left as it is. Read what it gained and lost "
+            f'with `git fetch "$(git remote get-url --push origin)" {read}`, or, gone '
+            f"from there, `git update-ref -d {shlex.quote(kept)}`, before another push."
+        ) from None
+    with contextlib.suppress(GitError):
+        run(["update-ref", kept, ref], cwd)
 
 
 def forget(branch: str, cwd: Path) -> None:
@@ -793,19 +790,15 @@ def tracking(branch: str, cwd: Path) -> str:
     return _followed(branch, cwd) or f"refs/remotes/origin/{branch}"
 
 
-def reading(branch: str, cwd: Path) -> str:
-    """The refspec that reads that branch of origin into that ref."""
-    return f"+refs/heads/{branch}:{tracking(branch, cwd)}"
-
-
 def _followed(branch: str, cwd: Path) -> str:
-    """The ref the clone's own refspecs keep for that branch of origin, '' for none."""
+    """The ref the clone's own refspecs keep for that branch of origin, '' for none:
+    one under `refs/heads/`, as a mirror's, is a branch of this clone."""
     ref = f"refs/heads/{branch}"
     asked = ["config", "--get-all", "remote.origin.fetch"]
     for refspec in run(asked, cwd, missing_ok=True).splitlines():
         source, _, kept = refspec.removeprefix("+").partition(":")
         # A ref's name holds none of the other wildcards `fnmatch` reads.
-        if kept and fnmatch.fnmatchcase(ref, source):
+        if kept.startswith("refs/remotes/") and fnmatch.fnmatchcase(ref, source):
             start, _, end = source.partition("*")
             return kept.replace("*", ref.removeprefix(start).removesuffix(end))
     return ""

@@ -316,29 +316,21 @@ def ordered(items: Sequence[Item], under: dict[int, list[int]]) -> list[Item]:
     return placed
 
 
-def _states(ref: str, cwd: Path) -> list[tuple[str, str]]:
-    """The commits the reflog of the ref has it at, the newest first, each with what
-    moved it there, none when git keeps none. What the ref was at before the oldest
-    entry, others expired or none written by a clone, is told by that entry."""
-    log = ["log", "-g", "--no-show-signature", "--format=%H %gs", ref]
-    try:
-        lines = git.run(log, cwd).splitlines()
-    except git.GitError:
-        return []
-    states = [(sha, how) for sha, _, how in (line.partition(" ") for line in lines)]
-    if states:
-        with contextlib.suppress(git.GitError):
-            oldest = git.resolve(f"{ref}@{{{len(states)}}}", cwd)
-            states.append((oldest, git.UNKNOWN))
-    return [(sha, how) for sha, how in states if git.known(sha, cwd)]
-
-
 def was_at(ref: str, cwd: Path) -> list[str]:
     """The commits the ref was at, as this clone remembers them, none when git keeps no
-    reflog of it."""
+    reflog of it. What it was at before the oldest entry, others expired or none written
+    by a clone, is told by that entry."""
     if not git.known(ref, cwd):
         return []
-    return [sha for sha, _ in _states(ref, cwd)]
+    log = ["log", "-g", "--no-show-signature", "--format=%H", ref]
+    try:
+        states = git.run(log, cwd).split()
+    except git.GitError:
+        return []
+    if states:
+        with contextlib.suppress(git.GitError):
+            states.append(git.resolve(f"{ref}@{{{len(states)}}}", cwd))
+    return [sha for sha in states if git.known(sha, cwd)]
 
 
 @dataclass(frozen=True)
@@ -990,44 +982,25 @@ def _unmerged(index: dict[str, tuple[Entry, ...]]) -> list[str]:
 
 
 def on_origin(name: str, cwd: Path) -> tuple[str, list[str]]:
-    """The commit that branch is at where a push to origin goes, '' for no such branch,
-    read with no ref moved, and the commits it had when this clone last read it and no
-    longer has."""
-    ref = f"refs/heads/{name}"
-    at = read_pushed([ref], cwd).get(ref, "")
-    return at, _removed(git.tracking(name, cwd), at, cwd) if at else []
-
-
-def _removed(kept: str, at: str, cwd: Path) -> list[str]:
-    """The commits that ref had, which `at`, where origin's branch is now, has not. What
-    this clone itself last wrote there, of what `at` still holds, replaced those the ref
-    had before: a fetch from a mirror that lags brings them back, none was removed."""
-    tip = git.tip(kept, cwd)
-    if tip in ("", at):
-        return []
-    states = _states(kept, cwd)
-    wrote = ("update by push", "")
-    since, replaced = [], []
-    for place, (sha, how) in enumerate(states):
-        if how in wrote and git.holds(at, sha, cwd):
-            since, replaced = states[:place], states[place + 1 :]
-            break
-    others = [at, *(sha for sha, _ in replaced)]
-    return beyond(tip, others, cwd, merges=True, more=[sha for sha, _ in since])
+    """The commit that branch of origin is at, '' for no such branch, read with no ref
+    moved, and the commits it had when this clone last read it and no longer has. Where
+    a push goes to another address, it is the commit this clone last knew there."""
+    ref, known = f"refs/heads/{name}", git.tip(git.tracking(name, cwd), cwd)
+    if git.pushes_elsewhere(cwd):
+        return known, []
+    at = read([ref], ORIGIN, cwd).get(ref, "")
+    return at, beyond(known, [at], cwd, merges=True) if known and at else []
 
 
 def known_at(name: str, at: str, cwd: Path) -> str:
-    """The command that has this clone know that branch of origin to be at the commit,
-    whichever repository a fetch would read."""
+    """The command that has this clone know origin's branch to be at the commit."""
     return f"`git update-ref {shlex.quote(git.tracking(name, cwd))} {at}`"
 
 
 def may_go_over(name: str, cwd: Path) -> str:
     """The commit that branch of origin is at, '' for no such branch: the one a push of
     the branch here is leased to. Refused when the push would drop commits the branch
-    here never held, by its reflog, or could put back some that were removed there. Let
-    through, this clone keeps that commit as read: `_removed` tells by it what the push
-    replaced."""
+    here never held, by its reflog, or could put back some that were removed there."""
     ref, kept = f"refs/heads/{name}", git.tracking(name, cwd)
     at, removed = on_origin(name, cwd)
     if not at and not git.known(kept, cwd):
@@ -1040,7 +1013,6 @@ def may_go_over(name: str, cwd: Path) -> str:
     here, held = git.tip(ref, cwd), was_at(ref, cwd)
     dropped = beyond(at, [here, *held], cwd, merges=True)
     if not dropped and not removed:
-        git.run(["update-ref", kept, at], cwd)
         return at
     read_there = known_at(name, at, cwd)
     said = []
@@ -1177,20 +1149,7 @@ def fetch_heads(refs: dict[int, str], cwd: Path) -> dict[int, str]:
     return {number: git.resolve(f"{PULLS}/{number}", cwd) for number in refs}
 
 
-def read_pushed(refs: Collection[str], cwd: Path) -> dict[str, str]:
-    """The commit of each of those refs, as `read` gives it, in the repository a push to
-    origin goes to: the one it is fetched from may be a mirror that lags behind."""
-    remote, options, env = git.push_side(cwd)
-    return read(refs, remote, cwd, options, env)
-
-
-def read(
-    refs: Collection[str],
-    remote: str,
-    cwd: Path,
-    options: Sequence[str] = (),
-    env: Mapping[str, str] | None = None,
-) -> dict[str, str]:
+def read(refs: Collection[str], remote: str, cwd: Path) -> dict[str, str]:
     """The commit of each of those refs of the remote, or here for '', those it has,
     fetched with no ref moved; again when one was rewritten meanwhile."""
     if not remote:
@@ -1199,14 +1158,12 @@ def read(
         return {}
     held: dict[str, str] = {}
     for _ in range(READS):
-        asked = [*options, "ls-remote", remote, *refs]
-        listed = git.run(asked, cwd, env=env).splitlines()
+        listed = git.run(["ls-remote", remote, *refs], cwd).splitlines()
         told = {ref: sha for sha, _, ref in (line.partition("\t") for line in listed)}
         held = {ref: told[ref] for ref in refs if ref in told}
         if held:
             first, *more = held
-            more = ["--refmap=", *more]
-            git.fetch(first, cwd, remote, *more, options=options, env=env)
+            git.fetch(first, cwd, remote, "--refmap=", *more)
         if all(git.known(sha, cwd) for sha in held.values()):
             break
     return {ref: git.resolve(sha, cwd) for ref, sha in held.items()}
@@ -1237,15 +1194,10 @@ def were_at(own: str, base: str, cwd: Path) -> list[str]:
 
 
 def beyond(
-    commit: str,
-    others: Sequence[str],
-    cwd: Path,
-    *,
-    merges: bool = False,
-    more: Sequence[str] = (),
+    commit: str, others: Sequence[str], cwd: Path, *, merges: bool = False
 ) -> list[str]:
-    """The commits it holds, or one of `more`, and none of the others does, merges aside
-    unless asked, the newest first, one line each."""
+    """The commits it holds and none of the others does, merges aside unless asked, the
+    newest first, one line each."""
     log = ["log", "-z", "--no-show-signature", "--format=%h %s"]
     log += [] if merges else ["--no-merges"]
-    return git.run([*log, commit, *more, "--not", *others], cwd).split("\0")[:-1]
+    return git.run([*log, commit, "--not", *others], cwd).split("\0")[:-1]

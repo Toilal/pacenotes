@@ -118,10 +118,17 @@ def _against(head: str, base: str, root: Path) -> list[str]:
     return [at, told, *(f"  {line}" for line in removed), way]
 
 
+def _there(head: str, how: str, commits: list[str]) -> list[str]:
+    """What is said of commits that origin's branch has and the one here lacks."""
+    told = f"origin/{head}: {len(commits)} commit(s) there that {head} {how}:"
+    return [told, *(f"  {line}" for line in commits)] if commits else []
+
+
 def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     """What is said of the commits the branch has here, which neither origin's, at
     `origin`, '' when it has none, nor its base does; with none, of those that origin's
-    has and it never held."""
+    has: the ones it never held, then the ones dropped here, when neither was rewritten
+    since."""
     here = git.tip(f"refs/heads/{head}", root)
     if not here:
         return []
@@ -129,11 +136,13 @@ def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     if not found:
         held = [here, *integration.was_at(f"refs/heads/{head}", root)]
         theirs = integration.beyond(origin, held, root, merges=True) if origin else []
-        told = (
-            f"origin/{head}: {len(theirs)} commit(s) there that {head} never held "
-            f"here, to take in before anything else:"
-        )
-        return [told, *(f"  {line}" for line in theirs)] if theirs else []
+        dropped = []
+        if git.holds(origin, here, root):
+            lacked = integration.beyond(origin, [here], root, merges=True)
+            dropped = [line for line in lacked if line not in theirs]
+        never = "never held here, to take in before anything else"
+        once = "held and dropped here, which a push would take off"
+        return _there(head, never, theirs) + _there(head, once, dropped)
     told = f"{head}: {len(found)} commit(s) here that origin/{head} lacks"
     if not origin or git.holds(here, origin, root):
         told += ", which a push would publish:"

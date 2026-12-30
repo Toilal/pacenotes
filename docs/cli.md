@@ -681,8 +681,9 @@ kind label is refused, with the command that gives it one, unless `--kind` tells
 With `--pr`, NUMBER is a pull request of yours, and the name is that of its branch.
 stderr says where it is checked out and what its work goes by: the open issue it closes,
 when that issue's work goes on there; else the pull request alone. Either way, its branch
-and its base are fetched, and stderr gives the commit the first is at, where a push to
-origin goes, and the second by its ref, or by its commit when it is not the default branch.
+and its base are fetched, and stderr gives the commit the first is at on origin, and the
+second by its ref, or by its commit when it is not the default branch. With a push address
+of its own for origin, the first is at the commit this clone last knew.
 Neither the ref of the branch nor that of such a base is moved. By the pull request alone,
 stderr also gives the native review to run on what the conflicts change, at the level of
 `review.native.next` for a size `M`. One [`pr --pr`](#shipping) would refuse for what it
@@ -694,7 +695,8 @@ rather than put them back. The command that lets an update go on once the branch
 none of them, or is not here, is given. With none, it lists the commits the branch has here
 that origin's and its base lack: a push would publish them, or, when origin's has some too,
 the two have diverged. With none, it lists those origin's has and the branch here never
-held, to take in before anything else.
+held, to take in before anything else, then, the branch here not rewritten since, those it
+held and dropped: a push would take them off.
 
 A branch held by a worktree whose folder is gone, which git refuses to check out elsewhere,
 is said to be, with what frees it: `git worktree prune`, after `git worktree unlock` for a
@@ -971,9 +973,10 @@ names them, with how to take them in. The branch's reflog tells what it held: wi
 push that would drop commits of origin is refused, and what it says to run starts one. It is
 refused too when origin's lost commits since this clone last read it, by a fetch or a push,
 and names them, or when it is gone, with the git command that lets it through.
-Origin's branch is read at its push address, the first when there are several: the one it is
-fetched from may be that of a mirror that lags behind. What a push of this clone replaced
-there is not taken for lost, though a fetch from that mirror brings it back.
+When origin has a push address of its own, its branch is not read: the one it is fetched
+from may be a mirror that lags behind. The push is judged on the commit this clone last knew
+there, by a push or a fetch, and git refuses it when the branch moved since: the refusal
+gives the command that reads it. No branch of this clone is moved, whatever its refspecs.
 The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
 neither its other names nor its `+`, which forces every push, are followed.
 A pull request from another repository than `origin` with the same branch name is ignored. If only a fork
