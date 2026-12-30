@@ -70,6 +70,19 @@ def _single(root: Path) -> None:
     git.run(["config", "remote.origin.fetch", only], root)
 
 
+def _closing(pull: Shown, fake: FakeGh, state: str, closing: list[int]) -> None:
+    """Issue 7, in that state, closed by these pull requests, the user's 9 included."""
+    url = f"https://github.com/{UP}/issues/7"
+    pull(closingIssuesReferences=[{"number": 7, "url": url}])
+    fake.on("pr", "view", "12", returns=_pull(12, FORK))
+    named = [{"number": n, "url": f"{PULL_URL}/{n}"} for n in closing]
+    item = {**issue(7), "state": state, "url": url}
+    fake.on(
+        *("issue", "view", "7"),
+        returns={**item, "closedByPullRequestsReferences": named},
+    )
+
+
 def _edits(fake: FakeGh) -> list[list[str]]:
     return [call for call in fake.calls if call[:2] == ["pr", "edit"]]
 
@@ -269,7 +282,7 @@ def test_the_branch_of_a_pull_request_is_named_and_read(
         f"{HEAD}: checked out in {fork}",
         f"origin/{HEAD}: at {theirs}",
         "its base: upstream/main",
-        "PR #9 closes no open issue: its work goes on by --pr",
+        "PR #9 closes no open issue of its own: its work goes on by --pr",
         'native review: the `code-review` skill, args "medium upstream/main...HEAD"',
     ]
 
@@ -293,8 +306,8 @@ def test_a_branch_checked_out_nowhere_is_said(
 @pytest.mark.spawns
 @pytest.mark.real_host
 @pytest.mark.parametrize(
-    ("state", "told"),
-    [("OPEN", "closes #7: its work goes on by that issue"), ("CLOSED", "by --pr")],
+    ("state", "closing", "by_issue"),
+    [("OPEN", [9], True), ("OPEN", [9, 12], False), ("CLOSED", [9], False)],
 )
 def test_a_pull_request_that_closes_an_open_issue_goes_by_it(
     fork: Path,
@@ -302,17 +315,32 @@ def test_a_pull_request_that_closes_an_open_issue_goes_by_it(
     fake_gh: FakeGh,
     capsys: pytest.CaptureFixture[str],
     state: str,
-    told: str,
+    closing: list[int],
+    by_issue: bool,
 ) -> None:
-    url = f"https://github.com/{UP}/issues/7"
-    pull(closingIssuesReferences=[{"number": 7, "url": url}])
-    fake_gh.on("issue", "view", "7", returns={**issue(7), "state": state, "url": url})
+    _closing(pull, fake_gh, state, closing)
 
     assert main(["branch", "9", "--pr"]) == 0
 
     err = capsys.readouterr().err
-    assert told in err
-    assert ("native review:" in err) is (state == "CLOSED")
+    assert ("closes #7: its work goes on by that issue" in err) is by_issue
+    assert ("goes on by --pr\nnative review:" in err) is not by_issue
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_naming_the_branch_of_an_issue_lets_no_push_over_others_commits_through(
+    fork: Path, pull: Shown, fake_gh: FakeGh
+) -> None:
+    _closing(pull, fake_gh, "OPEN", [9])
+    _rebased(fork)
+    theirs = _moved(fork)
+    assert main(["pr", "7"]) == 1
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    assert main(["pr", "7"]) == 1
+    assert _on_fork(fork) == theirs
 
 
 @pytest.mark.spawns

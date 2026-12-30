@@ -678,10 +678,12 @@ too, are refused: whether their work goes on is the user's to tell; `--new` name
 new one when it is over, unless a branch has that name already. An issue with no
 kind label is refused, with the command that gives it one, unless `--kind` tells it.
 
-With `--pr`, NUMBER is a pull request of yours, and the name is that of its branch, which
-is fetched from `origin`. stderr says where it is checked out, the commit it is at, its
-base, and the open issue it closes, by which its work goes on; with none, the native review
-to run on what the conflicts change, at the level of `review.native.next` for a size `M`.
+With `--pr`, NUMBER is a pull request of yours, and the name is that of its branch.
+stderr says where it is checked out and what its work goes by: the open issue it closes,
+when that issue's work goes on there; else the pull request alone. Its branch and its base
+are then fetched, and stderr gives the commit the first is at, the second's ref, and the
+native review to run on what the conflicts change, at the level of `review.native.next` for
+a size `M`.
 One [`pr --pr`](#shipping) would refuse for what it is, someone else's or closed, is
 refused. No other option goes with it.
 
@@ -1423,5 +1425,5 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
 | `preview` | `show`, `ac`, `main-checkout` | `review` |
-| `update` | `base`, `branch`, `pr`, `checks`, `config` | `review` |
+| `update` | `base`, `branch`, `pr`, `checks`, `config` | `implement`, `review` |
 | `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |
