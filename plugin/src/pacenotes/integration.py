@@ -1145,14 +1145,15 @@ def fetch_heads(refs: dict[int, str], cwd: Path) -> dict[int, str]:
 def read_pushed(refs: Collection[str], cwd: Path) -> dict[str, str]:
     """The commit of each of those refs, as `read` gives it, in the repository a push to
     origin goes to: the one it is fetched from may be a mirror that lags behind."""
-    remote, env = git.push_side(cwd)
-    return read(refs, remote, cwd, env)
+    remote, options, env = git.push_side(cwd)
+    return read(refs, remote, cwd, options, env)
 
 
 def read(
     refs: Collection[str],
     remote: str,
     cwd: Path,
+    options: Sequence[str] = (),
     env: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """The commit of each of those refs of the remote, or here for '', those it has,
@@ -1163,12 +1164,14 @@ def read(
         return {}
     held: dict[str, str] = {}
     for _ in range(READS):
-        listed = git.run(["ls-remote", remote, *refs], cwd, env=env).splitlines()
+        asked = [*options, "ls-remote", remote, *refs]
+        listed = git.run(asked, cwd, env=env).splitlines()
         told = {ref: sha for sha, _, ref in (line.partition("\t") for line in listed)}
         held = {ref: told[ref] for ref in refs if ref in told}
         if held:
             first, *more = held
-            git.fetch(first, cwd, remote, "--refmap=", *more, env=env)
+            more = ["--refmap=", *more]
+            git.fetch(first, cwd, remote, *more, options=options, env=env)
         if all(git.known(sha, cwd) for sha in held.values()):
             break
     return {ref: git.resolve(sha, cwd) for ref, sha in held.items()}

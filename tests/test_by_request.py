@@ -3,6 +3,7 @@ its branch read, pushed and its checks told by its own number."""
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import shutil
@@ -869,6 +870,40 @@ def _synced(root: Path) -> None:
     pushed, mirror = root.parent / "me/r", root.parent / "mirror/me/r"
     every = "+refs/heads/*:refs/heads/*"
     git.run(["fetch", "--quiet", "--prune", str(pushed), every], mirror)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_git_older_than_2_31_reads_the_push_address_too(
+    mirrored: Path, pull: Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = git.run
+
+    def older(args: Sequence[str], cwd: Path, **more: Any) -> str:
+        env = {**(more.pop("env", None) or os.environ)}
+        env.pop("GIT_CONFIG_COUNT", None)
+        return run(args, cwd, env=env, **more)
+
+    monkeypatch.setattr(git, "run", older)
+    here = _rebased(mirrored)
+
+    assert main(["pr", "9", "--pr"]) == 0
+
+    assert _on_fork(mirrored) == here
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_the_push_address_is_read_through_the_proxy_of_origin(
+    mirrored: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git.run(["config", "remote.origin.proxy", "http://127.0.0.1:1"], mirrored)
+    address = "http://host.invalid/me/r"
+    git.run(["remote", "set-url", "--push", "origin", address], mirrored)
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    assert "127.0.0.1" in capsys.readouterr().err
 
 
 @pytest.mark.spawns
