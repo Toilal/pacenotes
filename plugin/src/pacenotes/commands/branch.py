@@ -130,8 +130,7 @@ def _there(head: str, how: str, commits: list[str]) -> list[str]:
 def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     """What is said of the commits the branch has here, which neither origin's, at
     `origin`, '' when it has none, nor its base does; with none, of those that origin's
-    has: the ones it never held, then the ones dropped here, when neither was rewritten
-    since."""
+    has: the ones it never held, then the ones dropped here, which its base lacks."""
     here = git.tip(f"refs/heads/{head}", root)
     if not here:
         return []
@@ -139,10 +138,9 @@ def _lacked(head: str, origin: str, base: str, root: Path) -> list[str]:
     if not found:
         held = [here, *integration.was_at(f"refs/heads/{head}", root)]
         theirs = integration.beyond(origin, held, root, merges=True) if origin else []
-        dropped = []
-        if git.holds(origin, here, root):
-            lacked = integration.beyond(origin, [here], root, merges=True)
-            dropped = [line for line in lacked if line not in theirs]
+        kept = [here, base]
+        lacked = integration.beyond(origin, kept, root, merges=True) if origin else []
+        dropped = [line for line in lacked if line not in theirs]
         never = "never held here, to take in before anything else"
         once = "held and dropped here, which a push would take off"
         return _there(head, never, theirs) + _there(head, once, dropped)
