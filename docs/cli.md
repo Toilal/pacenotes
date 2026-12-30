@@ -681,10 +681,10 @@ kind label is refused, with the command that gives it one, unless `--kind` tells
 With `--pr`, NUMBER is a pull request of yours, and the name is that of its branch.
 stderr says where it is checked out and what its work goes by: the open issue it closes,
 when that issue's work goes on there; else the pull request alone. Its branch and its base
-are then fetched, and stderr gives the commit the first is at, the second's ref, and the
-native review to run on what the conflicts change, at the level of `review.native.next` for
-a size `M`.
-One [`pr --pr`](#shipping) would refuse for what it is, someone else's or closed, is
+are then fetched, and stderr gives the commit the first is at, the second by its ref, or by
+its commit when it is not the default branch, whose ref is left as it was, and the native
+review to run on what the conflicts change, at the level of `review.native.next` for a size
+`M`. One [`pr --pr`](#shipping) would refuse for what it is, someone else's or closed, is
 refused. No other option goes with it.
 
 ```

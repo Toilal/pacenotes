@@ -50,7 +50,8 @@ not the user's to push: stop there, and say why.
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a
    fork, or the local one with no remote. A pull request that targets another branch brings in that one, the base
-   the merge counts against and names when it refuses. A conflict is resolved by what
+   the merge counts against and names when it refuses, at the commit `pacenotes branch N
+   --pr` gives when it was run. A conflict is resolved by what
    each side meant, read from its commits and its issue; one that only the user can
    settle is asked, even under `autonomy`.
 2. **Review**: code a conflict changed goes through the `pacenotes:review` skill, a pass

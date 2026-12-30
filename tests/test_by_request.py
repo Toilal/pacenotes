@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pacenotes import git, hosts
+from pacenotes import git, github, hosts
 from pacenotes.cli import main
 from pacenotes.commands import checks
 from pacenotes.commands.pr import own_request
@@ -310,7 +310,7 @@ def test_the_branch_of_a_pull_request_is_named_and_read(
     assert err.splitlines()[-5:] == [
         f"{HEAD}: checked out in {fork}",
         f"origin/{HEAD}: at {theirs}",
-        "its base: upstream/main",
+        "its base: main, upstream/main",
         "PR #9 closes no open issue of its own: its work goes on by --pr",
         'native review: the `code-review` skill, args "medium upstream/main...HEAD"',
     ]
@@ -385,10 +385,34 @@ def test_the_base_of_a_pull_request_is_fetched_whichever_it_is(
 
     assert main(["branch", "9", "--pr"]) == 0
 
+    now = git.run(["rev-parse", "main"], up).strip()
     err = capsys.readouterr().err
-    assert "its base: upstream/release-2\n" in err
-    fetched = git.run(["rev-parse", "refs/remotes/upstream/release-2"], fork).strip()
-    assert fetched == git.run(["rev-parse", "main"], up).strip()
+    assert f"its base: release-2, {now}\n" in err
+    assert f'args "medium {now}...HEAD"' in err
+    assert git.known(now, fork)
+
+
+@pytest.mark.spawns
+def test_a_base_that_is_an_issue_s_branch_is_read_without_moving_its_ref(
+    fork: Path,
+    pull: Shown,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    git.run(["remote", "remove", "upstream"], fork)
+    monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(FORK))
+    fake_gh.on("api", f"repos/{FORK}", returns={"default_branch": "main"})
+    pull(baseRefName="feat-1", isCrossRepository=False)
+    git.run(["push", "--quiet", "origin", "main:feat-1"], fork)
+    before = git.resolve("refs/remotes/origin/feat-1", fork)
+    origin = fork.parent / "me/r"
+    git.run(["branch", "--force", "feat-1", HEAD], origin)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    assert f"its base: feat-1, {_on_fork(fork)}\n" in capsys.readouterr().err
+    assert git.resolve("refs/remotes/origin/feat-1", fork) == before
 
 
 @pytest.mark.spawns
