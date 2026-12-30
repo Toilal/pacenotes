@@ -21,14 +21,13 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import git, store
-from pacenotes.config import NOTES_FILE
 from pacenotes.host import HostError
 
 BRANCH = "pacenotes"
-PLACE = NOTES_FILE.parent
+PLACE = Path(".pacenotes") / "notes"
 IGNORED = f"/{PLACE.as_posix()}/"
 ISSUES, PULLS = "issues", "pulls"
-CONFIG = NOTES_FILE.name
+CONFIG = "config.yaml"
 TRACKED = f"refs/remotes/origin/{BRANCH}"
 PUSHES = 3
 FIRST = "pacenotes: the notes"

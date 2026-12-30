@@ -183,7 +183,8 @@ review:
   in the language it talks to you in: what is still running, what comes next, what it
   waits for from you (`In progress:`, `Next:`, `Waiting on you:`). The plugin's hooks
   ask for it in a repository set up with pacenotes; `false` there, or in a personal
-  file, turns them off.
+  file, turns them off. A fork's configuration kept with its notes does not make the
+  project one set up with pacenotes.
 
 Nothing sets the anchors and the names of the labels, the format of the issues.
 
