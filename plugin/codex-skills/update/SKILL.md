@@ -45,7 +45,7 @@ not the user's to push: stop there, and say why.
   and say so.
 - **At the end**, updated or not and whatever its work goes by, leave the worktree entered
   here, before the report: go back to the folder the run started in, and `git worktree remove` one made
-  here `By --pr` once its checks are green; its branch stays.
+  here for the pull request alone, once its checks are green; its branch stays.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a

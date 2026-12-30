@@ -46,8 +46,8 @@ not the user's to push: stop there, and say why.
 - One that cannot be settled: `git rebase --abort` or `git merge --abort`, push nothing,
   and say so.
 - **At the end**, updated or not and whatever its work goes by, leave the worktree entered
-  here, before the report: `ExitWorktree` with `keep`, or `remove` for one made here `By
-  --pr` once its checks are green (`discard_changes: true` only when all it holds is
+  here, before the report: `ExitWorktree` with `keep`, or `remove` for one made here for
+  the pull request alone, once its checks are green (`discard_changes: true` only when all it holds is
   pushed); its branch stays.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
