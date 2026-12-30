@@ -1033,6 +1033,28 @@ def test_a_commit_taken_in_by_hand_is_pushed_over_in_a_single_branch_clone(
     assert git.resolve(REF, fork) == here
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("single", [False, True])
+def test_a_commit_made_while_the_push_runs_is_not_taken_for_pushed(
+    fork: Path, pull: Shown, single: bool
+) -> None:
+    if single:
+        _single(fork)
+    hook = fork / ".git/hooks/pre-push"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\ngit commit --quiet --allow-empty -m late\n")
+    hook.chmod(0o755)
+    made = _commit(fork, "more.txt")
+
+    assert main(["pr", "9", "--pr"]) == 0
+    assert _on_fork(fork) == git.resolve(REF, fork) == made
+
+    hook.unlink()
+    assert main(["pr", "9", "--pr"]) == 0
+    assert _on_fork(fork) == git.head(fork) != made
+
+
 # A clone whose refspec maps origin's branches onto its own
 
 

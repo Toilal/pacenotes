@@ -230,6 +230,8 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     fake.on("config", "--null", "--get-all")
     fake.on("remote", returns="origin\n")
     fake.on("update-ref")
+    trips = "refs/heads/trips^{commit}"
+    fake.on("rev-parse", "--verify", "--quiet", trips, returns="a" * 40)
     fake.on(
         *("config", "--get-all", "remote.origin.fetch"),
         returns="+refs/heads/*:refs/remotes/origin/*\n",
