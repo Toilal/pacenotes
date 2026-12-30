@@ -993,14 +993,30 @@ def test_notes_deleted_do_not_come_back(
     assert main(["set", "7", "--size", "S"]) == 0
     assert main(["fork", "set", "next.limit", "9"]) == 0
     _deleted(fork)
+    capsys.readouterr()
+
+    assert main(["show", "7"]) == 0
+    assert "size:S" not in capsys.readouterr().out
+    assert store.has(fork, store.TRACKED)
 
     assert main(["set", "8", "--size", "M"]) == 0
 
-    assert capsys.readouterr().err == ""
+    assert "origin has no branch pacenotes any more" in capsys.readouterr().err
     assert _noted(fork) == ["issue 8: labels +size:M", STARTED]
     listed = ["ls-tree", "-r", "--name-only", store.BRANCH]
     there = git.run(listed, fork.parent / "me/r").splitlines()
     assert there == ["issues/8.md", store.MARK]
+
+
+def test_notes_deleted_on_origin_alone_are_pushed_again(fork: Path, up: World) -> None:
+    up.labels(may=False)
+    assert main(["set", "7", "--size", "S"]) == 0
+    git.run(["update-ref", "-d", store.HERE], fork.parent / "me/r")
+
+    assert main(["set", "8", "--size", "M"]) == 0
+
+    told = ["issue 8: labels +size:M", "issue 7: labels +size:S", STARTED]
+    assert _noted(fork) == told
 
 
 def test_notes_out_of_reach_go_on_from_those_last_fetched(

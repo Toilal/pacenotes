@@ -60,11 +60,9 @@ class PullNote:
 
 @dataclass
 class ConfigFile:
-    """The text of the fork's configuration, None when the notes have none; `fetched`,
-    whether origin's notes as last fetched may then have one."""
+    """The text of the fork's configuration, None when the notes have none."""
 
     text: str | None = None
-    fetched: bool = True
 
 
 class Notes(store.Store):
@@ -80,9 +78,10 @@ class Notes(store.Store):
         """Whether the user is merging in the folder, which is then read as last
         committed and left alone."""
         self._lockable = True
-        self._tip: str | None = None
-        """The commit origin's notes are at, '' when it has none; None until it
-        answers."""
+        self._out_of_reach = False
+        """Whether origin was asked for its notes and did not answer."""
+        self._gone = False
+        """Whether origin answered that it has no notes."""
 
     @classmethod
     def at(cls, cwd: Path) -> Notes:
@@ -254,7 +253,7 @@ class Notes(store.Store):
             self.folder / CONFIG,
             f"configuration: {told}",
             read,
-            lambda: ConfigFile(fetched=self._more_fetched()),
+            ConfigFile,
             change,
             lambda config: config.text or "",
             None,
@@ -280,6 +279,8 @@ class Notes(store.Store):
             return None if note == before else note
 
         there = self._open()
+        if self._gone:
+            self._forget()
         with self._reading() if there else contextlib.nullcontext():
             same = changed() is None
         if same:
@@ -356,7 +357,7 @@ class Notes(store.Store):
                 self._catch_up(tip)
             elif tip or self._has_branch():
                 self._make(tip)
-            elif self._tip is None:
+            elif self._out_of_reach:
                 store.check_fetched(self._main(), OF_NOTES)
 
     def _main(self) -> Path:
@@ -372,19 +373,29 @@ class Notes(store.Store):
         try:
             listed = git.run(["ls-remote", "--refs", "origin", *names], self._main())
         except git.GitError as error:
-            self._tip = None
+            self._out_of_reach = True
             _say(f"the fork's notes cannot be read from origin: {_line(error)}")
             return ""
-        self._tip = store.tip(listed, OF_NOTES, "on origin")
-        return self._tip
+        tip = store.tip(listed, OF_NOTES, "on origin")
+        self._gone = not tip
+        return tip
 
-    def _more_fetched(self) -> bool:
-        """Whether origin's notes as last fetched may hold what those here do not: not
-        once origin has none, nor once all it has is here."""
-        if not self._tip:
-            return self._tip is None
-        here = self.folder.exists()
-        return not (here and git.holds(git.head(self.folder), self._tip, self.folder))
+    def _forget(self) -> None:
+        """Drops the last fetch of notes that origin has no more, so that neither what
+        is written nor the configuration in force comes from it."""
+        main = self._main()
+        if not store.has(main, TRACKED):
+            return
+        try:
+            last = git.resolve(TRACKED, main)
+            git.run(["update-ref", "-d", TRACKED, last], main, hooks=False)
+        except git.GitError as error:
+            told = f"origin has no notes any more, their last fetch stays: {error}"
+            raise HostError(told) from None
+        _say(
+            f"origin has no branch {BRANCH} any more: its last fetch, at {last[:7]}, "
+            "is dropped"
+        )
 
     def _make(self, tip: str) -> None:
         """Checks the branch out, from the one here, else from origin's at `tip`, else
@@ -405,13 +416,12 @@ class Notes(store.Store):
             self._catch_up(tip)
 
     def _start(self, tip: str) -> str:
-        """Where the branch starts: origin's, as last fetched when it does not answer,
+        """Where the branch starts: origin's, as last fetched when it cannot be asked,
         else a first commit."""
         main = self._main()
         if tip:
             return self._fetched(tip)
-        fetched = self._tip is None and store.has(main, TRACKED)
-        if fetched and store.holds(TRACKED, main) == OF_NOTES:
+        if store.has(main, TRACKED) and store.holds(TRACKED, main) == OF_NOTES:
             return TRACKED
         return store.first_commit(main, OF_NOTES)
 

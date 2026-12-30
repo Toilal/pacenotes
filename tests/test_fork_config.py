@@ -479,27 +479,35 @@ def test_a_first_write_out_of_reach_goes_on_from_the_notes_last_fetched(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-@pytest.mark.parametrize("noted", [False, True])
+@pytest.mark.parametrize("first", ["set", "unset", "note"])
 def test_a_configuration_deleted_with_the_notes_does_not_come_back(
-    fork: Path, capsys: pytest.CaptureFixture[str], noted: bool
+    fork: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    first: str,
 ) -> None:
     """Origin's notes are fetched by no refspec, so a push leaves their last fetch."""
     _with_notes(fork, "next: {limit: 9}\n")
     git.run(["fetch", "--quiet", "origin"], fork)
     git.run(["config", "remote.origin.fetch", "+refs/heads/main:refs/x/main"], fork)
     noting._deleted(fork)
-    if noted:
+    last = git.run(["rev-parse", "--short=7", store.TRACKED], fork).strip()
+    if first == "note":
         notes.Notes.at(fork).change_issue(7, "body", noting._worded("Mine.\n"))
+        assert f"its last fetch, at {last}, is dropped" in capsys.readouterr().err
+    if first == "unset":
+        assert main(["fork", "unset", "next.limit"]) == 0
+        said = capsys.readouterr()
+        assert said.out == f"next.limit: not set in {FILE}\n"
+        assert f"its last fetch, at {last}, is dropped" in said.err
+        assert not store.has(fork, store.HERE)
+    else:
+        assert main(["fork", "set", "review.passes", "3"]) == 0
 
-    assert main(["fork", "unset", "next.limit"]) == 0
-    assert capsys.readouterr().out == f"next.limit: not set in {FILE}\n"
-    assert main(["fork", "set", "review.passes", "3"]) == 0
-
-    there = git.run(["show", "pacenotes:config.yaml"], fork.parent / "me/r")
-    assert there == "review:\n  passes: 3\n"
-    kept = ["issue 7: body"] if noted else []
-    told = ["configuration: set review.passes", *kept, noting.STARTED]
-    assert noting._noted(fork) == told
+        there = git.run(["show", "pacenotes:config.yaml"], fork.parent / "me/r")
+        assert there == "review:\n  passes: 3\n"
+    contributing._forget(monkeypatch)
+    assert _source("next.limit", capsys) == (5, "default")
 
 
 @pytest.mark.spawns
