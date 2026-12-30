@@ -81,7 +81,7 @@ class Notes(store.Store):
         self._out_of_reach = False
         """Whether origin was asked for its notes and did not answer."""
         self._gone = False
-        """Whether origin answered that it has no notes."""
+        """Whether origin answered that it has none, their last fetch not dropped."""
 
     @classmethod
     def at(cls, cwd: Path) -> Notes:
@@ -383,6 +383,7 @@ class Notes(store.Store):
     def _forget(self) -> None:
         """Drops the last fetch of notes that origin has no more, so that neither what
         is written nor the configuration in force comes from it."""
+        self._gone = False
         main = self._main()
         if not store.has(main, TRACKED):
             return
