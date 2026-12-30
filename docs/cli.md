@@ -682,8 +682,9 @@ With `--pr`, NUMBER is a pull request of yours, and the name is that of its bran
 stderr says where it is checked out and what its work goes by: the open issue it closes,
 when that issue's work goes on there; else the pull request alone. Either way, its branch
 and its base are fetched, and stderr gives the commit the first is at on origin, and the
-second by its ref, or by its commit when it is not the default branch. With a push address
-of its own for origin, the first is at the commit this clone last knew.
+second by its ref, or by its commit when it is not the default branch. When origin has a
+push address of its own, the branch is not fetched: it is said to be at the commit this
+clone last knew there, or not to be known, with the command that reads it.
 Neither the ref of the branch nor that of such a base is moved. By the pull request alone,
 stderr also gives the native review to run on what the conflicts change, at the level of
 `review.native.next` for a size `M`. One [`pr --pr`](#shipping) would refuse for what it
@@ -976,7 +977,8 @@ and names them, or when it is gone, with the git command that lets it through.
 When origin has a push address of its own, its branch is not read: the one it is fetched
 from may be a mirror that lags behind. The push is judged on the commit this clone last knew
 there, by a push or a fetch, and git refuses it when the branch moved since: the refusal
-gives the command that reads it. No branch of this clone is moved, whatever its refspecs.
+names no commit, but gives the commands that read the branch and name what it lost. No
+branch of this clone is moved, whatever its refspecs.
 The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
 neither its other names nor its `+`, which forces every push, are followed.
 A pull request from another repository than `origin` with the same branch name is ignored. If only a fork
