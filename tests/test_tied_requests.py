@@ -142,6 +142,14 @@ def test_one_whose_branch_is_gone_from_origin_refuses(fork: Fork) -> None:
     _refused(fork, 2, "nothing tells if it shares commits with PR #1")
 
 
+def test_one_from_another_repository_is_tied_as_any_other(fork: Fork) -> None:
+    fork.pull(1)
+    fork.pulls[1]["headRepository"] = {"nameWithOwner": "other/r"}
+    _open(fork, 2, on="b1")
+
+    _refused(fork, 2, "it shares commits with PR #1")
+
+
 def test_two_that_target_one_branch_are_not_tied(fork: Fork) -> None:
     fork.pull(9)
     _to_upstream(fork, "b9:refs/heads/next")
