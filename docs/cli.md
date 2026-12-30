@@ -687,19 +687,14 @@ review to run on what the conflicts change, at the level of `review.native.next`
 `M`. One [`pr --pr`](#shipping) would refuse for what it is, someone else's or closed, is
 refused. No other option goes with it.
 
-stderr also gives what is to be settled before that branch is updated:
+stderr also lists the commits the branch has here that origin's and its base lack: a push
+would publish them, or, when origin's has some too, the two have diverged.
 
-- the commits the branch has here that origin's and its base lack, one per line: a push
-  would publish them, or, when origin's has some too, the two have diverged;
-- your other open pull requests it is built on, those to update before it: whose branch
-  it targets, or whose commits it all has, known once rebased as for
-  [`integrate`](#the-integration-branch). It gives the commit its own come after, and the
-  branch to move them onto, which the native review then starts from. It says so when
-  it cannot follow them: one is from another repository, they are not built on one
-  another, or their commits and its own are mixed;
-- those that share other commits with it, as when the one below got new commits since:
-  nothing tells then which is built on which, and what to do is given for the case where
-  it is this one.
+One tied to another open pull request of yours is refused too, before anything is changed,
+and left for you to update; the refusal names each other one. Two are tied, whichever is
+given, when one targets the other's branch, or when a commit of one is in the other, known
+once rebased as for [`integrate`](#the-integration-branch). A commit made by the same author
+at the same second counts as the same.
 
 ```
 pacenotes base

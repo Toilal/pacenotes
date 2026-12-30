@@ -24,24 +24,14 @@ that blocks.
 Run in the checkout on the issue's branch: its worktree, or this one.
 
 **Given `--pr N`**, `pacenotes branch N --pr` comes first. It names the branch of the pull
-request, `NAME`, where it is checked out and what its work goes by; it refuses one that is
-not the user's to push: stop there, and say why. Two things it may say are settled before
-anything is changed, whatever its work goes by. A pull request left as it is there has
-nothing changed nor pushed, and the report names it and says why.
-
-- **Commits here that origin lacks**: the push would publish them. Show them, and ask
-  whether they go with the update, the recommended answer being to leave the pull request
-  as it is; under `autonomy`, or with nobody to answer, leave it. Diverged from origin's:
-  leave it, without asking.
-- **Built on others**: they are updated first, or it would keep old copies of their
-  commits. Ask for all of them at once, since each is pushed, unless the user has
-  answered for them already; under `autonomy`, take them all. Then run this skill on the
-  last one named, with `--pr`, its number and `autonomy` when given, which goes through the others the same way.
-  Once it is pushed with its checks green, go on with this one: step 1 brings in that
-  one's branch, and moves only the commits of its own. One of them refused or left as it
-  is: leave this one too. Leave it also when it cannot follow them. When nothing tells which
-  is built on the other, ask, and leave it under `autonomy` or with nobody to answer:
-  built on that one, it follows it as said there; else go on without that one.
+request, `NAME`, where it is checked out and what its work goes by. It refuses one that is
+not the user's to push, or that is tied to another open one of theirs: stop there, under
+`autonomy` too. Commits here that origin lacks are settled before anything is changed,
+whatever its work goes by: the push would publish them. Show them, and ask whether they go
+with the update, the recommended answer being to leave the pull request as it is; under
+`autonomy`, or with nobody to answer, leave it. Diverged from origin's: leave it, without
+asking. A pull request left as it is has nothing changed nor pushed, and the report names
+it and says why.
 
 Then:
 
@@ -74,10 +64,7 @@ Then:
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a
    fork, or the local one with no remote. A pull request that targets another branch brings in that one, the base
    the merge counts against and names when it refuses, at the commit `pacenotes branch N
-   --pr` gives when it was run. One built on another, updated before it, brings in that
-   one's branch, `BELOW`, instead: `git rebase --onto BELOW AFTER`, `AFTER` the commit its
-   own come after, both as `pacenotes branch N --pr` gave them, or, when that one was
-   brought up to date by a merge, `git merge BELOW`. A conflict is resolved by what
+   --pr` gives when it was run. A conflict is resolved by what
    each side meant, read from its commits and its issue; one that only the user can
    settle is asked, even under `autonomy`.
 2. **Review**: code a conflict changed goes through the `pacenotes:review` skill, a pass
