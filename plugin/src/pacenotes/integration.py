@@ -982,32 +982,49 @@ def _unmerged(index: dict[str, tuple[Entry, ...]]) -> list[str]:
 
 
 def may_go_over(name: str, cwd: Path) -> str:
-    """The commit this clone last read of that branch of origin, '' for never: the one
-    a push of the branch here is leased to. Refused when the push would drop commits
-    that the branch never held, by its reflog: any fetch of the clone may have brought
-    someone else's."""
-    ref = f"refs/heads/{name}"
-    read, here = git.last_read(name, cwd), git.tip(ref, cwd)
-    if not read:
+    """The commit that branch of origin is at, '' for no such branch, read with no ref
+    moved: the one a push of the branch here is leased to. Refused when the push would
+    drop commits the branch here never held, by its reflog, or could put back some that
+    origin no longer has since this clone last read it."""
+    ref, kept = f"refs/heads/{name}", git.tracking(name, cwd)
+    last, at = git.tip(kept, cwd), read([ref], ORIGIN, cwd).get(ref, "")
+    here, held = git.tip(ref, cwd), was_at(ref, cwd)
+    if not at and not last:
         return ""
-    held = was_at(ref, cwd)
-    dropped = beyond(read, [here, *held], cwd, merges=True)
-    if not dropped:
-        return read
-    if held:
-        why = f"{name} has commits on {ORIGIN} that this one never held"
-    else:
+    if not at:
+        raise git.GitError(
+            f"{name} is gone from {ORIGIN}: `git update-ref -d {shlex.quote(kept)}` "
+            f"lets a push make it again"
+        )
+    rewritten = bool(last) and not git.holds(at, last, cwd)
+    again = f"`git fetch {ORIGIN} {shlex.quote(git.reading(name, cwd))}`"
+    dropped = beyond(at, [here, *held], cwd, merges=True)
+    if dropped:
         why = (
-            f"git keeps no reflog of {name}, which would tell whether it ever held "
+            f"{name} has commits on {ORIGIN} that this one never held"
+            if held
+            else f"git keeps no reflog of {name}, which would tell whether it held "
             f"these commits of {ORIGIN}"
         )
-    raise git.GitError(
-        f"{why}, and a push would drop:\n"
-        + "".join(f"  {line}\n" for line in dropped)
-        + f"{ORIGIN} is left as it is. `git -c core.logAllRefUpdates=true reset "
-        f"--keep {read}` takes them in; what was only here, up to {here}, is then to "
-        f"be put back on top (`git cherry-pick`)"
-    )
+        back = (
+            ""
+            if git.holds(at, here, cwd)
+            else f"; what was only here, up to {here}, is then to be put back on top "
+            f"(`git cherry-pick`)"
+        )
+        raise git.GitError(
+            f"{why}, and a push would drop:\n"
+            + "".join(f"  {line}\n" for line in dropped)
+            + f"{ORIGIN} is left as it is. {f'{again}, then ' if rewritten else ''}"
+            f"`git -c core.logAllRefUpdates=true reset --keep {at}` takes them in{back}"
+        )
+    if rewritten:
+        raise git.GitError(
+            f"{name} no longer has on {ORIGIN} commits it had when last read here, at "
+            f"{last}: a push could put them back. Once this one holds none that was "
+            f"removed, {again} lets the push through"
+        )
+    return at
 
 
 def push_over(name: str, commit: str, lease: str, cwd: Path) -> None:

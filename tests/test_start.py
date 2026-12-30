@@ -332,27 +332,19 @@ FORCED = "+refs/heads/*:refs/heads/*"
 @pytest.mark.parametrize("pushes", [None, FORCED])
 @pytest.mark.parametrize("rewritten", [False, True])
 @pytest.mark.parametrize(
-    ("narrow", "known", "said"),
-    [
-        (False, True, "stale info"),
-        (False, False, "stale info"),
-        (True, True, "stale info"),
-        (True, False, "fetch first"),
-    ],
+    ("narrow", "known"),
+    [(False, True), (False, False), (True, True), (True, False)],
 )
 def test_pr_never_pushes_over_a_commit_the_clone_lacks(
     checkout: Path,
     other: Path,
     fake_gh: FakeGh,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     narrow: bool,
     known: bool,
-    said: str,
     rewritten: bool,
     pushes: str | None,
 ) -> None:
-    monkeypatch.setenv("LC_ALL", "C")
     if pushes:
         git.run(["config", "remote.origin.push", pushes], checkout)
     _pushing(checkout, fake_gh, narrow=narrow)
@@ -368,11 +360,11 @@ def test_pr_never_pushes_over_a_commit_the_clone_lacks(
 
     assert main(["pr", "7"]) == 1
 
-    assert said in capsys.readouterr().err
+    assert "that this one never held" in capsys.readouterr().err
     assert _on_origin(checkout) == theirs
 
 
-def test_pr_retried_never_pushes_over_a_commit_that_lands_meanwhile(
+def test_pr_never_pushes_over_a_commit_that_lands_meanwhile(
     checkout: Path,
     other: Path,
     fake_gh: FakeGh,
@@ -638,61 +630,101 @@ def test_pr_never_puts_back_a_commit_someone_else_removed(
     git.run(["update-ref", f"refs/heads/{BRANCH}", kept], bare)
     _commit(checkout, "two.txt")
 
+    for rewrite in ([], ["commit", "--quiet", "--amend", "-m", "feat: rewritten"]):
+        if rewrite:
+            git.run(rewrite, checkout)
+        assert main(["pr", "7"]) == 1
+        assert "no longer has on origin commits it had" in capsys.readouterr().err
+        assert _on_origin(checkout) == kept
+
+    git.run(["reset", "--quiet", "--hard", kept], checkout)
+    made = _commit(checkout, "two.txt")
+    assert main(["pr", "7"]) == 1
+    way = re.search(r"`git (fetch [^`]+)`", capsys.readouterr().err)
+    assert way
+    git.run(way[1].split(), checkout)
+    assert main(["pr", "7"]) == 0
+    assert _on_origin(checkout) == made
+
+
+def test_pr_goes_on_from_a_branch_someone_else_rebased(
+    pushed: Path, other: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _moved_by_someone_else(other)
+    base = git.run(["rev-parse", "HEAD~2"], other).strip()
+    git.run(["switch", "--quiet", "--detach", base], other)
+    moved = _commit(other, "base.txt")
+    git.run(["rebase", "--quiet", "--onto", moved, base, BRANCH], other)
+    git.run(["push", "--quiet", "--force", "origin", BRANCH], other)
+    _commit(pushed, "two.txt")
+    before = _on_origin(other)
+    capsys.readouterr()
+
     assert main(["pr", "7"]) == 1
 
-    assert "stale info" in capsys.readouterr().err
-    assert _on_origin(checkout) == kept
+    err = capsys.readouterr().err
+    assert "that this one never held" in err
+    assert _on_origin(other) == before
+    for way in re.findall(r"`git ((?:fetch|-c) [^`]+)`", err):
+        git.run(shlex.split(way), pushed)
+    made = _commit(pushed, "two.txt")
+    assert main(["pr", "7"]) == 0
+    assert _on_origin(other) == made
+    assert (pushed / "theirs.txt").exists()
+
+
+def test_pr_drops_from_origin_what_was_dropped_here(pushed: Path, other: Path) -> None:
+    kept = git.head(pushed)
+    _commit(pushed, "dropped.txt")
+    assert main(["pr", "7"]) == 0
+    git.run(["reset", "--quiet", "--hard", kept], pushed)
+
+    assert main(["pr", "7"]) == 0
+
+    assert _on_origin(other) == kept
 
 
 @pytest.mark.parametrize("known", [False, True])
-def test_pr_refused_in_a_single_branch_clone_says_how_to_go_on(
-    checkout: Path,
-    other: Path,
-    fake_gh: FakeGh,
-    capsys: pytest.CaptureFixture[str],
-    known: bool,
+def test_pr_pushes_over_what_was_taken_without_its_ref(
+    checkout: Path, other: Path, fake_gh: FakeGh, known: bool
 ) -> None:
     _pushing(checkout, fake_gh, narrow=True)
     _commit(checkout, "one.txt")
     assert main(["pr", "7"]) == 0
     _moved_by_someone_else(other)
-    ref = f"refs/remotes/origin/{BRANCH}"
     if not known:
+        ref = f"refs/remotes/origin/{BRANCH}"
         git.run(["update-ref", "-d", ref], checkout)
     _taking_origin_s(checkout)
     git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], checkout)
 
-    _refused_then_let_through(
-        checkout, f"fetch origin +refs/heads/{BRANCH}:{ref}", capsys
-    )
+    assert main(["pr", "7"]) == 0
+
+    assert _on_origin(checkout) == git.head(checkout)
 
 
+@pytest.mark.parametrize("narrow", [False, True])
 def test_pr_refused_for_a_branch_deleted_on_origin_says_how_to_go_on(
-    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], narrow: bool
 ) -> None:
-    _pushing(checkout, fake_gh, narrow=True)
+    _pushing(checkout, fake_gh, narrow=narrow)
     _commit(checkout, "one.txt")
     assert main(["pr", "7"]) == 0
     ref = f"refs/heads/{BRANCH}"
     git.run(["update-ref", "-d", ref], checkout.parent / "origin.git")
     _commit(checkout, "two.txt")
+    capsys.readouterr()
+
+    assert main(["pr", "7"]) == 1
 
     way = f"update-ref -d refs/remotes/origin/{BRANCH}"
-    _refused_then_let_through(checkout, way, capsys)
-
-
-def _refused_then_let_through(
-    checkout: Path, way: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    capsys.readouterr()
-    assert main(["pr", "7"]) == 1
     assert f"`git {way}`" in capsys.readouterr().err
     git.run(way.split(), checkout)
     assert main(["pr", "7"]) == 0
     assert _on_origin(checkout) == git.head(checkout)
 
 
-def test_pr_pushes_once_when_origin_cannot_be_reached(
+def test_pr_pushes_nothing_when_origin_cannot_be_reached(
     checkout: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _pushing(checkout, fake_gh, narrow=True)
@@ -709,7 +741,7 @@ def test_pr_pushes_once_when_origin_cannot_be_reached(
     monkeypatch.setattr(git, "run", recorded)
 
     assert main(["pr", "7"]) == 1
-    assert pushes == ["push"]
+    assert not pushes
 
 
 @pytest.mark.parametrize(

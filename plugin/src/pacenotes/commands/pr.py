@@ -77,7 +77,7 @@ def own_request(number: int, host: Host) -> ChangeRequest:
 
 def _push_alone(args: argparse.Namespace, host: Host) -> int:
     """Pushes the change request of that number, its title and description as they
-    are, over the commit last read from origin."""
+    are."""
     if args.title or args.body or args.fill or args.ready:
         raise SectionError("--pr pushes alone, with no other option")
     root = Path.cwd()
@@ -91,13 +91,8 @@ def _push_alone(args: argparse.Namespace, host: Host) -> int:
     if not git.has_remote(root):
         print(f"{branch}: not pushed, the repository has no remote")
         return 0
-    read = integration.may_go_over(branch, root)
-    if not read:
-        raise git.GitError(
-            f"{branch} was never read from origin here: `pacenotes branch "
-            f"{pull.number} --pr` reads it"
-        )
-    integration.push_over(branch, git.head(root), read, root)
+    lease = integration.may_go_over(branch, root)
+    integration.push_over(branch, git.head(root), lease, root)
     print(f"{named} pushed: {pull.url}")
     if mode and (behind := contribution.left_behind(mode, pull.number, root)):
         print(behind)

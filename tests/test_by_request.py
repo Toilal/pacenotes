@@ -190,8 +190,7 @@ def test_a_branch_that_moved_since_is_not_pushed_over(
     assert main(["pr", "9", "--pr"]) == 1
 
     assert _on_fork(fork) == theirs
-    told = "that this one never held" if fetched else "left as it is, start again from"
-    assert told in capsys.readouterr().err
+    assert "that this one never held" in capsys.readouterr().err
 
 
 @pytest.mark.spawns
@@ -209,18 +208,14 @@ def test_commits_taken_in_since_let_the_push_through(fork: Path, pull: Shown) ->
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-def test_a_branch_never_read_is_not_pushed(
-    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_a_branch_never_read_is_read_by_the_push(fork: Path, pull: Shown) -> None:
     _single(fork)
-    before = _on_fork(fork)
-    _commit(fork, "more.txt")
     git.run(["update-ref", "-d", REF], fork)
+    here = _rebased(fork)
 
-    assert main(["pr", "9", "--pr"]) == 1
+    assert main(["pr", "9", "--pr"]) == 0
 
-    assert _on_fork(fork) == before
-    assert "`pacenotes branch 9 --pr`" in capsys.readouterr().err
+    assert _on_fork(fork) == here
 
 
 @pytest.mark.spawns
@@ -312,8 +307,8 @@ def test_the_branch_of_a_pull_request_is_named_and_read(
     out, err = capsys.readouterr()
     assert out == f"{HEAD}\n"
     behind = (
-        f"origin/{HEAD}: 1 commit(s) there that {HEAD} lacks here, to take in before "
-        f"anything else:"
+        f"origin/{HEAD}: 1 commit(s) there that {HEAD} never held here, to take in "
+        f"before anything else:"
     )
     assert err.splitlines()[-7:] == [
         f"{HEAD}: checked out in {fork}",
@@ -576,9 +571,27 @@ def test_the_commits_of_origin_that_the_branch_lacks_are_listed(
     assert main(["branch", "9", "--pr"]) == 0
 
     err = capsys.readouterr().err
-    assert f"origin/{HEAD}: 1 commit(s) there that {HEAD} lacks here, to take" in err
+    assert (
+        f"origin/{HEAD}: 1 commit(s) there that {HEAD} never held here, to take" in err
+    )
     assert " feat: theirs.txt\n" in err
     assert "a push would publish" not in err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_commit_dropped_here_is_not_to_be_taken_back(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _commit(fork, "dropped.txt")
+    git.run(["push", "--quiet", "origin", HEAD], fork)
+    git.run(["reset", "--quiet", "--hard", "HEAD~1"], fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+    assert "to take in" not in capsys.readouterr().err
+
+    assert main(["pr", "9", "--pr"]) == 0
+    assert _on_fork(fork) == git.head(fork)
 
 
 # A worktree that is gone

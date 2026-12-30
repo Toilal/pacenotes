@@ -734,40 +734,20 @@ def fetched_commit(base: str, cwd: Path) -> str:
     return resolve("FETCH_HEAD", cwd)
 
 
-def push(branch: str, read: str, cwd: Path) -> None:
+def push(branch: str, lease: str, cwd: Path) -> None:
     """Pushes the branch to origin, over its history there only when origin still has
-    it at `read`, what `integration.may_go_over` gives, '' for never read. A clone that
-    fetches other branches alone keeps no record of it: git is told where to write it
-    for this push. Nothing else refreshes it, so a commit taken from origin since then
-    is looked for. Both sides are named: git maps a branch named alone through
-    `remote.origin.push`, whose `+` forces the push whatever the lease says."""
-    here = f"refs/heads/{branch}"
-    pushed = ["-u", "origin", f"{here}:{here}"]
-    leased = f"--force-with-lease={here}:{read}"
-    if _followed(branch, cwd):
-        run(["push", leased, *pushed], cwd)
-        return
-    ref = f"refs/remotes/origin/{branch}"
-    refspec = f"+{here}:{ref}"
-    push = ["-c", f"remote.origin.fetch={refspec}", "push"]
-    lease = [leased] if read else []
-    try:
-        run([*push, *lease, *pushed], cwd)
-    except GitError as error:
-        if "[rejected]" not in str(error):
-            raise
-        listed = run(["ls-remote", "origin", f"refs/heads/{branch}"], cwd)
-        tip = listed.partition("\t")[0]
-        if tip and holds(tip, ref, cwd) and is_ancestor(tip, cwd):
-            run([*push, f"--force-with-lease={branch}:{tip}", *pushed], cwd)
-            return
-        way = shlex.join(
-            ["fetch", "origin", refspec] if tip else ["update-ref", "-d", ref]
-        )
-        raise GitError(
-            f"{error}\nthis clone does not follow {branch}: once nothing origin has is "
-            f"missing here, `git {way}` lets the push through"
-        ) from None
+    it at `lease`, what `integration.may_go_over` gives, '' for no such branch. A clone
+    that fetches other branches alone is told where to keep what it reads of it. Both
+    sides are named: git maps a branch named alone through `remote.origin.push`, whose
+    `+` forces the push whatever the lease says."""
+    ref = f"refs/heads/{branch}"
+    kept = (
+        []
+        if _followed(branch, cwd)
+        else ["-c", f"remote.origin.fetch={reading(branch, cwd)}"]
+    )
+    leased = f"--force-with-lease={ref}:{lease}"
+    run([*kept, "push", leased, "-u", "origin", f"{ref}:{ref}"], cwd)
 
 
 def forget(branch: str, cwd: Path) -> None:
@@ -777,10 +757,14 @@ def forget(branch: str, cwd: Path) -> None:
         run(["update-ref", "-d", f"refs/remotes/origin/{branch}"], cwd)
 
 
-def last_read(branch: str, cwd: Path) -> str:
-    """The commit that branch of origin was at when this clone last read it, '' for
-    never."""
-    return tip(_followed(branch, cwd) or f"refs/remotes/origin/{branch}", cwd)
+def tracking(branch: str, cwd: Path) -> str:
+    """The ref this clone keeps what it last read of that branch of origin in."""
+    return _followed(branch, cwd) or f"refs/remotes/origin/{branch}"
+
+
+def reading(branch: str, cwd: Path) -> str:
+    """The refspec that reads that branch of origin into that ref."""
+    return f"+refs/heads/{branch}:{tracking(branch, cwd)}"
 
 
 def _followed(branch: str, cwd: Path) -> str:
