@@ -1055,6 +1055,30 @@ def test_a_commit_made_while_the_push_runs_is_not_taken_for_pushed(
     assert _on_fork(fork) == git.head(fork) != made
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_what_refuses_the_push_of_a_commit_taken_in_by_hand_is_said(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _single(fork)
+    pushed = f"file://{fork.parent / 'me/r'}"
+    git.run(["remote", "set-url", "--push", "origin", pushed], fork)
+    theirs = _moved(fork)
+    git.run(["pull", "--quiet", "--ff-only", "origin", HEAD], fork)
+    hook = fork.parent / "me/r/hooks/pre-receive"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\necho not today >&2\nexit 1\n")
+    hook.chmod(0o755)
+    _commit(fork, "more.txt")
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    err = capsys.readouterr().err
+    assert "not today" in err
+    assert "moved on origin" not in err
+    assert _on_fork(fork) == theirs
+
+
 # A clone whose refspec maps origin's branches onto its own
 
 

@@ -761,13 +761,13 @@ def push(branch: str, lease: str, cwd: Path) -> None:
     except GitError as error:
         if "[rejected]" not in str(error):
             raise
+        tip = lease
         with contextlib.suppress(GitError):
             # A commit taken in by hand may have left the ref of origin's branch behind.
             tip = run(["ls-remote", "origin", ref], cwd).partition("\t")[0]
-            newer = lease and tip != lease and holds(tip, lease, cwd)
-            if newer and holds(ref, tip, cwd):
-                push(branch, tip, cwd)
-                return
+        if tip != lease and lease and holds(tip, lease, cwd) and holds(ref, tip, cwd):
+            push(branch, tip, cwd)
+            return
         read = shlex.quote(f"+{ref}:{kept}")
         raise GitError(
             f"{error}\n{branch} moved on origin since this clone last knew it there, "
