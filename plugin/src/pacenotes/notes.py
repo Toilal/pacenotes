@@ -1,16 +1,14 @@
 """A fork's notes, in contribution mode: what pacenotes keeps of upstream's issues and
 change requests wherever upstream does not take it.
 
-They live on a branch of the fork, `pacenotes`, checked out at `.pacenotes/notes/` of
-the main checkout: `issues/<number>.md` and `pulls/<number>.md`, each a YAML front
-matter then its text; `config.yaml` is the fork's configuration. Each change is one
-commit, pushed to `origin`: a push that fails is said, and the next one takes the commit
-along."""
+They live on the fork's branch `pacenotes` (`store.py`): `issues/<number>.md` and
+`pulls/<number>.md`, each a YAML front matter then its text; `config.yaml` is the fork's
+configuration. Each change is one commit, pushed to `origin`: a push that fails is said,
+and the next one takes the commit along."""
 
 from __future__ import annotations
 
 import contextlib
-import os
 import shlex
 import sys
 from collections.abc import Callable, Iterator
@@ -22,26 +20,11 @@ from typing import Any
 
 from pacenotes import git, store
 from pacenotes.host import HostError
+from pacenotes.store import BRANCH, HERE, ISSUES, OF_NOTES, PLACE, TRACKED
 
-BRANCH = "pacenotes"
-PLACE = Path(".pacenotes") / "notes"
-IGNORED = f"/{PLACE.as_posix()}/"
-ISSUES, PULLS = "issues", "pulls"
+PULLS = "pulls"
 CONFIG = "config.yaml"
-TRACKED = f"refs/remotes/origin/{BRANCH}"
 PUSHES = 3
-FIRST = "pacenotes: the notes"
-SAME_START = {
-    f"GIT_{who}_{what}": value
-    for who in ("AUTHOR", "COMMITTER")
-    for what, value in (
-        ("NAME", "pacenotes"),
-        ("EMAIL", "pacenotes@localhost"),
-        ("DATE", "1700000000 +0000"),
-    )
-}
-"""Who the first commit is by, and when: the same on every clone, so that notes started
-on two of them have a history in common to be merged by."""
 
 
 @dataclass
@@ -83,7 +66,6 @@ class ConfigFile:
 
 
 class Notes(store.Store):
-    branch, place, lock = BRANCH, PLACE, f"{BRANCH}.lock"
     what = "the notes"
     remade = "run the command again"
 
@@ -96,11 +78,13 @@ class Notes(store.Store):
         """Whether the user is merging in the folder, which is then read as last
         committed and left alone."""
         self._lockable = True
+        self._out_of_reach = False
+        """Whether origin was asked for its notes and did not answer."""
 
     @classmethod
     def at(cls, cwd: Path) -> Notes:
         try:
-            return cls(store.folder_of(cwd, PLACE, cls.what), cwd)
+            return cls(store.folder_of(cwd, cls.what), cwd)
         except git.GitError as error:
             raise HostError(f"the notes need the main checkout: {error}") from None
 
@@ -336,7 +320,6 @@ class Notes(store.Store):
         )
 
     def _save(self, path: Path, text: str, told: str) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
         self._commit({path: text}, told)
         self._push()
 
@@ -348,7 +331,7 @@ class Notes(store.Store):
         starts some when origin has none either."""
         if not self._asked:
             self._asked = True
-            self._check_name()
+            store.check_here(self._main(), OF_NOTES)
             try:
                 self._bring()
             except store.Unlockable as error:
@@ -370,32 +353,26 @@ class Notes(store.Store):
                 self._catch_up(tip)
             elif tip or self._has_branch():
                 self._make(tip)
+            elif self._out_of_reach:
+                store.check_fetched(self._main(), OF_NOTES)
 
     def _main(self) -> Path:
         return self.folder.parents[len(PLACE.parts) - 1]
 
     def _has_branch(self) -> bool:
-        return store.has(self._main(), f"refs/heads/{BRANCH}")
+        return store.has(self._main(), HERE)
 
     def _on_origin(self) -> str:
         """The commit origin's notes are at, '' when it has none or cannot be asked,
         which is said."""
-        names = [f"refs/heads/{BRANCH}", f"refs/heads/{BRANCH}/*"]
+        names = [HERE, f"{HERE}/*"]
         try:
             listed = git.run(["ls-remote", "--refs", "origin", *names], self._main())
         except git.GitError as error:
+            self._out_of_reach = True
             _say(f"the fork's notes cannot be read from origin: {_line(error)}")
             return ""
-        return _tip(listed, "on origin")
-
-    def _check_name(self) -> None:
-        """Refuses a branch of the user's own that has the name, or leaves no room for
-        it."""
-        listed = ["for-each-ref", "--format=%(objectname) %(refname)"]
-        main = self._main()
-        tip = _tip(git.run([*listed, f"refs/heads/{BRANCH}"], main), "here")
-        if tip and not is_ours(tip, main):
-            raise HostError(_taken("here"))
+        return store.tip(listed, OF_NOTES, "on origin")
 
     def _make(self, tip: str) -> None:
         """Checks the branch out, from the one here, else from origin's at `tip`, else
@@ -408,8 +385,8 @@ class Notes(store.Store):
                 start = self._start(tip)
                 made = ["branch", "--no-track", BRANCH, start]
                 git.run(made, main, hooks=False)
-            store.add(main, self.folder, BRANCH)
-            git.ignore(git.exclude_file(main), IGNORED)
+            store.add(main, self.folder)
+            git.ignore(git.exclude_file(main), store.IGNORED)
         except (git.GitError, OSError) as error:
             raise HostError(f"{self.folder} cannot be made: {error}") from None
         if had:
@@ -421,17 +398,17 @@ class Notes(store.Store):
         main = self._main()
         if tip:
             return self._fetched(tip)
-        fetched = git.known(TRACKED, main) and is_ours(TRACKED, main)
-        return TRACKED if fetched else _first(main)
+        if store.has(main, TRACKED) and store.holds(TRACKED, main) == OF_NOTES:
+            return TRACKED
+        return store.first_commit(main, OF_NOTES)
 
     def _fetched(self, tip: str) -> str:
         """The commit origin's notes are at once fetched: `tip`, or a later one."""
         main = self._main()
         if not git.known(tip, main):
-            git.fetch(f"+refs/heads/{BRANCH}:{TRACKED}", main)
+            git.fetch(f"+{HERE}:{TRACKED}", main)
             tip = git.resolve(TRACKED, main)
-        if not is_ours(tip, main):
-            raise HostError(_taken("on origin"))
+        store.check(tip, OF_NOTES, "on origin", main)
         return tip
 
     def _catch_up(self, tip: str) -> None:
@@ -492,11 +469,10 @@ class Notes(store.Store):
     def _push(self) -> None:
         """Pushes the branch, once what another machine pushed meanwhile is taken. A
         push that fails is only said: the notes are here."""
-        ref = f"refs/heads/{BRANCH}"
         why = ""
         for _ in range(PUSHES):
             try:
-                push = ["push", "--quiet", "origin", f"{ref}:{ref}"]
+                push = ["push", "--quiet", "origin", f"{HERE}:{HERE}"]
                 git.run(push, self.folder, hooks=False)
                 return
             except git.GitError as error:
@@ -515,56 +491,6 @@ class Notes(store.Store):
             f"the notes are kept in {self.folder}, not pushed to origin, which the "
             f"next change to one tries again: {why}"
         )
-
-
-def _tip(listed: str, where: str) -> str:
-    """The commit of the notes' branch among those listed, each a commit and a ref, ''
-    when it is not there. Refuses one whose name leaves no room for it."""
-    tip = ""
-    for line in listed.splitlines():
-        commit, ref = line.split(maxsplit=1)
-        name = ref.removeprefix("refs/heads/")
-        if name == BRANCH:
-            tip = commit
-        elif name.startswith(f"{BRANCH}/"):
-            raise HostError(
-                f"the branch {name} {where} leaves no room for {BRANCH}, which keeps "
-                f"the fork's notes and configuration: rename it"
-            )
-    return tip
-
-
-def is_ours(commit: str, root: Path) -> bool:
-    """Whether that branch is the notes', not one the user gave the same name: it goes
-    back to their first commit, or, in a shallow clone, holds only their files."""
-    log = ["log", "--no-show-signature", "--max-parents=0", "--format=%s", commit]
-    if FIRST in git.run(log, root).splitlines():
-        return True
-    held = set(git.run(["ls-tree", "--name-only", commit], root).splitlines())
-    return bool(held) and held <= {CONFIG, ISSUES, PULLS}
-
-
-def _taken(where: str) -> str:
-    return (
-        f"the branch {BRANCH} {where} is not the one that keeps the fork's notes and "
-        f"configuration: it is left as it is, rename it"
-    )
-
-
-def settled(folder: Path) -> bool:
-    """Whether the files of the notes' checkout are the notes: it is on their branch,
-    with no merge under way. Told by git's files, with no program started."""
-    try:
-        link = (folder / ".git").read_text(encoding="utf-8").strip()
-        admin = folder / link.removeprefix("gitdir: ")
-        head = (admin / "HEAD").read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeDecodeError):
-        return False
-    return head == f"ref: refs/heads/{BRANCH}" and not (admin / "MERGE_HEAD").exists()
-
-
-def _first(main: Path) -> str:
-    return store.first_commit(main, FIRST, {**os.environ, **SAME_START})
 
 
 def _say(told: str) -> None:

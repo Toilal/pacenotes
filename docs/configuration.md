@@ -205,7 +205,7 @@ pacenotes fork unset review.mode
 A checkout that has no `.pacenotes/config.yaml` takes the first of these there is, alone:
 
 1. the main checkout's `.pacenotes/config.yaml`;
-2. the notes' `config.yaml`: in their checkout, `.pacenotes/notes/`, else on the branch
+2. the notes' `config.yaml`: in their checkout, `.pacenotes/store/`, else on the branch
    `pacenotes` here, else on `origin`'s as last fetched. Reading it fetches nothing;
 3. a `.pacenotes/config.yaml` committed on `contribution.branch`, else on the integration
    branch, else on the fork's default branch, each here then on `origin`; never on another

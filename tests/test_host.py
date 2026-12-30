@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import pytest
 
-from pacenotes import files, git, github, gitlab, host, hosts, proof
+from pacenotes import git, github, gitlab, host, hosts, proof, store
 from pacenotes.cli import main
 from pacenotes.host import (
     CHANGE_REQUESTS,
@@ -1114,7 +1114,7 @@ class FilesWorld:
     ) -> list[tuple[Any, ...]]:
         text = self._at(sha, paths[0]) if what != "comment deleted" else ""
         after = text.split("---\n", 2)[2] if text else ""
-        url = (files.FOLDER / paths[0]).as_posix()
+        url = (store.PLACE / paths[0]).as_posix()
         if what.startswith("opened, "):
             change = self.files._read_change(self.folder / paths[0])
             return [("open change", change.base, change.branch, change.title, after)]

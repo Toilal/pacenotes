@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from pacenotes import config, files, git, sessions, store
+from pacenotes import config, git, sessions, store
 from pacenotes.cli import main
 from pacenotes.files import Files
 
@@ -81,7 +81,7 @@ def test_setup_files_puts_the_issues_in_the_checkout(
 ) -> None:
     assert main(FILES) == 0
 
-    assert (apart / files.FOLDER).is_dir()
+    assert (apart / store.PLACE).is_dir()
     assert not (git_folder / ".pacenotes").exists()
     assert not (git_folder.parent / ".pacenotes").exists()
     assert main(["new", "bug", "--title", "Lost"]) == 0
@@ -251,7 +251,7 @@ def test_a_worktree_of_a_submodule_uses_the_checkout_it_names(
     assert main(FILES) == 0
 
     sub = tmp_path / "parent" / "sub"
-    assert (sub / files.FOLDER).is_dir()
+    assert (sub / store.PLACE).is_dir()
     assert not (tmp_path / "parent/.git/modules/sub/.pacenotes").exists()
 
 
@@ -277,9 +277,9 @@ def test_a_worktree_that_cannot_tell_the_main_checkout_reads_its_own_configurati
 def test_issues_in_the_git_folder_are_brought_back_by_the_command_given(
     repo: Path, capsys: pytest.CaptureFixture[str], parent_there: bool
 ) -> None:
-    lost = repo.with_name("repo.git") / files.FOLDER
-    git.run(["branch", files.BRANCH, store.first_commit(repo, "start")], repo)
-    git.run(["worktree", "add", "--quiet", str(lost), files.BRANCH], repo)
+    lost = repo.with_name("repo.git") / store.PLACE
+    git.run(["branch", store.BRANCH, store.first_commit(repo, "issues")], repo)
+    git.run(["worktree", "add", "--quiet", str(lost), store.BRANCH], repo)
     (lost / "kept.txt").write_text("not committed\n", encoding="utf-8")
     if parent_there:
         (repo / ".pacenotes").mkdir()
@@ -288,12 +288,12 @@ def test_issues_in_the_git_folder_are_brought_back_by_the_command_given(
 
     err = capsys.readouterr().err
     assert f"the issues are in {lost}, in the git folder" in err
-    assert not (repo / files.FOLDER).exists()
+    assert not (repo / store.PLACE).exists()
 
     subprocess.run(err.split("`")[1], shell=True, check=True, cwd=repo)
 
     assert not lost.exists()
-    assert (repo / files.FOLDER / "kept.txt").is_file()
-    (repo / files.FOLDER / "kept.txt").unlink()
+    assert (repo / store.PLACE / "kept.txt").is_file()
+    (repo / store.PLACE / "kept.txt").unlink()
     assert main(FILES) == 0
     assert main(["new", "bug", "--title", "Found"]) == 0

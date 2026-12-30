@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pacenotes import config, files, git, hosts, templates
+from pacenotes import config, files, git, hosts, store, templates
 from pacenotes.acceptance import seal_of
 from pacenotes.cli import main
 from pacenotes.files import Files
@@ -68,10 +68,10 @@ def test_setup_keeps_the_issues_in_files_whatever_the_remote(
 
     assert main(["setup", "--files", "--apply"]) == 0
 
-    folder = root / files.FOLDER
-    assert git.run(["branch", "--show-current"], folder).strip() == files.BRANCH
+    folder = root / store.PLACE
+    assert git.run(["branch", "--show-current"], folder).strip() == store.BRANCH
     assert "host: files" in (root / config.REPO_FILE).read_text(encoding="utf-8")
-    assert files.IGNORED in (root / ".gitignore").read_text(encoding="utf-8")
+    assert store.IGNORED in (root / ".gitignore").read_text(encoding="utf-8")
     assert sorted(p.name for p in (root / ".pacenotes/templates").iterdir()) == [
         "bug.md",
         "change_request.md",
@@ -86,11 +86,11 @@ def test_setup_keeps_the_issues_in_files_whatever_the_remote(
     capsys.readouterr()
 
     assert main(["new", "bug", "--title", "Trips on the map"]) == 0
-    assert "#1 .pacenotes/issues/1-trips-on-the-map.md" in capsys.readouterr().out
+    assert "#1 .pacenotes/store/issues/1-trips-on-the-map.md" in capsys.readouterr().out
     assert main(["setup", "--files", "--apply"]) == 0
 
 
-OWN_LINES = [files.IGNORED, "/.pacenotes/prototype/"]
+OWN_LINES = [store.IGNORED, "/.pacenotes/prototype/"]
 
 
 def _ignoring_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -128,7 +128,7 @@ def test_setup_files_leaves_a_gitignore_the_user_is_changing(
         f"changes, yours to commit; {' '.join(OWN_LINES)} yours to add)"
     ) in out
     status = git.run(["status", "--porcelain", "--untracked-files=all"], root)
-    assert ".pacenotes/issues" not in status
+    assert ".pacenotes/store" not in status
     assert git.run(["status", "--porcelain", "--", ".gitignore"], root) == (
         " M .gitignore\n"
     )
@@ -151,7 +151,7 @@ def test_a_failed_setup_files_leaves_the_gitignore_as_it_was(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _ignoring_build(tmp_path, monkeypatch)
-    (root / files.FOLDER).mkdir(parents=True)
+    (root / store.PLACE).mkdir(parents=True)
 
     assert main(["setup", "--files", "--apply"]) != 0
 
@@ -169,7 +169,7 @@ def test_setup_files_leaves_what_the_user_staged_of_the_gitignore(
 
     staged = git.run(["diff", "--cached", "--no-color", "--", ".gitignore"], root)
     assert "+staged/" in staged
-    assert files.IGNORED not in staged
+    assert store.IGNORED not in staged
     assert "staged/" not in _gitignore_history(root)
 
 
@@ -257,7 +257,7 @@ def history(repo: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Path:
 def test_a_new_issue_is_one_more_file_numbered_after_the_highest(
     history: Path,
 ) -> None:
-    folder = history / files.FOLDER
+    folder = history / store.PLACE
     files_repo.write(folder, 7, title="Old").rename(folder / "7-old issue.md")
     git.commit(folder, [folder / "7-old issue.md"], "seven")
     (folder / "7-old issue.md").unlink()
@@ -265,7 +265,7 @@ def test_a_new_issue_is_one_more_file_numbered_after_the_highest(
 
     assert main(["new", "bug", "--title", "Trips", "--priority", "high"]) == 0
 
-    stored = Files(folder)._read(folder / "8-trips.md")
+    stored = Files(folder)._read(folder / "issues/8-trips.md")
     assert (stored.number, stored.title, stored.state) == (8, "Trips", "open")
     assert {"priority:high", "type:bug"} <= set(stored.labels)
     assert "<!-- pacenotes:template bug -->" in stored.body
@@ -313,7 +313,7 @@ def _open_number(host: Files, change: bool) -> int:
 def test_a_file_edited_by_hand_is_read_as_it_is_now(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     path = files_repo.write(
         folder,
         3,
@@ -365,10 +365,10 @@ def test_a_file_that_cannot_be_read_is_named_and_nothing_changes(
     text: str | None,
     said: str,
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     first = files_repo.write(folder, 1, title="One")
     git.commit(folder, [first], "one")
-    (folder / name).write_text(
+    (folder / "issues" / name).write_text(
         text if text is not None else first.read_text(encoding="utf-8"),
         encoding="utf-8",
     )
@@ -386,7 +386,7 @@ def test_a_file_that_cannot_be_read_is_named_and_nothing_changes(
 
 
 def test_setup_refuses_a_redirected_parent_before_creation(repo: Path) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     git.run(["worktree", "remove", str(folder)], repo)
     elsewhere = repo.parent / "elsewhere"
     folder.parent.rename(elsewhere)
@@ -417,7 +417,7 @@ def test_redirected_issues_worktree_is_refused(repo: Path) -> None:
     host.folder.symlink_to(moved, target_is_directory=True)
     with pytest.raises(HostError, match="setup --files"):
         host.open_issue("Redirected", "", [])
-    assert not list(moved.glob("*.md"))
+    assert not list(moved.rglob("*.md"))
 
 
 @pytest.mark.parametrize("switch", [["-c", "other"], ["--detach"]])
@@ -429,9 +429,9 @@ def test_writes_refuse_a_switched_issues_worktree(
     folder = host.folder
     git.run(["switch", *switch], folder)
     head = git.head(folder)
-    path = folder / "1-one.md"
+    path = folder / "issues/1-one.md"
     original = path.read_bytes()
-    with pytest.raises(HostError, match="pacenotes-issues"):
+    with pytest.raises(HostError, match="pacenotes"):
         host.edit_body(1, "changed")
     assert path.read_bytes() == original
     assert git.head(folder) == head
@@ -442,7 +442,7 @@ def test_foreign_issues_branch_is_refused_even_at_setup(repo: Path) -> None:
     host = Files.at(repo)
     folder = host.folder
     git.run(["worktree", "remove", str(folder)], repo)
-    git.run(["init", "-b", files.BRANCH, str(folder)], repo)
+    git.run(["init", "-b", store.BRANCH, str(folder)], repo)
     git.run(["commit", "--allow-empty", "-m", "foreign"], folder)
     head = git.head(folder)
     with pytest.raises(HostError, match="setup --files"):
@@ -462,7 +462,7 @@ def test_linked_code_checkout_commits_only_on_issues_branch(repo: Path) -> None:
     host.open_issue("Shared", "", [])
     assert git.head(tree) == before
     assert git.head(host.folder) != issues
-    assert git.head(host.folder) == git.run(["rev-parse", files.BRANCH], tree).strip()
+    assert git.head(host.folder) == git.run(["rev-parse", store.BRANCH], tree).strip()
 
 
 def test_a_worktree_of_a_branch_reads_and_writes_the_main_checkouts_issues(
@@ -477,10 +477,9 @@ def test_a_worktree_of_a_branch_reads_and_writes_the_main_checkouts_issues(
     assert main(["new", "bug", "--title", "From the tree"]) == 0
     assert main(["set", "1", "--status", "doing"]) == 0
 
-    assert not (tree / files.FOLDER).exists()
-    stored = Files(repo / files.FOLDER)._read(
-        repo / files.FOLDER / "1-from-the-tree.md"
-    )
+    assert not (tree / store.PLACE).exists()
+    folder = repo / store.PLACE
+    stored = Files(folder)._read(folder / "issues/1-from-the-tree.md")
     assert "status:doing" in stored.labels
 
 
@@ -511,7 +510,7 @@ def test_the_main_checkouts_host_files_holds_in_a_worktree_whatever_its_branch(
     assert main(["next"]) == 0
 
     assert "From the tree" in capsys.readouterr().out
-    assert (repo / files.FOLDER / "1-from-the-tree.md").is_file()
+    assert (repo / store.PLACE / "issues/1-from-the-tree.md").is_file()
 
 
 def test_a_checkout_at_home_keeps_its_issues_in_files_in_every_worktree(
@@ -652,14 +651,14 @@ def test_setup_files_in_a_worktree_holds_unless_the_main_checkout_says_another_h
         err = capsys.readouterr().err
         said = "host: github, set in .pacenotes/config.yaml, decides"
         assert f"the main checkout {root}: {said}" in err
-        assert not (root / files.FOLDER).exists()
+        assert not (root / store.PLACE).exists()
         assert not (tree / config.REPO_FILE).exists()
 
 
 def test_checks_says_the_files_run_none(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     files_repo.write(folder, 1, title="One", body="Closes")
     files_repo.change(folder, 2, head="feat-1", body="Closes #1", closes=[1])
 
@@ -671,7 +670,7 @@ def test_checks_says_the_files_run_none(
 def test_two_issues_opened_at_once_get_two_numbers(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    host = Files(repo / files.FOLDER)
+    host = Files(repo / store.PLACE)
     highest = Files._highest
 
     def slow(self: Files) -> int:
@@ -696,7 +695,7 @@ def test_two_issues_opened_at_once_get_two_numbers(
 
 
 def test_each_change_is_one_commit_of_the_issues_branch_alone(repo: Path) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     host = Files(folder)
     opened = host.open_issue("One", "Body", ["type:bug"])
     (repo / "staged.txt").write_text("mine", encoding="utf-8")
@@ -708,13 +707,13 @@ def test_each_change_is_one_commit_of_the_issues_branch_alone(repo: Path) -> Non
 
     assert _log(folder) == ["issue 1: labels +size:S", *before]
     touched = git.run(["show", "--format=", "--name-only", "HEAD"], folder).split()
-    assert touched == ["1-one.md"]
+    assert touched == ["issues/1-one.md"]
     assert git.head(repo) == head
     assert git.run(["diff", "--cached", "--name-only"], repo).split() == ["staged.txt"]
 
 
 def test_the_files_link_nothing_and_their_settings_are_gits(repo: Path) -> None:
-    host = Files(repo / files.FOLDER)
+    host = Files(repo / store.PLACE)
     addresses = host.links()
 
     assert addresses.home == ""
@@ -733,9 +732,9 @@ def test_a_folder_in_the_way_of_the_issues_worktree_is_refused(
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.org")
     root.mkdir()
     git.run(["init", "--quiet", "-b", "main"], root)
-    (root / files.FOLDER).mkdir(parents=True)
+    (root / store.PLACE).mkdir(parents=True)
 
-    with pytest.raises(HostError, match="is not the worktree of pacenotes-issues"):
+    with pytest.raises(HostError, match="is not the worktree of pacenotes"):
         files.create(root)
 
 
@@ -770,7 +769,7 @@ def test_the_codes_commit_hooks_do_not_run_on_the_issues_branch(
     repo: Path, hook: str
 ) -> None:
     marks = _refusing_hooks(_hooks_folder(repo), hook)
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
 
     Files(folder).open_issue("One", "", [])
 
@@ -785,7 +784,7 @@ def test_hooks_named_by_the_repositorys_hooks_path_do_not_run_on_the_issues(
     husky = repo / ".husky"
     marks = _refusing_hooks(husky, *ISSUE_HOOKS)
     git.run(["config", "core.hooksPath", str(husky)], repo)
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
 
     Files(folder).open_issue("One", "", [])
 
@@ -817,11 +816,11 @@ def test_the_codes_checkout_hook_does_not_run_when_the_issues_worktree_is_made(
     files.create(root)
 
     assert list(marks.iterdir()) == []
-    assert (root / files.FOLDER).is_dir()
+    assert (root / store.PLACE).is_dir()
 
 
 def test_issues_cut_at_a_limit_are_the_newest(repo: Path) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     for number in range(1, 5):
         files_repo.write(folder, number, title="map", body="trips on the map")
 
@@ -834,13 +833,13 @@ def test_issues_cut_at_a_limit_are_the_newest(repo: Path) -> None:
 def test_a_label_renamed_or_deleted_is_written_whole_or_not_at_all(
     repo: Path, change: str
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     host = Files(folder)
     host.put_label(Label("Bug", "ff0000", ""))
     first = files_repo.write(folder, 1, labels=["Bug"])
     second = files_repo.write(folder, 2, labels=["Bug", "size:S"])
     git.commit(folder, [first, second], "issues")
-    broken = folder / "3-broken.md"
+    broken = folder / "issues/3-broken.md"
     broken.write_text("no front matter\n", encoding="utf-8")
     before, labels = _log(folder), (folder / files.LABELS).read_text(encoding="utf-8")
 
@@ -860,40 +859,43 @@ def test_a_label_renamed_or_deleted_is_written_whole_or_not_at_all(
     broken.unlink()
     changed()
     touched = git.run(["show", "--format=", "--name-only", "HEAD"], folder).split()
-    assert sorted(touched) == ["1-issue.md", "2-issue.md", files.LABELS]
+    assert sorted(touched) == ["issues/1-issue.md", "issues/2-issue.md", files.LABELS]
     assert _log(folder)[1:] == before
     assert "Bug" not in host._read(second).labels
 
 
-def test_the_issues_branch_starts_with_an_empty_commit_of_its_own(repo: Path) -> None:
-    folder = repo / files.FOLDER
+def test_the_issues_branch_starts_with_a_commit_saying_what_it_holds(
+    repo: Path,
+) -> None:
+    folder = repo / store.PLACE
 
-    roots = git.run(["rev-list", "--max-parents=0", files.BRANCH], repo).split()
-    tree = git.run(["ls-tree", files.BRANCH], repo)
+    roots = git.run(["rev-list", "--max-parents=0", store.BRANCH], repo).split()
+    held = git.run(["ls-tree", "--name-only", store.BRANCH], repo).split()
 
     assert len(roots) == 1
-    assert tree == ""
+    assert held == [store.MARK]
+    assert git.file_at(store.BRANCH, store.MARK, repo) == "holds: issues\n"
     with pytest.raises(git.GitError):
-        git.run(["merge-base", "main", files.BRANCH], repo)
+        git.run(["merge-base", "main", store.BRANCH], repo)
     assert _log(folder) == ["pacenotes: the issues"]
 
 
 def test_link_runs_without_change_requests(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     body = "<!-- pacenotes:section specs -->\n## Specs\n\nIn `README.md`.\n"
     files_repo.write(folder, 1, title="One", body=body)
 
     assert main(["link", "1"]) == 0
 
     assert "#1: no link to add in the issue" in capsys.readouterr().out
-    assert Files(folder)._read(folder / "1-issue.md").body == body
+    assert Files(folder)._read(folder / "issues/1-issue.md").body == body
 
 
 @pytest.mark.parametrize("blocker", [1, 9])
 def test_an_issue_waits_only_on_another_that_exists(repo: Path, blocker: int) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     host = Files(folder)
     host.open_issue("One", "", [])
     host.open_issue("Two", "", [])
@@ -931,13 +933,13 @@ def test_setup_files_from_a_worktree_leaves_the_folder_out_of_the_main_checkout(
 
     files.create(tree)
 
-    assert (main_checkout / files.FOLDER).is_dir()
+    assert (main_checkout / store.PLACE).is_dir()
     status = git.run(["status", "--porcelain", "--untracked-files=all"], main_checkout)
     assert status == ""
 
 
 def test_setup_files_makes_again_a_folder_deleted_by_hand(repo: Path) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     Files(folder).open_issue("One", "", [])
     shutil.rmtree(folder)
 
@@ -1013,7 +1015,7 @@ def test_a_files_review_refuses_another_branch(
     ):
         assert main(["review", "1", *action]) == 1
         assert "source branch `feat-1-trips`" in capsys.readouterr().err
-    assert not Files(root / files.FOLDER).change_request(2).comments
+    assert not Files(root / store.PLACE).change_request(2).comments
 
 
 def _reviewed_and_accepted(
@@ -1069,7 +1071,7 @@ def test_an_issue_goes_from_new_to_merge_with_no_remote_and_only_git(
 
     monkeypatch.setattr(subprocess, "Popen", Recorded)
     tree = _built(root, tmp_path, monkeypatch, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     change = Files(folder)._one_change(2)
     assert (change.branch, change.base, change.closes, change.draft) == (
         "feat-1-trips",
@@ -1131,8 +1133,8 @@ def test_merge_with_the_files_keeps_its_gates(
     }[held]
     assert said in capsys.readouterr().err
     assert git.head(root) == before
-    assert Files(root / files.FOLDER)._one_change(2).state == "open"
-    assert Files(root / files.FOLDER).issue(1).state == "open"
+    assert Files(root / store.PLACE)._one_change(2).state == "open"
+    assert Files(root / store.PLACE).issue(1).state == "open"
 
 
 GATES_OFF = "acceptance: false\nreview: {mode: none}\n"
@@ -1169,7 +1171,7 @@ def test_the_gates_turned_off_on_the_local_base_branch_hold_nothing(
         assert "#1 acceptance: turned off by the configuration" in said.out
     else:
         assert "turns off the review main asks for" in said.err
-    state = Files(root / files.FOLDER)._one_change(2).state
+    state = Files(root / store.PLACE)._one_change(2).state
     assert state == ("merged" if target else "open")
 
 
@@ -1221,7 +1223,7 @@ def test_a_merge_pushed_to_origin_names_none_of_the_files_numbers(
     brief = tmp_path / "brief.md"
     brief.write_text("Trips are listed.\n", encoding="utf-8")
     assert main(["pr", "1", "--fill", f"brief={brief}"]) == 0
-    assert "Closes #1" in Files(root / files.FOLDER).change_request(2).body
+    assert "Closes #1" in Files(root / store.PLACE).change_request(2).body
     _reviewed_and_accepted(tree, tmp_path, capsys)
 
     assert main(["merge", "1", "--method", method]) == 0
@@ -1229,7 +1231,7 @@ def test_a_merge_pushed_to_origin_names_none_of_the_files_numbers(
     message = git.run(["log", "-1", "--format=%B", "main"], tmp_path / "origin.git")
     assert "Trips are listed." in message
     assert re.search(r"#\d", message) is None
-    assert Files(root / files.FOLDER).issue(1).state == "closed"
+    assert Files(root / store.PLACE).issue(1).state == "closed"
 
 
 def test_the_issues_branch_names_none_of_its_numbers_as_the_hosts_do(
@@ -1242,7 +1244,7 @@ def test_the_issues_branch_names_none_of_its_numbers_as_the_hosts_do(
     _reviewed_and_accepted(tree, tmp_path, capsys)
     assert main(["merge", "1", "--method", "squash"]) == 0
     out = capsys.readouterr().out
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     host = Files(folder)
     (review,) = host.change_request(2).comments
     host.edit_comment(review, "edited")
@@ -1594,7 +1596,7 @@ def test_a_merge_git_cannot_make_changes_nothing(
     assert git.head(root) == before
     if trouble == "conflict":
         assert not git.dirty(root)
-    assert Files(root / files.FOLDER)._one_change(2).state == "open"
+    assert Files(root / store.PLACE)._one_change(2).state == "open"
 
 
 @pytest.mark.parametrize("method", ["squash", "merge"])
@@ -1607,8 +1609,9 @@ def test_a_merge_with_an_issue_file_unreadable_refuses_before_git_merges(
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
-    (folder / "3-broken.md").write_text("---\nnumber: [\n---\n", encoding="utf-8")
+    folder = root / store.PLACE
+    broken = folder / "issues/3-broken.md"
+    broken.write_text("---\nnumber: [\n---\n", encoding="utf-8")
     before = git.head(root)
     capsys.readouterr()
 
@@ -1667,7 +1670,7 @@ def test_files_merge_a_branch_behind_its_base_once_it_allows_it(
     )
     assert (root / "trips.txt").is_file()
     assert (root / "other.txt").is_file()
-    assert Files(root / files.FOLDER)._one_change(2).state == "merged"
+    assert Files(root / store.PLACE)._one_change(2).state == "merged"
 
 
 @pytest.mark.parametrize("origin", [False, True])
@@ -1725,7 +1728,7 @@ def test_a_squash_of_a_branch_behind_is_finished_by_running_it_again(
     assert main(["merge", "1", "--method", "squash"]) == 0
 
     assert git.head(root) == merged
-    assert Files(root / files.FOLDER)._one_change(2).state == "merged"
+    assert Files(root / store.PLACE)._one_change(2).state == "merged"
 
 
 def _record_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1803,7 +1806,7 @@ def test_a_merge_stopped_after_git_merged_is_finished_by_running_it_again(
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     with monkeypatch.context() as failed:
         _record_fails(failed)
         assert main(["merge", "1", "--method", first]) == 1
@@ -1829,7 +1832,7 @@ def test_a_squash_stopped_after_git_is_still_seen_once_the_base_came_into_the_br
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     with monkeypatch.context() as failed:
         _record_fails(failed)
         assert main(["merge", "1", "--method", "squash"]) == 1
@@ -1859,7 +1862,7 @@ def test_a_squash_stopped_after_git_of_a_branch_behind_its_base_is_finished(
     (root / "b.txt").write_text("b\n", encoding="utf-8")
     git.run(["add", "b.txt"], root)
     git.run(["commit", "--quiet", "-m", "feat: b"], root)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     with monkeypatch.context() as failed:
         _record_fails(failed)
         assert main(["merge", "1", "--method", "squash", "--force"]) == 1
@@ -1905,7 +1908,7 @@ def test_a_squash_stopped_after_git_is_seen_once_the_base_changed_its_files_sinc
     (tree / "a.txt").write_text("".join(lines), encoding="utf-8")
     git.run(["commit", "--quiet", "-am", "feat: line two"], tree)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     with monkeypatch.context() as failed:
         _record_fails(failed)
         assert main(["merge", "1", "--method", "squash"]) == 1
@@ -1932,7 +1935,7 @@ def test_a_squash_stopped_after_git_takes_what_the_branch_gained_since(
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     with monkeypatch.context() as failed:
         _record_fails(failed)
         assert main(["merge", "1", "--method", "squash"]) == 1
@@ -1961,7 +1964,7 @@ def test_a_refused_push_leaves_the_base_and_running_merge_again_merges_and_recor
     hook = _refusing(bare)
     published = git.resolve("main", bare)
     before = git.head(root)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
 
     assert main(["merge", "1", "--method", method]) == 1
 
@@ -2019,7 +2022,7 @@ def test_a_refused_push_is_merged_again_on_origin_s_base_once_it_moved(
     subjects = git.run(["log", "--format=%s", "main"], bare).splitlines()
     assert "feat: other" in subjects
     assert git.resolve("main", bare) == git.head(root)
-    assert Files(root / files.FOLDER)._one_change(2).state == "merged"
+    assert Files(root / store.PLACE)._one_change(2).state == "merged"
 
 
 def test_the_change_request_template_of_the_files_is_the_one_pr_fills(
@@ -2034,7 +2037,7 @@ def test_the_change_request_template_of_the_files_is_the_one_pr_fills(
 
     _built(root, tmp_path, monkeypatch, capsys)
 
-    assert "pacenotes:section" not in Files(root / files.FOLDER)._one_change(2).body
+    assert "pacenotes:section" not in Files(root / store.PLACE)._one_change(2).body
     assert main(["template", "pr"]) == 0
     assert "## What it does" in capsys.readouterr().out
     kinds = [p.name for p in templates.issue_templates(root, templates.FILES_LAYOUT)]
@@ -2044,7 +2047,7 @@ def test_the_change_request_template_of_the_files_is_the_one_pr_fills(
 def test_a_change_request_that_cannot_be_opened_leaves_no_folder(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     files_repo.write(folder, 1, title="One")
     host = Files(folder)
 
@@ -2100,7 +2103,7 @@ WRITERS = {
 def test_a_change_whose_commit_fails_leaves_the_issues_as_they_were(
     repo: Path, monkeypatch: pytest.MonkeyPatch, writer: str, failing: str
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     _commented(folder)
     before, log = _held(folder), _log(folder)
     if failing == "staging":
@@ -2131,7 +2134,7 @@ def test_a_change_whose_commit_fails_leaves_the_issues_as_they_were(
 def test_a_change_interrupted_once_committed_is_kept(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     first = files_repo.write(folder, 1, title="One")
     git.commit(folder, [first], "one")
     commit = git.commit
@@ -2154,7 +2157,7 @@ def test_a_change_interrupted_once_committed_is_kept(
 def test_a_change_whose_files_cannot_be_put_back_names_them(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     first = files_repo.write(folder, 1, title="One")
     git.commit(folder, [first], "one")
     _index_lock(folder).write_text("", encoding="utf-8")
@@ -2179,7 +2182,7 @@ def test_a_change_whose_files_cannot_be_put_back_names_them(
 def test_a_command_whose_change_cannot_be_committed_says_nothing_changed(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    folder = repo / files.FOLDER
+    folder = repo / store.PLACE
     first = files_repo.write(folder, 1, title="One", labels=["status:ready"])
     git.commit(folder, [first], "one")
     lock = _index_lock(folder)
@@ -2203,7 +2206,7 @@ def test_a_merge_whose_record_cannot_be_committed_records_it_when_run_again(
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     lock = _index_lock(folder)
     merged_by_git = files._merged_by_git
 
@@ -2281,13 +2284,13 @@ def test_issue_disappears_before_recording(
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     before = git.head(root)
     original = Files._all
 
     def remove_issue(host: Files):
         if git.head(root) != before:
-            (folder / "1-trips.md").unlink()
+            (folder / "issues/1-trips.md").unlink()
         return original(host)
 
     monkeypatch.setattr(Files, "_all", remove_issue)
@@ -2306,7 +2309,7 @@ def test_the_merge_closes_the_issues_the_description_closes_as_edited_by_hand(
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     assert main(["new", "feature", "--title", "Other"]) == 0
     assert (
         main(["section", "3", "--fill", f"acceptance={tmp_path / 'acceptance.md'}"])
@@ -2337,7 +2340,7 @@ def test_changed_closing_set(
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     assert main(["new", "feature", "--title", "Other"]) == 0
     path = folder / files.CHANGES / "2" / files.CHANGE
     if when == "removed":
@@ -2374,16 +2377,16 @@ def test_the_merge_leaves_an_issue_already_closed_as_it_was(
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
     _reviewed_and_accepted(tree, tmp_path, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     files_repo.write(folder, 3, title="Done", state="closed")
     git.commit(folder, [folder], "#3 closed", hooks=False)
-    before = (folder / "3-issue.md").read_text(encoding="utf-8")
+    before = (folder / "issues/3-issue.md").read_text(encoding="utf-8")
     path = folder / files.CHANGES / "2" / files.CHANGE
     path.write_text(path.read_text(encoding="utf-8") + "Closes #3\n", encoding="utf-8")
 
     assert main(["merge", "1", "--method", "merge"]) == 0
 
-    assert (folder / "3-issue.md").read_text(encoding="utf-8") == before
+    assert (folder / "issues/3-issue.md").read_text(encoding="utf-8") == before
 
 
 def test_a_merge_into_another_branch_than_the_default_closes_nothing(
@@ -2392,7 +2395,7 @@ def test_a_merge_into_another_branch_than_the_default_closes_nothing(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     assert main(["new", "feature", "--title", "Stacked"]) == 0
     git.run(["branch", "feat-0-below"], root)
     git.run(["branch", "feat-1-above"], root)
@@ -2452,7 +2455,7 @@ def test_with_no_remote_change_requests_go_into_the_branch_setup_wrote(
 
     assert main(["pr", "1"]) == 0
 
-    assert Files(root / files.FOLDER)._one_change(2).base == "main"
+    assert Files(root / store.PLACE)._one_change(2).base == "main"
 
 
 CONVENTIONAL = """#!/bin/sh
@@ -2542,7 +2545,7 @@ def test_the_files_of_a_bare_clone_tell_its_head_branch_for_the_default_one(
 
 
 def _sealed_as(tree: Path, number: int = 1) -> dict[str, str] | None:
-    return seal_of(Files(tree.parent / "repo" / files.FOLDER).issue(number).body)
+    return seal_of(Files(tree.parent / "repo" / store.PLACE).issue(number).body)
 
 
 def test_a_criterion_changed_after_its_seal_holds_the_merge_until_sealed_again(
@@ -2552,7 +2555,7 @@ def test_a_criterion_changed_after_its_seal_holds_the_merge_until_sealed_again(
 ) -> None:
     root = _code(tmp_path / "repo", monkeypatch, origin=False)
     tree = _built(root, tmp_path, monkeypatch, capsys)
-    folder = root / files.FOLDER
+    folder = root / store.PLACE
     sealed = _sealed_as(tree)
     assert sealed is not None
     assert list(sealed) == ["AC-1"]
@@ -4375,7 +4378,7 @@ def test_cleanup_preserves_new_remote_work(
 
     monkeypatch.setattr(git, "run", advance)
     assert main(["merge", "1", "--method", "squash"]) == 0
-    assert Files(root / files.FOLDER).state(2) == "merged"
+    assert Files(root / store.PLACE).state(2) == "merged"
     assert newer
     assert git.resolve(ref, bare) == newer
     assert "not deleted" in capsys.readouterr().out

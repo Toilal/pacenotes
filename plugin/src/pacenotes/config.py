@@ -286,16 +286,17 @@ def _of_fork(root: Path) -> File | None:
 def noted_file(root: Path) -> File | None:
     """The file of the notes' branch: in its checkout, else on the branch here, else on
     origin's as last fetched. Nothing is fetched nor made to read it."""
-    from pacenotes import git, notes
+    from pacenotes import git, notes, store
 
-    folder = (_main_checkout(root) or root) / notes.PLACE
-    if notes.settled(folder) and (folder / notes.CONFIG).is_file():
-        shown = (notes.PLACE / notes.CONFIG).as_posix()
+    folder = (_main_checkout(root) or root) / store.PLACE
+    if store.settled(folder, store.OF_NOTES) and (folder / notes.CONFIG).is_file():
+        shown = (store.PLACE / notes.CONFIG).as_posix()
         return File(folder / notes.CONFIG, shown, of_repository=True)
-    refs = [f"refs/heads/{notes.BRANCH}", notes.TRACKED]
+    refs = [store.HERE, store.TRACKED]
     listed = git.run(["for-each-ref", "--format=%(refname)", *refs], root).split()
-    for ref in (ref for ref in refs if ref in listed and notes.is_ours(ref, root)):
-        text = git.file_at(ref, notes.CONFIG, root)
+    for ref in (ref for ref in refs if ref in listed):
+        ours = store.holds(ref, root) == store.OF_NOTES
+        text = git.file_at(ref, notes.CONFIG, root) if ours else None
         if text is not None:
             name = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
             shown = f"{notes.CONFIG} of {name}"

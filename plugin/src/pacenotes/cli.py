@@ -97,7 +97,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument(
         "--files",
         action="store_true",
-        help="keep the issues as Markdown files in .pacenotes/issues, with no "
+        help="keep the issues as Markdown files in .pacenotes/store, with no "
         "issue tracker, whatever the remote",
     )
     setup.add_argument(

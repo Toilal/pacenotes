@@ -296,7 +296,7 @@ def test_closes_reads_no_other_link_as_the_issues(line: str) -> None:
     "address",
     [
         "",
-        ".pacenotes/issues/7.md",
+        ".pacenotes/store/issues/7.md",
         "https://github.com/o/r/issues/70",
         "https://github.com/o/r/pull/7",
     ],
