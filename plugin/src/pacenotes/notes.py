@@ -398,11 +398,14 @@ class Notes(store.Store):
         except git.GitError:
             if store.has(main, TRACKED):
                 raise
-        merge = shlex.join(["git", "-C", str(self.folder), "merge", ref])
-        _say(
+        told = (
             f"origin has no branch {BRANCH} any more: its last fetch is set aside at "
-            f"{ref}, bring its notes back with `{merge}`"
+            f"{ref}"
         )
+        if store.holds(last, main) == OF_NOTES:
+            merge = shlex.join(["git", "-C", str(self.folder), "merge", ref])
+            told += f", bring its notes back with `{merge}`"
+        _say(told)
 
     def _make(self, tip: str) -> None:
         """Checks the branch out, from the one here, else from origin's at `tip`, else
