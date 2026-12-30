@@ -4,17 +4,19 @@ under `.pacenotes/`, and replaces the branch only once `replace` is asked."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import shlex
 import shutil
 import tempfile
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from pacenotes import git
 from pacenotes.contribution import ORIGIN, UPSTREAM
+from pacenotes.host import ChangeRequest
 
 FOLDER = Path(".pacenotes") / "integrate"
 IGNORED = f"/{FOLDER.as_posix()}/"
@@ -206,6 +208,38 @@ def lacking(commit: str, starts: Sequence[str], cwd: Path) -> frozenset[str]:
     return frozenset(git.run(["rev-list", commit, "--not", *starts], cwd).split())
 
 
+def branches(
+    pulls: Mapping[int, ChangeRequest],
+    mine: Collection[int],
+    taken: Mapping[int, str],
+    heads: Mapping[int, str],
+    up: str,
+    targets: Mapping[str, str],
+    cwd: Path,
+) -> list[Branch]:
+    """The change requests as they may be merged, each at the commit `taken` of it, else
+    at its head, its base '' for upstream's default branch, which is at `up`; `targets`
+    are the others they are to be merged into."""
+    brings, has = {}, {}
+    for n, pull in pulls.items():
+        commit = taken.get(n, heads[n])
+        apart = [up, *([targets[pull.base]] if pull.base in targets else [])]
+        brings[n] = lacking(commit, [up], cwd)
+        has[n] = lacking(commit, apart, cwd) | lacking(heads[n], apart, cwd)
+    every = frozenset().union(*brings.values(), *has.values())
+    origin = {sha: told[:2] for sha, told in git.written(every, cwd).items()}
+    return [
+        Branch(
+            Item(pull.head, n, taken.get(n, heads[n])),
+            pull.base if targets.get(pull.base) in {None, *heads.values()} else "",
+            frozenset(origin[sha] for sha in brings[n]),
+            frozenset(origin[sha] for sha in has[n]),
+            n in mine,
+        )
+        for n, pull in pulls.items()
+    ]
+
+
 def owners(branches: Sequence[Branch], own: Collection[str]) -> dict[Origin, int]:
     """The change request each commit belongs to, of those that have it: one that is
     whole in the others. Else the base moved since: one of the user's for a commit by
@@ -276,15 +310,32 @@ def ordered(items: Sequence[Item], under: dict[int, list[int]]) -> list[Item]:
     return placed
 
 
+def own_start(item: Item, up: str, owner: dict[Origin, int], cwd: Path) -> str:
+    """The commit after which come the change request's own commits and no other, ''
+    when they are mixed with those of the ones it is stacked on."""
+    listed = ["rev-list", "--topo-order", item.commit, "--not", up]
+    brought = git.run(listed, cwd).split()
+    origins = git.written(brought, cwd)
+    own = {sha for sha in brought if owner.get(origins[sha][:2]) == item.number}
+    last = next((sha for sha in brought if sha not in own), "")
+    return last if last and lacking(item.commit, [last, up], cwd) == own else ""
+
+
 def was_at(ref: str, cwd: Path) -> list[str]:
-    """The commits the ref was at, as this clone remembers them."""
+    """The commits the ref was at, as this clone remembers them, none when git keeps no
+    reflog of it. What the ref was at before the oldest entry, others expired, is told
+    by that entry."""
     if not git.known(ref, cwd):
         return []
     log = ["log", "-g", "--no-show-signature", "--format=%H", ref]
     try:
-        return [sha for sha in git.run(log, cwd).split() if git.known(sha, cwd)]
+        found = git.run(log, cwd).split()
     except git.GitError:
         return []
+    if found:
+        with contextlib.suppress(git.GitError):
+            found.append(git.resolve(f"{ref}@{{{len(found)}}}", cwd))
+    return [sha for sha in found if git.known(sha, cwd)]
 
 
 @dataclass(frozen=True)
@@ -992,8 +1043,9 @@ class Fork:
     tips: dict[str, str]
 
 
-def read_fork(names: Sequence[str], cwd: Path) -> Fork:
-    """Fetches those branches of origin and its default one, those it has."""
+def default_and_held(names: Sequence[str], cwd: Path) -> tuple[str, set[str]]:
+    """The default branch of origin, '' when it names none, and which of those branches
+    it has."""
     asked = ["ls-remote", "--symref", ORIGIN, "HEAD"]
     listed = git.run([*asked, *(f"refs/heads/{name}" for name in names)], cwd)
     default, held = "", set()
@@ -1002,6 +1054,12 @@ def read_fork(names: Sequence[str], cwd: Path) -> Fork:
         if told.startswith("ref: refs/heads/") and ref == "HEAD":
             default = told.removeprefix("ref: refs/heads/")
         held.add(ref.removeprefix("refs/heads/"))
+    return default, held
+
+
+def read_fork(names: Sequence[str], cwd: Path) -> Fork:
+    """Fetches those branches of origin and its default one, those it has."""
+    default, held = default_and_held(names, cwd)
     wanted = [name for name in names if name in held]
     if default and default not in wanted:
         wanted.append(default)
@@ -1033,6 +1091,22 @@ def fetch_heads(refs: dict[int, str], cwd: Path) -> dict[int, str]:
     return {number: git.resolve(f"{PULLS}/{number}", cwd) for number in refs}
 
 
+def read(refs: Collection[str], remote: str, cwd: Path) -> dict[str, str]:
+    """The commit of each of those refs of the remote, or here for '', those it has,
+    fetched with no ref moved."""
+    if not remote:
+        return {ref: git.resolve(ref, cwd) for ref in refs if git.known(ref, cwd)}
+    if not refs:
+        return {}
+    listed = git.run(["ls-remote", remote, *refs], cwd).splitlines()
+    told = {ref: sha for sha, _, ref in (line.partition("\t") for line in listed)}
+    held = {ref: told[ref] for ref in refs if ref in told}
+    if held:
+        first, *more = held
+        git.fetch(first, cwd, remote, "--refmap=", *more)
+    return {ref: git.resolve(sha, cwd) for ref, sha in held.items()}
+
+
 def fetch_targets(names: Collection[str], cwd: Path) -> dict[str, str]:
     """The last commit of those branches of upstream, those it has, fetched."""
     if not names:
@@ -1057,8 +1131,11 @@ def were_at(own: str, base: str, cwd: Path) -> list[str]:
     return [*dict.fromkeys(sha for ref in refs for sha in was_at(ref, cwd))]
 
 
-def beyond(commit: str, others: Sequence[str], cwd: Path) -> list[str]:
-    """The commits it holds and none of the others does, merges aside, the newest
-    first, one line each."""
-    log = ["log", "-z", "--no-show-signature", "--no-merges", "--format=%h %s"]
+def beyond(
+    commit: str, others: Sequence[str], cwd: Path, *, merges: bool = False
+) -> list[str]:
+    """The commits it holds and none of the others does, merges aside unless asked, the
+    newest first, one line each."""
+    log = ["log", "-z", "--no-show-signature", "--format=%h %s"]
+    log += [] if merges else ["--no-merges"]
     return git.run([*log, commit, "--not", *others], cwd).split("\0")[:-1]

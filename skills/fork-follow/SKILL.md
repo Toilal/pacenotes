@@ -51,8 +51,9 @@ Two rules hold whatever the arguments, `autonomy` and the configuration say:
    - A change someone asks for goes on the pull request's branch once the user says so:
      with the `pacenotes:implement` skill for the issue it closes, then the
      `pacenotes:review` skill.
-   - A conflict with the base: the `pacenotes:update` skill with args `--pr N`, which goes
-     by the issue the pull request closes, if any. Failing checks: read their
+   - A conflict with the base: the `pacenotes:update` skill with args `--pr N`, plus
+     `autonomy` when given, which goes by the issue the pull request closes, if any, and
+     takes first those it is built on. Failing checks: read their
      output, tell what comes from the pull request, and fix that the same way. Under
      `autonomy`, these two go on without asking.
    - The reply is in upstream's language and manner, short, and says only what is true

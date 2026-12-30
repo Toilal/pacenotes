@@ -63,6 +63,8 @@ def own_request(number: int, host: Host) -> ChangeRequest:
         why = "it is someone else's"
     elif pull.head == host.settings().default_branch:
         why = f"it comes from {pull.head}, a default branch"
+    elif host.fork and pull.head == integration.default_and_held([], Path.cwd())[0]:
+        why = f"it comes from {pull.head}, the fork's default branch"
     else:
         return pull
     raise HostError(f"{host.words.of(number)} is left as it is: {why}")
@@ -94,6 +96,13 @@ def _push_alone(args: argparse.Namespace, host: Host) -> int:
     here = git.head(root)
     held = integration.was_at(f"refs/heads/{branch}", root)
     if integration.lacking(read, [here, *held], root):
+        if not held:
+            raise git.GitError(
+                f"git keeps no reflog of {branch}, which would tell whether it ever "
+                f"held the commits of origin, at {read}: left as it is. `git -c "
+                f"core.logAllRefUpdates=true reset --keep {read}` starts one there, "
+                f"and drops what was committed here since: start again from it"
+            )
         raise git.GitError(
             f"{branch} has commits on origin that this one never held, at {read}: "
             f"left as it is, start again from them"

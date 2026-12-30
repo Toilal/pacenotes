@@ -687,6 +687,15 @@ review to run on what the conflicts change, at the level of `review.native.next`
 `M`. One [`pr --pr`](#shipping) would refuse for what it is, someone else's or closed, is
 refused. No other option goes with it.
 
+stderr also gives what is to be settled before that branch is updated:
+
+- the commits the branch has here that origin's and its base lack, one per line: a push
+  would publish them, or, when origin's has some too, the two have diverged;
+- your other open pull requests whose commits it holds, those to update before it, as
+  [`integrate`](#the-integration-branch) works it out: the commit its own come after, and
+  the branch to move them onto. It says so when they are not built on one another, when
+  their commits and its own are mixed, or when nothing tells which is built on which.
+
 ```
 pacenotes base
 ```
@@ -975,9 +984,10 @@ repository, or of another number, does not.
   close none, and only pushes: its title and description stay as they are, and no other
   option goes with it. It runs on the branch of that pull request, and forces the push
   only over a commit this branch held, read from origin by `branch NUMBER --pr`: when the
-  branch moved since, even fetched here meanwhile, the push is refused. So is that of a
-  pull request that is someone else's, closed, from another repository than `origin`, or
-  from a branch named as the default one.
+  branch moved since, even fetched here meanwhile, the push is refused. With no reflog of
+  the branch, which tells what it held, it is refused too, with the command that starts
+  one. So is that of a pull request that is someone else's, closed, from another
+  repository than `origin`, or from a default branch, the repository's or the fork's.
 
 A text with a code block or a comment never closed is refused before the push: the host
 would take what follows it for code or a comment.

@@ -25,7 +25,24 @@ Run in the checkout on the issue's branch: its worktree, or this one.
 
 **Given `--pr N`**, `pacenotes branch N --pr` comes first. It names the branch of the pull
 request, `NAME`, where it is checked out and what its work goes by; it refuses one that is
-not the user's to push: stop there, and say why.
+not the user's to push: stop there, and say why. Two things it may say are settled before
+anything is changed, whatever its work goes by. A pull request left as it is there has
+nothing changed nor pushed, and the report names it and says why.
+
+- **Commits here that origin lacks**: the push would publish them. Show them, and ask
+  whether they go with the update, the recommended answer being to leave the pull request
+  as it is; under `autonomy`, or with nobody to answer, leave it. Diverged from origin's:
+  leave it, without asking.
+- **Built on others**: they are updated first, or it would keep old copies of their
+  commits. Ask for all of them at once, since each is pushed, unless the user has
+  answered for them already; under `autonomy`, take them all. Then run this skill on the
+  last one named, with `--pr` and its number, which goes through the others the same way.
+  Once it is pushed with its checks green, go on with this one: step 1 brings in that
+  one's branch, and moves only the commits of its own. One of them refused or left as it
+  is: leave this one too. Leave it also when it cannot follow them; when it may not be
+  built on them, ask, and leave it under `autonomy` or with nobody to answer.
+
+Then:
 
 - **By the issue it closes**: go on with that issue's number as `<N>`, in the checkout on
   its branch; checked out nowhere, step 2 of `pacenotes:implement`, alone, puts it back
@@ -35,14 +52,16 @@ not the user's to push: stop there, and say why.
   switch NAME`, or `git switch --no-track -c NAME origin/NAME` when it is not here yet, and
   `git branch -D` on the `worktree-` one it was made with; then `git merge --ff-only origin/NAME`. Refused, as the two
   have diverged, or checked out anywhere else: stop, and say so instead of reusing it.
+  `START` is the commit it is at then, before step 1.
 - `pacenotes pr N --pr` pushes it, `pacenotes checks N --pr --watch` waits
   for its checks, and the native review that `pacenotes branch N --pr` gives, run as it
   says, or none when it is turned off, takes the place of the `pacenotes:review` skill. Its findings are fixed, or shown
   to the user; a flaky test is named in the report. Nothing is written on the pull request but its commits: neither its title,
   its description nor a comment.
-- Its push refused because the branch moved: never force it another way. Read the commits
-  that came, then start again from them: `git reset --hard origin/NAME` once `pacenotes
-  branch N --pr` fetched them, and step 1.
+- Its push refused because the branch moved, or because git keeps no reflog of it: never
+  force it another way. Drop what this run made, and nothing else: `git -c
+  core.logAllRefUpdates=true reset --keep START`, even when the refusal names another
+  commit. Then start again from `pacenotes branch N --pr`, and read the commits that came.
 - One that cannot be settled: `git rebase --abort` or `git merge --abort`, push nothing,
   and say so.
 - **At the end**, updated or not and whatever its work goes by, leave the worktree entered
@@ -54,7 +73,10 @@ not the user's to push: stop there, and say why.
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a
    fork, or the local one with no remote. A pull request that targets another branch brings in that one, the base
    the merge counts against and names when it refuses, at the commit `pacenotes branch N
-   --pr` gives when it was run. A conflict is resolved by what
+   --pr` gives when it was run. One built on another, updated before it, brings in that
+   one's branch, `BELOW`, instead: `git rebase --onto BELOW AFTER`, `AFTER` the commit its
+   own come after, both as `pacenotes branch N --pr` gave them, or, when that one was
+   brought up to date by a merge, `git merge BELOW`. A conflict is resolved by what
    each side meant, read from its commits and its issue; one that only the user can
    settle is asked, even under `autonomy`.
 2. **Review**: code a conflict changed goes through the `pacenotes:review` skill, a pass
