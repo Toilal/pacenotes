@@ -30,9 +30,11 @@ Run in the checkout on the issue's branch: its worktree, or this one.
 pull request, `NAME`, where it is checked out, the commit origin's is at, `COMMIT`
 below, its base and what its work goes by. It refuses one that is not the user's to
 push, or that is tied to another open one of theirs: stop there, under `autonomy` too.
-Commits here that origin lacks are settled before anything is changed, whatever its work
-goes by: the push would publish them. Show them, and ask whether they go with the
-update, the recommended answer being to leave the pull request as it is; under
+Commits here that origin lacks, or some of origin's dropped here, are settled before
+anything is changed, whatever its work goes by: the push would publish the first and take
+off the others. Show them, and ask whether the first go with the update, and whether the
+others leave the pull request or are taken back (`git merge --ff-only COMMIT`, once on the
+branch), the recommended answer being to leave the pull request as it is; under
 `autonomy`, or with nobody to answer, leave it. Diverged from origin's, commits removed
 from it there, or no such branch there: leave it, without asking. A pull request left as
 it is has nothing changed nor pushed, and the report names it and says why, with the
@@ -63,7 +65,8 @@ Then:
 - Its push refused because the branch moved, or because git keeps no reflog of it: never
   force it another way. Drop what this run made, and nothing else: `git -c
   core.logAllRefUpdates=true reset --keep START`, even when the refusal names another
-  commit. Then start again from `pacenotes branch N --pr`, and read the commits that came.
+  commit. Run what the refusal gives to read origin's branch, if it does, then start
+  again from `pacenotes branch N --pr`, and read the commits that came.
 - One that cannot be settled: `git rebase --abort` or `git merge --abort`, push nothing,
   and say so.
 - **At the end**, updated or not and whatever its work goes by, leave the worktree entered

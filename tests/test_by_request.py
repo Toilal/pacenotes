@@ -3,10 +3,10 @@ its branch read, pushed and its checks told by its own number."""
 
 from __future__ import annotations
 
-import os
 import re
 import shlex
 import shutil
+import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -585,18 +585,72 @@ def test_the_commits_of_origin_that_the_branch_lacks_are_listed(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-def test_a_commit_dropped_here_is_not_to_be_taken_back(
+@pytest.mark.parametrize("by_issue", [False, True])
+def test_a_commit_dropped_here_is_named_before_the_push_takes_it_off(
+    fork: Path,
+    pull: Shown,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    by_issue: bool,
+) -> None:
+    if by_issue:
+        _closing(pull, fake_gh, "OPEN", [9])
+    dropped = _commit(fork, "dropped.txt")
+    git.run(["push", "--quiet", "origin", HEAD], fork)
+    git.run(["reset", "--quiet", "--hard", "HEAD~1"], fork)
+    short = git.run(["rev-parse", "--short", dropped], fork).strip()
+
+    assert main(["branch", "9", "--pr"]) == 0
+    err = capsys.readouterr().err
+    assert (
+        f"origin/{HEAD}: 1 commit(s) there that {HEAD} held and dropped here, which a "
+        f"push would take off:\n  {short} feat: dropped.txt\n"
+    ) in err
+    assert "to take in" not in err
+
+    if not by_issue:
+        assert main(["pr", "9", "--pr"]) == 0
+        assert _on_fork(fork) == git.head(fork)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_commit_dropped_here_is_told_from_one_never_held(
     fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _commit(fork, "dropped.txt")
     git.run(["push", "--quiet", "origin", HEAD], fork)
     git.run(["reset", "--quiet", "--hard", "HEAD~1"], fork)
+    _moved(fork)
 
     assert main(["branch", "9", "--pr"]) == 0
-    assert "to take in" not in capsys.readouterr().err
 
-    assert main(["pr", "9", "--pr"]) == 0
-    assert _on_fork(fork) == git.head(fork)
+    err = capsys.readouterr().err
+    never, _, dropped = err.partition("held and dropped here")
+    assert "feat: theirs.txt" in never
+    assert "feat: dropped.txt" not in never
+    assert "feat: dropped.txt" in dropped
+    assert "feat: theirs.txt" not in dropped
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("how", ["rebased", "amended", "nothing left"])
+def test_what_a_rewrite_replaced_is_not_said_to_be_dropped(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str], how: str
+) -> None:
+    if how == "amended":
+        git.run(["commit", "--quiet", "--amend", "-m", "fix: reworded"], fork)
+    elif how == "rebased":
+        _rebased(fork)
+    else:
+        git.run(["reset", "--quiet", "--hard", git.fetched_base("main", fork)], fork)
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    err = capsys.readouterr().err
+    assert "dropped here" not in err
+    assert "feat: typo.txt\n" not in err.partition("diverged:")[0]
 
 
 # A worktree that is gone
@@ -833,7 +887,7 @@ def mirrored(request: pytest.FixtureRequest, fork: Path) -> Path:
 @pytest.mark.spawns
 @pytest.mark.real_host
 @pytest.mark.parametrize("by_issue", [False, True])
-def test_a_push_is_judged_on_the_repository_it_goes_to(
+def test_a_branch_rebased_is_pushed_again_whatever_the_mirror_has(
     mirrored: Path, pull: Shown, fake_gh: FakeGh, by_issue: bool
 ) -> None:
     if by_issue:
@@ -851,29 +905,6 @@ def test_a_push_is_judged_on_the_repository_it_goes_to(
     assert git.resolve(REF, mirrored) == here
 
 
-@pytest.mark.spawns
-@pytest.mark.real_host
-def test_a_commit_only_the_push_address_has_is_taken_in_as_the_refusal_says(
-    mirrored: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
-) -> None:
-    theirs = _moved(mirrored)
-
-    assert main(["branch", "9", "--pr"]) == 0
-    assert f"origin/{HEAD}: at {theirs}\n" in capsys.readouterr().err
-    assert main(["pr", "9", "--pr"]) == 1
-
-    assert _on_fork(mirrored) == theirs
-    err = capsys.readouterr().err
-    assert "feat: theirs.txt\n" in err
-    assert str(mirrored.parent) not in err
-    for way in _advised(err):
-        git.run(way, mirrored)
-    here = _rebased(mirrored)
-    assert (mirrored / "theirs.txt").exists()
-    assert main(["pr", "9", "--pr"]) == 0
-    assert _on_fork(mirrored) == here
-
-
 def _synced(root: Path) -> None:
     """The mirror brought up to date with the repository it copies."""
     pushed, mirror = root.parent / "me/r", root.parent / "mirror/me/r"
@@ -883,91 +914,170 @@ def _synced(root: Path) -> None:
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-def test_what_a_mirror_still_has_is_not_taken_for_removed(
-    mirrored: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _synced(mirrored)
-    _rebased(mirrored)
-    assert main(["pr", "9", "--pr"]) == 0
-    git.run(["fetch", "--quiet", "origin"], mirrored)
-    assert git.resolve(REF, mirrored) != _on_fork(mirrored)
-    git.run(["commit", "--quiet", "--amend", "-m", "fix: reworded"], mirrored)
-    capsys.readouterr()
-
-    assert main(["branch", "9", "--pr"]) == 0
-    assert "removed there" not in capsys.readouterr().err
-    assert main(["pr", "9", "--pr"]) == 0
-
-    assert _on_fork(mirrored) == git.head(mirrored)
-
-
-@pytest.mark.spawns
-@pytest.mark.real_host
-@pytest.mark.parametrize("moved_on", [False, True])
-def test_what_a_mirror_had_when_it_was_cloned_is_not_taken_for_removed(
+@pytest.mark.parametrize("by_issue", [False, True])
+@pytest.mark.parametrize("rewritten", [False, True])
+def test_a_branch_that_moved_where_the_push_goes_is_left_as_it_is(
     mirrored: Path,
     pull: Shown,
-    monkeypatch: pytest.MonkeyPatch,
+    fake_gh: FakeGh,
     capsys: pytest.CaptureFixture[str],
-    moved_on: bool,
+    by_issue: bool,
+    rewritten: bool,
 ) -> None:
-    _synced(mirrored)
-    parent = mirrored.parent
-    mirror, pushed = str(parent / "mirror/me/r"), str(parent / "me/r")
-    root = parent / "cloned"
-    git.run(["clone", "--quiet", "-b", HEAD, mirror, str(root)], parent)
-    git.run(["remote", "set-url", "--push", "origin", pushed], root)
-    git.run(["remote", "add", "upstream", str(parent / "up/r")], root)
-    monkeypatch.chdir(root)
-    git.run(["commit", "--quiet", "--amend", "-m", "fix: reworded"], root)
-    assert main(["pr", "9", "--pr"]) == 0
-    if moved_on:
-        theirs = _moved(root)
-        git.run(["fetch", "--quiet", pushed, HEAD], root)
-        git.run(["merge", "--quiet", "--ff-only", theirs], root)
-    git.run(["fetch", "--quiet", "origin"], root)
-    _commit(root, "more.txt")
-    capsys.readouterr()
+    if by_issue:
+        _closing(pull, fake_gh, "OPEN", [9])
+        fake_gh.on("pr", "edit", "9")
+    way = ["pr", "7"] if by_issue else ["pr", "9", "--pr"]
+    theirs = _moved(mirrored)
+    _rebased(mirrored) if rewritten else _commit(mirrored, "mine.txt")
 
-    assert main(["branch", "9", "--pr"]) == 0
-    assert "removed there" not in capsys.readouterr().err
-    assert main(["pr", "9", "--pr"]) == 0
+    assert main(way) == 1
 
-    assert _on_fork(root) == git.head(root)
+    assert _on_fork(mirrored) == theirs
+    err = capsys.readouterr().err
+    assert f"{HEAD} moved on origin since this clone last knew it there" in err
+    assert str(mirrored.parent / "me/r") not in err.partition("left as it is")[2]
 
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-def test_what_was_taken_in_where_the_push_goes_then_rewritten_is_not_removed(
+def test_a_push_elsewhere_forces_nothing_when_this_clone_knows_nothing_there(
     mirrored: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _synced(mirrored)
-    theirs = _moved(mirrored)
-    assert main(["branch", "9", "--pr"]) == 0
-    git.run(["merge", "--quiet", "--ff-only", theirs], mirrored)
-    git.run(["commit", "--quiet", "--amend", "-m", "feat: reworded"], mirrored)
-    _synced(mirrored)
+    git.run(["update-ref", "-d", REF], mirrored)
+    made = _commit(mirrored, "more.txt")
     assert main(["pr", "9", "--pr"]) == 0
-    git.run(["fetch", "--quiet", "origin"], mirrored)
-    assert git.resolve(REF, mirrored) == theirs
-    _commit(mirrored, "more.txt")
-    capsys.readouterr()
+    assert _on_fork(mirrored) == made
 
-    assert main(["branch", "9", "--pr"]) == 0
-    assert "removed there" not in capsys.readouterr().err
+    git.run(["update-ref", "-d", REF], mirrored)
+    git.run(["commit", "--quiet", "--amend", "-m", "fix: reworded"], mirrored)
+    assert main(["pr", "9", "--pr"]) == 1
+    assert _on_fork(mirrored) == made
+    assert "left as it is" in capsys.readouterr().err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("gone", [False, True])
+def test_what_moved_where_the_push_goes_is_read_as_the_refusal_says(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str], gone: bool
+) -> None:
+    pushed = str(fork.parent / "me/r")
+    mirror = str(fork.parent / "mirror/me/r")
+    git.run(["clone", "--quiet", "--bare", pushed, mirror], fork.parent)
+    git.run(["remote", "set-url", "origin", mirror], fork)
+    git.run(["remote", "set-url", "--push", "origin", pushed], fork)
+    _moved(fork)
+    if gone:
+        ref = f"refs/heads/{HEAD}"
+        git.run(["update-ref", "-d", ref], fork.parent / "me/r")
+    assert main(["pr", "9", "--pr"]) == 1
+    fetch, drop = re.findall(r"`git ([^`]+)`", capsys.readouterr().err)
+    subprocess.run(f"git {drop if gone else fetch}", shell=True, cwd=fork, check=True)
+
+    if not gone:
+        assert main(["pr", "9", "--pr"]) == 1
+        err = capsys.readouterr().err
+        assert "feat: theirs.txt\n" in err
+        for way in _advised(err):
+            git.run(way, fork)
+        assert (fork / "theirs.txt").exists()
+    here = _commit(fork, "more.txt")
+    assert main(["pr", "9", "--pr"]) == 0
+    assert _on_fork(fork) == here
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("user", ["", "someone@"])
+@pytest.mark.parametrize("proxy", ["", "http://127.0.0.1:1"])
+def test_a_push_elsewhere_runs_nothing_a_git_older_than_2_31_lacks(
+    fork: Path, pull: Shown, monkeypatch: pytest.MonkeyPatch, user: str, proxy: str
+) -> None:
+    pushed = f"http://{user}127.0.0.1:1/me/r"
+    git.run(["remote", "set-url", "--push", "origin", pushed], fork)
+    if proxy:
+        git.run(["config", "remote.origin.proxy", proxy], fork)
+    ran: list[str] = []
+    run = git.run
+
+    def recorded(args: Sequence[str], cwd: Path, **more: Any) -> str:
+        ran.extend([*args, *(more.get("env") or {})])
+        return run(args, cwd, **more)
+
+    monkeypatch.setattr(git, "run", recorded)
+    _rebased(fork)
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    assert "push" in ran
+    assert not [arg for arg in ran if "config-env" in arg or "GIT_CONFIG_" in arg]
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_commit_taken_in_by_hand_is_pushed_over_in_a_single_branch_clone(
+    fork: Path, pull: Shown
+) -> None:
+    _single(fork)
+    pushed = f"file://{fork.parent / 'me/r'}"
+    git.run(["remote", "set-url", "--push", "origin", pushed], fork)
+    theirs = _moved(fork)
+    git.run(["pull", "--quiet", "--ff-only", "origin", HEAD], fork)
+    assert git.resolve(REF, fork) != theirs
+    here = _commit(fork, "more.txt")
+
     assert main(["pr", "9", "--pr"]) == 0
 
-    assert _on_fork(mirrored) == git.head(mirrored)
+    assert _on_fork(fork) == here
+    assert git.resolve(REF, fork) == here
 
 
-@pytest.fixture(params=["one address", "two addresses", "no reflog"])
-def addressed(request: pytest.FixtureRequest, fork: Path) -> Path:
-    """The fork's checkout, which reads origin and pushes to it by one address, or by
-    two of the same repository, as over https and SSH, with a reflog of its refs or
-    not."""
-    if request.param != "one address":
-        pushed = f"file://{fork.parent / 'me/r'}"
-        git.run(["remote", "set-url", "--push", "origin", pushed], fork)
+# A clone whose refspec maps origin's branches onto its own
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("refspec", ["+refs/heads/*:refs/heads/*", "+refs/*:refs/*"])
+@pytest.mark.parametrize("by_issue", [False, True])
+@pytest.mark.parametrize("again", [False, True])
+def test_a_push_never_moves_a_branch_the_clone_maps_origin_s_onto(
+    fork: Path,
+    pull: Shown,
+    fake_gh: FakeGh,
+    capsys: pytest.CaptureFixture[str],
+    refspec: str,
+    by_issue: bool,
+    again: bool,
+) -> None:
+    if by_issue:
+        _closing(pull, fake_gh, "OPEN", [9])
+        fake_gh.on("pr", "edit", "9")
+    way = ["pr", "7"] if by_issue else ["pr", "9", "--pr"]
+    git.run(["config", "remote.origin.fetch", refspec], fork)
+    git.run(["update-ref", "-d", REF], fork)
+    kept = git.head(fork)
+
+    for name in ("one.txt", "two.txt")[: 1 + again]:
+        made = _commit(fork, name)
+        assert main(way) == 0
+        assert _on_fork(fork) == git.head(fork) == made
+    assert "`git" not in capsys.readouterr().err
+
+    git.run(["reset", "--quiet", "--hard", kept], fork)
+    assert main(way) == 0
+    assert _on_fork(fork) == git.head(fork) == kept
+
+    theirs = _moved(fork)
+    assert main(way) == 1
+    err = capsys.readouterr().err
+    assert _on_fork(fork) == theirs
+    assert not [w for w in _advised(err) if "update-ref" in w and REF not in w]
+
+
+@pytest.fixture(params=["reflog", "no reflog"])
+def logged(request: pytest.FixtureRequest, fork: Path) -> Path:
+    """The fork's checkout, with a reflog of its refs or not."""
     if request.param == "no reflog":
         git.run(["config", "core.logAllRefUpdates", "false"], fork)
     return fork
@@ -976,27 +1086,27 @@ def addressed(request: pytest.FixtureRequest, fork: Path) -> Path:
 @pytest.mark.spawns
 @pytest.mark.real_host
 @pytest.mark.parametrize("pushed_from", ["here", "elsewhere"])
-def test_what_was_removed_is_known_whichever_address_read_it(
-    addressed: Path,
+def test_what_was_removed_is_known_whoever_pushed_it(
+    logged: Path,
     pull: Shown,
     capsys: pytest.CaptureFixture[str],
     pushed_from: str,
 ) -> None:
-    kept = git.head(addressed)
+    kept = git.head(logged)
     if pushed_from == "here":
-        _commit(addressed, "theirs.txt")
-        git.run(["push", "--quiet", "origin", HEAD], addressed)
+        _commit(logged, "theirs.txt")
+        git.run(["push", "--quiet", "origin", HEAD], logged)
     else:
-        _moved(addressed)
-        git.run(["fetch", "--quiet", "origin"], addressed)
-        git.run(["merge", "--quiet", "--ff-only", REF], addressed)
-    bare = addressed.parent / "me/r"
+        _moved(logged)
+        git.run(["fetch", "--quiet", "origin"], logged)
+        git.run(["merge", "--quiet", "--ff-only", REF], logged)
+    bare = logged.parent / "me/r"
     git.run(["update-ref", f"refs/heads/{HEAD}", kept], bare)
 
     assert main(["branch", "9", "--pr"]) == 0
     assert "removed there, not to be put back:\n" in capsys.readouterr().err
     assert main(["pr", "9", "--pr"]) == 1
-    assert _on_fork(addressed) == kept
+    assert _on_fork(logged) == kept
 
     git.run(["update-ref", "-d", f"refs/heads/{HEAD}"], bare)
     assert main(["pr", "9", "--pr"]) == 1
@@ -1005,45 +1115,12 @@ def test_what_was_removed_is_known_whichever_address_read_it(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-@pytest.mark.parametrize("fetched", [False, True])
-def test_a_commit_removed_where_the_push_goes_is_named_beside_a_mirror(
-    mirrored: Path, pull: Shown, capsys: pytest.CaptureFixture[str], fetched: bool
-) -> None:
-    kept = git.head(mirrored)
-    _synced(mirrored)
-    first = _commit(mirrored, "first.txt")
-    git.run(["push", "--quiet", "origin", HEAD], mirrored)
-    _commit(mirrored, "secret.txt")
-    git.run(["push", "--quiet", "origin", HEAD], mirrored)
-    bare = mirrored.parent / "me/r"
-    git.run(["update-ref", f"refs/heads/{HEAD}", first], bare)
-    if fetched:
-        git.run(["fetch", "--quiet", "origin"], mirrored)
-        assert git.resolve(REF, mirrored) == kept
-
-    assert main(["branch", "9", "--pr"]) == 0
-    err = capsys.readouterr().err
-    assert "1 commit(s) it had when last read here and no longer has" in err
-    assert main(["pr", "9", "--pr"]) == 1
-    assert _on_fork(mirrored) == first
-
-    git.run(["reset", "--quiet", "--hard", first], mirrored)
-    made = _commit(mirrored, "more.txt")
-    for way in _advised(capsys.readouterr().err):
-        git.run(way, mirrored)
-    git.run(["fetch", "--quiet", "origin"], mirrored)
-    assert main(["pr", "9", "--pr"]) == 0
-    assert _on_fork(mirrored) == made
-
-
-@pytest.mark.spawns
-@pytest.mark.real_host
 def test_a_branch_rebased_elsewhere_names_its_old_commits_as_removed(
-    addressed: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+    logged: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    other = addressed.parent / "elsewhere"
-    source = str(addressed.parent / "me/r")
-    git.run(["clone", "--quiet", "-b", HEAD, source, str(other)], addressed.parent)
+    other = logged.parent / "elsewhere"
+    source = str(logged.parent / "me/r")
+    git.run(["clone", "--quiet", "-b", HEAD, source, str(other)], logged.parent)
     git.run(["commit", "--quiet", "--amend", "-m", "feat: other words"], other)
     git.run(["push", "--quiet", "--force", "origin", HEAD], other)
 
@@ -1052,40 +1129,6 @@ def test_a_branch_rebased_elsewhere_names_its_old_commits_as_removed(
     err = capsys.readouterr().err
     assert "removed there, not to be put back:\n" in err
     assert " feat: typo.txt\n" in err
-
-
-@pytest.mark.spawns
-@pytest.mark.real_host
-def test_a_git_older_than_2_31_reads_the_push_address_too(
-    mirrored: Path, pull: Shown, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = git.run
-
-    def older(args: Sequence[str], cwd: Path, **more: Any) -> str:
-        env = {**(more.pop("env", None) or os.environ)}
-        env.pop("GIT_CONFIG_COUNT", None)
-        return run(args, cwd, env=env, **more)
-
-    monkeypatch.setattr(git, "run", older)
-    here = _rebased(mirrored)
-
-    assert main(["pr", "9", "--pr"]) == 0
-
-    assert _on_fork(mirrored) == here
-
-
-@pytest.mark.spawns
-@pytest.mark.real_host
-def test_the_push_address_is_read_through_the_proxy_of_origin(
-    mirrored: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
-) -> None:
-    git.run(["config", "remote.origin.proxy", "http://127.0.0.1:1"], mirrored)
-    address = "http://host.invalid/me/r"
-    git.run(["remote", "set-url", "--push", "origin", address], mirrored)
-
-    assert main(["pr", "9", "--pr"]) == 1
-
-    assert "127.0.0.1" in capsys.readouterr().err
 
 
 @pytest.mark.spawns
@@ -1125,14 +1168,13 @@ def test_a_lagging_mirror_ties_no_independent_pull_requests(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-@pytest.mark.parametrize("command", ["branch", "pr"])
 def test_no_credentials_of_an_address_are_printed(
-    fork: Path, pull: Shown, capfd: pytest.CaptureFixture[str], command: str
+    fork: Path, pull: Shown, capfd: pytest.CaptureFixture[str]
 ) -> None:
     address = "https://someone:s3cret@127.0.0.1:1/me/r?a=b"
     git.run(["remote", "set-url", "--push", "origin", address], fork)
 
-    assert main([command, "9", "--pr"]) == 1
+    assert main(["pr", "9", "--pr"]) == 1
 
     out, err = capfd.readouterr()
     assert "127.0.0.1" in err

@@ -91,8 +91,7 @@ def _push_alone(args: argparse.Namespace, host: Host) -> int:
     if not git.has_remote(root):
         print(f"{branch}: not pushed, the repository has no remote")
         return 0
-    lease = integration.may_go_over(branch, root)
-    integration.push_over(branch, git.head(root), lease, root)
+    git.push(branch, integration.may_go_over(branch, root), root)
     print(f"{named} pushed: {pull.url}")
     if mode and (behind := contribution.left_behind(mode, pull.number, root)):
         print(behind)
