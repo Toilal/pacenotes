@@ -258,10 +258,10 @@ def test_a_new_issue_is_one_more_file_numbered_after_the_highest(
     history: Path,
 ) -> None:
     folder = history / store.PLACE
-    files_repo.write(folder, 7, title="Old").rename(folder / "7-old issue.md")
-    git.commit(folder, [folder / "7-old issue.md"], "seven")
-    (folder / "7-old issue.md").unlink()
-    git.commit(folder, [folder / "7-old issue.md"], "seven deleted")
+    files_repo.write(folder, 7, title="Old").rename(folder / "issues/7-old issue.md")
+    git.commit(folder, [folder / "issues/7-old issue.md"], "seven")
+    (folder / "issues/7-old issue.md").unlink()
+    git.commit(folder, [folder / "issues/7-old issue.md"], "seven deleted")
 
     assert main(["new", "bug", "--title", "Trips", "--priority", "high"]) == 0
 
