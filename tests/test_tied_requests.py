@@ -4,6 +4,7 @@ with nothing changed."""
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -212,11 +213,11 @@ def test_a_branch_rewritten_while_it_is_read_is_read_again(fork: Fork) -> None:
     _open(fork, 2)
     fetch, left = git.fetch, [1]
 
-    def raced(base: str, cwd: Path, remote: str = "origin", *more: str) -> None:
+    def raced(base: str, cwd: Path, remote: str, *more: str, **options: Any) -> None:
         if "--refmap=" in more and left:
             left.pop()
             _rebase(fork, 1)
-        fetch(base, cwd, remote, *more)
+        fetch(base, cwd, remote, *more, **options)
 
     fork.monkeypatch.setattr(git, "fetch", raced)
 

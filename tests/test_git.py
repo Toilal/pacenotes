@@ -36,7 +36,7 @@ def _fetching(
     calls: list[Sequence[str]] = []
     waited: list[float] = []
 
-    def run(args: Sequence[str], cwd: Path) -> str:
+    def run(args: Sequence[str], cwd: Path, **options: object) -> str:
         calls.append(args)
         if failures:
             raise git.GitError(failures.pop(0))

@@ -1473,7 +1473,8 @@ def test_commits_never_pushed_are_asked_about_before_anything_changes(
     assert (
         "Show them, and ask whether they go with the update, the recommended answer "
         "being to leave the pull request as it is; under `autonomy`, or with nobody to "
-        "answer, leave it. Diverged from origin's: leave it, without asking."
+        "answer, leave it. Diverged from origin's, commits removed from it there, or "
+        "no such branch there: leave it, without asking."
     ) in body
     asked = body.index("Commits here that origin lacks")
     assert asked < body.index("**By the issue it closes**") < body.index("--ff-only")
@@ -1500,15 +1501,18 @@ def test_an_update_takes_in_what_origin_s_branch_has_before_the_rebase(
 
     told = (
         "**When the work goes by the issue**, `--pr` given or not, `pacenotes pr <N>` "
-        "comes first: refused as origin's branch has commits this one never held, take "
-        "them in as it says, before anything else. Refused for another reason: stop, "
-        "and say it."
+        "comes first: refused only as origin's branch has commits this one never held, "
+        "take them in as it says, before anything else. Refused for another reason, or "
+        "for commits origin no longer has as well: stop, the pull request left as it "
+        "is, and say why."
     )
     assert body.index(told) < body.index("1. **Bring in the default branch**")
     assert (
-        "then `git merge --ff-only origin/NAME` when origin's was said to have commits "
-        "to take in."
+        "then `git merge --ff-only COMMIT` when origin's was said to have commits to "
+        "take in."
     ) in body
+    assert "the commit origin's is at, `COMMIT` below" in body
+    assert "origin/NAME" not in body
     assert "git fetch" not in body
 
 

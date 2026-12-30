@@ -36,6 +36,13 @@ REF_RACE = re.compile(
 RELEASE = re.compile(r"v?\d+\.\d+\.\d+")
 FETCH_WAIT = (0.5, 1, 2)
 UNKNOWN = "unknown"
+USERINFO = re.compile(r"(?<=://)[^/\s]*@")
+PUSHED_TO = "pacenotes-push:"
+
+
+def anonymous(told: str) -> str:
+    """What git says, its addresses without the user and password they may hold."""
+    return USERINFO.sub("", told)
 
 
 def run(
@@ -61,7 +68,8 @@ def run(
             command, cwd=cwd, env=env, capture_output=True, check=False
         )
         if raw.returncode:
-            raise GitError(raw.stderr.decode("utf-8", errors="replace").strip())
+            told = raw.stderr.decode("utf-8", errors="replace").strip()
+            raise GitError(anonymous(told))
         return raw.stdout.decode("utf-8")
     done = subprocess.run(
         command,
@@ -76,7 +84,8 @@ def run(
     if missing_ok and done.returncode == 1 and not done.stderr and not done.stdout:
         return ""
     if done.returncode != 0:
-        raise GitError(done.stderr.strip() or f"`git {' '.join(args)}` failed")
+        told = done.stderr.strip() or f"`git {' '.join(args)}` failed"
+        raise GitError(anonymous(told))
     return done.stdout
 
 
@@ -87,12 +96,18 @@ def _base_remote(cwd: Path) -> str:
     return contribution.base_remote(cwd)
 
 
-def fetch(base: str, cwd: Path, remote: str = "origin", *more: str) -> None:
+def fetch(
+    base: str,
+    cwd: Path,
+    remote: str = "origin",
+    *more: str,
+    env: Mapping[str, str] | None = None,
+) -> None:
     """Fetches `base`, and `more` refs with it, from the remote, again when another
     fetch of the repository, from one of its worktrees, was moving the same refs."""
     for wait in (*FETCH_WAIT, None):
         try:
-            run(["fetch", "--quiet", remote, base, *more], cwd)
+            run(["fetch", "--quiet", remote, base, *more], cwd, env=env)
             return
         except GitError as error:
             if wait is None or not REF_RACE.search(str(error)):
@@ -562,6 +577,28 @@ def _config_keys(root: Path) -> set[str]:
     return keys
 
 
+def _reaching(address: str, alias: str) -> dict[str, str]:
+    """An environment in which git reaches that address by the alias. Git rewrites an
+    address once, so no rule applies to this one, and it is in no command line."""
+    env = os.environ.copy()
+    index = int(env.get("GIT_CONFIG_COUNT") or 0)
+    env["GIT_CONFIG_COUNT"] = str(index + 1)
+    env[f"GIT_CONFIG_KEY_{index}"] = f"url.{address}.insteadOf"
+    env[f"GIT_CONFIG_VALUE_{index}"] = alias
+    return env
+
+
+def push_side(cwd: Path) -> tuple[str, Mapping[str, str] | None]:
+    """What to fetch from, and the environment to do it in, to read the repository a
+    push to origin goes to, the first when there are several."""
+    asked = ["remote", "get-url"]
+    read = run([*asked, "origin"], cwd).removesuffix("\n")
+    pushed = run([*asked, "--push", "origin"], cwd).removesuffix("\n")
+    if pushed == read:
+        return "origin", None
+    return PUSHED_TO, _reaching(pushed, PUSHED_TO)
+
+
 def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
     """Use a per-command remote so a concurrent change to origin cannot
     append a second destination. An explicit push URL bypasses pushInsteadOf.
@@ -583,10 +620,7 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
     if "=" in address or (
         address.startswith(("https://", "http://")) and "@" in address
     ):
-        index = int(env.get("GIT_CONFIG_COUNT") or 0)
-        env["GIT_CONFIG_COUNT"] = str(index + 1)
-        env[f"GIT_CONFIG_KEY_{index}"] = f"url.{address}.insteadOf"
-        env[f"GIT_CONFIG_VALUE_{index}"] = alias
+        env = _reaching(address, alias)
     else:
         options.extend(["-c", f"url.{address}.insteadOf={alias}"])
     if (
