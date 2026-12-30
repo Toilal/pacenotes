@@ -1278,6 +1278,20 @@ def test_a_last_fetch_that_goes_away_meanwhile_does_not_keep_from_pushing(
     assert "not pushed" not in capsys.readouterr().err
 
 
+def test_a_last_fetch_that_holds_no_notes_is_set_aside_with_nothing_to_bring_back(
+    fork: Path, up: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git.run(["update-ref", store.TRACKED, "main"], fork)
+    last = git.resolve(store.TRACKED, fork)
+
+    notes.Notes.at(fork).change_issue(8, "body", _worded("Mine.\n"))
+
+    err = capsys.readouterr().err
+    assert f"is set aside at {store.DROPPED}/{last[:7]}\n" in err
+    assert _dropped(fork) == [last]
+    assert _noted(fork) == ["issue 8: body", STARTED]
+
+
 def test_notes_deleted_on_origin_alone_are_pushed_again(fork: Path, up: World) -> None:
     up.labels(may=False)
     assert main(["set", "7", "--size", "S"]) == 0
