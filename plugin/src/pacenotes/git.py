@@ -37,7 +37,6 @@ RELEASE = re.compile(r"v?\d+\.\d+\.\d+")
 FETCH_WAIT = (0.5, 1, 2)
 UNKNOWN = "unknown"
 USERINFO = re.compile(r"(?<=://)[^/\s]*@")
-PUSHED_TO = "pacenotes-push:"
 
 
 def anonymous(told: str) -> str:
@@ -101,13 +100,14 @@ def fetch(
     cwd: Path,
     remote: str = "origin",
     *more: str,
+    options: Sequence[str] = (),
     env: Mapping[str, str] | None = None,
 ) -> None:
     """Fetches `base`, and `more` refs with it, from the remote, again when another
     fetch of the repository, from one of its worktrees, was moving the same refs."""
     for wait in (*FETCH_WAIT, None):
         try:
-            run(["fetch", "--quiet", remote, base, *more], cwd, env=env)
+            run([*options, "fetch", "--quiet", remote, base, *more], cwd, env=env)
             return
         except GitError as error:
             if wait is None or not REF_RACE.search(str(error)):
@@ -577,36 +577,12 @@ def _config_keys(root: Path) -> set[str]:
     return keys
 
 
-def _reaching(address: str, alias: str) -> dict[str, str]:
-    """An environment in which git reaches that address by the alias. Git rewrites an
-    address once, so no rule applies to this one, and it is in no command line."""
-    env = os.environ.copy()
-    index = int(env.get("GIT_CONFIG_COUNT") or 0)
-    env["GIT_CONFIG_COUNT"] = str(index + 1)
-    env[f"GIT_CONFIG_KEY_{index}"] = f"url.{address}.insteadOf"
-    env[f"GIT_CONFIG_VALUE_{index}"] = alias
-    return env
-
-
-def push_side(cwd: Path) -> tuple[str, Mapping[str, str] | None]:
-    """What to fetch from, and the environment to do it in, to read the repository a
-    push to origin goes to, the first when there are several."""
-    asked = ["remote", "get-url"]
-    read = run([*asked, "origin"], cwd).removesuffix("\n")
-    pushed = run([*asked, "--push", "origin"], cwd).removesuffix("\n")
-    if pushed == read:
-        return "origin", None
-    return PUSHED_TO, _reaching(pushed, PUSHED_TO)
-
-
-def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
-    """Use a per-command remote so a concurrent change to origin cannot
-    append a second destination. An explicit push URL bypasses pushInsteadOf.
-    Copy origin's fetch refspecs so Git updates the usual tracking ref."""
+def _alone(address: str, root: Path) -> tuple[str, list[str], dict[str, str]]:
+    """A remote of one command alone, at that address: its name, the options and the
+    environment that make it, with origin's proxy."""
     name = f"pacenotes-{secrets.token_hex(12)}"
     # Git applies insteadOf once. Map a fresh, exact alias straight to
-    # the verified destination in the push process, even if a rule for
-    # origin or its resolved URL changes between checking and deleting.
+    # the address, whatever the rules for origin or its resolved URL.
     alias = name + ":"
     options = [
         "-c",
@@ -620,16 +596,13 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
     if "=" in address or (
         address.startswith(("https://", "http://")) and "@" in address
     ):
-        env = _reaching(address, alias)
+        index = int(env.get("GIT_CONFIG_COUNT") or 0)
+        env["GIT_CONFIG_COUNT"] = str(index + 1)
+        env[f"GIT_CONFIG_KEY_{index}"] = f"url.{address}.insteadOf"
+        env[f"GIT_CONFIG_VALUE_{index}"] = alias
     else:
         options.extend(["-c", f"url.{address}.insteadOf={alias}"])
-    if (
-        _address(run([*options, "ls-remote", "--get-url", name], root, env=env))
-        != address
-    ):
-        raise GitError("cannot verify push destination")
     if address.startswith(("http://", "https://")):
-        options.extend(["-c", "http.followRedirects=false"])
         # An empty proxy explicitly disables a general proxy. Keep any
         # credentials in the environment, out of the command line.
         keys = _config_keys(root)
@@ -639,6 +612,30 @@ def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
                 value = run(["config", "--get", f"remote.origin.{key}"], root)
                 env[variable] = value.removesuffix("\n")
                 options.append(f"--config-env=remote.{name}.{key}={variable}")
+    return name, options, env
+
+
+def push_side(cwd: Path) -> tuple[str, list[str], dict[str, str] | None]:
+    """The remote that reads the repository a push to origin goes to, the first when
+    there are several, with the options and the environment git needs for it."""
+    asked = ["remote", "get-url"]
+    read = run([*asked, "origin"], cwd).removesuffix("\n")
+    pushed = run([*asked, "--push", "origin"], cwd).removesuffix("\n")
+    return ("origin", [], None) if pushed == read else _alone(pushed, cwd)
+
+
+def delete_merged(root: Path, head: str, commit: str, address: str) -> None:
+    """Use a per-command remote so a concurrent change to origin cannot
+    append a second destination. An explicit push URL bypasses pushInsteadOf.
+    Copy origin's fetch refspecs so Git updates the usual tracking ref."""
+    name, options, env = _alone(address, root)
+    if (
+        _address(run([*options, "ls-remote", "--get-url", name], root, env=env))
+        != address
+    ):
+        raise GitError("cannot verify push destination")
+    if address.startswith(("http://", "https://")):
+        options.extend(["-c", "http.followRedirects=false"])
     try:
         mappings = run(["config", "--get-all", "remote.origin.fetch"], root)
     except GitError:
