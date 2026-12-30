@@ -3,7 +3,7 @@ its branch read, pushed and its checks told by its own number."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -138,6 +138,26 @@ def test_a_pull_request_is_pushed_over_what_was_read(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
+def test_a_git_older_than_2_30_pushes_too(
+    fork: Path, pull: Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = git.run
+
+    def older(args: Sequence[str], cwd: Path, **more: Any) -> str:
+        if "--force-if-includes" in args:
+            raise git.GitError("error: unknown option `force-if-includes'")
+        return run(args, cwd, **more)
+
+    monkeypatch.setattr(git, "run", older)
+    here = _rebased(fork)
+
+    assert main(["pr", "9", "--pr"]) == 0
+
+    assert _on_fork(fork) == here
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
 @pytest.mark.parametrize("single", [False, True])
 @pytest.mark.parametrize("fetched", [False, True])
 def test_a_branch_that_moved_since_is_not_pushed_over(
@@ -158,7 +178,7 @@ def test_a_branch_that_moved_since_is_not_pushed_over(
     assert main(["pr", "9", "--pr"]) == 1
 
     assert _on_fork(fork) == theirs
-    assert "PR #9 is left as it is" in capsys.readouterr().err
+    assert "left as it is, start again from" in capsys.readouterr().err
 
 
 @pytest.mark.spawns

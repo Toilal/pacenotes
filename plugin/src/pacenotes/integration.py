@@ -276,7 +276,7 @@ def ordered(items: Sequence[Item], under: dict[int, list[int]]) -> list[Item]:
     return placed
 
 
-def _was_at(ref: str, cwd: Path) -> list[str]:
+def was_at(ref: str, cwd: Path) -> list[str]:
     """The commits the ref was at, as this clone remembers them."""
     if not git.known(ref, cwd):
         return []
@@ -946,7 +946,7 @@ def push_over(name: str, commit: str, lease: str, cwd: Path) -> None:
         if "stale info" not in str(error):
             raise
         raise git.GitError(
-            f"{name} moved on {ORIGIN} meanwhile: left as it is, build again from what "
+            f"{name} moved on {ORIGIN} meanwhile: left as it is, start again from what "
             f"it holds now"
         ) from None
     git.run(["update-ref", f"refs/remotes/{ORIGIN}/{name}", commit], cwd)
@@ -1054,7 +1054,7 @@ def were_at(own: str, base: str, cwd: Path) -> list[str]:
     """What upstream's default branch and the fork's own one were at, here."""
     refs = [f"refs/remotes/{UPSTREAM}/{base}"]
     refs += [f"refs/heads/{own}", f"refs/remotes/{ORIGIN}/{own}"]
-    return [*dict.fromkeys(sha for ref in refs for sha in _was_at(ref, cwd))]
+    return [*dict.fromkeys(sha for ref in refs for sha in was_at(ref, cwd))]
 
 
 def beyond(commit: str, others: Sequence[str], cwd: Path) -> list[str]:
