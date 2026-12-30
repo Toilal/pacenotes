@@ -37,7 +37,7 @@ not the user's to push: stop there, and say why.
   have diverged, or checked out anywhere else: stop, and say so instead of reusing it.
 - `pacenotes pr N --pr` pushes it, `pacenotes checks N --pr --watch` waits
   for its checks, and the native review that `pacenotes branch N --pr` gives, run as it
-  says, takes the place of the `pacenotes:review` skill. Its findings are fixed, or shown
+  says, or none when it is turned off, takes the place of the `pacenotes:review` skill. Its findings are fixed, or shown
   to the user; a flaky test is named in the report. Nothing is written on the pull request but its commits: neither its title,
   its description nor a comment.
 - Its push refused because the branch moved: never force it another way. Read the commits

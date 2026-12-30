@@ -16,7 +16,16 @@ from pacenotes.commands.pr import own_request
 from pacenotes.host import Check, HostError
 
 from .conftest import FakeGh, FakeGlab, issue
-from .test_contribution import FORK, PULL_URL, UP, _commit, _integration, _pull, fork
+from .test_contribution import (
+    FORK,
+    PULL_URL,
+    UP,
+    _commit,
+    _config,
+    _integration,
+    _pull,
+    fork,
+)
 from .test_host import GitHubWorld, GitLabWorld, World
 
 __all__ = ["fork"]
@@ -396,6 +405,19 @@ def test_an_issue_that_cannot_be_read_is_not_taken_for_none(
     out, err = capsys.readouterr()
     assert not out
     assert "HTTP 502" in err
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_a_review_turned_off_is_not_asked_for(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _config(fork, "review: {mode: none}\n")
+
+    assert main(["branch", "9", "--pr"]) == 0
+
+    err = capsys.readouterr().err
+    assert err.endswith("native review: turned off by the configuration\n")
 
 
 @pytest.mark.parametrize(
