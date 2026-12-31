@@ -116,20 +116,28 @@ query($owner:String!, $name:String!) {
 }
 """
 SEARCH = """
-query($search:String!, $type:SearchType!, $after:String) {
-  search(query:$search, type:$type, first:100, after:$after) {
-    issueCount
-    discussionCount
+query($search:String!, $after:String) {
+  search(query:$search, type:ISSUE, first:100, after:$after) {
+    count: issueCount
     pageInfo { hasNextPage endCursor }
     nodes {
       __typename
       ... on Issue { number }
       ... on PullRequest { number }
-      ... on Discussion { number }
     }
   }
 }
 """
+SEARCH_TOPICS = """
+query($search:String!, $after:String) {
+  search(query:$search, type:DISCUSSION, first:100, after:$after) {
+    count: discussionCount
+    pageInfo { hasNextPage endCursor }
+    nodes { __typename ... on Discussion { number } }
+  }
+}
+"""
+"""Apart from SEARCH, which a server without Discussions would refuse with it."""
 SAID = """
   id url body createdAt publishedAt viewerDidAuthor authorAssociation
   author { __typename login }
@@ -1259,14 +1267,14 @@ class GitHub:
         return owner, name
 
     def followed(self, since: str = "") -> list[tuple[int, bool]]:
-        return self._took_part("ISSUE", TOOK_PART, since)
+        return self._took_part(SEARCH, TOOK_PART, since)
 
     def topics(self, since: str = "") -> list[int]:
-        found = self._took_part("DISCUSSION", TOOK_PART_IN_TOPIC, since)
+        found = self._took_part(SEARCH_TOPICS, TOOK_PART_IN_TOPIC, since)
         return [number for number, _ in found]
 
     def _took_part(
-        self, kind: str, parts: Iterable[str], since: str
+        self, query: str, parts: Iterable[str], since: str
     ) -> list[tuple[int, bool]]:
         states = ["is:open", *([f"is:closed closed:>={since}"] if since else [])]
         found: dict[tuple[int, bool], None] = {}
@@ -1274,19 +1282,17 @@ class GitHub:
             for state in states:
                 for part in parts:
                     searched = f"repo:{'/'.join(self._named)} {state} {part}"
-                    found |= dict.fromkeys(self._search(searched, kind))
+                    found |= dict.fromkeys(self._search(searched, query))
         return list(found)
 
-    def _search(self, searched: str, kind: str) -> Iterator[tuple[int, bool]]:
+    def _search(self, searched: str, query: str) -> Iterator[tuple[int, bool]]:
         after = ""
         while True:
-            asked = self._ask(SEARCH, search=searched, type=kind, after=after)
-            page = asked["search"]
-            count = page["issueCount" if kind == "ISSUE" else "discussionCount"]
-            if count > SEARCHED:
+            page = self._ask(query, search=searched, after=after)["search"]
+            if page["count"] > SEARCHED:
                 raise HostError(
                     f"GitHub's search stops at {SEARCHED} results and "
-                    f"`{searched}` has {count}"
+                    f"`{searched}` has {page['count']}"
                 )
             for node in page["nodes"]:
                 yield int(node["number"]), node["__typename"] == "PullRequest"

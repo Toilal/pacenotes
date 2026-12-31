@@ -75,6 +75,7 @@ class There:
     topics: dict[int, dict[str, Any]] = field(default_factory=dict)
     commented: set[int] = field(default_factory=set)
     torn: set[str] = field(default_factory=set)
+    no_topics: str = ""
 
     def add(self, number: int, kind: str = "PullRequest", **more: Any) -> None:
         page = "pull" if kind == "PullRequest" else "issues"
@@ -155,11 +156,10 @@ class There:
         found = {**topic, "closed": topic["state"] != "OPEN", "comments": page}
         return {"repository": {"discussion": found}}
 
-    def _found(self, search: str, kind: str) -> list[int]:
+    def _found(self, search: str, topics: bool) -> list[int]:
         assert f"repo:{self.named} " in search
         self.searched.append(search)
         found = []
-        topics = kind == "DISCUSSION"
         for number, item in (self.topics if topics else self.items).items():
             mine = "author:@me" in search and (not topics or item["viewerDidAuthor"])
             if not (mine or ("commenter:@me" in search and number in self.commented)):
@@ -171,20 +171,19 @@ class There:
         return found
 
     def _graphql(self, query: str, given: dict[str, str]) -> Any:
+        if self.no_topics and "discussion" in query.lower():
+            raise gh.GhError(self.no_topics)
         if query == github.UPSTREAM_NOW:
             return {"repository": {"nameWithOwner": self.named}}
-        if query == github.SEARCH:
-            kind = given["type"]
-            items = self.topics if kind == "DISCUSSION" else self.items
+        if query in (github.SEARCH, github.SEARCH_TOPICS):
+            topics = query == github.SEARCH_TOPICS
+            items = self.topics if topics else self.items
             nodes = [
                 {"__typename": items[n]["__typename"], "number": n}
-                for n in self._found(given["search"], kind)
+                for n in self._found(given["search"], topics)
             ]
             page = self._page(nodes, given.get("after", ""))
-            counts = {"issueCount": 0, "discussionCount": 0}
-            counted = "discussionCount" if kind == "DISCUSSION" else "issueCount"
-            counts[counted] = self.total or len(nodes)
-            return {"search": {**counts, **page}}
+            return {"search": {"count": self.total or len(nodes), **page}}
         if query == github.MERGEABLE:
             pull = {"mergeable": self.mergeable.pop(0)}
             return {"repository": {"pullRequest": pull}}
@@ -603,7 +602,7 @@ def test_those_included_are_followed_while_open(
     others = {"viewerDidAuthor": False, "comments": [said("bob", at(8))]}
     there.add(5, **others)
     there.add(6, **others, state="CLOSED", closedAt=at(9))
-    there._found = lambda search, kind: []  # type: ignore[method-assign]
+    there._found = lambda search, topics: []  # type: ignore[method-assign]
 
     _, out, _ = run("follow")
 
@@ -771,23 +770,42 @@ def test_a_discussion_not_read_whole_is_told_as_unread(there: There, run: Run) -
     assert "discussion #3 not read whole, HTTP 502" in err
 
 
-def test_a_search_of_discussions_the_host_cuts_is_refused(
+def test_a_failed_search_of_discussions_hides_nothing_else(
     there: There, run: Run
 ) -> None:
-    there.add(9)
+    there.add(9, comments=[said("bob", at(8))])
+    there.add(8, state="MERGED", closedAt=at(11))
+    there.discuss(3, talk(said("ann", at(9))))
+    there.no_topics = "Field 'discussionCount' doesn't exist"
+
+    code, out, err = run("follow", "--since", at(1))
+
+    assert code == 1
+    assert [line.split(" · ")[:2] for line in _lines(out)] == [
+        ["PR #9", "comment"],
+        ["PR #8", "merged"],
+    ]
+    assert f"not everything could be read; next pass: --since {at(1)}\n" in out
+    assert f"Discussions not read whole, {there.no_topics}" in err
+
+
+def test_a_search_of_discussions_the_host_cuts_is_unread(
+    there: There, run: Run
+) -> None:
     there.discuss(3)
     answer = there._graphql
 
     def cut(query: str, given: dict[str, str]) -> Any:
-        there.total = 1001 if given.get("type") == "DISCUSSION" else 0
+        there.total = 1001 if query == github.SEARCH_TOPICS else 0
         return answer(query, given)
 
     there._graphql = cut  # type: ignore[method-assign]
 
-    code, out, err = run("follow")
+    code, out, _ = run("follow", "--json")
 
-    assert (code, out) == (1, "")
-    assert "stops at 1000 results" in err
+    [unread] = json.loads(out)["unread"]
+    assert (code, unread["name"]) == (1, "Discussions")
+    assert "stops at 1000 results" in unread["why"]
 
 
 def _text(root: Path, text: str = "Done, see the last commit.\n") -> str:

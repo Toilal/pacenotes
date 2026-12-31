@@ -70,12 +70,15 @@ def _look(host: Host, mode: Contribution, since: str) -> Found:
     asked = dict.fromkeys(host.followed(since))
     asked |= dict.fromkeys((number, True) for number in mode.include)
     reads = [(_name(host, *one), partial(host.discussion, *one)) for one in asked]
-    if TOPICS not in host.lacks:
-        reads += [
-            (_name(host, number, False, True), partial(host.topic, number))
-            for number in host.topics(since)
-        ]
     found = Found()
+    if TOPICS not in host.lacks:
+        try:
+            reads += [
+                (_name(host, number, False, True), partial(host.topic, number))
+                for number in host.topics(since)
+            ]
+        except HostError as error:
+            found.unread.append((TOPICS, str(error)))
 
     def read(
         one: tuple[str, Callable[[], Discussion]],
