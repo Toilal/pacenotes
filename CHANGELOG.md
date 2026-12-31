@@ -2,6 +2,133 @@
 
 <!-- version list -->
 
+## v0.4.0 (2026-12-31)
+
+### Bug Fixes
+
+- A branch not known or moved where a push goes is told with what reads it and what it lost
+  ([`96ea448`](https://github.com/Toilal/pacenotes/commit/96ea44818ba87031af6bb8a0300564e3d3058461))
+
+- A branch rewritten while the user's pull requests are read is read again
+  ([`2b28835`](https://github.com/Toilal/pacenotes/commit/2b288359684db6de28695c88e8e53dd9f89ac3c4))
+
+- A commit made while a push runs is not taken for one origin has
+  ([`c2ac8ab`](https://github.com/Toilal/pacenotes/commit/c2ac8abf66237ca3f483db061dae4058b7fc6684))
+
+- A pull request built on a branch of another repository is said not to follow it
+  ([`3a240cb`](https://github.com/Toilal/pacenotes/commit/3a240cbc275224bab36091b3a53eeb5a978c4393))
+
+- A pull request is pushed by its number with any git, over a commit its branch held
+  ([`b12556d`](https://github.com/Toilal/pacenotes/commit/b12556dfe438d742a3091b1a78cfb0124732c000))
+
+- A pull request is updated by its number with a release under way
+  ([`aed424c`](https://github.com/Toilal/pacenotes/commit/aed424c74df44c7d35ef50c25e0435d18966293e))
+
+- A pull request that closes an issue is updated as that issue is, its branch left unfetched
+  ([`b85adbf`](https://github.com/Toilal/pacenotes/commit/b85adbfabbaeabccf967bd192ae5f15349cac011))
+
+- A pull request that holds none of the commits of the branch it targets can follow it
+  ([`9066b39`](https://github.com/Toilal/pacenotes/commit/9066b39431ecd7bad9a3aa039a0b12e21b9601ea))
+
+- A pull request tied to another open one is left as it is, never updated
+  ([`1d27857`](https://github.com/Toilal/pacenotes/commit/1d27857374a6799f1b7ee3f900f3ed6e54600a3a))
+
+- A pull request updated or not, its worktree is left before the next one
+  ([`20d29f0`](https://github.com/Toilal/pacenotes/commit/20d29f0c081ef3dab9ff17af8bdf4f74a04738d9))
+
+- A pull request whose branch is missing on origin ties the others
+  ([`b07cc82`](https://github.com/Toilal/pacenotes/commit/b07cc82e5e3cd1ae0c4867fef784dde0f839aeb1))
+
+- A pull request with commits removed from origin says how its update can go on
+  ([`34ca921`](https://github.com/Toilal/pacenotes/commit/34ca921c02356f547216a662ad85709699d60612))
+
+- A pull request's branch whose name no worktree takes is worked on under its number
+  ([`23fafcb`](https://github.com/Toilal/pacenotes/commit/23fafcb6150f90c9d70c07b804a95450b7474b44))
+
+- A push address is read through origin's proxy, and by a git older than 2.31
+  ([`d3bcbb5`](https://github.com/Toilal/pacenotes/commit/d3bcbb51f7d7364417c3faff2574fb51b61aaa14))
+
+- A push keeps the commit it goes over as read, so that a mirror bringing it back is not taken for a
+  removal
+  ([`3115964`](https://github.com/Toilal/pacenotes/commit/31159649c888f99f5060526a02ac6f3cf71032f7))
+
+- A push never drops a commit of origin that the branch never held
+  ([`4df70a5`](https://github.com/Toilal/pacenotes/commit/4df70a5cce717a6a8c4dbe140fc79784b398eb0e))
+
+- A push never moves the author's branch nor needs a recent git, and an update names what it takes
+  off
+  ([`91ff02f`](https://github.com/Toilal/pacenotes/commit/91ff02f6302cb3f6728f6794bd6abf1cc35cbcf7))
+
+- A push reads origin's branch first, and puts back nothing removed from it
+  ([`40a29ee`](https://github.com/Toilal/pacenotes/commit/40a29eefca9f86bcc48cc3c13f10cd69791319ef))
+
+- A push refused by a hook says so when origin's branch was taken in by hand
+  ([`dbcb032`](https://github.com/Toilal/pacenotes/commit/dbcb032405284367dc73d7632f7701f87010c785))
+
+- A refused push names what origin lost, and tells to put back only what was never pushed
+  ([`9103e23`](https://github.com/Toilal/pacenotes/commit/9103e236046473d9ec0a1b53dd67db182f4fbcbc))
+
+- An issue that cannot be read stops the branch of its pull request from being named
+  ([`6ed0c1a`](https://github.com/Toilal/pacenotes/commit/6ed0c1aef4103e61037002f706edf2449125865f))
+
+- An update by an issue's number goes on when its branch moved where a push goes
+  ([`653886d`](https://github.com/Toilal/pacenotes/commit/653886d97d6e21253503bb88bca3a4962ed78573))
+
+- An update leaves a pull request with commits both dropped here and to take in
+  ([`749ef05`](https://github.com/Toilal/pacenotes/commit/749ef056824b760dcbbd5ab05a96cf5e9a8cf00e))
+
+- An update names the commits of a branch put back on a newer base before it drops them
+  ([`ead104e`](https://github.com/Toilal/pacenotes/commit/ead104ead58c5587fd6a79e18aa2104dda65bf34))
+
+- An update never brings back a commit removed from origin, and a push is judged where it goes
+  ([`6d3a2bb`](https://github.com/Toilal/pacenotes/commit/6d3a2bbe232fc58a11b966cbf40e92ee36e0ae16))
+
+- An update takes in what origin's branch has, in the checkout already on it
+  ([`91c7583`](https://github.com/Toilal/pacenotes/commit/91c75834c9699226549bfe9efa2dc9cb1228e50b))
+
+- Autonomy is handed on to the update of the pull requests below
+  ([`619fba6`](https://github.com/Toilal/pacenotes/commit/619fba654b8b662c20c0ad930e8451d10215137e))
+
+- Commits a lagging mirror still has are not taken for removed ones
+  ([`5b594e0`](https://github.com/Toilal/pacenotes/commit/5b594e0ae52ea45e1b98ada9b94d3282956fcbcb))
+
+- No native review is asked for on a pull request when reviews are turned off
+  ([`c028744`](https://github.com/Toilal/pacenotes/commit/c028744e91261ed2c25ae76db73b576090d604f7))
+
+- The base of a pull request is read without moving the ref a push of that branch goes by
+  ([`639b8f5`](https://github.com/Toilal/pacenotes/commit/639b8f515e01cbb12d278cab6330847b54d57f63))
+
+- The base of a pull request updated by its number is fetched, whichever it is
+  ([`3e840ba`](https://github.com/Toilal/pacenotes/commit/3e840ba955783623eb5b0c38a4ba9d6c8f48bf38))
+
+- The branch of an issue's pull request is named when origin lacks it
+  ([`b301aa2`](https://github.com/Toilal/pacenotes/commit/b301aa22d508001457ef8f76fc415e7accf6d855))
+
+- The native review of a pull request built on another leaves out the commits below it
+  ([`9728233`](https://github.com/Toilal/pacenotes/commit/97282333a1430c3c313d76fb8ca6d38ebd879b02))
+
+- Two pull requests are compared in the repository origin is fetched from, never tied by a mirror
+  that lags
+  ([`bd884a7`](https://github.com/Toilal/pacenotes/commit/bd884a7ae4c49cac8dc3aa619ee68d585f23554d))
+
+- Two pull requests that share commits are said so whichever was opened first
+  ([`7b49cfb`](https://github.com/Toilal/pacenotes/commit/7b49cfb8b76ecef8e1c4eeae7629ccfdd629cd04))
+
+- Updating a pull request publishes and drops nothing its author kept here
+  ([`6f00de4`](https://github.com/Toilal/pacenotes/commit/6f00de4273b4e41da27ffaa5ff16996becb27b1b))
+
+- What origin lost is told whichever address read it, but not what this clone replaced there
+  ([`36d934a`](https://github.com/Toilal/pacenotes/commit/36d934adda5f0f35b6866d4aaa1de2af63233a34))
+
+- Which pull request is below another is told by targets and whole histories alone
+  ([`ff283ea`](https://github.com/Toilal/pacenotes/commit/ff283ea8d43df048de21fa09309c1cb113f5f702))
+
+### Features
+
+- Update a pull request by its number, offered before fork-integrate builds
+  ([`2826ca6`](https://github.com/Toilal/pacenotes/commit/2826ca6699e549d9874fa798864b7329320457e8))
+
+
 ## v0.3.1 (2026-12-30)
 
 ### Bug Fixes
