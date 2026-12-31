@@ -522,7 +522,7 @@ class GitHubWorld:
 
         self._graphql(github.UPSTREAM_NOW, {"repository": {"nameWithOwner": "o/r"}})
         found = [{"__typename": "PullRequest", "number": number}]
-        self._graphql(github.SEARCH, {"search": {"issueCount": 1, **page(found)}})
+        self._graphql(github.SEARCH, {"search": {"count": 1, **page(found)}})
         item = {
             "__typename": "PullRequest",
             "title": "Trips",
