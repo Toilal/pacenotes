@@ -17,6 +17,9 @@ WAITS_ON = "issues waiting on others"
 CHANGE_REQUESTS = "change requests"
 MERGE_METHOD_OVERRIDE = "per-request merge strategy override"
 DISCUSSIONS = "comments on issues"
+TOPICS = "Discussions"
+"""GitHub's Discussions, called topics here: a `Discussion` is what was said on an
+issue, a change request or a topic."""
 ORGANIZATIONS = "organizations"
 CHECKS = "checks"
 OPEN, CLOSED, MERGED = "open", "closed", "merged"
@@ -198,7 +201,8 @@ class Remark:
 
 @dataclass(frozen=True)
 class Thread:
-    """A review thread, by the id a reply to it names, its remarks in order."""
+    """A review thread, or a comment of a topic, a COMMENT, with its replies, each a
+    THREAD: the id a reply to it names, its remarks in order."""
 
     id: str
     resolved: bool
@@ -207,11 +211,11 @@ class Thread:
 
 @dataclass(frozen=True)
 class Discussion:
-    """An issue or a change request with what was said there: its `remarks`, those of
-    its review threads aside. `own` whether the user opened it, `ended` when it was
-    closed or merged, `pushed` the user's last push to it, '' for none known,
-    `conflicts` whether an open one of the user's conflicts with its base, None when the
-    host does not say."""
+    """An issue, a change request or a `topic` with what was said there: its `remarks`,
+    those of its threads aside, where a topic has them all. `own` whether the user
+    opened it, `ended` when it was closed or merged, `pushed` the user's last push to
+    it, '' for none known, `conflicts` whether an open one of the user's conflicts with
+    its base, None when the host does not say."""
 
     number: int
     change_request: bool
@@ -224,6 +228,7 @@ class Discussion:
     threads: tuple[Thread, ...] = ()
     pushed: str = ""
     conflicts: bool | None = False
+    topic: bool = False
 
 
 class Addresses(Protocol):
@@ -506,6 +511,19 @@ class Host(Protocol):
         """Posts the text on the issue or the change request, in the review thread of
         that id when given: its address. None when the user did not say which, refused
         where the number is that of both."""
+        ...
+
+    def topics(self, since: str = "") -> list[int]:
+        """The topics the user opened or wrote in, as `followed` gives the issues."""
+        ...
+
+    def topic(self, number: int) -> Discussion:
+        """All that was said there; HostError when some of it cannot be read."""
+        ...
+
+    def reply_in_topic(self, number: int, body: str, *, thread: str = "") -> str:
+        """Posts the text on the topic, under the comment of that id, or the one that
+        reply is under, when given: its address."""
         ...
 
     def links(self, issue_url: str | None = None) -> Addresses:

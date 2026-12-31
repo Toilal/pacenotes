@@ -458,13 +458,14 @@ Without an `upstream` remote, none of this applies.
 
 ```
 pacenotes follow [--since TIME] [--json]
-pacenotes reply N [--pr | --issue] [--thread ID] --body FILE
+pacenotes reply N [--pr | --issue | --discussion] [--thread ID] --body FILE
 ```
 
 `follow` changes nothing. It reads upstream's open issues and pull requests that you
-opened, commented or reviewed, and the pull requests of `contribution.include`, and
-prints one line for each thing that waits on you: its kind, who asks, how long ago, the
-title and the link. It keeps nothing: what waits is worked out from the host each time.
+opened, commented or reviewed, the pull requests of `contribution.include`, and, on
+GitHub, the open Discussions that you opened, commented or replied in, and prints one
+line for each thing that waits on you: its kind, who asks, how long ago, the title and
+the link. It keeps nothing: what waits is worked out from the host each time.
 
 | Kind | Waits on you |
 |---|---|
@@ -478,6 +479,11 @@ title and the link. It keeps nothing: what waits is worked out from the host eac
   else's: react to what needs no reply, and it leaves the list with all that came before
   it. Each review thread is a discussion of its own: an answer in one says nothing of the
   others, nor of the comments. The review comment pacenotes keeps is not your word.
+- **A Discussion** is written `discussion #N`. Each comment with its replies is a
+  conversation, told in one line: `comment` when its last word is the comment itself,
+  `thread` when it is a reply. Your own comment on the Discussion answers all that was
+  said there before it, as on an issue; your reply, or a reaction of yours, answers what
+  came before it in that conversation alone.
 - **A push** is yours when the commit or the forced push is, as the host knows them, or
   when it knows nobody by the commit's addresses. Commits someone else made again, by a
   rebase of your branch, are theirs. GitHub does not date the other pushes:
@@ -495,7 +501,8 @@ title and the link. It keeps nothing: what waits is worked out from the host eac
   told twice.
 - **What cannot be read** is named, the command exits with 1, and it never says then that
   nothing waits; the time to pass next stays the one given.
-- `--json` gives the texts, the id of each review thread and what was merged or closed.
+- `--json` gives the texts, the id of each review thread or comment to reply under
+  (`thread`), whether it is a Discussion's (`discussion`) and what was merged or closed.
   What others wrote is printed without control characters.
 - On GitLab, a review is an approval or a request for changes; its summary is a comment.
   The discussions you wrote on are found in what GitLab keeps of your activity, three
@@ -505,7 +512,10 @@ title and the link. It keeps nothing: what waits is worked out from the host eac
 thread `--thread` names, and prints its address. It is public at once, so it is never
 pre-approved. `--pr` or `--issue` says which N is where they are numbered apart, as on
 GitLab, which refuses a number that is both's without it; a number that is not of the
-kind said gets nothing. In a review you have not
+kind said gets nothing. `--discussion` posts on GitHub's Discussion N: under the comment
+`--thread` names, or the one that reply is under, else as a new comment. A comment of
+another Discussion gets nothing, and GitLab, which has no Discussions of this kind,
+refuses it. In a review you have not
 submitted on GitHub, the reply would be seen by you alone: the command says so and fails.
 
 Out of contribution mode, both say so and change nothing. Issues in files have no
@@ -1451,7 +1461,7 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `fork-integrate` |
 | `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `fork-integrate` |
 | `fork-integrate` | `integrate`, `follow`, `config`, `fork` | `update` |
-| `fork-follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `fork-integrate` |
+| `fork-follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `new`, `fork-integrate` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
