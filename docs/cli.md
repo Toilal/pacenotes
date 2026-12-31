@@ -483,7 +483,8 @@ the link. It keeps nothing: what waits is worked out from the host each time.
   conversation, told in one line: `comment` when its last word is the comment itself,
   `thread` when it is a reply. Your own comment on the Discussion answers all that was
   said there before it, as on an issue; your reply, or a reaction of yours, answers what
-  came before it in that conversation alone.
+  came before it in that conversation alone. In a Discussion someone else opened, until
+  you comment on it, only the conversations you replied in can wait on you.
 - **A push** is yours when the commit or the forced push is, as the host knows them, or
   when it knows nobody by the commit's addresses. Commits someone else made again, by a
   rebase of your branch, are theirs. GitHub does not date the other pushes:
