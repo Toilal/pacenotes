@@ -724,6 +724,37 @@ def test_a_discussion_of_another_the_user_replied_in_is_followed(
     assert [line.split(" · ")[0] for line in _lines(out)] == ["discussion #3"]
 
 
+@pytest.mark.parametrize(
+    ("mine", "said_there", "waits"),
+    [
+        (False, [], ["ann"]),
+        (False, [talk(said("me", at(5)))], ["ann", "bob", "eve"]),
+        (False, [talk(said("me", at(9, 11), deletedAt=at(10, 11)))], ["ann"]),
+        (True, [], ["ann", "bob", "eve"]),
+    ],
+)
+def test_in_the_discussion_of_another_only_ones_own_conversations_wait(
+    there: There,
+    run: Run,
+    mine: bool,
+    said_there: list[dict[str, Any]],
+    waits: list[str],
+) -> None:
+    there.discuss(
+        3,
+        talk(said("ann", at(6)), said("me", at(7)), said("ann", at(8))),
+        talk(said("bob", at(9))),
+        talk(said("eve", at(6), **REACTED), said("eve", at(10))),
+        *said_there,
+        viewerDidAuthor=mine,
+    )
+    there.commented = {3}
+
+    _, out, _ = run("follow", "--json")
+
+    assert [r["author"] for r in json.loads(out)["requests"]] == waits
+
+
 def test_a_discussion_closed_since_is_told_as_ended(there: There, run: Run) -> None:
     there.discuss(3, state="CLOSED", closedAt=at(11))
     there.discuss(4, state="CLOSED", closedAt=at(8))

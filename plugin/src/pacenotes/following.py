@@ -135,7 +135,10 @@ def waiting(
         if not (remark.kind == REVIEW and pushed_since(remark))
     ]
     answered = _commented(d) if d.topic else NEVER
+    others_topic = d.topic and not d.own and answered == NEVER
     for thread in d.threads:
+        if others_topic and not any(r.own for r in thread.remarks):
+            continue
         left = [r for r in thread.remarks if moment(r.at) >= answered]
         said = [] if thread.resolved else _unanswered(left, reacted)
         if said:
