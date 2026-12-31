@@ -53,7 +53,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   forced push to the fork, never over a push it has not seen, and fast-forwards the fork's
   default branch, or resets it when given the commit to leave (`integrate`), changes the fork's
   configuration, a file beside its notes, by a commit it pushes to the fork (`fork`), reads what others
-  wrote on the issues and pull requests you take part in upstream (`follow`), and posts
+  wrote on the issues, pull requests and Discussions you take part in upstream (`follow`), and posts
   there a reply whose text you approved (`reply`).
 - The skills also have Claude run `git` directly, for the commits, as each skill says. When Claude Code's advisor is on, the `refine`,
   `implement` and `review` skills consult it once at the decision each names (unless

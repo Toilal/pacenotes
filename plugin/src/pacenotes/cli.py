@@ -441,7 +441,8 @@ def build_parser() -> argparse.ArgumentParser:
         "follow",
         "In contribution mode, what waits on you upstream, read-only: comments, "
         "reviews and review threads without your answer, failing checks and conflicts "
-        "of your pull requests; maintainers first, then the oldest.",
+        "of your pull requests; maintainers first, then the oldest. On GitHub, the "
+        "Discussions you took part in too.",
     )
     follow.add_argument(
         "--since",
@@ -454,13 +455,18 @@ def build_parser() -> argparse.ArgumentParser:
     reply = _add_command(
         sub,
         "reply",
-        "In contribution mode, post a comment upstream, on an issue or a pull request, "
-        "or in one of its review threads.",
+        "In contribution mode, post a comment upstream, on an issue, a pull request "
+        "or a Discussion, or in one of its threads.",
     )
-    reply.add_argument("number", type=int, help="the issue or the pull request")
+    reply.add_argument(
+        "number", type=int, help="the issue, the pull request or the Discussion"
+    )
     reply.add_argument("--body", metavar="FILE", required=True, help="the text")
     reply.add_argument(
-        "--thread", metavar="ID", default="", help="the review thread to answer in"
+        "--thread",
+        metavar="ID",
+        default="",
+        help="the review thread to answer in, or the comment of a Discussion",
     )
     which = reply.add_mutually_exclusive_group()
     which.add_argument(
@@ -476,6 +482,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_false",
         default=None,
         help="the number is an issue's",
+    )
+    which.add_argument(
+        "--discussion", action="store_true", help="the number is a GitHub Discussion's"
     )
 
     start = _add_command(
