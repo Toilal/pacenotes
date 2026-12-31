@@ -370,6 +370,8 @@ project's code.
 - `integrate` rebuilds the integration branch, below; `pr` says when a push left it
   behind.
 - `follow` lists what waits on you upstream, and `reply` answers there, below.
+- `branch`, `pr` and `checks` take the number of a pull request of yours that closes no
+  issue with [`--pr`](#shipping), so that the `update` skill repairs one that conflicts.
 
 ### The integration branch
 
@@ -655,6 +657,7 @@ issue has a pull request, your own in contribution mode. `--json` gives it as
 
 ```
 pacenotes branch NUMBER… [--desc WORDS] [--kind {feature,bug,tech}] [--new]
+pacenotes branch NUMBER --pr
 ```
 
 The name of the branch and the worktree of an issue, and nothing changed. An issue with
@@ -674,6 +677,39 @@ named for the issue here or on origin as last fetched, in any kind and as a work
 too, are refused: whether their work goes on is the user's to tell; `--new` names a
 new one when it is over, unless a branch has that name already. An issue with no
 kind label is refused, with the command that gives it one, unless `--kind` tells it.
+
+With `--pr`, NUMBER is a pull request of yours, and the name is that of its branch.
+stderr says where it is checked out and what its work goes by: the open issue it closes,
+when that issue's work goes on there; else the pull request alone. Either way, its branch
+and its base are fetched, and stderr gives the commit the first is at on origin, and the
+second by its ref, or by its commit when it is not the default branch. When origin has a
+push address of its own, the branch is not fetched: it is said to be at the commit this
+clone last knew there, or not to be known, with the command that reads it.
+Neither the ref of the branch nor that of such a base is moved. By the pull request alone,
+stderr also gives the native review to run on what the conflicts change, at the level of
+`review.native.next` for a size `M`. One [`pr --pr`](#shipping) would refuse for what it
+is, someone else's or closed, is refused. No other option goes with it.
+
+stderr also lists the commits origin's branch had when this clone last read it, by a fetch
+or a push, and no longer has: they were removed there, and a push of the branch is refused
+rather than put them back. The command that lets an update go on once the branch here holds
+none of them, or is not here, is given. With none, it lists the commits the branch has here
+that origin's and its base lack: a push would publish them, or, when origin's has some too,
+the two have diverged. With none, it lists those origin's has and the branch here never
+held, to take in before anything else, then those it held and dropped, which the base lacks
+too: a push would take them off.
+
+A branch held by a worktree whose folder is gone, which git refuses to check out elsewhere,
+is said to be, with what frees it: `git worktree prune`, after `git worktree unlock` for a
+locked one.
+
+One tied to another open pull request of yours is refused too, before anything is changed,
+and left for you to update; the refusal names each other one. Two are tied, whichever is
+given, when one targets the other's branch, or when a commit of one is in the other, known
+once rebased as for [`integrate`](#the-integration-branch). A commit made by the same author
+at the same second counts as the same; a branch missing on origin, which cannot be
+compared, ties too. One from a default branch, the repository's or the fork's, as a
+release's, ties none: no update rewrites that branch.
 
 ```
 pacenotes base
@@ -926,19 +962,29 @@ They run in the checkout of the work's branch (its worktree, or the main checkou
 ```
 pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
 pacenotes pr NUMBER --ready
+pacenotes pr NUMBER --pr
 ```
 
-Pushes the current branch (`--force-with-lease`) and opens its pull request as a draft
+Pushes the current branch and opens its pull request as a draft
 against the default branch, titled as the issue, its description on the
 [pull request template](templates.md#the-pull-request) and ending with `Closes #NUMBER`.
+A branch rebased or amended is pushed over origin's, read first, never over a commit it
+does not know: the push is refused when origin's has commits the branch here never held, and
+names them, with how to take them in. The branch's reflog tells what it held: with none, any
+push that would drop commits of origin is refused, and what it says to run starts one. It is
+refused too when origin's lost commits since this clone last read it, by a fetch or a push,
+and names them, or when it is gone, with the git command that lets it through.
+When origin has a push address of its own, its branch is not read: the one it is fetched
+from may be a mirror that lags behind. The push is judged on the commit this clone last knew
+there, by a push or a fetch, and git refuses it when the branch moved since: the refusal
+names no commit, but gives the commands that read the branch and name what it lost. No
+branch of this clone is moved, whatever its refspecs.
 The push goes to origin's branch of the same name, whatever `remote.origin.push` says:
 neither its other names nor its `+`, which forces every push, are followed.
 A pull request from another repository than `origin` with the same branch name is ignored. If only a fork
 matches, the command opens a new draft for this repository’s branch.
 A single-branch clone, whose configuration stays as it is, gets a ref for the branch from
-the first push that goes through, and `merge` drops it with the branch. Without that ref,
-or once someone else's commits were added and taken, only commits added to origin's go
-through. Any other push is refused, with the git command that lets it through.
+the first push that goes through, and `merge` drops it with the branch.
 With the pull request open, pushes and updates its title or description when given, and
 adds a missing `Closes #NUMBER`: it reads the issue first, refuses one it cannot read
 and changes nothing then, and says that the pull request now also closes it. A closing
@@ -958,6 +1004,11 @@ repository, or of another number, does not.
 - **`--ready`** marks the branch's pull request ready and merges nothing. It refuses,
   naming what is missing, while the review or the acceptance criteria would hold a
   [merge](#shipping). It pushes nothing and goes with no other option.
+- **`--pr`** takes the number of a pull request instead of an issue's, for one that may
+  close none, and only pushes: its title and description stay as they are, and no other
+  option goes with it. It runs on the branch of that pull request, and
+  is refused as any push above. So is that of a pull request that is someone else's, closed, from another
+  repository than `origin`, or from a default branch, the repository's or the fork's.
 
 A text with a code block or a comment never closed is refused before the push: the host
 would take what follows it for code or a comment.
@@ -1140,10 +1191,11 @@ Other details of the actions:
 `--json` adds `next` and `blocking`, the reason a merge waits.
 
 ```
-pacenotes checks NUMBER [--watch]
+pacenotes checks NUMBER [--pr] [--watch]
 ```
 
-Prints each check of the last commit of the issue's pull request (on GitLab, the jobs of
+Prints each check of the last commit of the issue's pull request, or with `--pr` of pull
+request NUMBER (on GitLab, the jobs of
 its merge request's pipeline for that commit, a trigger job standing as its downstream
 pipeline once it has one, as GitLab reports that pipeline's status), its state,
 `passed`, `failed`, `pending`, `skipped` or `blocked` (it waits on someone to start it,
@@ -1398,11 +1450,11 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
 | `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `fork-integrate` |
 | `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `fork-integrate` |
-| `fork-integrate` | `integrate`, `config`, `fork` | |
+| `fork-integrate` | `integrate`, `follow`, `config`, `fork` | `update` |
 | `fork-follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `fork-integrate` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
 | `preview` | `show`, `ac`, `main-checkout` | `review` |
-| `update` | `base`, `pr`, `checks`, `config` | `review` |
+| `update` | `base`, `branch`, `pr`, `checks`, `config` | `implement`, `review` |
 | `merge` | `pr`, `merge`, `config` | `update`, `verify`, `review` |

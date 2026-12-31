@@ -36,6 +36,12 @@ REF_RACE = re.compile(
 RELEASE = re.compile(r"v?\d+\.\d+\.\d+")
 FETCH_WAIT = (0.5, 1, 2)
 UNKNOWN = "unknown"
+USERINFO = re.compile(r"(?<=://)[^/\s]*@")
+
+
+def anonymous(told: str) -> str:
+    """What git says, its addresses without the user and password they may hold."""
+    return USERINFO.sub("", told)
 
 
 def run(
@@ -61,7 +67,8 @@ def run(
             command, cwd=cwd, env=env, capture_output=True, check=False
         )
         if raw.returncode:
-            raise GitError(raw.stderr.decode("utf-8", errors="replace").strip())
+            told = raw.stderr.decode("utf-8", errors="replace").strip()
+            raise GitError(anonymous(told))
         return raw.stdout.decode("utf-8")
     done = subprocess.run(
         command,
@@ -76,7 +83,8 @@ def run(
     if missing_ok and done.returncode == 1 and not done.stderr and not done.stdout:
         return ""
     if done.returncode != 0:
-        raise GitError(done.stderr.strip() or f"`git {' '.join(args)}` failed")
+        told = done.stderr.strip() or f"`git {' '.join(args)}` failed"
+        raise GitError(anonymous(told))
     return done.stdout
 
 
@@ -727,56 +735,81 @@ def fetched_base(base: str, cwd: Path) -> str:
     return f"{remote}/{base}"
 
 
-def push(branch: str, cwd: Path) -> None:
+def fetched_commit(base: str, cwd: Path) -> str:
+    """The commit the base is at on its remote, fetched with no ref moved: a push reads
+    from them what this clone last knew of the branch it goes over."""
+    fetch(f"refs/heads/{base}", cwd, _base_remote(cwd), "--refmap=")
+    return resolve("FETCH_HEAD", cwd)
+
+
+def pushes_elsewhere(cwd: Path) -> bool:
+    """Whether a push to origin goes to another address than the one it is read at."""
+    asked = ["remote", "get-url"]
+    return run([*asked, "--push", "origin"], cwd) != run([*asked, "origin"], cwd)
+
+
+def push(branch: str, lease: str, cwd: Path) -> None:
     """Pushes the branch to origin, over its history there only when origin still has
-    what this clone last knew of it. A clone that fetches other branches alone keeps
-    no such record: git is told where to write it for this push. Nothing else
-    refreshes it, so a commit taken from origin since then is looked for. Both sides
+    it at `lease`, what `integration.may_go_over` gives, '' for none known. Both sides
     are named: git maps a branch named alone through `remote.origin.push`, whose `+`
     forces the push whatever the lease says."""
-    pushed = ["-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}"]
-    if _fetches(branch, cwd):
-        run(["push", "--force-with-lease", *pushed], cwd)
-        return
-    ref = f"refs/remotes/origin/{branch}"
-    refspec = f"+refs/heads/{branch}:{ref}"
-    push = ["-c", f"remote.origin.fetch={refspec}", "push"]
-    lease = ["--force-with-lease"] if known(ref, cwd) else []
+    ref, kept = f"refs/heads/{branch}", tracking(branch, cwd)
+    leased = [f"--force-with-lease={ref}:{lease}"] if lease else []
+    pushed = resolve(ref, cwd)
     try:
-        run([*push, *lease, *pushed], cwd)
+        run(["push", *leased, "-u", "origin", f"{ref}:{ref}"], cwd)
     except GitError as error:
         if "[rejected]" not in str(error):
             raise
-        listed = run(["ls-remote", "origin", f"refs/heads/{branch}"], cwd)
-        tip = listed.partition("\t")[0]
-        if tip and holds(tip, ref, cwd) and is_ancestor(tip, cwd):
-            run([*push, f"--force-with-lease={branch}:{tip}", *pushed], cwd)
+        tip = lease
+        with contextlib.suppress(GitError):
+            # A commit taken in by hand may have left the ref of origin's branch behind.
+            tip = run(["ls-remote", "origin", ref], cwd).partition("\t")[0]
+        if tip != lease and lease and holds(tip, lease, cwd) and holds(ref, tip, cwd):
+            push(branch, tip, cwd)
             return
-        way = shlex.join(
-            ["fetch", "origin", refspec] if tip else ["update-ref", "-d", ref]
-        )
+        there = shlex.quote(kept)
+        lost = f"`git log {there}..{lease}` names what it lost, not to be put back"
         raise GitError(
-            f"{error}\nthis clone does not follow {branch}: once nothing origin has is "
-            f"missing here, `git {way}` lets the push through"
+            f"{error}\n{branch} moved on origin since this clone last knew it there, "
+            f"at {lease or 'no commit'}: left as it is. Before another push, "
+            f"{reading(branch, cwd)} reads it{f', then {lost}' if lease else ''}. "
+            f"Gone from there: `git update-ref -d {there}`."
         ) from None
+    with contextlib.suppress(GitError):
+        run(["update-ref", kept, pushed], cwd)
+
+
+def reading(branch: str, cwd: Path) -> str:
+    """The command that reads that branch where a push to origin goes."""
+    refspec = shlex.quote(f"+refs/heads/{branch}:{tracking(branch, cwd)}")
+    return f'`git fetch "$(git remote get-url --push origin)" {refspec}`'
 
 
 def forget(branch: str, cwd: Path) -> None:
     """Drops the ref `push` had git write for a branch origin no longer has, which
     `git fetch --prune` leaves in a clone that does not follow that branch."""
-    if not _fetches(branch, cwd):
+    if not _followed(branch, cwd):
         run(["update-ref", "-d", f"refs/remotes/origin/{branch}"], cwd)
 
 
-def _fetches(branch: str, cwd: Path) -> bool:
-    """Whether the clone's own refspecs keep a ref for that branch of origin."""
+def tracking(branch: str, cwd: Path) -> str:
+    """The ref this clone keeps what it last read of that branch of origin in."""
+    return _followed(branch, cwd) or f"refs/remotes/origin/{branch}"
+
+
+def _followed(branch: str, cwd: Path) -> str:
+    """The ref the clone's own refspecs keep for that branch of origin, '' for none:
+    one under `refs/heads/`, as a mirror's, is a branch of this clone."""
+    ref = f"refs/heads/{branch}"
     asked = ["config", "--get-all", "remote.origin.fetch"]
     for refspec in run(asked, cwd, missing_ok=True).splitlines():
         source, _, kept = refspec.removeprefix("+").partition(":")
         # A ref's name holds none of the other wildcards `fnmatch` reads.
-        if kept and fnmatch.fnmatchcase(f"refs/heads/{branch}", source):
-            return True
-    return False
+        if kept.startswith("refs/remotes/") and fnmatch.fnmatchcase(ref, source):
+            start, _, end = source.partition("*")
+            return kept.replace("*", ref.removeprefix(start).removesuffix(end))
+    return ""
 
 
 def is_checkout_of(repo: str, root: Path) -> bool:

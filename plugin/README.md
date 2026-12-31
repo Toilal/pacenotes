@@ -44,7 +44,8 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   nothing (`decisions add`), puts the main checkout on an issue's branch when
   `implement.worktree` is `false` (`start`),
   pushes the current branch and opens or updates its pull request, whose description
-  says in a hidden comment the commit it was written at (`pr`), merges it,
+  says in a hidden comment the commit it was written at (`pr`), or only pushes one of
+  your pull requests, never over commits its branch here did not hold (`pr --pr`), merges it,
   deletes its branch on origin and pulls the main checkout, taken back to the default
   branch and its merged branch deleted when it was on it (`merge`), reads its
   checks (`checks`), and, in a fork's checkout, builds the branch that gathers its open

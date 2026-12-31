@@ -229,12 +229,17 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     fake.on("config", "--default", "", "--get")
     fake.on("config", "--null", "--get-all")
     fake.on("remote", returns="origin\n")
+    fake.on("update-ref")
+    trips = "refs/heads/trips^{commit}"
+    fake.on("rev-parse", "--verify", "--quiet", trips, returns="a" * 40)
     fake.on(
         *("config", "--get-all", "remote.origin.fetch"),
         returns="+refs/heads/*:refs/remotes/origin/*\n",
     )
     fake.on("remote", "-v", returns="origin\tgit@github.com:o/r.git (fetch)\n")
-    fake.on("remote", "get-url", "origin", returns="git@github.com:o/r.git\n")
+    for option in ([], ["--push"]):
+        address = "git@github.com:o/r.git\n"
+        fake.on("remote", "get-url", *option, "origin", returns=address)
     fake.on(
         "rev-parse",
         "--verify",
@@ -242,6 +247,11 @@ def fake_git(monkeypatch: pytest.MonkeyPatch) -> FakeGit:
         "refs/remotes/origin/develop^{commit}",
         returns="f" * 40,
     )
+    for name in ("trips", "feat-7-trips"):
+        ref = f"refs/remotes/origin/{name}^{{commit}}"
+        fake.on("cat-file", "-e", ref, fails="")
+        fake.on("cat-file", "-e", f"refs/heads/{name}^{{commit}}", fails="")
+    fake.on("ls-remote", "origin")
     fake.on("rev-parse", "--git-dir", returns="/repo/.git/worktrees/trips\n")
     fake.on("rev-parse", "--git-common-dir", returns="/repo/.git\n")
     fake.on("--git-dir=/repo/.git")

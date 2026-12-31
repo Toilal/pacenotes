@@ -347,7 +347,10 @@ def test_watch_reports_a_canceled_pipeline_with_only_passed_and_skipped_jobs(
         status="canceled", web_url="https://h/p/90"
     )
 
-    assert checks.run(Namespace(number=5, watch=True), world.host()) == 1
+    assert (
+        checks.run(Namespace(number=5, change_request=False, watch=True), world.host())
+        == 1
+    )
     assert "failed   pipeline  https://h/p/90" in capsys.readouterr().out
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import contribution, description, git, inputs
+from pacenotes import contribution, description, git, inputs, integration
 from pacenotes.description import with_closes
 from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -48,6 +48,54 @@ def pull_request(number: int | None, host: Host) -> ChangeRequest:
         branch = git.branch(Path.cwd())
         raise HostError(f'no {host.words.change_request}s found for branch "{branch}"')
     return found
+
+
+def fork_default(host: Host) -> str:
+    """The default branch of the fork, '' for no fork or none named."""
+    return integration.default_and_held([], Path.cwd())[0] if host.fork else ""
+
+
+def own_request(number: int, host: Host) -> ChangeRequest:
+    """The user's open change request of that number, refused when pacenotes may not
+    push to its branch."""
+    need(host, CHANGE_REQUESTS, "--pr")
+    pull = host.change_request(number)
+    if pull.state != OPEN:
+        why = f"it is {pull.state}"
+    elif pull.from_fork:
+        why = "its branch is in another repository than the one yours are pushed to"
+    elif number not in {mine.number for mine in host.my_change_requests()}:
+        why = "it is someone else's"
+    elif pull.head == host.settings().default_branch:
+        why = f"it comes from {pull.head}, a default branch"
+    elif pull.head == fork_default(host):
+        why = f"it comes from {pull.head}, the fork's default branch"
+    else:
+        return pull
+    raise HostError(f"{host.words.of(number)} is left as it is: {why}")
+
+
+def _push_alone(args: argparse.Namespace, host: Host) -> int:
+    """Pushes the change request of that number, its title and description as they
+    are."""
+    if args.title or args.body or args.fill or args.ready:
+        raise SectionError("--pr pushes alone, with no other option")
+    root = Path.cwd()
+    pull = own_request(args.number, host)
+    named, branch = host.words.of(pull.number), git.branch(root)
+    if branch != pull.head:
+        raise git.GitError(f"on {branch}, not on {pull.head}, the branch of {named}")
+    mode = contribution.at(root) if host.fork else None
+    if mode:
+        contribution.refuse_integration(mode, branch, pull.base, root)
+    if not git.has_remote(root):
+        print(f"{branch}: not pushed, the repository has no remote")
+        return 0
+    git.push(branch, integration.may_go_over(branch, root), root)
+    print(f"{named} pushed: {pull.url}")
+    if mode and (behind := contribution.left_behind(mode, pull.number, root)):
+        print(behind)
+    return 0
 
 
 def _closable(host: Host, number: int, pull: ChangeRequest) -> Issue:
@@ -131,6 +179,8 @@ def _standing(
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
+    if args.change_request:
+        return _push_alone(args, host)
     if args.ready:
         # merge imports this module.
         from pacenotes.commands import merge
@@ -185,7 +235,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     body = written(found[0].body if found else "")
     pushed = git.has_remote(root)
     if pushed:
-        git.push(branch, root)
+        git.push(branch, integration.may_go_over(branch, root), root)
     if found:
         pull = found[0]
         current = host.change_request(pull.number).body

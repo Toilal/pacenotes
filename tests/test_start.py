@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import re
+import shlex
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -11,7 +13,7 @@ from typing import Any
 import pytest
 
 import pacenotes.gh
-from pacenotes import config, files, git, store
+from pacenotes import config, files, git, integration, store
 from pacenotes.cli import main
 from pacenotes.commands.review import _source
 from pacenotes.github import GitHub
@@ -330,27 +332,19 @@ FORCED = "+refs/heads/*:refs/heads/*"
 @pytest.mark.parametrize("pushes", [None, FORCED])
 @pytest.mark.parametrize("rewritten", [False, True])
 @pytest.mark.parametrize(
-    ("narrow", "known", "said"),
-    [
-        (False, True, "stale info"),
-        (False, False, "stale info"),
-        (True, True, "stale info"),
-        (True, False, "fetch first"),
-    ],
+    ("narrow", "known"),
+    [(False, True), (False, False), (True, True), (True, False)],
 )
 def test_pr_never_pushes_over_a_commit_the_clone_lacks(
     checkout: Path,
     other: Path,
     fake_gh: FakeGh,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     narrow: bool,
     known: bool,
-    said: str,
     rewritten: bool,
     pushes: str | None,
 ) -> None:
-    monkeypatch.setenv("LC_ALL", "C")
     if pushes:
         git.run(["config", "remote.origin.push", pushes], checkout)
     _pushing(checkout, fake_gh, narrow=narrow)
@@ -366,11 +360,11 @@ def test_pr_never_pushes_over_a_commit_the_clone_lacks(
 
     assert main(["pr", "7"]) == 1
 
-    assert said in capsys.readouterr().err
+    assert "that this one never held" in capsys.readouterr().err
     assert _on_origin(checkout) == theirs
 
 
-def test_pr_retried_never_pushes_over_a_commit_that_lands_meanwhile(
+def test_pr_never_pushes_over_a_commit_that_lands_meanwhile(
     checkout: Path,
     other: Path,
     fake_gh: FakeGh,
@@ -444,6 +438,184 @@ def test_pr_goes_on_once_someone_else_s_commit_is_taken(
     assert _on_origin(checkout) == git.head(checkout)
 
 
+def _fetched(checkout: Path) -> None:
+    refspec = f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}"
+    git.run(["fetch", "--quiet", "origin", refspec], checkout)
+
+
+def _go_on(root: Path, err: str) -> None:
+    """Runs each command a refusal gives, in their order."""
+    ways = re.findall(r"`git ([^`]+)`", err)
+    assert ways, err
+    for way in ways:
+        git.run(shlex.split(way), root)
+
+
+@pytest.fixture(params=["checkout", "worktree", "mapped", "narrow"])
+def pushed(
+    request: pytest.FixtureRequest,
+    checkout: Path,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Path:
+    """Where the issue's branch is, pushed once: the main checkout or a worktree, of a
+    clone that keeps origin's branches where git does by default, elsewhere, or not."""
+    if request.param == "mapped":
+        refspec = "+refs/heads/*:refs/remotes/up/*"
+        git.run(["config", "remote.origin.fetch", refspec], checkout)
+    _pushing(checkout, fake_gh, narrow=request.param == "narrow")
+    root = checkout
+    if request.param == "worktree":
+        git.run(["switch", "--quiet", "develop"], checkout)
+        root = checkout / ".claude/worktrees/trips"
+        git.run(["worktree", "add", "--quiet", str(root), BRANCH], checkout)
+        monkeypatch.chdir(root)
+    _commit(root, "one.txt")
+    assert main(["pr", "7"]) == 0
+    return root
+
+
+def _rewrite(root: Path, how: str) -> None:
+    if how == "amended":
+        git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], root)
+    elif how == "recreated":
+        git.run(["switch", "--quiet", "--detach", "origin/develop"], root)
+        git.run(["branch", "--quiet", "-D", BRANCH], root)
+        git.run(["switch", "--quiet", "--no-track", "-c", BRANCH], root)
+        _commit(root, "again.txt")
+    else:
+        git.run(["switch", "--quiet", "--detach", "origin/develop"], root)
+        base = _commit(root, "base.txt")
+        git.run(["switch", "--quiet", BRANCH], root)
+        git.run(["rebase", "--quiet", base], root)
+
+
+@pytest.mark.parametrize("how", ["amended", "rebased", "recreated"])
+def test_pr_never_drops_a_commit_fetched_but_never_held(
+    pushed: Path, other: Path, capsys: pytest.CaptureFixture[str], how: str
+) -> None:
+    origin = other.parent / "origin.git"
+    theirs = _moved_by_someone_else(other)
+    _fetched(pushed)
+    _rewrite(pushed, how)
+    here = git.head(pushed)
+    capsys.readouterr()
+
+    assert main(["pr", "7"]) == 1
+
+    err = capsys.readouterr().err
+    assert f"{BRANCH} has commits on origin that this one never held" in err
+    assert "feat: theirs.txt\n" in err
+    assert ("feat: one.txt\n" in err) is (how == "recreated")
+    assert here in err
+    assert git.resolve(BRANCH, origin) == theirs
+
+    _go_on(pushed, err)
+    _commit(pushed, "two.txt")
+    _rewrite(pushed, "rebased")
+    assert main(["pr", "7"]) == 0
+    assert git.resolve(BRANCH, origin) == git.head(pushed)
+    assert (pushed / "theirs.txt").exists()
+
+
+@pytest.mark.parametrize("how", ["amended", "rebased"])
+def test_pr_pushes_over_all_that_the_branch_held(
+    pushed: Path, other: Path, how: str
+) -> None:
+    _moved_by_someone_else(other)
+    _fetched(pushed)
+    git.run(["merge", "--quiet", "--ff-only", _on_origin(other)], pushed)
+    _commit(pushed, "two.txt")
+    _rewrite(pushed, how)
+
+    assert main(["pr", "7"]) == 0
+
+    assert _on_origin(other) == git.head(pushed)
+
+
+def test_pr_pushes_over_the_commit_the_branch_was_created_from(
+    pushed: Path, other: Path
+) -> None:
+    git.run(["switch", "--quiet", "--detach"], pushed)
+    git.run(["branch", "--quiet", "-D", BRANCH], pushed)
+    git.run(["switch", "--quiet", "--no-track", "-c", BRANCH, "HEAD"], pushed)
+    _rewrite(pushed, "amended")
+
+    assert main(["pr", "7"]) == 0
+
+    assert _on_origin(other) == git.head(pushed)
+
+
+@pytest.mark.parametrize("kept", ["none", "expired"])
+@pytest.mark.parametrize("moved", [False, True])
+def test_pr_without_a_reflog_drops_nothing_and_says_how_to_go_on(
+    pushed: Path,
+    other: Path,
+    capsys: pytest.CaptureFixture[str],
+    kept: str,
+    moved: bool,
+) -> None:
+    def forget() -> None:
+        if kept == "none":
+            (git.common(pushed) / "logs/refs/heads" / BRANCH).unlink(missing_ok=True)
+        else:
+            now = ["--expire=now", "--expire-unreachable=now"]
+            git.run(["reflog", "expire", *now, f"refs/heads/{BRANCH}"], pushed)
+
+    git.run(["config", "core.logAllRefUpdates", "false"], pushed)
+    forget()
+    _commit(pushed, "two.txt")
+    assert main(["pr", "7"]) == 0
+    if moved:
+        _moved_by_someone_else(other)
+        _fetched(pushed)
+    _rewrite(pushed, "amended")
+    forget()
+    before = _on_origin(other)
+    capsys.readouterr()
+
+    assert main(["pr", "7"]) == 1
+
+    err = capsys.readouterr().err
+    assert f"git keeps no reflog of {BRANCH}" in err
+    assert _on_origin(other) == before
+    _go_on(pushed, err)
+    _rewrite(pushed, "amended")
+    assert main(["pr", "7"]) == 0
+    assert _on_origin(other) == git.head(pushed)
+    assert (pushed / "theirs.txt").exists() is moved
+
+
+def test_pr_is_leased_to_the_commit_that_was_checked(
+    checkout: Path,
+    other: Path,
+    fake_gh: FakeGh,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("LC_ALL", "C")
+    _pushing(checkout, fake_gh, narrow=False)
+    _commit(checkout, "one.txt")
+    assert main(["pr", "7"]) == 0
+    _rewrite(checkout, "amended")
+    landed: list[str] = []
+    run = git.run
+
+    def meanwhile(args: Any, *rest: Any, **options: Any) -> str:
+        if args[0] == "push" and not landed:
+            landed.append("")
+            landed[0] = _moved_by_someone_else(other)
+            _fetched(checkout)
+        return run(args, *rest, **options)
+
+    monkeypatch.setattr(git, "run", meanwhile)
+
+    assert main(["pr", "7"]) == 1
+
+    assert "stale info" in capsys.readouterr().err
+    assert [_on_origin(checkout)] == landed
+
+
 @pytest.mark.parametrize("narrow", [False, True])
 def test_pr_never_puts_back_a_commit_someone_else_removed(
     checkout: Path,
@@ -460,61 +632,116 @@ def test_pr_never_puts_back_a_commit_someone_else_removed(
     git.run(["update-ref", f"refs/heads/{BRANCH}", kept], bare)
     _commit(checkout, "two.txt")
 
+    for rewrite in ([], ["commit", "--quiet", "--amend", "-m", "feat: rewritten"]):
+        if rewrite:
+            git.run(rewrite, checkout)
+        assert main(["pr", "7"]) == 1
+        assert "no longer has on origin commits it had" in capsys.readouterr().err
+        assert _on_origin(checkout) == kept
+
+    git.run(["reset", "--quiet", "--hard", kept], checkout)
+    made = _commit(checkout, "two.txt")
+    assert main(["pr", "7"]) == 1
+    way = re.search(r"`git (update-ref [^`]+)`", capsys.readouterr().err)
+    assert way
+    git.run(way[1].split(), checkout)
+    assert main(["pr", "7"]) == 0
+    assert _on_origin(checkout) == made
+
+
+@pytest.mark.parametrize("own", ["nothing", "new", "amended", "rebased"])
+def test_pr_goes_on_from_a_branch_someone_else_rewrote_without_what_they_removed(
+    pushed: Path, other: Path, capsys: pytest.CaptureFixture[str], own: str
+) -> None:
+    kept = git.head(pushed)
+    _commit(pushed, "secret.txt")
+    assert main(["pr", "7"]) == 0
+    git.run(["fetch", "--quiet"], other)
+    git.run(["switch", "--quiet", "--detach", f"{kept}~1"], other)
+    _commit(other, "base.txt")
+    git.run(["cherry-pick", kept], other)
+    theirs = _commit(other, "theirs.txt")
+    git.run(["push", "--quiet", "--force", "origin", f"HEAD:{BRANCH}"], other)
+    if own in ("amended", "rebased"):
+        _rewrite(pushed, own)
+    if own != "nothing":
+        _commit(pushed, "mine.txt")
+    here = git.head(pushed)
+    capsys.readouterr()
+
     assert main(["pr", "7"]) == 1
 
-    assert "stale info" in capsys.readouterr().err
-    assert _on_origin(checkout) == kept
+    err = capsys.readouterr().err
+    assert "that this one never held" in err
+    assert _on_origin(other) == theirs
+    gone, _, left = err.partition("rebased or amended here:\n")[2].partition(
+        "origin is left"
+    )
+    assert "feat: secret.txt\n" in gone
+    assert "only its commits never pushed" in left
+    assert here in left
+    _go_on(pushed, err)
+    if own != "nothing":
+        git.run(["cherry-pick", here], pushed)
+    assert main(["pr", "7"]) == 0
+    assert _on_origin(other) == git.head(pushed)
+    assert git.is_ancestor(theirs, pushed)
+    assert not (pushed / "secret.txt").exists()
+    assert (pushed / "mine.txt").exists() is (own != "nothing")
+
+
+def test_pr_drops_from_origin_what_was_dropped_here(pushed: Path, other: Path) -> None:
+    kept = git.head(pushed)
+    _commit(pushed, "dropped.txt")
+    assert main(["pr", "7"]) == 0
+    git.run(["reset", "--quiet", "--hard", kept], pushed)
+
+    assert main(["pr", "7"]) == 0
+
+    assert _on_origin(other) == kept
 
 
 @pytest.mark.parametrize("known", [False, True])
-def test_pr_refused_in_a_single_branch_clone_says_how_to_go_on(
-    checkout: Path,
-    other: Path,
-    fake_gh: FakeGh,
-    capsys: pytest.CaptureFixture[str],
-    known: bool,
+def test_pr_pushes_over_what_was_taken_without_its_ref(
+    checkout: Path, other: Path, fake_gh: FakeGh, known: bool
 ) -> None:
     _pushing(checkout, fake_gh, narrow=True)
     _commit(checkout, "one.txt")
     assert main(["pr", "7"]) == 0
     _moved_by_someone_else(other)
-    ref = f"refs/remotes/origin/{BRANCH}"
     if not known:
+        ref = f"refs/remotes/origin/{BRANCH}"
         git.run(["update-ref", "-d", ref], checkout)
     _taking_origin_s(checkout)
     git.run(["commit", "--quiet", "--amend", "-m", "feat: rewritten"], checkout)
 
-    _refused_then_let_through(
-        checkout, f"fetch origin +refs/heads/{BRANCH}:{ref}", capsys
-    )
+    assert main(["pr", "7"]) == 0
+
+    assert _on_origin(checkout) == git.head(checkout)
 
 
+@pytest.mark.parametrize("narrow", [False, True])
 def test_pr_refused_for_a_branch_deleted_on_origin_says_how_to_go_on(
-    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str]
+    checkout: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], narrow: bool
 ) -> None:
-    _pushing(checkout, fake_gh, narrow=True)
+    _pushing(checkout, fake_gh, narrow=narrow)
     _commit(checkout, "one.txt")
     assert main(["pr", "7"]) == 0
     ref = f"refs/heads/{BRANCH}"
     git.run(["update-ref", "-d", ref], checkout.parent / "origin.git")
     _commit(checkout, "two.txt")
+    capsys.readouterr()
+
+    assert main(["pr", "7"]) == 1
 
     way = f"update-ref -d refs/remotes/origin/{BRANCH}"
-    _refused_then_let_through(checkout, way, capsys)
-
-
-def _refused_then_let_through(
-    checkout: Path, way: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    capsys.readouterr()
-    assert main(["pr", "7"]) == 1
     assert f"`git {way}`" in capsys.readouterr().err
     git.run(way.split(), checkout)
     assert main(["pr", "7"]) == 0
     assert _on_origin(checkout) == git.head(checkout)
 
 
-def test_pr_pushes_once_when_origin_cannot_be_reached(
+def test_pr_pushes_nothing_when_origin_cannot_be_reached(
     checkout: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _pushing(checkout, fake_gh, narrow=True)
@@ -531,7 +758,7 @@ def test_pr_pushes_once_when_origin_cannot_be_reached(
     monkeypatch.setattr(git, "run", recorded)
 
     assert main(["pr", "7"]) == 1
-    assert pushes == ["push"]
+    assert not pushes
 
 
 @pytest.mark.parametrize(
@@ -729,7 +956,7 @@ def _kept_for_the_branch(root: Path, *, narrow: bool) -> str:
     if narrow:
         refspec = "+refs/heads/develop:refs/remotes/origin/develop"
         git.run(["config", "remote.origin.fetch", refspec], root)
-    git.push(BRANCH, root)
+    git.push(BRANCH, integration.may_go_over(BRANCH, root), root)
     assert _tip(ref, root) == git.head(root)
     return ref
 
@@ -752,7 +979,7 @@ def test_merge_leaves_no_ref_of_the_branch_in_a_single_branch_clone(
         git.run(["push", "--quiet", "origin", "--delete", BRANCH], other)
     assert main(["start", BRANCH]) == 0
     _commit(merging, "again.txt")
-    git.push(BRANCH, merging)
+    git.push(BRANCH, integration.may_go_over(BRANCH, merging), merging)
 
 
 def test_merge_leaves_the_ref_a_full_clone_prunes_to_git(

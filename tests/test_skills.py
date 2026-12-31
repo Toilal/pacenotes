@@ -60,8 +60,8 @@ PRE_APPROVED = {
     "setup": [],
     "deliver": ["show:*", "config:*", "base"],
     "fork-follow": ["follow:*", "config:*"],
-    "fork-integrate": ["config:*"],
-    "update": ["checks:*", "base", "config:*"],
+    "fork-integrate": ["config:*", "follow:*"],
+    "update": ["checks:*", "base", "branch:*", "config:*"],
     "verify": ["ac:*", "section:*", "seal:*", "config:*"],
 }
 
@@ -1413,6 +1413,168 @@ def test_a_pass_starts_where_the_last_one_did(version: str) -> None:
 
     assert "`pacenotes follow --json --since TIME` with its `next_since`" in body
     assert "run the `pacenotes:fork-integrate` skill with `autonomy`" in body
+
+
+@FOLLOW
+def test_a_conflicting_pull_request_is_offered_for_an_update_before_a_new_build(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "fork-integrate" / "SKILL.md").split())
+    offer, build = body.index("1. **Update**"), body.index("2. **Build**")
+    step = body[offer:build]
+
+    assert "a build is there and goes on first, straight to step 2" in step
+    assert "`requests` whose `kind` is `conflict`" in step
+    assert "None: step 2." in step
+    assert "ask which to update" in step
+    assert "the `pacenotes:update` skill with args `--pr N`" in step
+    assert (
+        "Under `autonomy`, or with nobody to answer, ask nothing and push to none: go "
+        "on, and name in the report those that conflict." in step
+    )
+    assert "those that still conflict with upstream" in body[build:]
+
+
+@FOLLOW
+def test_a_pull_request_that_closes_no_issue_is_updated_by_its_number(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "update" / "SKILL.md").split())
+
+    assert (
+        "**By the issue it closes**: go on with that issue's number as `<N>`, in the "
+        "checkout on its branch; checked out nowhere, step 2 of `pacenotes:implement`, "
+        "alone, puts it back first." in body
+    )
+    for command in ("branch N --pr", "pr N --pr", "checks N --pr --watch"):
+        assert f"`pacenotes {command}`" in body
+    assert "Nothing is written on the pull request but its commits" in body
+    assert (
+        "**At the end**, updated or not and whatever its work goes by, leave the "
+        "worktree entered here, before the report:" in body
+    )
+    assert "with args `--pr N`" in _follow(version)
+
+
+def _update(version: str) -> str:
+    return " ".join(_body(PLUGIN / version / "update" / "SKILL.md").split())
+
+
+@FOLLOW
+def test_commits_never_pushed_are_asked_about_before_anything_changes(
+    version: str,
+) -> None:
+    body = _update(version)
+
+    assert (
+        "Commits here that origin lacks, or some of origin's dropped here, are settled "
+        "before anything is changed, whatever its work goes by: the push would publish "
+        "the first and take off the others."
+    ) in body
+    assert (
+        "Show them, and ask whether the first go with the update, and whether the "
+        "others leave the pull request or are taken back (`git reset --keep "
+        "COMMIT`, once on the branch), the recommended "
+        "answer being to leave the pull request as it is; under `autonomy`, or with "
+        "nobody to answer, leave it. Diverged from origin's, commits removed from it "
+        "there, some dropped here beside others to take in, or no such branch there: "
+        "leave it, without asking. A pull request left "
+        "as it is has nothing changed nor pushed, and the report names it and says "
+        "why, with the command given to go on without the commits removed, for the "
+        "user to run."
+    ) in body
+    asked = body.index("Commits here that origin lacks")
+    assert asked < body.index("**By the issue it closes**") < body.rindex("--ff-only")
+    assert "plus `autonomy` when given" in _follow(version)
+
+
+@FOLLOW
+def test_a_push_refused_drops_what_the_run_made_alone(version: str) -> None:
+    body = _update(version)
+
+    assert "`START` is the commit it is at then, before step 1." in body
+    assert (
+        "Drop what this run made, and nothing else: `git -c "
+        "core.logAllRefUpdates=true reset --keep START`"
+    ) in body
+    assert "reset --hard" not in body
+
+
+@FOLLOW
+def test_an_update_takes_in_what_origin_s_branch_has_before_the_rebase(
+    version: str,
+) -> None:
+    body = _update(version)
+
+    told = (
+        "**When the work goes by the issue**, `--pr` given or not, `pacenotes pr <N>` "
+        "comes first: refused only as origin's branch has commits this one never held, "
+        "take them in as it says, before anything else. Refused as the branch moved "
+        "where a push goes: run what it gives to read it and to name what it lost, "
+        "then `pacenotes pr <N>` again when it lost nothing. Refused for another "
+        "reason, or for commits origin no longer has as well: stop, the pull request "
+        "left as it is, and say why."
+    )
+    assert body.index(told) < body.index("1. **Bring in the default branch**")
+    assert (
+        "then `git merge --ff-only COMMIT` when origin's was said to have commits to "
+        "take in."
+    ) in body
+    assert "the commit origin's is at, `COMMIT` below" in body
+    assert (
+        "Origin's said not to be known here: run the command given to read it, then "
+        "this one again."
+    ) in body
+    assert "origin/NAME" not in body
+    assert "git fetch" not in body
+
+
+@FOLLOW
+def test_an_update_goes_on_in_the_checkout_already_on_the_branch(version: str) -> None:
+    body = _update(version)
+
+    assert (
+        "in the checkout the run started in when it is on it already, with no worktree "
+        "made, and only when `git status --porcelain` prints nothing: with changes "
+        "pending, stop and say so. Else in its worktree"
+    ) in body
+    assert "or checked out anywhere else: stop" in body
+    assert ("The checkout the run started in is left on the branch it was on.") in body
+    assert (
+        "Held by a worktree that is gone: stop, and give the user the command that "
+        "frees it."
+    ) in body
+
+
+@FOLLOW
+def test_a_pull_request_tied_to_another_is_left_as_it_is(version: str) -> None:
+    body = _update(version)
+    integrate = " ".join(
+        _body(PLUGIN / version / "fork-integrate" / "SKILL.md").split()
+    )
+
+    assert (
+        "It refuses one that is not the user's to push, or that is tied to another "
+        "open one of theirs: stop there, under `autonomy` too."
+    ) in body
+    assert (
+        "A pull request left as it is has nothing changed nor pushed, and the report "
+        "names it and says why"
+    ) in body
+    assert (
+        "One refused, or that it cannot settle, stays as it is: its conflict is "
+        "resolved in step 4."
+    ) in integrate
+    assert "one it leaves as it is is reported with why" in _follow(version)
+    for text in (body, integrate, _follow(version)):
+        assert "built on" not in text
+        assert "--onto" not in text
+
+
+def test_no_skill_pre_approves_a_push() -> None:
+    for path in SKILLS:
+        approved = {re.split(r"[ :]", rule)[0] for rule in _pre_approved(path)}
+        assert not approved & {"pr", "integrate", "merge"}, path
 
 
 @in_both

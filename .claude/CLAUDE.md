@@ -38,11 +38,12 @@ ships as a Claude Code plugin named `pacenotes` (nineteen skills, also slash com
 - `review`: the review loop: at each pass, Claude Code's native `code-review`,
   then a fresh reviewer who sorts its findings, all in one comment of the pull request;
 - `verify`: prove each acceptance criterion and record it on the issue;
-- `fork-integrate`: on a fork, rebuild the branch that gathers its open pull requests,
-  have others' code accepted, resolve the conflicts, test it, replace it;
+- `fork-integrate`: on a fork, offer to update the pull requests that conflict, rebuild the
+  branch that gathers the open ones, have others' code accepted, resolve the conflicts,
+  test it, replace it;
 - `fork-follow`: on a fork, what waits on the user upstream, a change proposed and a
   reply drafted for each, posted only once they approved its text;
-- `update`: bring the branch up to date, its conflicts reviewed, its checks green;
+- `update`: bring the branch of an issue or a pull request up to date, its conflicts reviewed, its checks green;
 - `merge`: `update` first, the merge gate, the PR description, the merge, the cleanup.
 
 A skill does one thing and hands the rest to another (`Skill` tool) instead of
