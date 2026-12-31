@@ -500,7 +500,9 @@ the link. It keeps nothing: what waits is worked out from the host each time.
   for a clock ahead of the host's or a search that lags, so what came in between is
   told twice.
 - **What cannot be read** is named, the command exits with 1, and it never says then that
-  nothing waits; the time to pass next stays the one given.
+  nothing waits; the time to pass next stays the one given. A failed search of the
+  Discussions names them so and hides nothing else; one of the issues and pull requests
+  ends the command.
 - `--json` gives the texts, the id of each review thread or comment to reply under
   (`thread`), whether it is a Discussion's (`discussion`) and what was merged or closed.
   What others wrote is printed without control characters.
