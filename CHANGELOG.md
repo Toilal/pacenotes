@@ -2,6 +2,22 @@
 
 <!-- version list -->
 
+## v0.5.0 (2026-12-31)
+
+### Bug Fixes
+
+- A failed search of the Discussions hides no issue nor pull request
+  ([`12beda6`](https://github.com/Toilal/pacenotes/commit/12beda641dc77cf60ad7dbbc0ca7d9a2c2a01587))
+
+- In the Discussion of another, only the conversations the user wrote in wait on them
+  ([`fae171d`](https://github.com/Toilal/pacenotes/commit/fae171d2cca5f59d0a38d6bd511e60d84d2db62c))
+
+### Features
+
+- Follow upstream's GitHub Discussions, and reply there
+  ([`9d6ad5b`](https://github.com/Toilal/pacenotes/commit/9d6ad5bc20176c3103f1e59a1a708371540c888e))
+
+
 ## v0.4.0 (2026-12-31)
 
 ### Bug Fixes
