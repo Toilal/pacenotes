@@ -17,6 +17,7 @@ from urllib.parse import quote, urlsplit
 
 from pacenotes import gh, git
 from pacenotes.host import (
+    CLOSED,
     COMMENT,
     FAILED,
     OPEN,
@@ -106,7 +107,8 @@ EARLIER_CHECKS = (
     "totalCount pageInfo{hasPreviousPage startCursor} nodes{commit{oid "
     "statusCheckRollup{state}}}}}}}"
 )
-TOOK_PART = ("author:@me", "commenter:@me", "reviewed-by:@me")
+TOOK_PART_IN_TOPIC = ("author:@me", "commenter:@me")
+TOOK_PART = (*TOOK_PART_IN_TOPIC, "reviewed-by:@me")
 SEARCHED = 1000
 UPSTREAM_NOW = """
 query($owner:String!, $name:String!) {
@@ -116,7 +118,7 @@ query($owner:String!, $name:String!) {
 SEARCH = """
 query($search:String!, $after:String) {
   search(query:$search, type:ISSUE, first:100, after:$after) {
-    issueCount
+    count: issueCount
     pageInfo { hasNextPage endCursor }
     nodes {
       __typename
@@ -126,6 +128,16 @@ query($search:String!, $after:String) {
   }
 }
 """
+SEARCH_TOPICS = """
+query($search:String!, $after:String) {
+  search(query:$search, type:DISCUSSION, first:100, after:$after) {
+    count: discussionCount
+    pageInfo { hasNextPage endCursor }
+    nodes { __typename ... on Discussion { number } }
+  }
+}
+"""
+"""Apart from SEARCH, which a server without Discussions would refuse with it."""
 SAID = """
   id url body createdAt publishedAt viewerDidAuthor authorAssociation
   author { __typename login }
@@ -198,6 +210,56 @@ mutation($thread:ID!, $body:String!) {
   addPullRequestReviewThreadReply(
     input:{pullRequestReviewThreadId:$thread, body:$body}
   ) { comment { url state } }
+}
+"""
+TOPIC = f"""
+query($owner:String!, $name:String!, $number:Int!, $after:String) {{
+  repository(owner:$owner, name:$name) {{
+    discussion(number:$number) {{
+      title url closed closedAt viewerDidAuthor
+      comments(first:50, after:$after) {{
+        pageInfo {{ hasNextPage endCursor }}
+        nodes {{
+          {SAID} deletedAt
+          replies(first:100) {{
+            pageInfo {{ hasNextPage endCursor }}
+            nodes {{ {SAID} deletedAt }}
+          }}
+        }}
+      }}
+    }}
+  }}
+}}
+"""
+REPLIES = f"""
+query($comment:ID!, $after:String) {{
+  node(id:$comment) {{
+    ... on DiscussionComment {{
+      replies(first:100, after:$after) {{
+        pageInfo {{ hasNextPage endCursor }}
+        nodes {{ {SAID} deletedAt }}
+      }}
+    }}
+  }}
+}}
+"""
+TOPIC_ID = """
+query($owner:String!, $name:String!, $number:Int!) {
+  repository(owner:$owner, name:$name) { discussion(number:$number) { id } }
+}
+"""
+TOPIC_OF = """
+query($thread:ID!) {
+  node(id:$thread) {
+    ... on DiscussionComment { id replyTo { id } discussion { id } }
+  }
+}
+"""
+REPLY_IN_TOPIC = """
+mutation($topic:ID!, $thread:ID, $body:String!) {
+  addDiscussionComment(
+    input:{discussionId:$topic, replyToId:$thread, body:$body}
+  ) { comment { url } }
 }
 """
 SITE = "web-flow"
@@ -348,6 +410,14 @@ def _thread_of(item: Mapping[str, Any]) -> Thread:
     said = [x for x in item["comments"]["nodes"] if x.get("state") != "PENDING"]
     remarks = tuple(remark_of(x, THREAD) for x in said)
     return Thread(str(item["id"]), bool(item["isResolved"]), remarks)
+
+
+def _under(comment: Mapping[str, Any], replies: Iterable[Mapping[str, Any]]) -> Thread:
+    """A comment of a Discussion with its replies: GitHub keeps a deleted one, emptied,
+    while it has replies."""
+    said = [(comment, COMMENT), *((reply, THREAD) for reply in replies)]
+    remarks = tuple(remark_of(x, kind) for x, kind in said if not x["deletedAt"])
+    return Thread(str(comment["id"]), False, remarks)
 
 
 def _pushed(item: Mapping[str, Any], viewer: str) -> str:
@@ -1197,23 +1267,32 @@ class GitHub:
         return owner, name
 
     def followed(self, since: str = "") -> list[tuple[int, bool]]:
+        return self._took_part(SEARCH, TOOK_PART, since)
+
+    def topics(self, since: str = "") -> list[int]:
+        found = self._took_part(SEARCH_TOPICS, TOOK_PART_IN_TOPIC, since)
+        return [number for number, _ in found]
+
+    def _took_part(
+        self, query: str, parts: Iterable[str], since: str
+    ) -> list[tuple[int, bool]]:
         states = ["is:open", *([f"is:closed closed:>={since}"] if since else [])]
         found: dict[tuple[int, bool], None] = {}
         with _as_asked():
             for state in states:
-                for part in TOOK_PART:
+                for part in parts:
                     searched = f"repo:{'/'.join(self._named)} {state} {part}"
-                    found |= dict.fromkeys(self._search(searched))
+                    found |= dict.fromkeys(self._search(searched, query))
         return list(found)
 
-    def _search(self, searched: str) -> Iterator[tuple[int, bool]]:
+    def _search(self, searched: str, query: str) -> Iterator[tuple[int, bool]]:
         after = ""
         while True:
-            page = self._ask(SEARCH, search=searched, after=after)["search"]
-            if page["issueCount"] > SEARCHED:
+            page = self._ask(query, search=searched, after=after)["search"]
+            if page["count"] > SEARCHED:
                 raise HostError(
                     f"GitHub's search stops at {SEARCHED} results and "
-                    f"`{searched}` has {page['issueCount']}"
+                    f"`{searched}` has {page['count']}"
                 )
             for node in page["nodes"]:
                 yield int(node["number"]), node["__typename"] == "PullRequest"
@@ -1317,6 +1396,65 @@ class GitHub:
                 f"see it: submit that review on {comment['url']}"
             )
         return str(comment["url"])
+
+    def topic(self, number: int) -> Discussion:
+        owner, name = self._named
+
+        def read(after: str = "") -> Any:
+            asked = self._ask(TOPIC, owner=owner, name=name, number=number, after=after)
+            return asked["repository"]["discussion"]
+
+        with _as_asked():
+            item = read()
+            comments = _each(item["comments"], lambda after: read(after)["comments"])
+            return Discussion(
+                number,
+                False,
+                str(item["title"]),
+                str(item["url"]),
+                own=bool(item["viewerDidAuthor"]),
+                state=CLOSED if item["closed"] else OPEN,
+                ended=str(item["closedAt"] or ""),
+                threads=tuple(_under(x, self._replies(x)) for x in comments),
+                topic=True,
+            )
+
+    def _replies(self, comment: Mapping[str, Any]) -> Iterator[Any]:
+        def read(after: str) -> Any:
+            asked = self._ask(REPLIES, comment=str(comment["id"]), after=after)
+            return asked["node"]["replies"]
+
+        return _each(comment["replies"], read)
+
+    def reply_in_topic(self, number: int, body: str, *, thread: str = "") -> str:
+        owner, name = self._named
+        with _as_asked():
+            asked = self._ask(TOPIC_ID, owner=owner, name=name, number=number)
+            topic = asked["repository"]["discussion"]
+            if not topic:
+                raise HostError(f"{number} is no Discussion: nothing is posted")
+            if thread:
+                comment = self._ask(TOPIC_OF, thread=thread)["node"]
+                if not comment or comment.get("discussion") != topic:
+                    raise HostError(f"{thread} is no comment of discussion #{number}")
+                thread = str((comment["replyTo"] or comment)["id"])
+            with gh.body_file(body) as path:
+                given = {"topic": str(topic["id"]), "thread": thread}
+                made = self._ask(REPLY_IN_TOPIC, "-F", f"body=@{path}", **given)
+            return str(made["addDiscussionComment"]["comment"]["url"])
+
+
+def _each(
+    page: Mapping[str, Any], following: Callable[[str], Mapping[str, Any]]
+) -> Iterator[Any]:
+    """The nodes of a list, from its first page on."""
+    after = ""
+    while True:
+        yield from page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return
+        after = _following(page["pageInfo"], after)
+        page = following(after)
 
 
 def _ended(at: str) -> str:

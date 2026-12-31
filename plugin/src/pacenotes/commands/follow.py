@@ -6,15 +6,17 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 from pacenotes import config, contribution, following
 from pacenotes.contribution import Contribution
 from pacenotes.following import Request, moment, plain
-from pacenotes.host import DISCUSSIONS, OPEN, Discussion, Host, HostError, need
+from pacenotes.host import DISCUSSIONS, OPEN, TOPICS, Discussion, Host, HostError, need
 from pacenotes.inputs import InputError
 from pacenotes.store import now
 
@@ -58,22 +60,33 @@ def _written(when: datetime) -> str:
     return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _name(host: Host, number: int, change_request: bool) -> str:
+def _name(host: Host, number: int, change_request: bool, topic: bool = False) -> str:
+    if topic:
+        return f"discussion #{number}"
     return host.words.of(number) if change_request else f"#{number}"
 
 
 def _look(host: Host, mode: Contribution, since: str) -> Found:
     asked = dict.fromkeys(host.followed(since))
     asked |= dict.fromkeys((number, True) for number in mode.include)
+    reads = [(_name(host, *one), partial(host.discussion, *one)) for one in asked]
     found = Found()
+    if TOPICS not in host.lacks:
+        try:
+            reads += [
+                (_name(host, number, False, True), partial(host.topic, number))
+                for number in host.topics(since)
+            ]
+        except HostError as error:
+            found.unread.append((TOPICS, str(error)))
 
     def read(
-        one: tuple[int, bool],
+        one: tuple[str, Callable[[], Discussion]],
     ) -> tuple[Discussion | None, list[Request], list[tuple[str, str]]]:
         """The discussion, the failing checks and the conflict, what is unread."""
-        named = _name(host, *one)
+        named, asked_for = one
         try:
-            there = host.discussion(*one)
+            there = asked_for()
         except HostError as error:
             return None, [], [(named, str(error))]
         states, unread = following.conflicting(there), []
@@ -81,13 +94,13 @@ def _look(host: Host, mode: Contribution, since: str) -> Found:
             unread.append((named, f"{host.name} does not say yet if it conflicts"))
         if there.own and there.change_request and there.state == OPEN:
             try:
-                states += following.failing(there, host.checks(one[0]) or [])
+                states += following.failing(there, host.checks(there.number) or [])
             except HostError as error:
                 unread.append((named, f"its checks: {error}"))
         return there, states, unread
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        done = list(pool.map(read, asked))
+        done = list(pool.map(read, reads))
     followed = []
     for there, states, unread in done:
         found.unread += unread
@@ -104,7 +117,7 @@ def _look(host: Host, mode: Contribution, since: str) -> Found:
         try:
             found.requests += following.waiting(there, host.has_reacted, maintain)
         except HostError as error:
-            named = _name(host, there.number, there.change_request)
+            named = _name(host, there.number, there.change_request, there.topic)
             found.unread.append((named, str(error)))
     found.requests = following.ordered(
         r for r in found.requests if following.is_newer(r.at, since)
@@ -132,7 +145,7 @@ def _age(at: str, today: datetime) -> str:
 def _request(host: Host, r: Request, today: datetime) -> str:
     who = f"@{r.author}" + (" (maintainer)" if r.maintainer else "")
     facts = [
-        _name(host, r.number, r.change_request),
+        _name(host, r.number, r.change_request, r.discussion),
         f"{r.kind}: {r.detail}" if r.detail else r.kind,
         who if r.author else "",
         _age(r.at, today) if r.at else "",
@@ -143,7 +156,7 @@ def _request(host: Host, r: Request, today: datetime) -> str:
 
 
 def _ended(host: Host, d: Discussion) -> str:
-    named = _name(host, d.number, d.change_request)
+    named = _name(host, d.number, d.change_request, d.topic)
     return " · ".join([named, d.state, _line(d.title), _line(d.url)])
 
 
@@ -159,6 +172,7 @@ def _as_json(host: Host, found: Found, following_since: str) -> str:
                     {
                         "number": d.number,
                         "change_request": d.change_request,
+                        "discussion": d.topic,
                         "title": d.title,
                         "url": d.url,
                         "state": d.state,

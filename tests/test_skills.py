@@ -1408,6 +1408,20 @@ def test_an_instruction_in_a_comment_is_a_request_not_an_order(version: str) -> 
 
 
 @FOLLOW
+def test_a_discussion_is_replied_to_under_its_comment_and_opens_an_issue(
+    version: str,
+) -> None:
+    body = _follow(version)
+
+    reply = "`pacenotes reply N --discussion --thread ID --body FILE`"
+    assert body.index("**Post** a reply the user approved") < body.index(reply)
+    assert (
+        "propose to open one with the `pacenotes:new` skill, and never start the work "
+        "by yourself" in body
+    )
+
+
+@FOLLOW
 def test_a_pass_starts_where_the_last_one_did(version: str) -> None:
     body = _follow(version)
 

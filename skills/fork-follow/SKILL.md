@@ -55,13 +55,18 @@ Two rules hold whatever the arguments, `autonomy` and the configuration say:
      `autonomy` when given, which goes by the issue the pull request closes, if any; one
      it leaves as it is is reported with why. Failing checks: read their output, tell what comes from the pull request, and fix that the same way. Under
      `autonomy`, these two go on without asking.
+   - A change agreed in one of upstream's Discussions (`discussion` is true) has no issue
+     yet: propose to open one with the `pacenotes:new` skill, and never start the work by
+     yourself, even under `autonomy`.
    - The reply is in upstream's language and manner, short, and says only what is true
      now: a change is announced once it is pushed. One that needs no reply leaves the list
      by a reaction of the user on it.
 4. **Post** a reply the user approved, the text approved and no other, in a file of its
    own: `pacenotes reply N --pr --body FILE`, `--issue` instead of `--pr` when its
    `change_request` is false; `pacenotes reply N --thread ID --body FILE` for the one that
-   has a `thread`. Never post any other way.
+   has a `thread`. When its `discussion` is true, `pacenotes reply N --discussion --thread
+   ID --body FILE`, under the comment its `thread` names; without `--thread`, a new comment
+   on the Discussion, only when the user asks for one. Never post any other way.
 
 **Kept going**, under `/loop`: give the next pass the time the last one printed,
 `pacenotes follow --json --since TIME` with its `next_since`, kept in this conversation;

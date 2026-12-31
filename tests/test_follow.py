@@ -72,6 +72,10 @@ class There:
     reply_state: str = "SUBMITTED"
     named: str = UP
     total: int = 0
+    topics: dict[int, dict[str, Any]] = field(default_factory=dict)
+    commented: set[int] = field(default_factory=set)
+    torn: set[str] = field(default_factory=set)
+    no_topics: str = ""
 
     def add(self, number: int, kind: str = "PullRequest", **more: Any) -> None:
         page = "pull" if kind == "PullRequest" else "issues"
@@ -94,18 +98,71 @@ class There:
             }
         self.items[number] = {**item, **more}
 
+    def discuss(self, number: int, *comments: dict[str, Any], **more: Any) -> None:
+        self.topics[number] = {
+            "__typename": "Discussion",
+            "title": f"Title {number}",
+            "url": f"{HOME}/discussions/{number}",
+            "state": "OPEN",
+            "closedAt": None,
+            "viewerDidAuthor": True,
+            "comments": list(comments),
+            **more,
+        }
+
     def _page(self, nodes: list[Any], after: str) -> dict[str, Any]:
         start = int(after or 0)
         end = min(start + self.size, len(nodes))
         info = {"hasNextPage": end < len(nodes), "endCursor": str(end) if nodes else ""}
         return {"nodes": nodes[start:end], "pageInfo": info}
 
-    def _found(self, search: str) -> list[int]:
+    def _under(self, comment: dict[str, Any], after: str = "") -> dict[str, Any]:
+        return {**comment, "replies": self._page(comment["replies"], after)}
+
+    def _topic(self, query: str, given: dict[str, str]) -> Any:
+        said = {
+            remark["id"]: (number, comment, remark)
+            for number, topic in self.topics.items()
+            for comment in topic["comments"]
+            for remark in (comment, *comment["replies"])
+        }
+        if query == github.REPLIES:
+            if given["comment"] in self.torn:
+                raise gh.GhError("HTTP 502")
+            return {"node": self._under(said[given["comment"]][1], given["after"])}
+        if query == github.TOPIC_OF:
+            if given["thread"] not in said:
+                return {"node": {}}
+            number, comment, remark = said[given["thread"]]
+            above = None if remark is comment else {"id": comment["id"]}
+            topic = {"id": f"D{number}"}
+            return {"node": {"id": remark["id"], "replyTo": above, "discussion": topic}}
+        if query == github.REPLY_IN_TOPIC:
+            text = Path(given["body"].removeprefix("@")).read_text(encoding="utf-8")
+            self.mutated.append({**given, "body": text})
+            url = f"{HOME}/discussions/3#discussioncomment-5"
+            return {"addDiscussionComment": {"comment": {"url": url}}}
+        number = int(given["number"])
+        if number not in self.topics:
+            raise gh.GhError(
+                f"Could not resolve to a Discussion with the number of {number}."
+            )
+        if query == github.TOPIC_ID:
+            return {"repository": {"discussion": {"id": f"D{number}"}}}
+        assert query == github.TOPIC
+        topic = self.topics[number]
+        page = self._page(topic["comments"], given.get("after", ""))
+        page["nodes"] = [self._under(comment) for comment in page["nodes"]]
+        found = {**topic, "closed": topic["state"] != "OPEN", "comments": page}
+        return {"repository": {"discussion": found}}
+
+    def _found(self, search: str, topics: bool) -> list[int]:
         assert f"repo:{self.named} " in search
         self.searched.append(search)
         found = []
-        for number, item in self.items.items():
-            if "author:@me" not in search:
+        for number, item in (self.topics if topics else self.items).items():
+            mine = "author:@me" in search and (not topics or item["viewerDidAuthor"])
+            if not (mine or ("commenter:@me" in search and number in self.commented)):
                 continue
             since = re.search(r"closed:>=(\S+)", search)
             ended = item["state"] != "OPEN"
@@ -114,15 +171,19 @@ class There:
         return found
 
     def _graphql(self, query: str, given: dict[str, str]) -> Any:
+        if self.no_topics and "discussion" in query.lower():
+            raise gh.GhError(self.no_topics)
         if query == github.UPSTREAM_NOW:
             return {"repository": {"nameWithOwner": self.named}}
-        if query == github.SEARCH:
+        if query in (github.SEARCH, github.SEARCH_TOPICS):
+            topics = query == github.SEARCH_TOPICS
+            items = self.topics if topics else self.items
             nodes = [
-                {"__typename": self.items[n]["__typename"], "number": n}
-                for n in self._found(given["search"])
+                {"__typename": items[n]["__typename"], "number": n}
+                for n in self._found(given["search"], topics)
             ]
             page = self._page(nodes, given.get("after", ""))
-            return {"search": {"issueCount": self.total or len(nodes), **page}}
+            return {"search": {"count": self.total or len(nodes), **page}}
         if query == github.MERGEABLE:
             pull = {"mergeable": self.mergeable.pop(0)}
             return {"repository": {"pullRequest": pull}}
@@ -136,7 +197,8 @@ class There:
             url = f"{HOME}/pull/9#discussion_r5"
             comment = {"url": url, "state": self.reply_state}
             return {"addPullRequestReviewThreadReply": {"comment": comment}}
-        assert query == github.DISCUSSION
+        if query != github.DISCUSSION:
+            return self._topic(query, given)
         number = int(given["number"])
         if number in self.unread:
             raise gh.GhError("HTTP 502")
@@ -540,7 +602,7 @@ def test_those_included_are_followed_while_open(
     others = {"viewerDidAuthor": False, "comments": [said("bob", at(8))]}
     there.add(5, **others)
     there.add(6, **others, state="CLOSED", closedAt=at(9))
-    there._found = lambda search: []  # type: ignore[method-assign]
+    there._found = lambda search, topics: []  # type: ignore[method-assign]
 
     _, out, _ = run("follow")
 
@@ -556,6 +618,225 @@ def test_what_others_wrote_carries_no_control_sequence(there: There, run: Run) -
 
     assert "]0;owned31mab c · https" in plain
     assert (told["title"], told["text"]) == ("]0;owned31mab\nc", "]0;owned31mab\nc")
+
+
+def talk(first: dict[str, Any], *replies: dict[str, Any]) -> dict[str, Any]:
+    """A comment of a Discussion with its replies."""
+    said = [{"deletedAt": None, **remark} for remark in (first, *replies)]
+    return {**said[0], "replies": said[1:]}
+
+
+def test_a_comment_on_a_discussion_waits_with_the_rest(there: There, run: Run) -> None:
+    there.add(9, comments=[said("bob", at(8))])
+    there.discuss(3, talk(said("ann", at(9), **MAINTAINER)))
+
+    code, out, _ = run("follow")
+
+    ann = f"{HOME}/pull/9#ann-{at(9)}"
+    assert code == 0
+    assert _lines(out) == [
+        f"discussion #3 · comment · @ann (maintainer) · 10 d · Title 3 · {ann}",
+        f"PR #9 · comment · @bob · 10 d · Title 9 · {HOME}/pull/9#bob-{at(8)}",
+    ]
+
+
+def _waiting(run: Run) -> list[tuple[str, str, str]]:
+    found = json.loads(run("follow", "--json")[1])["requests"]
+    return [(r["thread"], r["kind"], r["text"]) for r in found]
+
+
+def test_a_comment_of_the_user_answers_all_that_was_said_before_it(
+    there: There, run: Run
+) -> None:
+    there.discuss(
+        3,
+        talk(said("ann", at(7)), said("bob", at(8))),
+        talk(said("eve", at(8), "Old."), said("eve", at(10), "New.")),
+        talk(said("me", at(9))),
+    )
+
+    assert _waiting(run) == [(f"eve-{at(8)}", "thread", "@eve: New.")]
+
+
+@pytest.mark.parametrize(
+    "answered",
+    [
+        talk(said("ann", at(7)), said("me", at(9))),
+        talk(said("ann", at(7), **REACTED)),
+        talk(said("ann", at(7)), said("bob", at(8), **REACTED)),
+    ],
+)
+def test_a_reply_or_a_reaction_answers_its_conversation_alone(
+    there: There, run: Run, answered: dict[str, Any]
+) -> None:
+    there.discuss(3, answered, talk(said("eve", at(6), "Why?")))
+
+    assert _waiting(run) == [(f"eve-{at(6)}", "comment", "@eve: Why?")]
+
+
+def test_every_reply_after_the_users_last_word_there_is_given(
+    there: There, run: Run
+) -> None:
+    there.discuss(
+        3,
+        talk(
+            said("me", at(6)),
+            said("ann", at(7), "Read."),
+            said("me", at(8)),
+            said("ann", at(9), "One."),
+            said("release_bot", at(9), "Beep."),
+            said("bob", at(10), "Two."),
+        ),
+    )
+
+    code, out, _ = run("follow", "--json")
+
+    [request] = json.loads(out)["requests"]
+    assert code == 0
+    assert request["text"] == "@ann: One.\n\n@bob: Two."
+    assert (request["thread"], request["author"]) == (f"me-{at(6)}", "bob")
+    assert (request["discussion"], request["change_request"]) == (True, False)
+
+
+def test_a_deleted_comment_says_nothing_and_keeps_its_replies(
+    there: There, run: Run
+) -> None:
+    gone = {"deletedAt": at(11), "body": ""}
+    there.discuss(
+        3,
+        talk(said("me", at(9), **gone), said("bob", at(8), "Still here.")),
+        talk(said("ann", at(8), **gone)),
+    )
+
+    assert _waiting(run) == [(f"me-{at(9)}", "thread", "@bob: Still here.")]
+
+
+def test_a_discussion_of_another_the_user_replied_in_is_followed(
+    there: There, run: Run
+) -> None:
+    replied = talk(said("ann", at(7)), said("me", at(8)), said("ann", at(9)))
+    there.discuss(3, replied, viewerDidAuthor=False)
+    there.discuss(4, talk(said("ann", at(9))), viewerDidAuthor=False)
+    there.commented = {3}
+
+    _, out, _ = run("follow")
+
+    assert [line.split(" · ")[0] for line in _lines(out)] == ["discussion #3"]
+
+
+@pytest.mark.parametrize(
+    ("mine", "said_there", "waits"),
+    [
+        (False, [], ["ann"]),
+        (False, [talk(said("me", at(5)))], ["ann", "bob", "eve"]),
+        (False, [talk(said("me", at(9, 11), deletedAt=at(10, 11)))], ["ann"]),
+        (True, [], ["ann", "bob", "eve"]),
+    ],
+)
+def test_in_the_discussion_of_another_only_ones_own_conversations_wait(
+    there: There,
+    run: Run,
+    mine: bool,
+    said_there: list[dict[str, Any]],
+    waits: list[str],
+) -> None:
+    there.discuss(
+        3,
+        talk(said("ann", at(6)), said("me", at(7)), said("ann", at(8))),
+        talk(said("bob", at(9))),
+        talk(said("eve", at(6), **REACTED), said("eve", at(10))),
+        *said_there,
+        viewerDidAuthor=mine,
+    )
+    there.commented = {3}
+
+    _, out, _ = run("follow", "--json")
+
+    assert [r["author"] for r in json.loads(out)["requests"]] == waits
+
+
+def test_a_discussion_closed_since_is_told_as_ended(there: There, run: Run) -> None:
+    there.discuss(3, state="CLOSED", closedAt=at(11))
+    there.discuss(4, state="CLOSED", closedAt=at(8))
+    there.add(8, state="MERGED", closedAt=at(11))
+
+    _, out, _ = run("follow", "--since", at(9))
+    ended = json.loads(run("follow", "--json", "--since", at(9))[1])["ended"]
+
+    assert _lines(out)[1] == (
+        f"discussion #3 · closed · Title 3 · {HOME}/discussions/3"
+    )
+    assert [(e["number"], e["discussion"]) for e in ended] == [(8, False), (3, True)]
+
+
+@pytest.mark.parametrize("size", [1, 2, 3])
+def test_every_page_of_a_discussion_is_read(there: There, run: Run, size: int) -> None:
+    there.size = size
+    there.discuss(
+        3,
+        *(
+            talk(
+                said(f"p{n}", at(1)),
+                *(said(f"p{n}", at(h), f"{h}") for h in range(2, 7)),
+            )
+            for n in range(5)
+        ),
+    )
+
+    texts = [text for _, _, text in _waiting(run)]
+
+    assert [text.count("@") for text in texts] == [6] * 5
+
+
+def test_a_discussion_not_read_whole_is_told_as_unread(there: There, run: Run) -> None:
+    there.size = 1
+    long = talk(said("ann", at(7)), said("bob", at(8)), said("bob", at(9)))
+    there.discuss(3, long)
+    there.torn = {f"ann-{at(7)}"}
+
+    code, out, err = run("follow")
+
+    assert code == 1
+    assert "nothing waits" not in out
+    assert "discussion #3 not read whole, HTTP 502" in err
+
+
+def test_a_failed_search_of_discussions_hides_nothing_else(
+    there: There, run: Run
+) -> None:
+    there.add(9, comments=[said("bob", at(8))])
+    there.add(8, state="MERGED", closedAt=at(11))
+    there.discuss(3, talk(said("ann", at(9))))
+    there.no_topics = "Field 'discussionCount' doesn't exist"
+
+    code, out, err = run("follow", "--since", at(1))
+
+    assert code == 1
+    assert [line.split(" · ")[:2] for line in _lines(out)] == [
+        ["PR #9", "comment"],
+        ["PR #8", "merged"],
+    ]
+    assert f"not everything could be read; next pass: --since {at(1)}\n" in out
+    assert f"Discussions not read whole, {there.no_topics}" in err
+
+
+def test_a_search_of_discussions_the_host_cuts_is_unread(
+    there: There, run: Run
+) -> None:
+    there.discuss(3)
+    answer = there._graphql
+
+    def cut(query: str, given: dict[str, str]) -> Any:
+        there.total = 1001 if query == github.SEARCH_TOPICS else 0
+        return answer(query, given)
+
+    there._graphql = cut  # type: ignore[method-assign]
+
+    code, out, _ = run("follow", "--json")
+
+    [unread] = json.loads(out)["unread"]
+    assert (code, unread["name"]) == (1, "Discussions")
+    assert "stops at 1000 results" in unread["why"]
 
 
 def _text(root: Path, text: str = "Done, see the last commit.\n") -> str:
@@ -615,6 +896,62 @@ def test_a_reply_left_in_a_review_not_submitted_is_told(
 
     assert code == 1
     assert "submit that review" in err
+
+
+@pytest.mark.parametrize("id", [f"ann-{at(7)}", f"bob-{at(8)}"])
+def test_a_reply_goes_under_the_comment_of_a_discussion(
+    there: There, fork: Path, run: Run, id: str
+) -> None:
+    there.discuss(3, talk(said("ann", at(7)), said("bob", at(8))))
+
+    sent = ("reply", "3", "--discussion", "--thread", id, "--body", _text(fork))
+
+    assert run(*sent) == (0, f"{HOME}/discussions/3#discussioncomment-5\n", "")
+    text = "Done, see the last commit.\n"
+    assert there.mutated == [{"topic": "D3", "thread": f"ann-{at(7)}", "body": text}]
+
+
+def test_a_reply_without_a_thread_is_a_comment_on_the_discussion(
+    there: There, fork: Path, run: Run
+) -> None:
+    there.discuss(3)
+
+    code, _, _ = run("reply", "3", "--discussion", "--body", _text(fork))
+
+    text = "Done, see the last commit.\n"
+    assert (code, there.mutated) == (0, [{"topic": "D3", "body": text}])
+
+
+@pytest.mark.parametrize(
+    ("number", "id", "told"),
+    [
+        ("4", f"ann-{at(7)}", "is no comment of discussion #4"),
+        ("3", "T1", "T1 is no comment of discussion #3"),
+        ("9", f"ann-{at(7)}", "Could not resolve to a Discussion"),
+        ("9", "", "Could not resolve to a Discussion"),
+    ],
+)
+def test_a_reply_elsewhere_than_the_discussion_posts_nothing(
+    there: There, fork: Path, run: Run, number: str, id: str, told: str
+) -> None:
+    there.add(9)
+    there.discuss(3, talk(said("ann", at(7))))
+    there.discuss(4)
+
+    named = ("reply", number, "--discussion", "--thread", id)
+    code, out, err = run(*named, "--body", _text(fork))
+
+    assert (code, out, there.mutated) == (1, "", [])
+    assert told in err
+
+
+@pytest.mark.parametrize("other", ["--pr", "--issue"])
+def test_a_discussion_is_neither_an_issue_nor_a_pull_request(
+    there: There, fork: Path, run: Run, other: str
+) -> None:
+    with pytest.raises(SystemExit):
+        run("reply", "3", "--discussion", other, "--body", _text(fork))
+    assert there.fake.calls == []
 
 
 @pytest.mark.parametrize("text", [" \n", "x" * 262_145])
@@ -871,3 +1208,15 @@ def test_on_gitlab_a_reply_goes_in_its_thread(
 
     assert out == f"https://gitlab.com/{UP}/-/merge_requests/9#note_3\n"
     assert (code, "not on an issue" in err) == (1, True)
+
+
+def test_on_gitlab_a_reply_to_a_discussion_is_refused_by_name(
+    project: Project, fork: Path, run: Run
+) -> None:
+    code, out, err = run("reply", "9", "--discussion", "--body", _text(fork))
+
+    assert (code, out) == (1, "")
+    assert (
+        "GitLab has no Discussions, which `pacenotes reply --discussion` needs" in err
+    )
+    assert project.fake.calls == []

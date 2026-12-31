@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from pacenotes.host import (
+    COMMENT,
     FAILED,
     REVIEW,
     Check,
@@ -19,6 +20,7 @@ from pacenotes.host import (
 from pacenotes.review_comment import MARKER
 
 CHECKS, CONFLICT = "checks", "conflict"
+NEVER = datetime.min.replace(tzinfo=UTC)
 MACHINE = re.compile(r"(?:^|[-_])(?:ro)?bot$|\[bot\]$", re.I)
 """The name of an account a program uses, which its host takes for a person's."""
 REORDERING = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
@@ -29,7 +31,8 @@ REORDERING = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 class Request:
     """What waits on the user, a COMMENT, a REVIEW, a THREAD, failing CHECKS or a
     CONFLICT, in the discussion of that number: its author and its date, '' for none
-    known, its text, and the review thread to answer in."""
+    known, its text, and the review thread, or the comment of a topic, to answer in:
+    `discussion` tells a topic's."""
 
     kind: str
     number: int
@@ -42,6 +45,7 @@ class Request:
     detail: str = ""
     text: str = ""
     thread: str = ""
+    discussion: bool = False
 
 
 def moment(at: str) -> datetime:
@@ -89,12 +93,20 @@ def maintainers(discussions: Iterable[Discussion]) -> set[str]:
     }
 
 
+def _commented(topic: Discussion) -> datetime:
+    """When the user last commented on a topic itself: like a comment on an issue, it
+    answers what was said there before, whichever comment that was under."""
+    said = (remark for thread in topic.threads for remark in thread.remarks)
+    own = (r for r in said if r.own and r.kind == COMMENT and _counts(r))
+    return max((moment(r.at) for r in own), default=NEVER)
+
+
 def waiting(
     discussion: Discussion,
     reacted: Callable[[Remark], bool],
     maintain: Collection[str],
 ) -> list[Request]:
-    """The remarks and the review threads that wait on the user there, `maintain` the
+    """The remarks and the threads that wait on the user there, `maintain` the
     logins of who maintains the repository."""
     d = discussion
 
@@ -111,6 +123,7 @@ def waiting(
             remark.verdict,
             text,
             thread,
+            d.topic,
         )
 
     def pushed_since(remark: Remark) -> bool:
@@ -121,8 +134,13 @@ def waiting(
         for remark in _unanswered(d.remarks, reacted)
         if not (remark.kind == REVIEW and pushed_since(remark))
     ]
+    answered = _commented(d) if d.topic else NEVER
+    others_topic = d.topic and not d.own and answered == NEVER
     for thread in d.threads:
-        said = [] if thread.resolved else _unanswered(thread.remarks, reacted)
+        if others_topic and not any(r.own for r in thread.remarks):
+            continue
+        left = [r for r in thread.remarks if moment(r.at) >= answered]
+        said = [] if thread.resolved else _unanswered(left, reacted)
         if said:
             text = "\n\n".join(f"@{r.author}: {r.body}" for r in said)
             by_maintainer = any(r.author in maintain for r in said)

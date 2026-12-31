@@ -30,6 +30,7 @@ from pacenotes.host import (
     REVIEW,
     SKIPPED,
     THREAD,
+    TOPICS,
     WAITS_ON,
     ChangeRequest,
     Check,
@@ -234,7 +235,7 @@ class GitLab:
 
     name = "GitLab"
     comment_limit = 1_000_000
-    lacks = frozenset({WAITS_ON, MERGE_METHOD_OVERRIDE})
+    lacks = frozenset({WAITS_ON, MERGE_METHOD_OVERRIDE, TOPICS})
     words = Words("merge request", "MR", "!")
     layout = GITLAB_LAYOUT
 
@@ -976,6 +977,15 @@ class GitLab:
             path += f"/discussions/{quote(thread, safe='')}"
         note = self._send("POST", f"{path}/notes", {"body": body})
         return f"{self._project['web_url']}/-/{kind}/{number}#note_{note['id']}"
+
+    def topics(self, since: str = "") -> list[int]:
+        raise HostError(f"{self.name} has no {TOPICS}")
+
+    def topic(self, number: int) -> Discussion:
+        raise HostError(f"{self.name} has no {TOPICS}")
+
+    def reply_in_topic(self, number: int, body: str, *, thread: str = "") -> str:
+        raise HostError(f"{self.name} has no {TOPICS}")
 
     def _is_there(self, kind: str, number: int) -> bool:
         try:

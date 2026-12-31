@@ -21,6 +21,7 @@ from pacenotes.host import (
     COMMENT,
     DISCUSSIONS,
     THREAD,
+    TOPICS,
     WAITS_ON,
     Check,
     Host,
@@ -521,7 +522,7 @@ class GitHubWorld:
 
         self._graphql(github.UPSTREAM_NOW, {"repository": {"nameWithOwner": "o/r"}})
         found = [{"__typename": "PullRequest", "number": number}]
-        self._graphql(github.SEARCH, {"search": {"issueCount": 1, **page(found)}})
+        self._graphql(github.SEARCH, {"search": {"count": 1, **page(found)}})
         item = {
             "__typename": "PullRequest",
             "title": "Trips",
@@ -1264,6 +1265,20 @@ def test_a_reply_is_posted_where_it_is_said(world: World) -> None:
     assert host.reply(9, "Done.", change_request=True)
     assert host.reply(9, "There.", thread="d1")
     assert sent() == ["Done.", "There."]
+
+
+def test_a_host_without_topics_says_so_by_name(world: World) -> None:
+    host = world.host()
+    if TOPICS not in host.lacks:
+        return
+
+    for asked in (
+        host.topics,
+        lambda: host.topic(3),
+        lambda: host.reply_in_topic(3, "Done."),
+    ):
+        with pytest.raises(HostError, match=f"has no {TOPICS}"):
+            asked()
 
 
 def test_a_closed_issue_says_so(world: World) -> None:

@@ -31,6 +31,7 @@ from pacenotes.host import (
     MERGED,
     OPEN,
     ORGANIZATIONS,
+    TOPICS,
     ChangeRequest,
     Check,
     Discussion,
@@ -128,7 +129,7 @@ class Files(store.Store):
 
     name = "Files"
     comment_limit = 1 << 30
-    lacks = frozenset({DISCUSSIONS, CHECKS, ORGANIZATIONS})
+    lacks = frozenset({DISCUSSIONS, TOPICS, CHECKS, ORGANIZATIONS})
     words = Words("change request", "change request", "#")
     layout = FILES_LAYOUT
     fork = ""
@@ -1005,6 +1006,15 @@ class Files(store.Store):
         thread: str = "",
     ) -> str:
         raise HostError(f"{self.name} has no {DISCUSSIONS}")
+
+    def topics(self, since: str = "") -> list[int]:
+        raise HostError(f"{self.name} has no {TOPICS}")
+
+    def topic(self, number: int) -> Discussion:
+        raise HostError(f"{self.name} has no {TOPICS}")
+
+    def reply_in_topic(self, number: int, body: str, *, thread: str = "") -> str:
+        raise HostError(f"{self.name} has no {TOPICS}")
 
 
 def check(main: Path) -> bool:
