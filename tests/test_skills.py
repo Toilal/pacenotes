@@ -1497,8 +1497,9 @@ def test_the_fork_s_own_branch_is_the_last_resort(version: str) -> None:
         "create it only once the user agreed, even under `autonomy`, and never start "
         "a pull request from it." in body
     )
-    at_fault = body.index("the fix is right in the one at fault without the other")
-    assert at_fault < body.index("it makes sense only with both")
+    at_fault = body.index("the one at fault is the user's, and the fix is right there")
+    both = "it makes sense only with both, or the one at fault is someone else's"
+    assert at_fault < body.index(both)
     assert "take it to the pull request it belongs to, else to the fork's own" in body
 
 
