@@ -83,11 +83,11 @@ else's pull request, or always leave one out, is the user's to ask:
    data or services. A failure: find where it comes from. A conflict resolved wrong in this build:
    `pacenotes integrate --abort`, then build and resolve again. A pull request
    alone: leave it out with `pacenotes integrate --skip N`. What two of them break together:
-   - the fix is right in the one at fault without the other: ask whether to make it there,
+   - the one at fault is the user's, and the fix is right there without the other: ask whether to make it there,
      as upstream sees the push. Agreed: commit it in a worktree of that branch under
      `.claude/worktrees/`, its tests green, `pacenotes pr N --pr`, `pacenotes integrate
      --abort`, and build again;
-   - it makes sense only with both: a commit on the fork's own branch, when it exists or
+   - it makes sense only with both, or the one at fault is someone else's: a commit on the fork's own branch, when it exists or
      the user agrees to create it, and build again;
    - refused, under `autonomy` for what is to be asked, or with nobody to answer: leave
      one of the two out with `--skip N`, and report it.
