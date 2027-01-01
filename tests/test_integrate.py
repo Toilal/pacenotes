@@ -117,6 +117,7 @@ class Fork:
     def run(self, *args: str, command: str = "integrate") -> int:
         listed = [p for p in self.pulls.values() if p["mine"] and p["state"] == "OPEN"]
         self.gh.on("pr", "list", returns=listed)
+        self.gh.answers.setdefault((f"--repo={FORK}", "pr", "list"), [])
         for number, pull in self.pulls.items():
             self.gh.on("pr", "view", str(number), returns=pull)
         self.monkeypatch.setattr("pacenotes.config._loaded", {})
