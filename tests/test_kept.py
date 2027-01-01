@@ -590,6 +590,19 @@ def test_the_mark_stays_while_it_is_open(
     assert "kept on the fork" not in _told(capsys, "show", "7")
 
 
+def test_what_is_set_as_the_mark_goes_is_upstream_s(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    _opened(fork)
+
+    _told(capsys, "set", "7", "--no-local", "--status", "doing", code=1)
+    assert "doing" not in _told(capsys, "show", "7")
+
+    both.mine[3]["state"] = "CLOSED"
+    _told(capsys, "set", "7", "--no-local", "--status", "doing")
+    assert any("status:doing" in call for call in both.writes)
+
+
 # Its publication
 
 
