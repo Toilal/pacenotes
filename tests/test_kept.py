@@ -377,6 +377,19 @@ def test_pr_refuses_a_text_that_names_an_issue(
     assert "kept on the fork" not in _told(capsys, "show", "7")
 
 
+def test_one_about_an_issue_closes_none_without_its_number_either(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    _opened(fork)
+    before = both.mine[3]["body"]
+    body = _file(fork, "b.md", "What.\n\nCloses #7\n")
+
+    told = _told(capsys, "pr", "--local", "--body", body, code=1)
+
+    assert "the description closes #7" in told
+    assert both.mine[3]["body"] == before
+
+
 def test_an_issue_has_one_local_pull_request(
     fork: Path, both: Both, capsys: Capsys
 ) -> None:
