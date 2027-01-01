@@ -226,7 +226,8 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
     title = args.title or (issue.title if issue and not found else "")
     if not (title or found):
         raise SectionError("--local needs --title, or the issue that gives it")
-    current = host.change_request(-found.number).body if found and issue else None
+    opened = host.change_request(-found.number) if found else None
+    current = opened.body if opened else None
     body = _local_body(args, issue, current, host, root)
     if body == current:
         body = None

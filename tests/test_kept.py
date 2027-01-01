@@ -295,6 +295,30 @@ def test_pr_opens_it_on_the_fork(fork: Path, both: Both, capsys: Capsys) -> None
     assert both.writes == []
 
 
+def test_fill_without_the_number_keeps_the_other_sections(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    _opened(fork)
+    text = _file(fork, "changes.md", "More of it.")
+
+    _told(capsys, "pr", "--local", "--fill", f"changes={text}")
+
+    assert "More of it." in both.mine[3]["body"]
+    assert "What it does." in both.mine[3]["body"]
+    _told(capsys, "pr", "--local", "--title", "Trips, sorted")
+    assert "What it does." in both.mine[3]["body"]
+
+
+def test_fill_opens_one_without_an_issue(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    _started(fork)
+
+    _told(capsys, "pr", "--local", "--title", "Trips", *_brief(fork))
+
+    assert "What it does." in both.mine[3]["body"]
+
+
 def test_pr_follows_the_rules_of_a_description_for_upstream(
     fork: Path, both: Both, capsys: Capsys
 ) -> None:
