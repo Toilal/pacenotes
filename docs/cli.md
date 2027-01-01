@@ -426,7 +426,8 @@ or of the first opened of yours: it goes in, and a line says so.
   with 1: resolve them there, `git add` or `git rm` them, then `--continue`. `--skip N`
   leaves that pull request out, `--abort` drops the build. There is one build at a time:
   a finished one, maybe being tested, is replaced only by the answer of `--accept`, by a
-  commit made on the fork's own branch, or once the branch it was to replace has moved,
+  commit made on the fork's own branch or on a local pull request, opened or closed
+  since or not, or once the branch it was to replace has moved,
   else `--push` or `--abort` comes first. The one that replaces it is made in a worktree
   beside it: the finished one stays, to be pushed, until the new one is finished or
   stopped at a conflict, and when it fails. A build cut short after a conflict was

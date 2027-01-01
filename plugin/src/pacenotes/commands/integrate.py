@@ -428,11 +428,19 @@ def _same(ready: State, state: State) -> bool:
 
 
 def _fixed(ready: State, state: State) -> bool:
-    """Whether that finished build may be replaced: the fork's own branch has other
-    commits, as one that fixes what its tests found, or it can no longer be pushed."""
+    """Whether that finished build may be replaced: what is kept on the fork, its own
+    branch or the local change requests, has other commits, as one that fixes what its
+    tests found, or it can no longer be pushed."""
     if (ready.lease, ready.here) != (state.lease, state.here):
         return True
-    own, now = [[i for i in s.items if not i.number] for s in (ready, state)]
+    own, now = [
+        [
+            i
+            for i in s.items
+            if i.number <= 0 and ready.skipped.get(i.number) != i.commit
+        ]
+        for s in (ready, state)
+    ]
     return own != now
 
 

@@ -225,6 +225,38 @@ def test_someone_else_s_branch_of_the_same_name_is_another(
     assert (f"--accept 20@{made}" in told) == included
 
 
+def test_a_finished_build_is_replaced_by_one_with_a_local_fix(
+    fork: Fork, local: Local
+) -> None:
+    fork.upstream("text.txt", LINES)
+    fork.pull(1, "text.txt", LINES.replace("five", "FIVE"))
+    fork.pull(2, "text.txt", LINES.replace("five", "cinq"))
+    assert fork.run() == 1
+    fork.resolve(LINES.replace("five", "FIVE cinq"))
+    assert fork.run("--continue") == 0, fork.told
+
+    local.pull(3)
+    assert fork.run() == 0, fork.told
+    assert fork.run("--push") == 0, fork.told
+
+    assert "Merge k3 (local-3) into integration" in fork.merges()
+    assert "FIVE cinq" in (fork.show("text.txt") or "")
+
+
+def test_a_finished_build_without_a_skipped_local_one_is_left(
+    fork: Fork, local: Local
+) -> None:
+    fork.pull(1)
+    local.pull(3)
+    assert fork.run() == 0
+    assert fork.run("--skip", "local-3") == 0, fork.told
+
+    fork.pull(2)
+    assert fork.run() == 1
+
+    assert "a build is finished" in fork.told
+
+
 def publish(fork: Fork, local: Local, number: int, there: int) -> None:
     """Upstream has the local one now, which is closed."""
     commit = git.tip(f"refs/heads/k{number}", fork.me)
