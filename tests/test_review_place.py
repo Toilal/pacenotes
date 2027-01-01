@@ -126,6 +126,7 @@ class Host:
     def _pull(self, number: int) -> dict[str, Any]:
         return {
             "number": number,
+            "title": "Trips",
             "url": f"{REPO}/pull/{number}",
             "baseRefName": "develop",
             "isDraft": False,
