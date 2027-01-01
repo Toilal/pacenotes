@@ -13,7 +13,7 @@ import unicodedata
 from collections.abc import Collection
 from pathlib import Path
 
-from pacenotes import contribution, git, integration, sessions
+from pacenotes import contribution, git, integration, local, numbers, sessions
 from pacenotes.commands import pr
 from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import OPEN, ChangeRequest, Host, HostError
@@ -182,12 +182,15 @@ def _refuse_tied(pull: ChangeRequest, host: Host, root: Path) -> None:
         for p in host.my_change_requests()
         if p.from_fork or p.head not in kept
     }
+    if mode := contribution.at(root) if host.fork else None:
+        mine |= local.of_fork(host, mode, root)
     if not mine.keys() - {pull.number}:
         return
     up = git.upstream(default, root)
     remote = contribution.base_remote(root) if git.has_remote(root) else ""
     heads = _heads(mine.values(), host, remote, root)
-    refs = {p.base: f"refs/heads/{p.base}" for p in mine.values() if p.base != default}
+    bases = {p.base for p in mine.values()} - {default, ""}
+    refs = {base: f"refs/heads/{base}" for base in bases}
     read = integration.read({*refs.values()}, remote, root)
     targets = {base: read[ref] for base, ref in refs.items() if ref in read}
     pulls = {n: mine[n] for n in heads}
@@ -197,14 +200,15 @@ def _refuse_tied(pull: ChangeRequest, host: Host, root: Path) -> None:
     for n, other in sorted(mine.items()):
         if n == pull.number:
             continue
+        named = numbers.written(n) if n < 0 else host.words.of(n)
         if _targets(pull, other, default):
-            ties.append(f"it targets the branch of {host.words.of(n)}")
+            ties.append(f"it targets the branch of {named}")
         elif _targets(other, pull, default):
-            ties.append(f"{host.words.of(n)} targets its branch")
+            ties.append(f"{named} targets its branch")
         elif not {n, pull.number} <= found.keys():
-            ties.append(f"nothing tells if it shares commits with {host.words.of(n)}")
+            ties.append(f"nothing tells if it shares commits with {named}")
         elif integration.tied(found[pull.number], found[n]):
-            ties.append(f"it shares commits with {host.words.of(n)}")
+            ties.append(f"it shares commits with {named}")
     if ties:
         raise HostError(
             f"{host.words.of(pull.number)} is left as it is, yours to update: "

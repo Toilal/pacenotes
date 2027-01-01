@@ -13,6 +13,7 @@ from pacenotes.cli import main
 
 from . import files_repo
 from .test_integrate import FORK, Fork, fork
+from .test_local import Local
 
 __all__ = ["fork"]
 pytestmark = [pytest.mark.spawns, pytest.mark.real_host]
@@ -245,3 +246,21 @@ def test_issues_in_files_with_no_remote_are_refused_too(
     out, err = capsys.readouterr()
     assert out == ""
     assert "yours to update: it shares commits with " in err
+
+
+@pytest.mark.parametrize("base", ["main", "b12"])
+def test_one_a_local_one_is_built_on_is_refused(fork: Fork, base: str) -> None:
+    for number in (12, 13):
+        fork.pull(number)
+        _to_fork(fork, number)
+    local = Local(fork)
+    local.pull(3, on="b12", base=base)
+
+    _refused(
+        fork,
+        12,
+        "local-3 targets its branch"
+        if base == "b12"
+        else "it shares commits with local-3",
+    )
+    assert fork.run("13", "--pr", command="branch") == 0, fork.told
