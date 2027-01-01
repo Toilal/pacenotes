@@ -122,7 +122,8 @@ def _state(text: str) -> State:
     data["items"] = [Item(**item) for item in data["items"]]
     data["skipped"] = {int(number): sha for number, sha in data["skipped"].items()}
     for key in ("under", "shares", "moved"):
-        data[key] = {int(number): others for number, others in data[key].items()}
+        kept = data.get(key, {})
+        data[key] = {int(number): others for number, others in kept.items()}
     data["fixes"] = [
         Fix(
             **{

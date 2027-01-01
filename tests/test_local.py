@@ -3,6 +3,7 @@ and kept from upstream."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -256,6 +257,26 @@ def test_a_finished_build_without_a_skipped_local_one_is_left(
     assert fork.run() == 1
 
     assert "a build is finished" in fork.told
+
+
+@pytest.mark.parametrize("act", ["--continue", "--skip", "--abort", "--push"])
+def test_a_build_an_earlier_version_left_goes_on(
+    fork: Fork, local: Local, act: str
+) -> None:
+    fork.upstream("text.txt", LINES)
+    fork.pull(1, "text.txt", LINES.replace("five", "FIVE"))
+    fork.pull(2, "text.txt", LINES.replace("five", "cinq"))
+    assert fork.run() == 1
+    if act != "--skip":
+        fork.resolve(LINES)
+    if act == "--push":
+        assert fork.run("--continue") == 0, fork.told
+    file = fork.tree.parent / "state.json"
+    state = json.loads(file.read_text("utf-8"))
+    del state["moved"]
+    file.write_text(json.dumps(state), encoding="utf-8")
+
+    assert fork.run(act, *(["2"] if act == "--skip" else [])) == 0, fork.told
 
 
 def publish(fork: Fork, local: Local, number: int, there: int) -> None:
