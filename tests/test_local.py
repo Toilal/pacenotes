@@ -12,6 +12,7 @@ import pytest
 
 from pacenotes import git, github, gitlab, hosts, numbers
 from pacenotes.cli import main
+from pacenotes.upstream import Upstream
 
 from .conftest import FakeGh, FakeGlab
 from .test_integrate import FORK, LINES, UP, Fork, fork
@@ -705,8 +706,8 @@ def test_one_open_upstream_is_pushed_with_a_local_one_on_it(
         fork.commit(fork.root, "more.txt")
         made = fork.commit(fork.root, "again.txt")
         git.run(["fetch", "--quiet", str(fork.root), made], fork.seed)
-        local.pull(4, on=made)
-        local.at("k4", git.tip("refs/heads/k4", fork.seed))
+        git.run(["switch", "--quiet", "--detach", made], fork.seed)
+        local.at("k4", fork.commit(fork.seed, "on.txt"))
 
     args = ["7"] if how == "pr 7" else ["--publish"]
     assert _proposes(fork, *args) == 0, fork.told
@@ -740,6 +741,7 @@ def test_publish_fills_sections_in_the_local_description(
     )
     local.list()
     local.switch("k3")
+    fork.monkeypatch.setattr(Upstream, "_uses_pacenotes", True)
     brief = f"brief={_text(fork, 'New.')}"
 
     assert _proposes(fork, "7", "--publish", "--fill", brief) == 0, fork.told
@@ -755,6 +757,7 @@ def test_publish_refuses_to_fill_a_description_without_sections(
 ) -> None:
     local.pull(3)
     local.switch("k3")
+    fork.monkeypatch.setattr(Upstream, "_uses_pacenotes", True)
     brief = f"brief={_text(fork, 'New.')}"
 
     assert _proposes(fork, "7", "--publish", "--fill", brief) == 1
