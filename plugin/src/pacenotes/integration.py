@@ -373,8 +373,9 @@ def _named(commits: Sequence[str], into: str, own: str, cwd: Path) -> git.GitErr
     return git.GitError(
         f"{into} holds commits found neither upstream, nor in a pull request, nor on "
         f"{own}, which a rebuild would lose:\n{told}\n{into} is as it was: take each "
-        f"to {own} (`git cherry-pick`), or, when none is of use, delete {into}, here "
-        f"and on {ORIGIN}: the next build starts it again"
+        f"(`git cherry-pick`) to the pull request it belongs to, or to {own} when it "
+        f"is never to be proposed, or, when none is of use, delete {into}, here and on "
+        f"{ORIGIN}: the next build starts it again"
     )
 
 

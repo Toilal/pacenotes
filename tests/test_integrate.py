@@ -1917,6 +1917,8 @@ def test_a_commit_from_nowhere_known_stops_the_rebuild(
 
     assert fork.run() == 1
     assert f"{stray[:12]} feat: stray.txt" in fork.told
+    request, own = "the pull request it belongs to", "to fork when it is never"
+    assert fork.told.index(request) < fork.told.index(own)
     assert (fork.here(), fork.there()) == (stray, was)
     assert not fork.tree.exists()
 
