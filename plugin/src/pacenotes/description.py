@@ -133,6 +133,13 @@ def closing_numbers(body: str) -> list[int]:
     return sorted({int(re.findall(r"\d+", found)[-1]) for found in named})
 
 
+def closed_by_a_host(body: str) -> int | None:
+    """The first number any keyword of a host would close from the description."""
+    plain = _plain(body.replace("\r\n", "\n"))
+    named = (re.search(r"\d+$", found.group()) for found in CLOSING.finditer(plain))
+    return next((int(number.group()) for number in named if number), None)
+
+
 def with_closes(body: str, number: int, *addresses: str) -> str:
     """The description closing that issue: its `Closes #` completed, else one added."""
     blanks = list(UNNUMBERED.finditer(_plain(body)))

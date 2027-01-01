@@ -362,6 +362,8 @@ def test_one_opened_by_hand_is_taken_up(fork: Path, both: Both, capsys: Capsys) 
         (f"See {UP}#12.", "names nothing of upstream"),
         (f"See {HOME}/pull/12.", "names nothing of upstream"),
         ("What.\n\nCloses #7\n", "the description closes #7"),
+        ("It implements #7.", "the description closes #7"),
+        ("Resolving issue #7.", "the description closes #7"),
     ],
 )
 def test_pr_refuses_a_text_that_names_an_issue(

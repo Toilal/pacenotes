@@ -195,9 +195,9 @@ def _local_body(
         return None
     if issue is None and not (opened and opened.closes):
         return body
-    if closing := description.closing_numbers(body):
+    if closing := description.closed_by_a_host(body):
         raise SectionError(
-            f"the description closes #{closing[0]}, which the fork would take for its "
+            f"the description closes #{closing}, which the fork would take for its "
             f"own: leave it out, `--publish` adds what upstream's closes"
         )
     written = contents or args.body
