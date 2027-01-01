@@ -682,6 +682,39 @@ def test_one_open_upstream_still_refuses_what_it_takes_of_a_local_one(
     assert "local-4 (k4)" in fork.told
 
 
+def test_publish_fills_sections_in_the_local_description(
+    fork: Fork, local: Local
+) -> None:
+    local.pull(3)
+    local.pulls[3]["body"] = (
+        "<!-- pacenotes:section brief -->\n### In short\n\nOld.\n\n"
+        "<!-- pacenotes:section changes -->\n### Changes\n\nThe rest.\n"
+    )
+    local.list()
+    local.switch("k3")
+    brief = f"brief={_text(fork, 'New.')}"
+
+    assert _proposes(fork, "7", "--publish", "--fill", brief) == 0, fork.told
+
+    [body] = fork.gh.body_files
+    assert "New." in body
+    assert "The rest." in body
+    assert "Old." not in body
+
+
+def test_publish_refuses_to_fill_a_description_without_sections(
+    fork: Fork, local: Local
+) -> None:
+    local.pull(3)
+    local.switch("k3")
+    brief = f"brief={_text(fork, 'New.')}"
+
+    assert _proposes(fork, "7", "--publish", "--fill", brief) == 1
+
+    assert "has no section" in fork.told
+    assert _written(fork, UP) == _written(fork, FORK) == []
+
+
 @pytest.mark.parametrize("moved", [False, True])
 def test_publish_takes_one_another_is_stacked_on(
     fork: Fork, local: Local, moved: bool

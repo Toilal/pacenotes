@@ -319,7 +319,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         writes = contents or given is not None
         return description.signed(body, git.head(root)) if writes else body
 
-    body = written(found[0].body if found else "")
+    body = written(found[0].body if found else kept.body if kept else "")
     pushed = git.has_remote(root)
     if pushed:
         git.push(branch, integration.may_go_over(branch, root), root)
