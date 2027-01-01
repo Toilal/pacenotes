@@ -849,7 +849,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
     elif action == "dismiss":
         review.settle(args.ids, DISMISSED, note=args.reason)
     elif action == "file":
-        review.settle(args.ids, FILED, note=f"#{args.issue}")
+        # A bare number would link to the fork's own in a comment there.
+        other = f"`#{args.issue}`" if item.local else f"#{args.issue}"
+        review.settle(args.ids, FILED, note=other)
     elif action == "skip":
         review.settle(args.ids, SKIPPED, note=args.reason or "")
     print(_saved(number, review, item, pr, repo, host))
