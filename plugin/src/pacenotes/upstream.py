@@ -20,12 +20,13 @@ from pacenotes.host import (
     OPEN,
     WAITS_ON,
     ChangeRequest,
+    Check,
     Host,
     HostError,
     IncompleteRead,
 )
 from pacenotes.issues import Comment, Issue, Noted
-from pacenotes.notes import PULLS, IssueNote, Notes, PullNote
+from pacenotes.notes import KEPT, PULLS, SHOWN, IssueNote, Notes, PullNote
 from pacenotes.schema import LABELS, Label, current_name, group_of
 from pacenotes.sections import parse
 from pacenotes.store import ISSUES, PLACE, now
@@ -74,6 +75,8 @@ class Upstream:
         self._read: dict[int, Issue] = {}
         self._unread: set[int] = set()
         self._said: set[str] = set()
+        self._on_fork: set[str] = set()
+        """The addresses of the comments read in the fork's own repository."""
 
     def __getattr__(self, name: str) -> Any:
         if name in OF_ITS_OWNER:
@@ -118,6 +121,79 @@ class Upstream:
         and, pacenotes' own, only where it uses pacenotes."""
         ours = group_of(name) is not None
         return (not ours or self.uses_pacenotes()) and name.lower() in self._label_names
+
+    # what is kept on the fork
+
+    def is_kept(self, number: int) -> bool:
+        """Whether nothing of the issue's work is to be shown upstream."""
+        note = self._notes.issue(number)
+        return note is not None and note.local == KEPT
+
+    def keep(self, number: int, request: int = 0) -> None:
+        """Marks the issue as kept on the fork, its local change request given once it
+        has one."""
+
+        def change(note: IssueNote) -> None:
+            self._take(note)
+            note.local, note.request = KEPT, request or note.request
+
+        self._notes.change_issue(number, "kept on the fork", change)
+
+    def show_again(self, number: int) -> None:
+        """Takes that mark off."""
+
+        def change(note: IssueNote) -> None:
+            if note.local == KEPT:
+                note.local, note.request = SHOWN, 0
+
+        self._notes.change_issue(number, "no longer kept on the fork", change)
+
+    def local_requests(self) -> tuple[int, ...]:
+        """The numbers in the fork of the change requests its kept issues have."""
+        found = self._notes.issues().values()
+        return tuple(sorted({n.request for n in found if n.local == KEPT} - {0}))
+
+    def kept_with(self, request: int) -> tuple[int, ...]:
+        """The issues whose work that local change request holds, by its number in the
+        fork."""
+        found = self._notes.issues().values()
+        kept = (n.number for n in found if n.local == KEPT and n.request == request)
+        return tuple(sorted(kept))
+
+    @cached_property
+    def _fork_host(self) -> Host:
+        fork = self._there.own_fork()
+        if fork is None:
+            raise HostError(
+                f"the fork takes no {self._there.words.change_request} of its own"
+            )
+        return fork
+
+    def _at(self, number: int) -> tuple[Host, int]:
+        """The host that has the change request, and its number there."""
+        return (self._there, number) if number > 0 else (self._fork_host, -number)
+
+    def _local_request(self, number: int) -> ChangeRequest:
+        """One of the fork's own repository as the commands read upstream's: based on
+        upstream's default branch when it is on the fork's, and closing the issues
+        whose notes name it, those of its host being the fork's."""
+        # integration imports the port's adapters.
+        from pacenotes import integration
+
+        found = self._fork_host.change_request(-number)
+        self._on_fork |= {comment.url for comment in found.comments}
+        base = found.base
+        if base == integration.default_and_held([], self._root)[0]:
+            base = self._there.settings().default_branch
+        return replace(found, number=number, base=base, closes=self.kept_with(-number))
+
+    def _refuse_named(self, text: str) -> None:
+        """Refuses a text for the fork's repository that upstream would show."""
+        if named := self._there.mentioned(text):
+            raise HostError(
+                f"the text names {', '.join(dict.fromkeys(named))}, where upstream "
+                f"would show it: say it without, nothing is written"
+            )
 
     # issues
 
@@ -181,17 +257,25 @@ class Upstream:
         waits = [waited for waited in found.waits_on if waited not in dropped]
         waits += [f"#{n}" for n in note.waits_on if self._holds(n)]
         blockers = [n for n in found.blockers if n not in note.not_waits_on]
+        local = note.local == KEPT
+        request = note.request if local else 0
+        closed_by = found.closed_by
+        if request:
+            closed_by = (*closed_by, -request)
         return replace(
             found,
             host_labels=(*own, *theirs),
             waits_on=tuple(dict.fromkeys(waits)),
             blockers=tuple(dict.fromkeys([*blockers, *note.waits_on])),
+            closed_by=closed_by,
             body=body,
             note=Noted(
                 self._notes.address(ISSUES, note.number),
                 note.taken,
                 note.upstream != digest(found.body),
                 criteria,
+                local,
+                request,
             ),
         )
 
@@ -249,15 +333,21 @@ class Upstream:
 
     def edit_body(self, number: int, body: str) -> None:
         note = self._notes.issue(number)
+        if note and note.local == KEPT:
+            self._edit_kept(number, body)
+            return
         if not self.uses_pacenotes():
             self._edit_plain(number, note, body)
             return
         own = note is not None and bool(note.body)
+        if note and own and note.local == SHOWN:
+            own = digest(self._raw(number).body) != note.upstream
         if not own and self._there.may_push():
             read = self._raw(number)
 
             def renew(note: IssueNote) -> None:
                 note.upstream, note.taken = digest(body), now()[:10]
+                note.body = note.criteria = note.local = ""
 
             def write() -> None:
                 self._there.edit_body(number, body)
@@ -271,6 +361,20 @@ class Upstream:
 
         def change(note: IssueNote) -> None:
             self._take(note)
+            note.body = body
+
+        self._notes.change_issue(number, "body", change)
+
+    def _edit_kept(self, number: int, body: str) -> None:
+        """Keeps the whole text in the note, its criteria too."""
+        there = digest_of(self._block(self._raw(number)))
+
+        def change(note: IssueNote) -> None:
+            self._take(note)
+            if criteria_there.content_of(body) and (
+                note.criteria == UPSTREAM or not criteria_there.content_of(note.body)
+            ):
+                note.criteria = there
             note.body = body
 
         self._notes.change_issue(number, "body", change)
@@ -357,8 +461,10 @@ class Upstream:
             if group in groups and name not in (*shown, *add, *remove)
         ]
         remove = [*remove, *replaced]
-        given = [name for name in add if name not in there and self._takes(name)]
-        taken = [name for name in remove if name in there and self._takes(name)]
+        local = laid.local
+        takes = [n for n in (*add, *remove) if not local and self._takes(n)]
+        given = [name for name in add if name not in there and name in takes]
+        taken = [name for name in remove if name in there and name in takes]
         kept = [name for name in add if name not in there and name not in given]
         hidden = [name for name in remove if name in there and name not in taken]
 
@@ -396,7 +502,7 @@ class Upstream:
         subject = " ".join(told or [f"+{name}" for name in add])
         self._notes.change_issue(number, f"labels {subject}", change, upstream)
         off = [name for name in add if group_of(name) is None or self.uses_pacenotes()]
-        if off:
+        if off and not self.is_kept(number):
             _say(
                 f"#{number}: kept in the fork's notes, not upstream, which lacks them "
                 f"or does not let you label: {', '.join(off)}"
@@ -416,6 +522,7 @@ class Upstream:
             WAITS_ON not in self._there.lacks
             and self.uses_pacenotes()
             and self._there.may_label()
+            and not self.is_kept(number)
         )
         upstream = None
         if writes and (given or taken):
@@ -441,6 +548,8 @@ class Upstream:
     # change requests
 
     def change_request(self, number: int) -> ChangeRequest:
+        if number < 0:
+            return self._local_request(number)
         found = self._there.change_request(number)
         note = self._notes.pull(number)
         if note is None:
@@ -472,6 +581,10 @@ class Upstream:
     def edit_change_request(
         self, number: int, *, title: str | None = None, body: str | None = None
     ) -> None:
+        if number < 0:
+            self._refuse_named(f"{title or ''}\n{body or ''}")
+            self._fork_host.edit_change_request(-number, title=title, body=body)
+            return
         if body is None or self.uses_pacenotes():
             self._there.edit_change_request(number, title=title, body=body)
             return
@@ -493,7 +606,34 @@ class Upstream:
 
         self._notes.change_pull(number, "description", change, upstream)
 
+    def mark_ready(self, number: int) -> None:
+        host, there = self._at(number)
+        host.mark_ready(there)
+
+    def close_change_request(self, number: int) -> None:
+        host, there = self._at(number)
+        host.close_change_request(there)
+
+    def checks(self, number: int) -> list[Check] | None:
+        host, there = self._at(number)
+        return host.checks(there)
+
+    def behind(self, number: int) -> int:
+        host, there = self._at(number)
+        return host.behind(there)
+
+    def state(self, number: int) -> str:
+        host, there = self._at(number)
+        return host.state(there)
+
+    def source_url(self, request: ChangeRequest, *, ssh: bool = False) -> str:
+        host, there = self._at(request.number)
+        return host.source_url(replace(request, number=there), ssh=ssh)
+
     def comment(self, number: int, body: str) -> str:
+        if number < 0:
+            self._refuse_named(body)
+            return self._fork_host.comment(-number, body)
         if self.uses_pacenotes():
             return self._there.comment(number, body)
         return self._review(number, body)
@@ -506,6 +646,10 @@ class Upstream:
         return self._notes.address(PULLS, number)
 
     def edit_comment(self, comment: Comment, body: str) -> None:
+        if comment.url in self._on_fork:
+            self._refuse_named(body)
+            self._fork_host.edit_comment(comment, body)
+            return
         number = _noted(comment)
         if number is None:
             self._there.edit_comment(comment, body)
@@ -513,6 +657,9 @@ class Upstream:
             self._review(number, body)
 
     def delete_comment(self, comment: Comment) -> None:
+        if comment.url in self._on_fork:
+            self._fork_host.delete_comment(comment)
+            return
         number = _noted(comment)
         if number is None:
             self._there.delete_comment(comment)

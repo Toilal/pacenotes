@@ -8,11 +8,16 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
-from pacenotes import git, integration
+from pacenotes import contribution, git, integration
 from pacenotes.contribution import ORIGIN, STACK, Contribution
-from pacenotes.host import OPEN, ChangeRequest, Host
+from pacenotes.host import OPEN, Addresses, ChangeRequest, Host, HostError
+from pacenotes.issues import Issue
 from pacenotes.numbers import written
+
+if TYPE_CHECKING:
+    from pacenotes.upstream import Upstream
 
 
 def of_fork(host: Host, mode: Contribution, cwd: Path) -> dict[int, ChangeRequest]:
@@ -42,6 +47,59 @@ def of_branch(fork: Host, branch: str) -> ChangeRequest | None:
     """The open change request of that branch in the fork's repository."""
     found = [p for p in fork.change_requests(branch) if not p.from_fork]
     return next((pull for pull in found if pull.state == OPEN), None)
+
+
+def noted(host: Host) -> Upstream:
+    """The host as contribution mode gives it, which alone keeps the marks."""
+    return cast("Upstream", host)
+
+
+def is_kept(host: Host, number: int) -> bool:
+    """Whether the issue's work is kept on the fork."""
+    return bool(host.fork) and noted(host).is_kept(number)
+
+
+def keep(host: Host, number: int, cwd: Path) -> None:
+    """Marks the issue as kept on the fork, from where nothing of its work is shown
+    upstream."""
+    contribution.needed(cwd)
+    words = host.words
+    if host.own_fork() is None:
+        raise HostError(
+            f"#{number} cannot be kept on the fork: it takes no "
+            f"{words.change_request} of its own"
+        )
+    found = [host.change_request(n) for n in host.issue(number).closed_by if n > 0]
+    for pull in found:
+        if pull.state == OPEN and not pull.from_fork:
+            raise HostError(
+                f"#{number} is shown upstream already, by your open "
+                f"{words.named(pull.number)}: {pull.url}"
+            )
+    noted(host).keep(number)
+
+
+def show_again(host: Host, number: int, cwd: Path) -> None:
+    """Takes that mark off, once the issue has no open local change request."""
+    contribution.needed(cwd)
+    note = host.issue(number).note
+    if note and note.request and host.state(-note.request) == OPEN:
+        raise HostError(
+            f"#{number} has an open {host.words.named(-note.request)}: `pacenotes pr "
+            f"{number} --publish` proposes it upstream, once the user agreed, or close "
+            f"it first"
+        )
+    noted(host).show_again(number)
+
+
+def code_host(host: Host, issue: Issue) -> Host:
+    """The host of the commits of the issue's branch."""
+    return (host.own_fork() or host) if issue.local else host
+
+
+def addresses(host: Host, issue: Issue) -> Addresses:
+    """The links into the repository that has those commits."""
+    return code_host(host, issue).links(None if issue.local else issue.url)
 
 
 def refuse(

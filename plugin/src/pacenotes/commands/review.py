@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
 
-from pacenotes import git, hosts, inputs, proof, review_place
+from pacenotes import git, hosts, inputs, local, proof, review_place
 from pacenotes.config import FULL, NATIVE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import CHANGE_REQUESTS, MERGED, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -428,7 +428,7 @@ def _print(
 
 
 def _body(review: Review, item: Issue, repo: str | None, host: Host) -> str:
-    addresses = host.links(item.url)
+    addresses = local.addresses(host, item)
     links = review_links(addresses, repo, Path.cwd())
     return render(review, addresses, language_of(item.body), links, host.comment_limit)
 
@@ -837,14 +837,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
             fixed = review.fix_same(args.id, args.same_as, args.test or "")
         else:
             commit = git.resolve(args.commit, root)
-            if not host.has_commit(commit):
+            if not local.code_host(host, item).has_commit(commit):
                 raise ReviewError(
                     f"{commit[:7]} is not on {host.name} yet, its link would be dead: "
                     f"`pacenotes pr {number}` pushes it"
                 )
             subject = git.subject(commit, root)
             fixed = review.fix(args.id, commit, subject, args.test or "")
-        locate = proof.at_commit(host.links(item.url), fixed.commit, root)
+        locate = proof.at_commit(local.addresses(host, item), fixed.commit, root)
         fixed.test_links = proof.linked_tests(fixed.test, locate)
     elif action == "dismiss":
         review.settle(args.ids, DISMISSED, note=args.reason)

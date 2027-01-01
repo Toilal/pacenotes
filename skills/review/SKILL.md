@@ -78,7 +78,9 @@ neither the proofs, the findings nor the test results.
     rule comes from the issue and is what goes wrong: ask, never patch around it.
   - There before the change: fix it when it is the issue's own subject; otherwise open
     an issue with the `pacenotes:new` skill, then
-    `pacenotes review <N> file F2 --issue OTHER`.
+    `pacenotes review <N> file F2 --issue OTHER`. For an issue kept on the fork, that one
+    would be upstream's: opened only once the user agreed, even under `autonomy`, and
+    until then `dismiss` it, as there before the change, and name it in the report.
   - Minor: fix it only when cheap and clearly right, else `pacenotes review <N> skip F3`:
     each fix is new code to review.
   - Reopened: its fix was the wrong one. Go back to the cause and change the design, by

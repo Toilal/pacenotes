@@ -26,7 +26,8 @@ then the fork's own branch (`contribution.branch`) when there is one. Never comm
 integration branch, nor change a pull request's branch from here but by steps 1, 2 and 5.
 
 A change to keep on the fork, for a while or for good, is a **local pull request**, open
-in the fork's own repository and written `local-3`. Once the user agreed, even under
+in the fork's own repository and written `local-3`. One an issue of upstream is about goes
+through the `pacenotes:deliver` skill with args `<N> local`, which reviews and proves it. Another, once the user agreed, even under
 `autonomy`: a branch from upstream's default one, or from the one it needs, in a worktree
 under `.claude/worktrees/`, its commits, then `pacenotes pr --local --title TITLE --body
 FILE`, whose text names nothing of upstream. It comes before the fork's own branch, which

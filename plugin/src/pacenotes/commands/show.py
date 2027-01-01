@@ -4,11 +4,11 @@ import argparse
 import json
 from typing import Any
 
-from pacenotes import acceptance, comments, review_place, store, templates
+from pacenotes import acceptance, comments, numbers, review_place, store, templates
 from pacenotes.commands.next import Holding
 from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError
-from pacenotes.issues import Issue
+from pacenotes.issues import Issue, Noted
 from pacenotes.links import unlinked
 from pacenotes.review import CLEAN, OFF, Review, ReviewError, verdict
 from pacenotes.review_comment import MARKER, STATE
@@ -86,6 +86,10 @@ CRITERIA_IN = {
 }
 
 
+def _kept_as(note: Noted) -> str:
+    return numbers.written(-note.request) if note.request else "not opened yet"
+
+
 def _noted(issue: Issue) -> dict[str, Any]:
     """Where the fork keeps what upstream does not of the issue, in contribution mode,
     and since when upstream's text is no longer the one it is about."""
@@ -96,6 +100,7 @@ def _noted(issue: Issue) -> dict[str, Any]:
         "note": issue.note.address,
         "upstream_changed_since": changed,
         "criteria_in": issue.note.criteria,
+        **({"local": _kept_as(issue.note)} if issue.note.local else {}),
     }
 
 
@@ -242,6 +247,8 @@ def _text(found: dict[str, Any]) -> str:
         )
     if found.get("note"):
         lines.append(f"note: {found['note']}, on the fork's {store.BRANCH} branch")
+    if found.get("local"):
+        lines.append(f"kept on the fork: {found['local']}, nothing is shown upstream")
     if found.get("criteria_in") in CRITERIA_IN:
         lines.append(f"criteria: {CRITERIA_IN[found['criteria_in']]}")
     if found.get("upstream_changed_since"):

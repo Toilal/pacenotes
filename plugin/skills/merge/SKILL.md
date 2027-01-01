@@ -55,6 +55,8 @@ Run in the checkout on the issue's branch: its worktree, or this one.
    - From a fork, it says when the PR is upstream's to merge: stop, `pacenotes pr <N>
      --ready` marks it ready for them once the gates are passed. One that upstream has
      merged is only cleaned up.
+   - One kept on the fork is never merged: stop, `pacenotes pr <N> --ready` marks its local
+     pull request ready the same way.
 4. **Clean up**: built in the main checkout, without a worktree, the merge took it
    back to the default branch and deleted the issue's: `merge.worktree` has no effect,
    and nothing is left to do but report what it says it left, with what to run. In a

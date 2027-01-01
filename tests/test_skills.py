@@ -53,12 +53,12 @@ PRE_APPROVED = {
     "prototype": ["prototype:*", "show:*", "config:*"],
     "prerelease": ["prerelease:*", "search:*"],
     "preview": ["show:*", "ac:*", "main-checkout"],
-    "autopilot": ["next:*", "show:*"],
+    "autopilot": ["next:*", "show:*", "set:*"],
     "implement": ["show:*", "set:*", "branch:*", "base", "config:*", "decisions:*"],
     "merge": ["config:*"],
     "review": ["review:*", "show:*", "config:*"],
     "setup": [],
-    "deliver": ["show:*", "config:*", "base"],
+    "deliver": ["show:*", "set:*", "config:*", "base"],
     "fork-follow": ["follow:*", "config:*"],
     "fork-integrate": ["config:*", "follow:*"],
     "update": ["checks:*", "base", "branch:*", "config:*"],
@@ -162,7 +162,12 @@ CONTRIBUTES = (
     "the user, quoted, before anything is proposed there; one that forbids them is a "
     "decision that blocks, under `autonomy` too."
 )
+KEEPS = (
+    "`local` among them keeps the change on the fork, shown nowhere upstream: "
+    "`pacenotes set <N> --local` comes before anything else."
+)
 SHARED = {
+    KEEPS: {"implement", "deliver"},
     CONTRIBUTES: {"new", "refine", "implement", "fork-follow"},
     RESEALS: {"refine", "verify"},
     ASKS: set(PRE_APPROVED),
@@ -1463,7 +1468,7 @@ def test_a_new_pull_request_never_starts_from_what_the_fork_keeps(version: str) 
     assert "nor the integration branch." in step
     assert (
         "`pacenotes pr --publish` proposes that one first, only once the user agreed, "
-        "even under `autonomy`:"
+        "even under `autonomy`."
     ) in step
     for case in (
         "with another open pull request: `upstream/DEFAULT`, nothing asked",
@@ -1495,6 +1500,35 @@ def test_what_the_fork_keeps_goes_to_a_local_pull_request_first(version: str) ->
     assert "to the pull request they belong to, else to a local one." in body
     assert "a local pull request of its own, started from a base branch" in body
     assert "else to the fork's own branch" not in body
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_an_issue_kept_on_the_fork_is_marked_first(version: str) -> None:
+    bodies = {
+        name: " ".join(_body(PLUGIN / version / name / "SKILL.md").split())
+        for name in ("implement", "deliver", "autopilot", "review", "merge")
+    }
+
+    for name, later in (
+        ("implement", "`pacenotes set <N> --status doing`"),
+        ("deliver", "Run each step"),
+        ("autopilot", "the `pacenotes:refine` skill, here"),
+    ):
+        mark = bodies[name].index("`pacenotes set <N> --local`")
+        assert "before anything else" in bodies[name][mark:][:120]
+        assert mark < bodies[name].index(later)
+    assert "opened only once the user agreed, even under `autonomy`" in bodies["review"]
+    assert "One kept on the fork is never merged" in bodies["merge"]
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_deliver_ends_on_the_integration_branch_with_what_is_kept(version: str) -> None:
+    body = " ".join(_body(PLUGIN / version / "deliver" / "SKILL.md").split())
+
+    assert (
+        "So for an issue kept on the fork, whose local pull request is neither merged "
+        "nor published. 5. `pacenotes:fork-integrate`"
+    ) in body
 
 
 @pytest.mark.parametrize("version", ["skills", "codex-skills"])

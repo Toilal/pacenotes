@@ -1,8 +1,8 @@
 ---
 name: deliver
 description: "Deliver a ready issue to its merge: implement it, review and fix it in a loop, prove its acceptance criteria, merge it. 'deliver #12', 'do ticket #12 and merge it', 'resume #12'."
-argument-hint: "<issue number> [autonomy]"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes base)"]
+argument-hint: "<issue number> [local] [autonomy]"
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes base)"]
 ---
 
 # Deliver a ready issue
@@ -22,6 +22,9 @@ option first.
 Arguments: `$ARGUMENTS`: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
+`local` among them keeps the change on the fork, shown nowhere upstream: `pacenotes set
+<N> --local` comes before anything else. It marks the issue, and every command follows
+the mark: one marked already, `kept on the fork:` in `pacenotes show <N>`, needs no argument.
 
 In `pacenotes show <N> --comments none`, its `held by:` line naming a session: say
 which, and ask whether to go on, the recommended answer being to leave it; under
@@ -49,7 +52,8 @@ Run each step <!-- assistant:claude -->with the `Skill` tool (`pacenotes:<name>`
    In contribution mode (pacenotes prints a `contribution mode:` line), its steps 1 and 2 alone, then
    `pacenotes pr <N> --ready`, which checks the same gates and marks the PR ready: the
    merge is upstream's, and 5 comes next. Once upstream has merged it, that skill
-   whole, for its cleanup.
+   whole, for its cleanup. So for an issue kept on the fork, whose local pull request is
+   neither merged nor published.
 
 5. `pacenotes:fork-integrate`, with `autonomy` alone as args when given, in contribution
    mode (`pacenotes base` prints `upstream/…`), whether 4 merged or left that to upstream,

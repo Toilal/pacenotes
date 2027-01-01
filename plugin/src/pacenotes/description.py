@@ -118,6 +118,13 @@ def closes(body: str, number: int, *addresses: str) -> bool:
     return re.search(rf"\b{KEYWORD}:?\s+{named}", plain, re.I) is not None
 
 
+def without_blank_closing(body: str) -> str:
+    """The description without a `Closes #` left without its number."""
+    for found in reversed([*UNNUMBERED.finditer(_plain(body))]):
+        body = body[: found.start()] + body[found.end() :].removeprefix("\n")
+    return body.rstrip("\n") + "\n" if body.strip() else ""
+
+
 def closing_numbers(body: str) -> list[int]:
     """The numbers a closing keyword names in the description, as `#N` or by a link
     to an issue: those it may close, which `closes` tells for each."""

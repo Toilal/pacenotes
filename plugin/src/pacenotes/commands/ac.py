@@ -5,7 +5,7 @@ import functools
 import json
 from pathlib import Path
 
-from pacenotes import git, proof
+from pacenotes import git, local, proof
 from pacenotes.acceptance import (
     ACCEPTANCE,
     DEFERRED,
@@ -48,7 +48,7 @@ def _locate(host: Host, issue: Issue, addresses: Addresses) -> proof.Locate:
 
     @functools.cache
     def pushed() -> bool:
-        return host.has_commit(commit)
+        return local.code_host(host, issue).has_commit(commit)
 
     def locate(path: str, name: str) -> str:
         url = at(path, name)
@@ -80,7 +80,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             "--format rewrites the section alone: mark criteria after"
         )
     issue = host.issue(args.number)
-    addresses = host.links(issue.url)
+    addresses = local.addresses(host, issue)
     body = issue.body
     template = sections_of(
         body,

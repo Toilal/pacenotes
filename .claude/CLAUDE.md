@@ -160,7 +160,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       time, the comments and the layout left as they are, for `pacenotes fork`.
     - `upstream.py` — the host in contribution mode: upstream's adapter with the notes
       laid over it, and what goes to one or the other, by whether upstream uses
-      pacenotes and what the user may do there.
+      pacenotes, what the user may do there, and whether the issue is kept on the fork;
+      a local change request, held by its negative number, goes to the fork's host.
     - `criteria_there.py` — the acceptance criteria in the text of an upstream issue on
       no template of pacenotes: their block found, written and cut out, the rest of the
       text left as it is.
@@ -172,7 +173,8 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       `upstream` remote the project it proposes changes to; the guard that keeps the
       integration branch and the fork's own commits out of a pull request.
     - `local.py` — the user's open change requests in the fork's own repository, kept
-      from upstream: read, and a branch that holds their commits refused upstream.
+      from upstream: read, and a branch that holds their commits refused upstream; the
+      issues kept on the fork, marked in their note.
     - `numbers.py` — a change request's number as contribution mode writes it, `#12` or
       `local-3`, the latter held as -3.
     - `integration.py` — a fork's integration branch: read back from its merges, built
