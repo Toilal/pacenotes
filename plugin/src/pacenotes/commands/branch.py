@@ -276,6 +276,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if args.change_request:
         return _of_request(args, host)
     first = args.numbers[0]
+    if first < 0:
+        raise HostError(
+            f"{numbers.written(first)} is a {host.words.change_request}: give it "
+            f"with --pr"
+        )
     issue = host.issue(first)
     opened = [p for p in _linked(issue, host) if p.state == OPEN]
     pull = _going_on(opened)

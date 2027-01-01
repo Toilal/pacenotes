@@ -29,6 +29,16 @@ def _add_command(
     return parser
 
 
+def _request(text: str) -> int:
+    """An issue's number, or a pull request's, `local-3` for one of the fork's."""
+    from pacenotes import numbers
+
+    found = numbers.given(text)
+    if found is None:
+        raise argparse.ArgumentTypeError(f"{text!r} is no number, nor local-N")
+    return found
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pacenotes",
@@ -241,6 +251,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NUMBER",
         help="issues it no longer waits on",
     )
+    set_.add_argument(
+        "--local",
+        action=argparse.BooleanOptionalAction,
+        help="in contribution mode, keep its work on the fork, nothing of it shown "
+        "upstream, or no longer",
+    )
 
     link = _add_command(
         sub,
@@ -369,7 +385,7 @@ def build_parser() -> argparse.ArgumentParser:
         of_request,
     )
     branch.add_argument(
-        "numbers", type=int, nargs="+", metavar="NUMBER", help="the issues"
+        "numbers", type=_request, nargs="+", metavar="NUMBER", help="the issues"
     )
     branch.add_argument(
         "--desc",
@@ -752,7 +768,7 @@ def build_parser() -> argparse.ArgumentParser:
         repo,
         of_request,
     )
-    checks.add_argument("number", type=int, help="the issue it closes")
+    checks.add_argument("number", type=_request, help="the issue it closes")
     checks.add_argument(
         "--watch", action="store_true", help="wait until none is pending"
     )

@@ -11,7 +11,16 @@ from typing import Any
 
 import pytest
 
-from pacenotes import config, contribution, git, github, gitlab, hosts, review_place
+from pacenotes import (
+    config,
+    contribution,
+    git,
+    github,
+    gitlab,
+    hosts,
+    local,
+    review_place,
+)
 from pacenotes.cli import main
 from pacenotes.commands import prerelease
 from pacenotes.host import HostError
@@ -973,6 +982,7 @@ def test_merge_stops_where_it_may_not(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(hosts, "find", lambda repo: github.GitHub(UP, FORK))
+    monkeypatch.setattr(local, "is_kept", lambda host, number: False)
     _permissions(fake_gh, "triage")
     fake_gh.on("pr", "view", returns=_pull(9, FORK, comments=[]))
 

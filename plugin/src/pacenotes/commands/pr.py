@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from pacenotes import (
@@ -65,6 +66,13 @@ def fork_default(host: Host) -> str:
     return integration.default_and_held([], Path.cwd())[0] if host.fork else ""
 
 
+def _mine(number: int, host: Host) -> set[int]:
+    """The user's open change requests of the repository that has that one."""
+    if number > 0:
+        return {pull.number for pull in host.my_change_requests()}
+    return {-pull.number for pull in _own_fork(host, "--pr").my_change_requests()}
+
+
 def own_request(number: int, host: Host) -> ChangeRequest:
     """The user's open change request of that number, refused when pacenotes may not
     push to its branch."""
@@ -74,7 +82,7 @@ def own_request(number: int, host: Host) -> ChangeRequest:
         why = f"it is {pull.state}"
     elif pull.from_fork:
         why = "its branch is in another repository than the one yours are pushed to"
-    elif number not in {mine.number for mine in host.my_change_requests()}:
+    elif number not in _mine(number, host):
         why = "it is someone else's"
     elif pull.head == host.settings().default_branch:
         why = f"it comes from {pull.head}, a default branch"
@@ -121,17 +129,85 @@ def _own_fork(host: Host, option: str) -> Host:
 
 
 def _local_one(host: Host, branch: str) -> ChangeRequest:
-    kept = local.of_branch(_own_fork(host, "--publish"), branch)
-    if kept is None:
-        raise HostError(f"--publish: {branch} has no local {host.words.change_request}")
-    return kept
+    """The local change request to publish, or, closed already, the one of a
+    publication cut short before its issue was no longer kept on the fork."""
+    opened = local.of_branch(_own_fork(host, "--publish"), branch)
+    if opened:
+        return replace(host.change_request(-opened.number), title=opened.title)
+    if _own_requests(host, branch):
+        for request in local.noted(host).local_requests():
+            kept = host.change_request(-request)
+            if kept.head == branch:
+                return kept
+    raise HostError(f"--publish: {branch} has no local {host.words.change_request}")
+
+
+def _refuse_named(host: Host, text: str) -> None:
+    if named := host.mentioned(text):
+        raise SectionError(
+            f"the text names {', '.join(dict.fromkeys(named))}, where upstream would "
+            f"show it: a local {host.words.change_request} names nothing of upstream"
+        )
+
+
+def _issue_to_keep(
+    number: int, branch: str, found: ChangeRequest | None, host: Host
+) -> Issue:
+    """The issue a local change request is about, refused when its work is on another
+    one."""
+    issue = host.issue(number)
+    request = issue.note.request if issue.note else 0
+    if request and (found is None or found.number != request):
+        other = host.change_request(-request)
+        if other.state == OPEN:
+            raise HostError(
+                f"#{number} has {host.words.of(-request)} already, on {other.head}, "
+                f"and this is {branch}: {other.url}"
+            )
+    return issue
+
+
+def _local_body(
+    args: argparse.Namespace,
+    issue: Issue | None,
+    current: str | None,
+    host: Host,
+    root: Path,
+) -> str | None:
+    """The description a local change request is given, None to leave it as it is:
+    the one upstream would be given, but that it closes no issue."""
+    contents = read_fills(args.fill or [], whole=False)
+    for name, text in contents.items():
+        description.whole(text, f"--fill {name}")
+    if contents and not host.uses_pacenotes():
+        raise SectionError(
+            "upstream does not use pacenotes: `--body FILE` gives the whole "
+            "description, on upstream's own template when it has one"
+        )
+    if args.body:
+        body = description.whole(inputs.read(args.body, "--body"), "--body")
+    elif contents or (issue and current is None and host.uses_pacenotes()):
+        inherits = Inherits(host.inherited)
+        body = _filled(current or "", contents, issue, root, host.layout, inherits)
+        body = description.without_blank_closing(body)
+    else:
+        return None
+    if issue is None:
+        return body
+    if closing := description.closing_numbers(body):
+        raise SectionError(
+            f"the description closes #{closing[0]}, which the fork would take for its "
+            f"own: leave it out, `--publish` adds what upstream's closes"
+        )
+    written = contents or args.body
+    return description.signed(body, git.head(root)) if written else body
 
 
 def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
     """Opens the branch's change request in the fork's own repository, or updates it,
     with nothing written upstream."""
-    if args.fill:
-        raise SectionError("--local takes its description whole, with --body FILE")
+    if args.body and args.fill:
+        raise SectionError("--body gives the whole description, --fill some sections")
     fork, mode = _own_fork(host, "--local"), contribution.needed(root)
     branch, default = git.branch(root), host.settings().default_branch
     instead = f"keep a branch made from {UPSTREAM}/{default}"
@@ -144,19 +220,17 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
     if shown := _own_requests(host, branch):
         raise HostError(f"{branch} is proposed upstream already: {shown[0].url}")
     found = local.of_branch(fork, branch)
-    title = args.title or ""
-    if not (title or found) and args.number is not None:
-        title = host.issue(args.number).title
+    issue = None
+    if args.number is not None:
+        issue = _issue_to_keep(args.number, branch, found, host)
+    title = args.title or (issue.title if issue and not found else "")
     if not (title or found):
         raise SectionError("--local needs --title, or the issue that gives it")
-    body = None
-    if args.body:
-        body = description.whole(inputs.read(args.body, "--body"), "--body")
-    if named := host.mentioned(f"{title}\n{body or ''}"):
-        raise SectionError(
-            f"the text names {', '.join(dict.fromkeys(named))}, where upstream would "
-            f"show it: a local {host.words.change_request} names nothing of upstream"
-        )
+    current = host.change_request(-found.number).body if found and issue else None
+    body = _local_body(args, issue, current, host, root)
+    if body == current:
+        body = None
+    _refuse_named(host, f"{title}\n{body or ''}")
     new = ["log", "--no-show-signature", "--format=%h %B%x00", "HEAD", "--not", start]
     for told in git.run([*new, f"--remotes={ORIGIN}"], root).split("\0"):
         sha, _, message = told.strip().partition(" ")
@@ -165,6 +239,9 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
                 f"the message of {sha} names {', '.join(dict.fromkeys(named))}, where "
                 f"upstream may show it once pushed: reword it first"
             )
+    if issue and not issue.local:
+        local.keep(host, issue.number, root)
+        print(f"#{issue.number}: kept on the fork")
     for line in integrate.follow_default(held, start, ["HEAD"], root):
         print(line)
     git.push(branch, integration.may_go_over(branch, root), root)
@@ -178,9 +255,33 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
         done = ["pushed"] + [f"{' and '.join(names)} updated"] * bool(names)
         number, told = -found.number, f"{', '.join(done)}: {found.url}"
     print(f"{numbers.written(number)} {told}")
+    if issue:
+        local.noted(host).keep(issue.number, -number)
     if behind := contribution.left_behind(mode, number, root):
         print(behind)
+    if issue:
+        text = (current or "") if body is None else body
+        inherits = Inherits(host.inherited)
+        print(_standing(text, default, root, host.layout, inherits))
     return 0
+
+
+def _end_local(kept: ChangeRequest, pull: ChangeRequest, host: Host) -> None:
+    """Ends a local change request that upstream now has as `pull`: its review goes
+    there, it is closed, then its issues are kept on the fork no more, each step left
+    alone once done."""
+    # review_place imports this module.
+    from pacenotes import review_place
+
+    named = numbers.written(kept.number)
+    if review_place.carry(kept, pull, host):
+        print(f"{named}: its review is taken to {host.words.of(pull.number)}")
+    if kept.state == OPEN:
+        host.close_change_request(kept.number)
+        print(f"{named} closed: {kept.url}")
+    for number in kept.closes:
+        local.noted(host).show_again(number)
+        print(f"#{number}: no longer kept on the fork")
 
 
 def _closable(host: Host, number: int, pull: ChangeRequest) -> Issue:
@@ -274,7 +375,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
 
         return merge.hand_over(args, host)
     root = Path.cwd()
-    if args.local:
+    kept_there = args.number is not None and local.is_kept(host, args.number)
+    if args.local or (kept_there and not args.publish):
         return _keep_on_fork(args, host, root)
     if args.number is None and not args.publish:
         raise SectionError("pr needs the number of the issue it closes")
@@ -301,8 +403,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
     kept = _local_one(host, branch) if args.publish else None
     if mode:
         contribution.refuse(mode, branch, base, host, root, publishing=args.publish)
+    others: list[int] = []
+    if kept:
+        number = number or next(iter(kept.closes), None)
+        others = [n for n in kept.closes if n != number]
+    signs = True
     if kept and not (found or contents or given is not None) and kept.body.strip():
-        given = description.whole(kept.body, f"{numbers.written(-kept.number)}")
+        given = description.whole(kept.body, numbers.written(kept.number))
+        signs = not description.written_at(given)
     if not host.uses_pacenotes() and (contents or (given is None and not found)):
         raise SectionError(
             "upstream does not use pacenotes: `--body FILE` gives the whole "
@@ -326,7 +434,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
             body = _filled(body, contents, issue, root, host.layout, inherits)
         if number is not None:
             body = with_closes(body, number, *addresses)
-        writes = contents or given is not None
+        for other in others:
+            body = with_closes(body, other)
+        writes = contents or (given is not None and signs)
         return description.signed(body, git.head(root)) if writes else body
 
     body = written(found[0].body if found else kept.body if kept else "")
@@ -359,9 +469,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         closing = f", closing #{number}" if number is not None else ""
         print(f"{host.words.of(made.number)} opened as a draft{closing}: {made.url}")
         pull = made
-    if kept and (fork := host.own_fork()):
-        fork.close_change_request(kept.number)
-        print(f"{numbers.written(-kept.number)} closed: {kept.url}")
+    if kept:
+        _end_local(kept, pull, host)
     if mode and (behind := contribution.left_behind(mode, pull.number, root)):
         print(behind)
     if not pushed:

@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import comments, git, review_place
+from pacenotes import comments, git, local, review_place
 from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, for_issue, review_links
 from pacenotes.review_comment import MARKER, render
@@ -33,9 +33,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
         review = review_place.load(item, pr, repo)
         text = render(
             review,
-            addresses,
+            local.addresses(host, item),
             language_of(body),
-            review_links(addresses, repo, cwd),
+            review_links(local.addresses(host, item), repo, cwd),
             host.comment_limit,
         )
     changed = {

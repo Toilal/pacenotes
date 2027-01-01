@@ -19,6 +19,9 @@ personal data, credentials or internal names.
 Arguments: what it was given: the args of the skill that runs it, else the user's request: the issue number, then `autonomy` to take the recommended
 answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
+`local` among them keeps the change on the fork, shown nowhere upstream: `pacenotes set
+<N> --local` comes before anything else. It marks the issue, and every command follows
+the mark: one marked already, `kept on the fork:` in `pacenotes show <N>`, needs no argument.
 
 In contribution mode (pacenotes prints a `contribution mode:` line), read upstream's `CONTRIBUTING.md`, its templates
 and what it says of AI-assisted contributions, and follow them. A rule that forbids or
@@ -69,7 +72,8 @@ it; under `autonomy`, it is kept.
    Never the fork's own branch (`pacenotes config contribution.branch`) nor that of a local
    pull request (`local-3`), whose commits are not to be proposed, nor the integration
    branch. A change that needs the code of a local one is asked about: `pacenotes pr
-   --publish` proposes that one first, only once the user agreed, even under `autonomy`:
+   --publish` proposes that one first, only once the user agreed, even under `autonomy`.
+   An issue kept on the fork starts from that one's branch instead:
    - the change stands alone, or only conflicts in text with another open pull request:
      `upstream/DEFAULT`, nothing asked; the conflict is resolved in the integration branch;
    - it needs the code of one of the user's open pull requests: that one's branch;
@@ -112,6 +116,8 @@ it; under `autonomy`, it is kept.
    - At the first commit, `pacenotes pr <N> --fill ID=FILE --fill ID=FILE` opens the
      draft PR, titled as the issue: `--title` in the repository's language when the issue
      is in another. After later ones, `pacenotes pr <N>` alone pushes them.
+     For an issue kept on the fork, it is a local pull request, which closes nothing: neither its
+     description nor a commit message names an issue or a pull request of upstream.
    - Its description is written from the issue, as if the change were done:
      `pacenotes template pr` says what each section holds. Leave out those with nothing
      to say. A template that is not pacenotes' is filled whole, with `--body FILE`; so is

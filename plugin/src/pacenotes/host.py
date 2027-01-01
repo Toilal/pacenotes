@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+from pacenotes import numbers
 from pacenotes.issues import Comment, Issue
 from pacenotes.schema import Label
 
@@ -165,10 +166,10 @@ class Words:
     sign: str
 
     def of(self, number: int) -> str:
-        return f"{self.short} {self.sign}{number}"
+        return f"{self.short} {numbers.written(number, self.sign)}"
 
     def named(self, number: int) -> str:
-        return f"{self.change_request} {self.sign}{number}"
+        return f"{self.change_request} {numbers.written(number, self.sign)}"
 
 
 @dataclass(frozen=True)

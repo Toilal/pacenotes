@@ -25,6 +25,9 @@ from pacenotes.store import BRANCH, HERE, ISSUES, OF_NOTES, PLACE, TRACKED
 PULLS = "pulls"
 CONFIG = "config.yaml"
 PUSHES = 3
+KEPT, SHOWN = "kept", "shown"
+"""What `local` says of an issue: kept on the fork, or shown upstream after all, its
+text still in the note."""
 
 
 @dataclass
@@ -33,7 +36,8 @@ class IssueNote:
     `not_labels` and `not_waits_on` those of upstream's it does not count, `body` its
     text once it has one of its own; `upstream`, the digest of upstream's text when it
     was taken; `criteria`, `upstream` when the issue holds its criteria itself, else the
-    digest of those it held when the note was given its own."""
+    digest of those it held when the note was given its own; `local`, `KEPT` or `SHOWN`,
+    and `request` the number of its change request in the fork's own repository."""
 
     number: int
     labels: list[str] = field(default_factory=list)
@@ -44,6 +48,8 @@ class IssueNote:
     taken: str = ""
     criteria: str = ""
     body: str = ""
+    local: str = ""
+    request: int = 0
 
 
 @dataclass
@@ -166,6 +172,8 @@ class Notes(store.Store):
             str(data.get("taken") or ""),
             str(data.get("criteria") or ""),
             body,
+            str(data.get("local") or ""),
+            _request(data, path),
         )
 
     def _pull(self, path: Path, number: int) -> PullNote:
@@ -192,7 +200,7 @@ class Notes(store.Store):
         known to take its own."""
 
         def text(note: IssueNote) -> str:
-            data = {
+            data: dict[str, Any] = {
                 "number": note.number,
                 "labels": note.labels,
                 "not_labels": note.not_labels,
@@ -202,6 +210,10 @@ class Notes(store.Store):
                 "taken": note.taken,
                 "criteria": note.criteria,
             }
+            if note.local:
+                data["local"] = note.local
+            if note.request:
+                data["request"] = note.request
             return _text(data, note.body)
 
         self._change(
@@ -547,6 +559,13 @@ def _number(data: dict[str, Any], number: int, path: Path) -> int:
     if data.get("number") != number:
         raise HostError(f"{path}: its front matter says number {data.get('number')!r}")
     return number
+
+
+def _request(data: dict[str, Any], path: Path) -> int:
+    found = data.get("request") or 0
+    if type(found) is not int or found < 0:
+        raise HostError(f"{path}: its front matter needs a number as `request`")
+    return found
 
 
 def _listed[T](data: dict[str, Any], key: str, kind: type[T], path: Path) -> list[T]:

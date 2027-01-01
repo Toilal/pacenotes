@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import time
 
-from pacenotes import review_place
+from pacenotes import numbers, review_place
 from pacenotes.host import (
     BLOCKED,
     CHANGE_REQUESTS,
@@ -30,6 +30,11 @@ def _shown(checks: list[Check]) -> str:
 
 def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "checks")
+    if args.number < 0 and not args.change_request:
+        raise HostError(
+            f"{numbers.written(args.number)} is a {host.words.change_request}: "
+            f"give it with --pr"
+        )
     pull = (
         host.change_request(args.number)
         if args.change_request

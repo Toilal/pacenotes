@@ -19,9 +19,13 @@ def pull_request(number: int, item: Issue, host: Host) -> ChangeRequest | None:
     """The change request that keeps the review of issue `number`: the one of the
     branch checked out here when it closes the issue, else the one the host links to
     the issue, the newest open one or the last merged one, the user's own before those
-    of other repositories; none on a host without."""
+    of other repositories; none on a host without. For one kept on the fork, its local
+    change request alone."""
     if CHANGE_REQUESTS in host.lacks:
         return None
+    if item.note and item.local:
+        kept = host.change_request(-item.note.request) if item.note.request else None
+        return kept if kept and kept.state != CLOSED else None
     linked = set(item.closed_by)
     own = _of_branch(host)
     if own and own.state != CLOSED:
@@ -63,6 +67,16 @@ def write(place: Place, anchor: str, body: str, host: Host) -> str:
     """Writes `body` into the user's comment of the place carrying `anchor`, or posts
     it: its address."""
     return comments.upsert(host, place.number, place.comments, anchor, body)
+
+
+def carry(kept: ChangeRequest, pull: ChangeRequest, host: Host) -> bool:
+    """Takes the review of a local change request to upstream's, unless that one has
+    its own: whether it did."""
+    old = comments.own(kept.comments, MARKER)
+    if old is None or kept_in(host.change_request(pull.number)) is not None:
+        return False
+    host.comment(pull.number, old.body)
+    return True
 
 
 def load(item: Issue, pull: ChangeRequest | None, repo: str | None) -> Review:

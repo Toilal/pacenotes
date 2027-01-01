@@ -467,8 +467,9 @@ Without an `upstream` remote, none of this applies.
 ### Local pull requests
 
 ```
-pacenotes pr [NUMBER] --local [--title TITLE] [--body FILE]
-pacenotes pr [NUMBER] --publish [--title TITLE] [--body FILE]
+pacenotes set NUMBER --local | --no-local
+pacenotes pr [NUMBER] --local [--title TITLE] [--body FILE | --fill ID=FILE]
+pacenotes pr [NUMBER] --publish [--title TITLE] [--body FILE | --fill ID=FILE]
 ```
 
 A change kept from upstream, until it is ready or for good, is an open pull request of
@@ -482,18 +483,49 @@ pull requests apart from upstream's.
   `contribution.exclude: [12, local-3]` name it. A branch open in both places goes in
   once, as upstream's; one that gathers others, as the integration branch, is none of
   them. When the fork's pull requests cannot be read, nothing is built.
-- **`--local`** pushes the branch and opens it, as a draft against the fork's default
-  branch, or updates its title and description when given. The title is the issue's
-  when `NUMBER` is given without `--title`. A text that names an issue or a pull
+- **`pr --local`** pushes the branch and opens it, as a draft against the fork's default
+  branch, or updates its title and description when given. With `NUMBER`, the issue is
+  marked as [kept on the fork](#an-issue-kept-on-the-fork), and gives the title and the
+  template. A text that names an issue or a pull
   request of upstream, as `OWNER/REPO#N` or by its link, is refused, as the host would
   show the mention there; so is the message of a commit about to be pushed. The fork's default branch is first fast-forwarded to
   upstream's, so that the diff holds the change alone; one that holds commits upstream
   lacks is left as it is, and said.
-- **`--publish`** proposes its branch upstream, as `pr NUMBER` does, with the title and
+- **`pr --publish`** proposes its branch upstream, as `pr NUMBER` does, with the title and
   the description given, else its own, then closes it. It stays open when upstream's
   cannot be opened; run again, the command finishes what was cut short. One stacked on
   another that is still local is refused: publish that one first. A conflict resolved in
   the integration branch is not asked again.
+
+#### An issue kept on the fork
+
+`set NUMBER --local` marks an issue of upstream as kept on the fork, in its
+[note](#the-forks-notes), for its work to go through the usual steps without upstream being
+shown any of it. `implement`, `deliver` and `autopilot` do it when given `local`. While it
+is marked:
+
+- its labels, its text, its criteria and their proofs go to the note, even where you may
+  label and edit upstream's issue;
+- `pr NUMBER` opens and updates its local pull request, by the rules of a description for
+  upstream, so that it can be published as it is. It closes no issue: the fork would take
+  the number for one of its own. The note links the two;
+- its review is a comment of that pull request, with links to the fork, whether upstream
+  uses pacenotes or not. One that names an issue or a pull request of upstream by its
+  address is refused, as the description is;
+- `branch`, `checks`, `review` and `show` follow that pull request; `branch local-3 --pr` and
+  `checks local-3 --pr` name it. A fork often runs no check: `checks --watch` says so and
+  passes;
+- `pr NUMBER --ready` marks it ready, once the review is clean and the criteria proved;
+  `merge` refuses it.
+
+It is refused out of contribution mode, when the fork takes no pull request, and when you
+have an open pull request upstream for the issue.
+
+`pr --publish` ends it: upstream's pull request closes the issue and is given the review,
+which is not asked again for the same commits; the local one is closed, and the mark taken
+off. The labels and the text stay in the note until their next change, which goes where it
+usually does. `set NUMBER --no-local` takes the mark off an issue whose local pull request
+is not open.
 
 ### A change built on several pull requests
 
@@ -1092,7 +1124,8 @@ repository, or of another number, does not.
   is refused as any push above. So is that of a pull request that is someone else's, closed, from another
   repository than `origin`, or from a default branch, the repository's or the fork's.
 - **`--local`** and **`--publish`**, in contribution mode, are for
-  [a pull request kept on the fork](#local-pull-requests).
+  [a pull request kept on the fork](#local-pull-requests). Without either, `pr NUMBER` goes
+  by the issue: [kept on the fork](#an-issue-kept-on-the-fork), its pull request is there.
 
 A text with a code block or a comment never closed is refused before the push: the host
 would take what follows it for code or a comment.
@@ -1532,9 +1565,9 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `next` | `next`, `labels` | `setup`, `deliver`, `refine`, `autopilot` |
 | `refine` | `show`, `adopt`, `section`, `ac`, `seal`, `set`, `labels`, `check`, `config`, `decisions` | `prototype`, `card`, `deliver` |
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
-| `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `fork-integrate` |
-| `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `fork-integrate` |
-| `fork-integrate` | `integrate`, `follow`, `config`, `fork`, `pr` | `update` |
+| `autopilot` | `next`, `show`, `set`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `fork-integrate` |
+| `deliver` | `show`, `set`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `fork-integrate` |
+| `fork-integrate` | `integrate`, `follow`, `config`, `fork`, `pr` | `deliver`, `update` |
 | `fork-follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `new`, `fork-integrate` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |

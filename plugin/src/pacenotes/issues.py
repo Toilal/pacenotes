@@ -34,12 +34,16 @@ class Comment:
 class Noted:
     """The fork's note of an upstream issue: where it is, when it was taken, whether
     upstream's text changed since, and where the acceptance criteria are: `note`,
-    `upstream`, or `removed` from upstream's issue, where they were."""
+    `upstream`, or `removed` from upstream's issue, where they were; `local`, whether
+    the issue is kept on the fork, and `request` the number of its local change request
+    there, 0 for none yet."""
 
     address: str
     taken: str = ""
     outdated: bool = False
     criteria: str = ""
+    local: bool = False
+    request: int = 0
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,11 @@ class Issue:
     closed_by: tuple[int, ...] = ()
     comments: tuple[Comment, ...] = ()
     note: Noted | None = None
+
+    @property
+    def local(self) -> bool:
+        """Whether nothing of its work is to be shown upstream."""
+        return self.note is not None and self.note.local
 
     @property
     def addresses(self) -> tuple[str, ...]:

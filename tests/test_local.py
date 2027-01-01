@@ -34,6 +34,8 @@ class Local:
     def list(self) -> None:
         opened = [p for p in self.pulls.values() if p["state"] == "OPEN"]
         self.fork.gh.on("pr", "list", returns=opened, repo=FORK)
+        for number, pull in self.pulls.items():
+            self.fork.gh.on("pr", "view", str(number), returns=pull, repo=FORK)
 
     def add(self, number: int, branch: str, base: str = "main") -> None:
         """Opens one from that branch of the fork."""
@@ -463,6 +465,7 @@ def test_local_updates_the_one_open(fork: Fork, local: Local) -> None:
 def test_local_takes_its_title_from_the_issue(fork: Fork, local: Local) -> None:
     _work(fork)
     _opens(fork, FORK, 3)
+    _opens(fork, UP, 20)
     url = f"https://github.com/{UP}/issues/7"
     found = {"number": 7, "title": "Trips", "state": "OPEN", "url": url, "labels": []}
     fork.gh.on("issue", "view", "7", returns=found)
@@ -949,6 +952,9 @@ def test_gitlab_s_are_integrated_opened_and_published(
     assert fork.merges() == ["Merge keep (local-3) into integration"]
 
     git.run(["switch", "--quiet", "keep"], fork.root)
+    fake_glab.on("GET", f"{there}/3", returns=_request(3, FORK, "keep"))
+    for more in ("closes_issues", "notes"):
+        fake_glab.on("GET", f"{there}/3/{more}", returns=[])
     fake_glab.on("POST", there, returns=_request(20, UP, "keep"))
     fake_glab.on("PUT", f"{there}/3", returns={})
     assert _ran(fork, "pr", "--publish") == 0, fork.told

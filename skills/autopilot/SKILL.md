@@ -1,8 +1,8 @@
 ---
 name: autopilot
 description: "Run issues all the way without stopping, several at once: refine, implement, review, verify, merge. 'autopilot #12', 'do #12 and #13 end to end', 'clear the next 3 issues'."
-argument-hint: "<issue numbers, a description to open one from, or how many of the next ones>"
-allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)"]
+argument-hint: "<issue numbers, a description to open one from, or how many of the next ones> [local]"
+allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes next:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes show:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes set:*)"]
 ---
 
 # Issues on autopilot
@@ -28,6 +28,9 @@ Arguments: `$ARGUMENTS`, the issues to take:
 - numbers: those, in that order;
 - a description: the one the `pacenotes:new` skill opens from it;
 - a count: `pacenotes next --limit 3`, in its order; nothing given, the first one.
+
+`local` beside them keeps the changes on the fork, shown nowhere upstream: `pacenotes set
+<N> --local` on each issue comes before anything else, its refinement included.
 
 `pacenotes next N OTHER`, with their numbers in that order, gives the series: how many
 run at once, and when each issue starts, `now`, `after` issues of the series, or `left`

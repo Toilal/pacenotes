@@ -8,7 +8,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from pacenotes import comments, config, git, review_place
+from pacenotes import comments, config, git, local, review_place
 from pacenotes.acceptance import (
     PENDING,
     AcceptanceError,
@@ -136,11 +136,14 @@ def _others(host: Host, number: int, pr: ChangeRequest) -> list[Issue]:
     return [host.issue(n) for n in review_place.issues(number, pr)[1:]]
 
 
-def _rules(host: Host, branch: str) -> tuple[config.Config, str]:
+def _rules(
+    host: Host, branch: str, source: Host | None = None
+) -> tuple[config.Config, str]:
     """The gates that branch asks for, with why when they cannot be read: the fork's
-    own on an upstream that does not use pacenotes."""
+    own on an upstream that does not use pacenotes. `source`, the host that has it when
+    it is another one."""
     if host.uses_pacenotes():
-        return config.at_branch(host, branch)
+        return config.at_branch(source or host, branch)
     return config.of_contribution(repo_root(Path.cwd())), ""
 
 
@@ -187,7 +190,8 @@ def _unreviewed(
         f"the `pacenotes:review` skill or `pacenotes review {number}`, run on its "
         f"branch {pr.head}, makes the first pass"
     )
-    own, unread = _rules(host, pr.head_commit or pr.head)
+    source = host.own_fork() if pr.number < 0 else None
+    own, unread = _rules(host, pr.head_commit or pr.head, source)
     if unread or own.get(REVIEW_MODE) == NONE:
         off = f"{pr.head} turns off the review {pr.base} asks for"
         why = f"{why}, and {unread}" if unread else f"{why}, {off}"
@@ -456,7 +460,8 @@ def _delete_local(here: Path, head: str, merged: str | None) -> None:
 
 def _closed_by(host: Host, number: int, pr: ChangeRequest) -> Issue:
     issue = host.issue(number, comments=True)
-    if not closes(pr.body, number, *issue.addresses):
+    told = pr.number < 0 and number in pr.closes
+    if not (told or closes(pr.body, number, *issue.addresses)):
         raise HostError(
             f"{host.words.of(pr.number)} does not close #{number}: "
             f"`pacenotes pr {number}` adds `Closes #{number}`"
@@ -507,6 +512,24 @@ def _gates(
     return target, closing
 
 
+def _kept(number: int, host: Host) -> ChangeRequest | None:
+    """The local change request of an issue kept on the fork, whose branch is checked
+    out here; None for an issue that is not."""
+    if not local.is_kept(host, number):
+        return None
+    words = host.words
+    found = review_place.pull_request(number, host.issue(number), host)
+    if found is None:
+        raise HostError(
+            f"#{number} is kept on the fork and has no open {words.change_request} "
+            f"there: `pacenotes pr {number}` opens it"
+        )
+    here = git.branch(Path.cwd())
+    if here != found.head:
+        raise HostError(f"on {here}, not on {found.head}, {words.of(found.number)}'s")
+    return found
+
+
 def hand_over(args: argparse.Namespace, host: Host) -> int:
     """`pr N --ready`: the branch's change request marked ready, once it passes the
     gates of a merge."""
@@ -516,7 +539,7 @@ def hand_over(args: argparse.Namespace, host: Host) -> int:
             "in a `pacenotes pr` of their own"
         )
     need(host, CHANGE_REQUESTS, "pr")
-    pr = pull_request(None, host)
+    pr = _kept(args.number, host) or pull_request(None, host)
     name = host.words.of(pr.number)
     if pr.state != OPEN:
         raise HostError(f"{name} is {pr.state}: {pr.url}")
@@ -530,6 +553,12 @@ def hand_over(args: argparse.Namespace, host: Host) -> int:
 
 def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "merge")
+    if local.is_kept(host, args.number):
+        raise HostError(
+            f"#{args.number} is kept on the fork: it is not merged, `pacenotes "
+            f"integrate` takes it in, `pacenotes pr {args.number} --publish` proposes "
+            f"it upstream, once the user agreed; nothing was changed"
+        )
     root = Path.cwd()
     pr = pull_request(args.pr, host)
     number, url, state = pr.number, pr.url, pr.state

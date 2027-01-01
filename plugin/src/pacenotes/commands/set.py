@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
+from pacenotes import local
 from pacenotes.acceptance import (
     ACCEPTANCE,
     adding_it,
@@ -44,7 +46,8 @@ def relabel(
     given = [group for group in GROUPS if options[group]]
     if not given:
         raise HostError(
-            "nothing to set: give --kind, --priority, --size, --status or --blocked-by"
+            "nothing to set: give --kind, --priority, --size, --status, --blocked-by "
+            "or --local"
         )
     wanted = {
         "kind": KIND_LABELS[kind] if kind else None,
@@ -150,7 +153,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if linked:
         need(host, WAITS_ON, "--blocked-by")
     changes = []
-    if any(labelled) or not linked:
+    if args.local:
+        local.keep(host, args.number, Path.cwd())
+        changes.append("kept on the fork")
+    if any(labelled) or not (linked or args.local is not None):
         changes = relabel(
             host,
             args.number,
@@ -169,5 +175,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
                 done = " ".join(changes)
                 raise HostError(f"{error} (done on #{args.number}: {done})") from None
             raise
+    if args.local is False:
+        local.show_again(host, args.number, Path.cwd())
+        changes.append("no longer kept on the fork")
     print(describe(args.number, changes))
     return 0

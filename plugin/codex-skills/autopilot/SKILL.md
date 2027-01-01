@@ -25,6 +25,9 @@ Arguments: what it was given: the args of the skill that runs it, else the user'
 - a description: the one the `pacenotes:new` skill opens from it;
 - a count: `pacenotes next --limit 3`, in its order; nothing given, the first one.
 
+`local` beside them keeps the changes on the fork, shown nowhere upstream: `pacenotes set
+<N> --local` on each issue comes before anything else, its refinement included.
+
 `pacenotes next N OTHER`, with their numbers in that order, gives the series: how many
 run at once, and when each issue starts, `now`, `after` issues of the series, or `left`
 and why. Say which ones. The `next:` line of `pacenotes show <N> --comments none` says
