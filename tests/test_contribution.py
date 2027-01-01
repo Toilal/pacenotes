@@ -850,16 +850,25 @@ def test_pr_refuses_a_commit_of_the_fork_s_own_branch(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-@pytest.mark.parametrize("name", ["fork", "stack/12-13"])
+@pytest.mark.parametrize("name", ["fork", "fork of merges", "stack/12-13"])
 def test_pr_never_proposes_the_branches_others_start_from(
     fork: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
-    _kept(fork)
-    if name != "fork":
+    if name == "fork":
+        _kept(fork)
+    else:
+        name = name.split()[0]
         base = git.fetched_base("main", fork)
+        git.run(["switch", "--quiet", "--no-track", "-c", "feat-3-parent", base], fork)
+        _commit(fork, "parent.txt")
+        git.run(["push", "--quiet", "origin", "feat-3-parent"], fork)
         git.run(["switch", "--quiet", "--no-track", "-c", name, base], fork)
+        merge = ["merge", "--quiet", "--no-ff", "-m", "Merge feat-3-parent"]
+        git.run([*merge, "feat-3-parent"], fork)
+    fake_gh.on("pr", "list", "--head", returns=[])
 
-    assert _proposes(fork, fake_gh) == 1
+    parent = _pull(3, FORK, headRefName="feat-3-parent")
+    assert _proposes(fork, fake_gh, parent) == 1
 
     assert "never proposed itself" in capsys.readouterr().err
     assert not _on_origin(fork, name)
