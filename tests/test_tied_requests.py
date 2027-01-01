@@ -179,6 +179,7 @@ def _alone(fork: Fork) -> None:
     fork.gh.on("api", f"repos/{FORK}", returns={"default_branch": "main"})
     for pull in fork.pulls.values():
         pull["isCrossRepository"] = False
+    fork.gh.on("pr", "list", returns=[*fork.pulls.values()], repo=FORK)
 
 
 def test_one_from_the_default_branch_ties_none(fork: Fork) -> None:
