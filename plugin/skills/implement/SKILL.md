@@ -106,7 +106,9 @@ it; under `autonomy`, it is kept.
    --no-ff origin/PARENT` for each, the conflicts resolved by what each side meant, then `git
    switch` back. A parent changed since: note the commit it was at, `OLD`, build it again,
    then `git rebase --onto stack/12-13 OLD NAME` for each branch made from it. All merged
-   upstream: `git rebase --onto upstream/DEFAULT stack/12-13 NAME`, then delete it.
+   upstream: `git rebase --onto upstream/DEFAULT stack/12-13 NAME`, then delete it. Only
+   some merged: the same rebase onto what gathers those left, `origin/PARENT` for one, a
+   base branch of their own, from the up-to-date `upstream/DEFAULT`, for several.
 
    Either way, set it up as the repository's docs say. Never run the
    application against real data or services from there.

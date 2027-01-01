@@ -481,6 +481,8 @@ git switch --no-track -c feat-15-share
   `git rebase --onto stack/12-13 OLD feat-15-share`.
 - **Upstream merged them all**: `git rebase --onto upstream/main stack/12-13
   feat-15-share`, then `git branch -D stack/12-13`.
+- **Upstream merged only some**: the same rebase, onto the branch of the one left,
+  `origin/feat-13-export`, or onto a base branch of those left, `stack/13-14`.
 
 Never start from the integration branch nor from the fork's own one: both hold commits
 that are not to be proposed.
