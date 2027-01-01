@@ -13,7 +13,7 @@ from pacenotes import (
     numbers,
 )
 from pacenotes.commands import integrate
-from pacenotes.contribution import UPSTREAM
+from pacenotes.contribution import ORIGIN, UPSTREAM
 from pacenotes.description import with_closes
 from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -157,6 +157,14 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
             f"the text names {', '.join(dict.fromkeys(named))}, where upstream would "
             f"show it: a local {host.words.change_request} names nothing of upstream"
         )
+    new = ["log", "--no-show-signature", "--format=%h %B%x00", "HEAD", "--not", start]
+    for told in git.run([*new, f"--remotes={ORIGIN}"], root).split("\0"):
+        sha, _, message = told.strip().partition(" ")
+        if named := host.mentioned(message):
+            raise git.GitError(
+                f"the message of {sha} names {', '.join(dict.fromkeys(named))}, where "
+                f"upstream may show it once pushed: reword it first"
+            )
     for line in integrate.follow_default(held, start, ["HEAD"], root):
         print(line)
     git.push(branch, integration.may_go_over(branch, root), root)

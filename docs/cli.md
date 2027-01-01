@@ -486,7 +486,7 @@ pull requests apart from upstream's.
   branch, or updates its title and description when given. The title is the issue's
   when `NUMBER` is given without `--title`. A text that names an issue or a pull
   request of upstream, as `OWNER/REPO#N` or by its link, is refused, as the host would
-  show the mention there. The fork's default branch is first fast-forwarded to
+  show the mention there; so is the message of a commit about to be pushed. The fork's default branch is first fast-forwarded to
   upstream's, so that the diff holds the change alone; one that holds commits upstream
   lacks is left as it is, and said.
 - **`--publish`** proposes its branch upstream, as `pr NUMBER` does, with the title and
