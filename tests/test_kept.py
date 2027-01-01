@@ -172,6 +172,19 @@ def test_the_mark_is_in_the_note_alone(fork: Path, both: Both, capsys: Capsys) -
     assert _noted(fork) == before
 
 
+def test_the_mark_is_told_with_the_labels(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    told = _told(capsys, "set", "7", "--local", "--status", "doing")
+
+    assert "kept on the fork" in told
+    assert "+status:doing" in told
+    assert main(["set", "7", "--no-local"]) == 0
+    told = _told(capsys, "set", "7", "--local", "--status", "ready", code=1)
+    assert "is not ready" in told
+    assert "done on #7: kept on the fork" in told
+
+
 @pytest.mark.parametrize("case", ["no fork", "takes none", "shown already"])
 def test_an_issue_that_cannot_be_kept_is_refused(
     fork: Path, both: Both, capsys: Capsys, case: str
