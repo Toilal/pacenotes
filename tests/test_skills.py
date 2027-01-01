@@ -1488,9 +1488,20 @@ def test_the_base_branch_of_several_pull_requests_is_named_built_and_left(
     assert "`git reset --hard origin/PARENT`" in body
     assert "`git merge --no-ff origin/PARENT` for each" in body
     assert "A parent is always taken as origin has it" in body
-    assert "`git rebase --onto stack/12-13 OLD NAME`" in body
-    assert "`git rebase --onto upstream/DEFAULT stack/12-13 NAME`" in body
-    assert "Only some merged: the same rebase onto what gathers those left" in body
+    assert "A parent changed or merged since" in body
+    assert (
+        "one the same way for the parents still open, `stack/13` when one is left: "
+        "only the up-to-date `upstream/DEFAULT` has the code of those merged."
+    ) in body
+    assert (
+        "One that holds the last commit of each and the up-to-date `upstream/DEFAULT` "
+        "is used as it is."
+    ) in body
+    assert "`git rebase --onto stack/13 OLD NAME`" in body
+    assert "last merge of its former base branch in `git log --first-parent NAME`" in (
+        body
+    )
+    assert "or onto `upstream/DEFAULT` with none left" in body
 
 
 @FOLLOW

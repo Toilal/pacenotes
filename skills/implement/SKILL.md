@@ -106,14 +106,15 @@ it; under `autonomy`, it is kept.
    description names the parents, to be merged first. A parent is always taken as origin
    has it, never by its branch here, which may be behind or gone.
    **The base branch** of several is named by their numbers, lowest first: `stack/12-13`.
-   It is only local, never pushed nor proposed. One that holds the last commit of each is
-   used as it is. Else `git switch --no-track -C stack/12-13 upstream/DEFAULT`, `git merge
+   It is only local, never pushed nor proposed. One that holds the last commit of each
+   and the up-to-date `upstream/DEFAULT` is used as it is. Else `git switch --no-track -C stack/12-13 upstream/DEFAULT`, `git merge
    --no-ff origin/PARENT` for each, the conflicts resolved by what each side meant, then `git
-   switch` back. A parent changed since: note the commit it was at, `OLD`, build it again,
-   then `git rebase --onto stack/12-13 OLD NAME` for each branch made from it. All merged
-   upstream: `git rebase --onto upstream/DEFAULT stack/12-13 NAME`, then delete it. Only
-   some merged: the same rebase onto what gathers those left, `origin/PARENT` for one, a
-   base branch of their own, from the up-to-date `upstream/DEFAULT`, for several.
+   switch` back. A parent changed or merged since: one the same way for
+   the parents still open, `stack/13` when one is left: only the up-to-date
+   `upstream/DEFAULT` has the code of those merged. Then `git rebase --onto stack/13 OLD
+   NAME` for each branch to move, or onto `upstream/DEFAULT` with none left, `OLD` the
+   last merge of its former base branch in `git log --first-parent NAME`, and delete a
+   base branch no longer used. A parent closed without being merged: ask.
 
    Either way, set it up as the repository's docs say<!-- assistant:codex -->, and run every command of the issue in its folder from then on<!-- /assistant:codex -->. Never run the
    application against real data or services from there.
