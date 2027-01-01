@@ -451,7 +451,8 @@ class Host(Protocol):
 
     def mentioned(self, text: str) -> list[str]:
         """What a text written in another repository names of this one's issues and
-        change requests, each of which the host would show there."""
+        change requests, by its present name or the one it was given by: the host would
+        show each of them there."""
         ...
 
     def behind(self, number: int) -> int:

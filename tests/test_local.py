@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from pacenotes import git, gitlab, hosts, numbers
+from pacenotes import git, github, gitlab, hosts, numbers
 from pacenotes.cli import main
 
-from .conftest import FakeGlab
+from .conftest import FakeGh, FakeGlab
 from .test_integrate import FORK, LINES, UP, Fork, fork
 
 __all__ = ["fork"]
@@ -918,6 +918,23 @@ def test_gitlab_s_are_integrated_opened_and_published(
     assert opened["title"] == "Draft: Keep keep"
     closed = [(path, sent) for method, path, sent in fake_glab.calls if method == "PUT"]
     assert closed == [(f"{there}/3", {"state_event": "close"})]
+
+
+@pytest.mark.parametrize("name", [UP, "new/proj"])
+def test_upstream_renamed_is_known_by_both_names(
+    fake_gh: FakeGh, fake_glab: FakeGlab, name: str
+) -> None:
+    fake_gh.on("api", f"repos/{UP}", returns={"full_name": "new/proj"})
+    told = {"id": 1, "path_with_namespace": "new/proj"}
+    fake_glab.on("GET", "projects/up%2Fr", returns=told)
+
+    hub = github.GitHub(UP, FORK).mentioned(f"{name}#7, x.com/{name}/pull/8, a/b#9")
+    lab = gitlab.GitLab(UP, "gitlab.com", FORK).mentioned(
+        f"{name}!7, x.com/{name}/-/issues/8, a/b#9"
+    )
+
+    assert hub == [f"{name}#7", f"{name}/pull/8"]
+    assert lab == [f"{name}!7", f"{name}/-/issues/8"]
 
 
 @pytest.mark.parametrize("level", ["disabled", "enabled"])
