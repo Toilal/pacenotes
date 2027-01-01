@@ -4,6 +4,7 @@ import argparse
 import json
 
 from pacenotes.host import Host
+from pacenotes.numbers import named_issue
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
@@ -16,5 +17,5 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print("no issue found")
     for row in rows:
         status = row["status"] or "-"
-        print(f"#{row['number']} {row['state']} {status} {row['title']}")
+        print(f"{named_issue(row['number'])} {row['state']} {status} {row['title']}")
     return 0

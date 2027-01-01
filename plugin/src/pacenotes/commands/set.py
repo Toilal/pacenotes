@@ -16,6 +16,7 @@ from pacenotes.acceptance import (
 from pacenotes.config import ACCEPTANCE as GATE
 from pacenotes.config import for_checkout
 from pacenotes.host import WAITS_ON, Host, HostError, need
+from pacenotes.numbers import named_issue, typed
 from pacenotes.schema import (
     KIND_LABELS,
     PRIORITY_PREFIX,
@@ -47,7 +48,8 @@ def relabel(
     if not given:
         raise HostError(
             "nothing to set: give --kind, --priority, --size, --status, --blocked-by "
-            "or --local"
+            "or --local, and for an issue of the fork alone --title, --close or "
+            "--reopen"
         )
     wanted = {
         "kind": KIND_LABELS[kind] if kind else None,
@@ -63,13 +65,13 @@ def relabel(
         unticked = [box for box, ticked in checks(body) if not ticked]
         if unticked:
             raise HostError(
-                f"#{number} is not ready: unticked {', '.join(unticked)} "
-                f"(pacenotes check {number} …, or --force)"
+                f"{named_issue(number)} is not ready: unticked {', '.join(unticked)} "
+                f"(pacenotes check {typed(number)} …, or --force)"
             )
         present, criteria, malformed = of_issue(body)
         if accepting and not present:
             raise HostError(
-                f"#{number} is not ready: no acceptance section "
+                f"{named_issue(number)} is not ready: no acceptance section "
                 f"({adding_it(number, body, issue.labels)}, or --force)"
             )
         if accepting and (malformed or not criteria):
@@ -79,7 +81,8 @@ def relabel(
                 else "no acceptance criteria"
             )
             raise HostError(
-                f"#{number} is not ready: {why} (pacenotes ac {number}, or --force)"
+                f"{named_issue(number)} is not ready: {why} (pacenotes ac "
+                f"{typed(number)}, or --force)"
             )
     existing = {status_spelling(name) for name in groups}
     add = [str(wanted[g]) for g in given if wanted[g] and wanted[g] not in existing]
@@ -106,7 +109,10 @@ def _seal(host: Host, number: int, body: str) -> list[str]:
             if malformed
             else "no acceptance criteria"
         )
-        print(f"#{number}: not sealed, {why}: `pacenotes seal {number}` once fixed")
+        print(
+            f"{named_issue(number)}: not sealed, {why}: `pacenotes seal "
+            f"{typed(number)}` once fixed"
+        )
         return []
     seal = seal_of(body)
     if seal is not None:
@@ -114,7 +120,8 @@ def _seal(host: Host, number: int, body: str) -> list[str]:
         if not since:
             return []
         print(
-            f"#{number}: seal kept, changed since: {since} (`pacenotes seal {number}`)"
+            f"{named_issue(number)}: seal kept, changed since: {since} (`pacenotes "
+            f"seal {typed(number)}`)"
         )
         return []
     _, sections = parse(body)
@@ -124,7 +131,10 @@ def _seal(host: Host, number: int, body: str) -> list[str]:
 
 
 def describe(number: int, changes: list[str]) -> str:
-    return f"#{number}: {' '.join(changes) if changes else 'nothing to change'}"
+    return (
+        f"{named_issue(number)}: "
+        f"{' '.join(changes) if changes else 'nothing to change'}"
+    )
 
 
 def relink(
@@ -140,11 +150,11 @@ def relink(
     added = [n for n in dict.fromkeys(add) if n not in linked]
     if added:
         host.wait_on(number, add=added)
-        changes += [f"+blocked-by:#{n}" for n in added]
+        changes += [f"+blocked-by:{named_issue(n)}" for n in added]
     removed = [n for n in dict.fromkeys(remove) if n in linked]
     if removed:
         host.wait_on(number, remove=removed)
-        changes += [f"-blocked-by:#{n}" for n in removed]
+        changes += [f"-blocked-by:{named_issue(n)}" for n in removed]
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
@@ -153,6 +163,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if linked:
         need(host, WAITS_ON, "--blocked-by")
     changes: list[str] = []
+    if args.title is not None or args.close or args.reopen:
+        changes += local.change_own(
+            host,
+            args.number,
+            title=args.title,
+            closed_as=(args.close or "").replace("-", " ") or None,
+            reopen=args.reopen,
+        )
     if args.local:
         local.keep(host, args.number, Path.cwd())
         changes.append("kept on the fork")
@@ -160,7 +178,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         local.show_again(host, args.number, Path.cwd())
         changes.append("no longer kept on the fork")
     try:
-        if any(labelled) or not (linked or args.local is not None):
+        if any(labelled) or not (linked or changes):
             changes += relabel(
                 host,
                 args.number,
@@ -176,7 +194,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
     except HostError as error:
         if changes:
             done = " ".join(changes)
-            raise HostError(f"{error} (done on #{args.number}: {done})") from None
+            raise HostError(
+                f"{error} (done on {named_issue(args.number)}: {done})"
+            ) from None
         raise
     print(describe(args.number, changes))
     return 0

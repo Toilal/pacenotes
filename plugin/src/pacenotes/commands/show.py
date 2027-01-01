@@ -10,6 +10,7 @@ from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import CHANGE_REQUESTS, ChangeRequest, Host, HostError
 from pacenotes.issues import Issue, Noted
 from pacenotes.links import unlinked
+from pacenotes.numbers import named_issue, typed
 from pacenotes.review import CLEAN, OFF, Review, ReviewError, verdict
 from pacenotes.review_comment import MARKER, STATE
 from pacenotes.schema import group_of
@@ -175,6 +176,7 @@ def read(host: Host, number: int, repo: str | None) -> dict[str, Any]:
     hold = Holding(repo, host).of(issue) if doing else None
     return {
         "number": issue.number,
+        **({"name": named_issue(issue.number)} if issue.number < 0 else {}),
         "title": issue.title,
         "state": state,
         "url": issue.url,
@@ -237,15 +239,16 @@ def _text(found: dict[str, Any]) -> str:
         *found["labels"],
     ]
     lines = [
-        f"#{found['number']} {found['title']} ({found['state']})",
+        f"{named_issue(found['number'])} {found['title']} ({found['state']})",
         found["url"],
         " · ".join(fact for fact in facts if fact),
     ]
     if found.get("fork"):
-        lines.append(
-            f"contribution mode: upstream's issue, the fork is {found['fork']}"
+        whose = (
+            "upstream's issue" if found["number"] > 0 else "an issue of the fork alone"
         )
-    if found.get("note"):
+        lines.append(f"contribution mode: {whose}, the fork is {found['fork']}")
+    if found.get("note") and found["number"] > 0:
         lines.append(f"note: {found['note']}, on the fork's {store.BRANCH} branch")
     if found.get("local"):
         lines.append(f"kept on the fork: {found['local']}, nothing is shown upstream")
@@ -279,7 +282,8 @@ def _text(found: dict[str, Any]) -> str:
     sections = found["sections"]
     if not found["template"]:
         lines.append(
-            f"on no template: pacenotes adopt {found['number']} --lang LANG --apply"
+            f"on no template: pacenotes adopt {typed(found['number'])} --lang LANG "
+            "--apply"
         )
         lines += ["", found["body"]] if found["body"] else []
     empty = [s["id"] for s in sections if s["state"] == "empty"]

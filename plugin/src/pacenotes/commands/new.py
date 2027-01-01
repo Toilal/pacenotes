@@ -4,12 +4,13 @@ import argparse
 import json
 from pathlib import Path
 
-from pacenotes import inputs
+from pacenotes import inputs, local
 from pacenotes.acceptance import ACCEPTANCE, prepared
 from pacenotes.commands.labels import of_template
 from pacenotes.description import whole, without_anchors
 from pacenotes.host import WAITS_ON, Host, HostError, need
 from pacenotes.links import link_sections
+from pacenotes.numbers import named_issue, typed
 from pacenotes.schema import (
     PRIORITY_PREFIX,
     SIZE_PREFIX,
@@ -27,18 +28,18 @@ from pacenotes.templates import (
 
 
 def _on_template(
-    args: argparse.Namespace, host: Host, fills: dict[str, str]
+    args: argparse.Namespace, host: Host, fills: dict[str, str], code: Host
 ) -> tuple[str, list[str]]:
-    """The text of the issue, its sections filled on the template of its kind, and the
-    labels that one sets."""
+    """The text of the issue, its sections filled on the template of its kind, linked
+    to what `code` holds, and the labels that one sets."""
     inherits = Inherits(host.inherited)
     body, labels, _ = body_for(
         args.kind, args.lang, Path.cwd(), args.repo, host.layout, inherits
     )
     contents = link_sections(
         prepared(body, fills),
-        host.links,
-        host,
+        code.links,
+        code,
         args.repo,
         Path.cwd(),
     )
@@ -62,13 +63,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
     fills = read_fills(args.fill or [])
     if args.blocked_by:
         need(host, WAITS_ON, "--blocked-by")
-    if host.uses_pacenotes():
+    fork = local.own_fork(host, Path.cwd()) if args.local else None
+    if fork or host.uses_pacenotes():
         if args.body:
             raise SectionError(
                 "--body gives the whole text of an issue only on an upstream that does "
                 "not use pacenotes: here, --fill gives its sections"
             )
-        body, labels = _on_template(args, host, fills)
+        body, labels = _on_template(args, host, fills, fork or host)
     else:
         if set(fills) - {ACCEPTANCE} or not args.body:
             raise SectionError(
@@ -87,18 +89,22 @@ def run(args: argparse.Namespace, host: Host) -> int:
         *(args.label or []),
     ]
     unique = list(dict.fromkeys(wanted))
-    opened = host.open_issue(args.title, body, unique)
+    if fork:
+        opened = local.noted(host).open_own(args.title, body, unique)
+    else:
+        opened = host.open_issue(args.title, body, unique)
     number, url = opened.number, opened.url
     if args.json:
-        print(json.dumps({"number": number, "url": url, "labels": unique}))
+        name = {"name": named_issue(number)} if number < 0 else {}
+        print(json.dumps({"number": number, **name, "url": url, "labels": unique}))
     else:
-        print(f"#{number} {url}")
+        print(f"{named_issue(number)} {url}")
     if args.blocked_by:
         try:
             host.wait_on(number, add=args.blocked_by)
         except HostError as error:
             raise HostError(
-                f"#{number} is opened, not its links: {error} "
-                f"(pacenotes set {number} --blocked-by …)"
+                f"{named_issue(number)} is opened, not its links: {error} "
+                f"(pacenotes set {typed(number)} --blocked-by …)"
             ) from None
     return 0

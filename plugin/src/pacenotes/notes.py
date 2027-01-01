@@ -2,16 +2,18 @@
 change requests wherever upstream does not take it.
 
 They live on the fork's branch `pacenotes` (`store.py`): `issues/<number>.md` and
-`pulls/<number>.md`, each a YAML front matter then its text; `config.yaml` is the fork's
+`pulls/<number>.md`, each a YAML front matter then its text, and `issues/local-3.md` for
+`local#3`, an issue that only the fork has; `config.yaml` is the fork's
 configuration. Each change is one commit, pushed to `origin`: a push that fails is said,
 and the next one takes the commit along."""
 
 from __future__ import annotations
 
 import contextlib
+import re
 import shlex
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from io import StringIO
@@ -19,7 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import git, store
-from pacenotes.host import HostError
+from pacenotes.host import CLOSED, OPEN, HostError
+from pacenotes.numbers import LOCAL, named_issue, slug
 from pacenotes.store import BRANCH, HERE, ISSUES, OF_NOTES, PLACE, TRACKED
 
 PULLS = "pulls"
@@ -50,6 +53,26 @@ class IssueNote:
     body: str = ""
     local: str = ""
     request: int = 0
+
+
+@dataclass
+class OwnIssue:
+    """An issue that only the fork has, its number negative here: what its host would
+    hold of another, `closed_as` being `done`, `turned down` or `duplicate`; `request`,
+    the number of its change request in the fork's own repository, and `published` that
+    of upstream's once its change is proposed there, 0 for none."""
+
+    number: int
+    title: str
+    state: str = OPEN
+    created: str = ""
+    closed: str = ""
+    closed_as: str = ""
+    labels: list[str] = field(default_factory=list)
+    waits_on: list[int] = field(default_factory=list)
+    request: int = 0
+    published: int = 0
+    body: str = ""
 
 
 @dataclass
@@ -111,14 +134,29 @@ class Notes(store.Store):
             found = [self._issue(p, int(p.stem)) for p in paths if p.stem.isdigit()]
         return {note.number: note for note in found}
 
+    def own(self, number: int) -> OwnIssue:
+        found = self._read(ISSUES, number, self._own)
+        if found is None:
+            raise HostError(f"the fork has no issue {named_issue(number)}")
+        return found
+
+    def owns(self) -> list[OwnIssue]:
+        """The issues that only the fork has, the last opened first."""
+        if not self._open():
+            return []
+        with self._reading():
+            numbers = [_own_number(path.name) for path in self._files(ISSUES)]
+            opened = sorted(n for n in numbers if n)
+            return [self._own(self._path(ISSUES, n), n) for n in opened]
+
     def pull(self, number: int) -> PullNote | None:
         return self._read(PULLS, number, self._pull)
 
     def address(self, folder: str, number: int) -> str:
-        return (PLACE / folder / f"{number}.md").as_posix()
+        return (PLACE / folder / f"{slug(number)}.md").as_posix()
 
     def _path(self, folder: str, number: int) -> Path:
-        return self.folder / folder / f"{number}.md"
+        return self.folder / folder / f"{slug(number)}.md"
 
     def _read[T](
         self, folder: str, number: int, read: Callable[[Path, int], T]
@@ -173,7 +211,24 @@ class Notes(store.Store):
             str(data.get("criteria") or ""),
             body,
             str(data.get("local") or ""),
-            _request(data, path),
+            _request(data, "request", path),
+        )
+
+    def _own(self, path: Path, number: int) -> OwnIssue:
+        data, body = self._front(path)
+        _number(data, -number, path)
+        return OwnIssue(
+            number,
+            str(data.get("title") or ""),
+            CLOSED if data.get("state") == CLOSED else OPEN,
+            str(data.get("created") or ""),
+            str(data.get("closed") or ""),
+            str(data.get("closed_as") or ""),
+            _listed(data, "labels", str, path),
+            _listed(data, "waits_on", int, path),
+            _request(data, "request", path),
+            _request(data, "published", path),
+            body,
         )
 
     def _pull(self, path: Path, number: int) -> PullNote:
@@ -225,6 +280,72 @@ class Notes(store.Store):
             text,
             upstream,
         )
+
+    def change_own(
+        self, number: int, told: str, change: Callable[[OwnIssue], None]
+    ) -> None:
+        self.own(number)
+        self._change(
+            self._path(ISSUES, number),
+            f"issue {slug(number)}: {told}",
+            lambda path: self._own(path, number),
+            lambda: OwnIssue(number, ""),
+            change,
+            _own_text,
+            None,
+        )
+
+    def open_own(self, title: str, body: str, labels: Sequence[str]) -> OwnIssue:
+        """Opens an issue that only the fork has, under the number after the highest
+        ever given. One that another machine pushed first keeps its number: this one
+        takes the next."""
+        self._open(making=True)
+        with self._locked():
+            if self._under_way():
+                raise HostError(self._waiting())
+            before = git.head(self.folder)
+            opened = self._write_own(title, body, labels)
+            for _ in range(PUSHES):
+                if not self._sent():
+                    return opened
+                tip = self._on_origin()
+                if not tip or git.holds(git.head(self.folder), tip, self.folder):
+                    break
+                try:
+                    tip = self._fetched(tip)
+                    name = self._name(self._path(ISSUES, opened.number))
+                    if git.file_at(tip, name, self.folder) is not None:
+                        back = ["reset", "--quiet", "--keep", before]
+                        git.run(back, self.folder, hooks=False)
+                        self._take(tip)
+                        opened = self._write_own(title, body, labels)
+                    elif self._take(tip)[0]:
+                        break
+                except git.GitError:
+                    break
+            self._push()
+        return opened
+
+    def _write_own(self, title: str, body: str, labels: Sequence[str]) -> OwnIssue:
+        number = -self._highest_own() - 1
+        opened = OwnIssue(
+            number, title, created=store.now(), labels=[*labels], body=body
+        )
+        path = self._path(ISSUES, number)
+        self._commit({path: _own_text(opened)}, f"issue {slug(number)}: opened")
+        return opened
+
+    def _highest_own(self) -> int:
+        """The highest number given to an issue of the fork alone, a deleted one's
+        included, here or on origin as last fetched."""
+        refs = [HERE, *([TRACKED] if store.has(self._main(), TRACKED) else [])]
+        shown = ["log", "--no-show-signature", "--format=", "--name-only", "-z"]
+        try:
+            named = git.run([*shown, *refs, "--", f"{ISSUES}/"], self.folder)
+        except git.GitError as error:
+            raise HostError(f"the notes' history cannot be read: {error}") from None
+        given = (_own_number(Path(name.strip()).name) for name in named.split("\0"))
+        return max((-number for number in given), default=0)
 
     def change_pull(
         self,
@@ -511,20 +632,26 @@ class Notes(store.Store):
             != git.file_at(tip, name, self.folder)
         )
 
+    def _sent(self) -> str:
+        """Pushes the branch once: why it is not, '' once done."""
+        try:
+            if self._gone:
+                self._set_aside()
+            push = ["push", "--quiet", "origin", f"{HERE}:{HERE}"]
+            git.run(push, self.folder, hooks=False)
+        except (git.GitError, HostError) as error:
+            return _line(error)
+        return ""
+
     def _push(self) -> None:
         """Pushes the branch, once what another machine pushed meanwhile is taken. A
         push that fails is only said: the notes are here. It moves the last fetch,
         which is first set aside when origin has no notes any more."""
         why = ""
         for _ in range(PUSHES):
-            try:
-                if self._gone:
-                    self._set_aside()
-                push = ["push", "--quiet", "origin", f"{HERE}:{HERE}"]
-                git.run(push, self.folder, hooks=False)
+            why = self._sent()
+            if not why:
                 return
-            except (git.GitError, HostError) as error:
-                why = _line(error)
             try:
                 tip = self._on_origin()
                 if not tip or git.holds(git.head(self.folder), tip, self.folder):
@@ -561,11 +688,35 @@ def _number(data: dict[str, Any], number: int, path: Path) -> int:
     return number
 
 
-def _request(data: dict[str, Any], path: Path) -> int:
-    found = data.get("request") or 0
+def _request(data: dict[str, Any], key: str, path: Path) -> int:
+    found = data.get(key) or 0
     if type(found) is not int or found < 0:
-        raise HostError(f"{path}: its front matter needs a number as `request`")
+        raise HostError(f"{path}: its front matter needs a number as `{key}`")
     return found
+
+
+def _own_number(name: str) -> int:
+    """The number of the issue of the fork alone in the file of that name, 0 for no
+    such file."""
+    told = re.fullmatch(rf"{LOCAL}([1-9]\d*)\.md", name)
+    return -int(told[1]) if told else 0
+
+
+def _own_text(issue: OwnIssue) -> str:
+    data: dict[str, Any] = {
+        "number": -issue.number,
+        "title": issue.title,
+        "state": issue.state,
+        "created": issue.created,
+    }
+    if issue.state == CLOSED:
+        data |= {"closed": issue.closed, "closed_as": issue.closed_as}
+    data |= {"labels": issue.labels, "waits_on": issue.waits_on}
+    if issue.request:
+        data["request"] = issue.request
+    if issue.published:
+        data["published"] = issue.published
+    return _text(data, issue.body)
 
 
 def _listed[T](data: dict[str, Any], key: str, kind: type[T], path: Path) -> list[T]:

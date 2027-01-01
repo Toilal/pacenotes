@@ -25,6 +25,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 
 from pacenotes import markdown, proof
+from pacenotes.numbers import typed
 from pacenotes.sections import find, parse, without_hints
 from pacenotes.templates import ACCEPTANCE as ACCEPTANCE
 from pacenotes.templates import with_section
@@ -226,11 +227,14 @@ def adding_it(number: int, body: str, labels: Iterable[str]) -> str:
     """What gives an issue without acceptance section one: `section --fill` on a
     template, which adds it once the issue's kind is told, else `adopt`, which puts the
     issue on one."""
-    fill = f"`pacenotes section {number} --fill {ACCEPTANCE}=FILE`"
+    fill = f"`pacenotes section {typed(number)} --fill {ACCEPTANCE}=FILE`"
     if not parse(body.replace("\r\n", "\n"))[1]:
-        return f"`pacenotes adopt {number} --lang LANG --apply` puts it on a template"
+        return (
+            f"`pacenotes adopt {typed(number)} --lang LANG --apply` puts it on a "
+            "template"
+        )
     if with_section(body, labels, ACCEPTANCE) is None:
-        return f"`pacenotes set {number} --kind KIND`, then {fill}, add it"
+        return f"`pacenotes set {typed(number)} --kind KIND`, then {fill}, add it"
     return f"{fill} adds it"
 
 
@@ -294,7 +298,7 @@ def sealed_state(number: int, seal: Seal, criteria: list[Criterion]) -> str:
     since = changed(seal, criteria)
     if not since:
         return "the criteria match it"
-    return f"changed since, {since}: `pacenotes seal {number}` once approved"
+    return f"changed since, {since}: `pacenotes seal {typed(number)}` once approved"
 
 
 def render(criteria: list[Criterion]) -> str:

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import git
+from pacenotes.numbers import OWN, issue_given, slug, typed
 from pacenotes.status_block import INSTRUCTIONS
 from pacenotes.templates import glance, locale, locale_for, repo_root
 
@@ -143,6 +144,8 @@ def parse(name: str, text: str) -> Decision:
     if not isinstance(meta, dict):
         raise ValueError("its front matter is not a mapping")
     issue = meta.get("issue")
+    if isinstance(issue, str) and issue.startswith(OWN):
+        issue = issue_given(issue)
     if not isinstance(issue, int) or isinstance(issue, bool):
         raise ValueError("`issue` is not an issue's number")
     paths = meta.get("paths") or []
@@ -183,14 +186,15 @@ def in_force(decisions: list[Decision]) -> list[Decision]:
 
 
 def file_name(issue: int, title: str) -> str:
-    """`<issue>-` then the title's words, cut between two words to fit; a title with
-    no word in ASCII letters or digits, as in Russian or Japanese, by a hash of it."""
+    """`<issue>-`, `local-3-` for `local#3`, then the title's words, cut between two
+    words to fit; a title with no word in ASCII letters or digits, as in Russian or
+    Japanese, by a hash of it."""
     from pacenotes.commands.branch import words
 
     found = words(title)
     if not found:
-        return f"{issue}-{hashlib.sha1(title.encode()).hexdigest()[:8]}"
-    name = str(issue)
+        return f"{slug(issue)}-{hashlib.sha1(title.encode()).hexdigest()[:8]}"
+    name = slug(issue)
     for word in found:
         if len(name) + 1 + len(word) > LONGEST_NAME:
             break
@@ -222,7 +226,7 @@ def render(
     lang: str,
 ) -> str:
     said = locale(locale_for(lang))["decisions"]
-    meta = [f"issue: {issue}", f"date: {day.isoformat()}"]
+    meta = [f"issue: {typed(issue)}", f"date: {day.isoformat()}"]
     meta.append(f"paths: {json.dumps(paths, ensure_ascii=False)}")
     if replaces:
         meta.append(f"replaces: {replaces}")

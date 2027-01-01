@@ -9,6 +9,7 @@ from pacenotes.config import REVIEW_MODE, for_checkout
 from pacenotes.description import closes
 from pacenotes.host import CHANGE_REQUESTS, CLOSED, MERGED, OPEN, ChangeRequest, Host
 from pacenotes.issues import Comment, Issue
+from pacenotes.numbers import named_issue, typed
 from pacenotes.review import Review, ReviewError
 from pacenotes.review_comment import MARKER, of_comment
 
@@ -91,8 +92,10 @@ def load(item: Issue, pull: ChangeRequest | None, repo: str | None) -> Review:
 def needed(number: int, pull: ChangeRequest | None, host: Host) -> ChangeRequest:
     if pull is None:
         raise ReviewError(
-            f"#{number} has no {host.words.change_request} to keep its review on: "
-            f"`pacenotes pr {number}` opens it, or has the branch's own close the issue"
+            f"{named_issue(number)} has no {host.words.change_request} to keep its "
+            "review on: "
+            f"`pacenotes pr {typed(number)}` opens it, or has the branch's own "
+            "close the issue"
         )
     return pull
 

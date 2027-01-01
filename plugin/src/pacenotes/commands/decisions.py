@@ -10,6 +10,7 @@ from pacenotes import decisions, inputs
 from pacenotes.config import REPO_FILE, TURNED_OFF
 from pacenotes.decisions import FOLDER, DecisionError
 from pacenotes.host import Host
+from pacenotes.numbers import named_issue
 from pacenotes.templates import repo_language, repo_root
 
 ADD_ONLY = ("issue", "title", "why", "ruled_out", "replaces")
@@ -79,7 +80,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"no decisions: {FOLDER}/ holds none")
         return 0
     for d in shown:
-        print(f"{FOLDER / d.name}.md · {d.date} · #{d.issue} · {d.title}")
+        print(f"{FOLDER / d.name}.md · {d.date} · {named_issue(d.issue)} · {d.title}")
     if not shown:
         print("no decision matches")
     return 0

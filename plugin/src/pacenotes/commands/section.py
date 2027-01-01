@@ -3,10 +3,11 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import criteria_there
+from pacenotes import criteria_there, local
 from pacenotes.acceptance import ACCEPTANCE, prepared
 from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, link_sections, unlinked
+from pacenotes.numbers import named_issue, typed
 from pacenotes.sections import SectionError, fill, find, parse, read_fills
 from pacenotes.templates import Inherits, sections_of, with_section
 
@@ -27,8 +28,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
     alone = host.fork and criteria_there.split(body)[1] is not None
     if not sections or (alone and set(fills) - {ACCEPTANCE}):
         raise SectionError(
-            f"#{args.number} has no pacenotes section anchors: "
-            f"`pacenotes adopt {args.number} --lang LANG --apply` puts it on a template"
+            f"{named_issue(args.number)} has no pacenotes section anchors: "
+            f"`pacenotes adopt {typed(args.number)} --lang LANG --apply` puts it "
+            "on a template"
         )
     if args.fill:
         had = {section.id for section in sections}
@@ -41,7 +43,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         contents = link_sections(
             prepared(body, fills),
             lambda: addresses,
-            host,
+            local.text_host(host, issue),
             args.repo,
             Path.cwd(),
         )
@@ -60,7 +62,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             for ids, verb in ((added, "added"), (updated, "updated"))
             if ids
         ]
-        print(f"#{args.number}: {', '.join(said)}")
+        print(f"{named_issue(args.number)}: {', '.join(said)}")
         return 0
     if args.id is None:
         width = max(len(section.id) for section in sections)
