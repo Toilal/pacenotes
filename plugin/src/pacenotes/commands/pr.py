@@ -403,6 +403,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     base = found[0].base if found else default
     mode = contribution.at(root) if host.fork else None
     kept = _local_one(host, branch) if args.publish else None
+    if kept and number is not None:
+        _issue_to_keep(number, branch, replace(kept, number=-kept.number), host)
     if mode:
         contribution.refuse(mode, branch, base, host, root, publishing=args.publish)
     others: list[int] = []
