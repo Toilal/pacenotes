@@ -285,7 +285,8 @@ class GitLab:
         return None if off else found
 
     def mentioned(self, text: str) -> list[str]:
-        name = re.escape(self.project)
+        names = {self.project, str(self._project.get("path_with_namespace") or "")}
+        name = f"(?:{'|'.join(re.escape(n) for n in sorted(names) if n)})"
         kinds = "issues|work_items|merge_requests"
         named = rf"(?<![\w./-]){name}[#!]\d+|/{name}/(?:-/)?(?:{kinds})/\d+"
         return [told.lstrip("/") for told in re.findall(named, text, re.I)]

@@ -582,8 +582,12 @@ class GitHub:
         self.fork = fork
 
     @cached_property
+    def _itself(self) -> Mapping[str, Any]:
+        return dict(json.loads(gh.api("", self.repo)))
+
+    @cached_property
     def _permissions(self) -> Mapping[str, Any]:
-        return dict(json.loads(gh.api("", self.repo)).get("permissions") or {})
+        return dict(self._itself.get("permissions") or {})
 
     def may_label(self) -> bool:
         return bool(self._permissions.get("triage"))
@@ -613,7 +617,8 @@ class GitHub:
         return GitHub(self._fork_now)
 
     def mentioned(self, text: str) -> list[str]:
-        name = re.escape(gh.repo_name(self.repo))
+        names = {gh.repo_name(self.repo), str(self._itself.get("full_name") or "")}
+        name = f"(?:{'|'.join(re.escape(n) for n in sorted(names) if n)})"
         named = rf"(?<![\w./-]){name}#\d+|/{name}/(?:issues|pull|discussions)/\d+"
         return [told.lstrip("/") for told in re.findall(named, text, re.I)]
 
