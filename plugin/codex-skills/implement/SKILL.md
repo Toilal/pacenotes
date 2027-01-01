@@ -73,7 +73,7 @@ it; under `autonomy`, it is kept.
    pull request (`local-3`), whose commits are not to be proposed, nor the integration
    branch. A change that needs the code of a local one is asked about: `pacenotes pr
    --publish` proposes that one first, only once the user agreed, even under `autonomy`.
-   An issue kept on the fork starts from that one's branch instead:
+   Only an issue kept on the fork may start from that one's branch. For every issue:
    - the change stands alone, or only conflicts in text with another open pull request:
      `upstream/DEFAULT`, nothing asked; the conflict is resolved in the integration branch;
    - it needs the code of one of the user's open pull requests: that one's branch;

@@ -1468,7 +1468,8 @@ def test_a_new_pull_request_never_starts_from_what_the_fork_keeps(version: str) 
     assert "nor the integration branch." in step
     assert (
         "`pacenotes pr --publish` proposes that one first, only once the user agreed, "
-        "even under `autonomy`."
+        "even under `autonomy`. Only an issue kept on the fork may start from "
+        "that one's branch. For every issue: - the change stands alone"
     ) in step
     for case in (
         "with another open pull request: `upstream/DEFAULT`, nothing asked",
