@@ -1490,6 +1490,7 @@ def test_the_base_branch_of_several_pull_requests_is_named_built_and_left(
     assert "A parent is always taken as origin has it" in body
     assert "`git rebase --onto stack/12-13 OLD NAME`" in body
     assert "`git rebase --onto upstream/DEFAULT stack/12-13 NAME`" in body
+    assert "Only some merged: the same rebase onto what gathers those left" in body
 
 
 @FOLLOW
