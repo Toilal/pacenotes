@@ -467,9 +467,10 @@ A change that needs the code of pull requests 12 and 13, not stacked on one anot
 starts from a base branch that gathers them, named by their numbers, lowest first:
 
 ```sh
+git fetch --all
 git switch --no-track -C stack/12-13 upstream/main
-git merge --no-ff feat-12-trips
-git merge --no-ff feat-13-export
+git merge --no-ff origin/feat-12-trips
+git merge --no-ff origin/feat-13-export
 git switch --no-track -c feat-15-share
 ```
 

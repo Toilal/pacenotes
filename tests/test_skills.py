@@ -1485,6 +1485,9 @@ def test_the_base_branch_of_several_pull_requests_is_named_built_and_left(
     assert "named by their numbers, lowest first: `stack/12-13`" in body
     assert "never pushed nor proposed" in body
     assert "`git switch --no-track -C stack/12-13 upstream/DEFAULT`" in body
+    assert "`git reset --hard origin/PARENT`" in body
+    assert "`git merge --no-ff origin/PARENT` for each" in body
+    assert "A parent is always taken as origin has it" in body
     assert "`git rebase --onto stack/12-13 OLD NAME`" in body
     assert "`git rebase --onto upstream/DEFAULT stack/12-13 NAME`" in body
 
