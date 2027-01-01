@@ -170,12 +170,13 @@ def _issue_to_keep(
 def _local_body(
     args: argparse.Namespace,
     issue: Issue | None,
-    current: str | None,
+    opened: ChangeRequest | None,
     host: Host,
     root: Path,
 ) -> str | None:
     """The description a local change request is given, None to leave it as it is:
-    the one upstream would be given, but that it closes no issue."""
+    the one upstream would be given, but that it closes no issue once about one."""
+    current = opened.body if opened else None
     contents = read_fills(args.fill or [], whole=False)
     for name, text in contents.items():
         description.whole(text, f"--fill {name}")
@@ -192,7 +193,7 @@ def _local_body(
         body = description.without_blank_closing(body)
     else:
         return None
-    if issue is None:
+    if issue is None and not (opened and opened.closes):
         return body
     if closing := description.closing_numbers(body):
         raise SectionError(
@@ -228,7 +229,7 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
         raise SectionError("--local needs --title, or the issue that gives it")
     opened = host.change_request(-found.number) if found else None
     current = opened.body if opened else None
-    body = _local_body(args, issue, current, host, root)
+    body = _local_body(args, issue, opened, host, root)
     if body == current:
         body = None
     _refuse_named(host, f"{title}\n{body or ''}")
