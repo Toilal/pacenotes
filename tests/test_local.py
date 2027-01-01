@@ -208,6 +208,23 @@ def test_what_was_accepted_stays_accepted_once_published(
     assert fork.merges() == ["Merge k3 (#20) into integration"]
 
 
+@pytest.mark.parametrize("included", [True, False])
+def test_someone_else_s_branch_of_the_same_name_is_another(
+    fork: Fork, local: Local, included: bool
+) -> None:
+    local.pull(3)
+    fork.rebuild()
+    local.close(3)
+    made = fork.pull(20, mine=False)
+    fork.pulls[20]["headRefName"] = "k3"
+    fork.configure(f"include: [{20 if included else ''}]")
+
+    told = fork.rebuild()
+
+    assert fork.merges() == []
+    assert (f"--accept 20@{made}" in told) == included
+
+
 def publish(fork: Fork, local: Local, number: int, there: int) -> None:
     """Upstream has the local one now, which is closed."""
     commit = git.tip(f"refs/heads/k{number}", fork.me)

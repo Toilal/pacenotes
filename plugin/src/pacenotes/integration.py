@@ -82,7 +82,8 @@ class State:
     """A build under way, kept beside its worktree: `lease` and `here`, the branch as
     origin and this clone had it when it started, '' for none; `at`, the commit the
     next merge is made on; `under`, what each change request is stacked on;
-    `shares`, those that have commits taken as its own; `tree`, the folder of its
+    `shares`, those that have commits taken as its own; `moved`, the number one merged
+    before has now, when it is another; `tree`, the folder of its
     worktree; `settled`, the files resolved by hand in it. Of the merge it is stopped
     at: `files`, those to resolve; `earlier`, what an earlier merge had done to one git
     merges alone; `left`, the tree of the worktree as it was left to resolve;
@@ -94,6 +95,7 @@ class State:
     items: list[Item]
     under: dict[int, list[int]] = field(default_factory=dict)
     shares: dict[int, list[int]] = field(default_factory=dict)
+    moved: dict[int, int] = field(default_factory=dict)
     done: int = 0
     skipped: dict[int, str] = field(default_factory=dict)
     fixes: list[Fix] = field(default_factory=list)
@@ -119,7 +121,7 @@ def _state(text: str) -> State:
     data = json.loads(text)
     data["items"] = [Item(**item) for item in data["items"]]
     data["skipped"] = {int(number): sha for number, sha in data["skipped"].items()}
-    for key in ("under", "shares"):
+    for key in ("under", "shares", "moved"):
         data[key] = {int(number): others for number, others in data[key].items()}
     data["fixes"] = [
         Fix(
@@ -322,13 +324,20 @@ def ordered(items: Sequence[Item], under: dict[int, list[int]]) -> list[Item]:
     return placed
 
 
-def renumbered(item: Item, now: Collection[Item]) -> int:
-    """The number that what was merged has now: another once its branch, local then,
-    is proposed upstream, or the other way round."""
-    if item.number in {other.number for other in now}:
-        return item.number
-    other = [o.number for o in now if o.name == item.name]
-    return next((n for n in other if n * item.number < 0), item.number)
+def renumbered(
+    merged: Collection[Item], now: Collection[int], mine: Mapping[int, ChangeRequest]
+) -> dict[int, int]:
+    """The number each of those merged has now, for one that has another: the branch of
+    a local one, proposed upstream since, or the other way round. Only the user's are
+    the same under two numbers: someone else's may have a branch of the same name."""
+    return {
+        item.number: number
+        for item in merged
+        for number, pull in mine.items()
+        if item.number not in now
+        and number * item.number < 0
+        and pull.head == item.name
+    }
 
 
 def was_at(ref: str, cwd: Path) -> list[str]:
@@ -555,13 +564,16 @@ class Build:
             if why := self._merge(merge.second):
                 if merge.item is None:
                     raise _named([merge.sha], self.into, self.own, self.main)
-                still = renumbered(merge.item, state.items)
+                still = state.moved.get(merge.item.number, merge.item.number)
                 if last and still in {i.number for i in state.items}:
                     raise _refused(merge.item, self.sign, why)
                 continue
             auto = self._index()
             kept = self._tree_of(merge.sha)
-            number = renumbered(merge.item, state.items) if merge.item else None
+            was_number = merge.item.number if merge.item else None
+            number = (
+                state.moved.get(was_number, was_number) if was_number else was_number
+            )
             asked = {fix.path for fix in state.fixes if last and fix.number == number}
             for path in sorted({*auto, *kept, *asked}):
                 was, now = auto.get(path, ()), kept.get(path)

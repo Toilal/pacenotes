@@ -359,14 +359,15 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
         {number: pull.head for number, pull in pulls.items() if number < 0}, main
     )
     lease, here = fork.tips.get(into, ""), git.tip(f"refs/heads/{into}", main)
-    before = {}
+    before, merged = {}, list(ready.items) if ready else []
     if lease or here:
         kept = integration.chain(lease or here, up, into, main)
-        now = [Item(pull.head, n, "") for n, pull in pulls.items()]
-        merged = {integration.renumbered(i, now): i.commit for i in kept.items}
-        before = merged | kept.left_out
+        before = {item.number: item.commit for item in kept.items} | kept.left_out
+        merged += kept.items
     if ready:
         before |= {item.number: item.commit for item in ready.items} | ready.skipped
+    moved = integration.renumbered(merged, pulls, mine)
+    before |= {now: before[was] for was, now in moved.items() if now not in before}
     names = {pull.base for pull in pulls.values() if pull.base}
     targets = integration.fetch_targets(names, main)
     going = {n: pull for n, pull in mine.items() if n not in excluded}
@@ -382,7 +383,7 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
             said.append(f"{mode.branch}: {ORIGIN} lacks some of its commits, push it")
     for line in said:
         print(line)
-    state.lease, state.here = lease, here
+    state.lease, state.here, state.moved = lease, here, moved
     known = Known(
         heads=[sha for sha in (up, own, *heads.values()) if sha],
         before=integration.were_at(mode.branch, default, main),
