@@ -78,6 +78,10 @@ before anything else. Refused as the branch moved where a push goes: run what it
 read it and to name what it lost, then `pacenotes pr <N>` again when it lost nothing.
 Refused for another reason, or for commits origin no longer has as well: stop, the pull
 request left as it is, and say why.
+In contribution mode (`pacenotes base` prints `upstream/…`), then `pacenotes branch N
+--pr`, unless it was run, `N` the pull request `pacenotes pr <N>` named: refused as tied
+to another open one, leave out steps 1 and 2 and go on with the checks. A rebase would
+copy the other's commits; the report says that bringing it up to date is the user's.
 
 1. **Bring in the default branch** as the repository's history does: rebase onto it, or
    merge it; the one `pacenotes base` fetches and names, origin's, upstream's for a

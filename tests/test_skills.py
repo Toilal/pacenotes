@@ -1638,6 +1638,11 @@ def test_a_pull_request_tied_to_another_is_left_as_it_is(version: str) -> None:
         "resolved in step 4."
     ) in integrate
     assert "one it leaves as it is is reported with why" in _follow(version)
+    by_issue = body[body.index("**When the work goes by the issue**") :]
+    tied = by_issue.index(
+        "refused as tied to another open one, leave out steps 1 and 2"
+    )
+    assert tied < by_issue.index("1. **Bring in the default branch**")
     for text in (body, integrate, _follow(version)):
         assert "built on" not in text
         assert "--onto" not in text
