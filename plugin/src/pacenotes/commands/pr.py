@@ -149,7 +149,9 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
         title = host.issue(args.number).title
     if not (title or found):
         raise SectionError("--local needs --title, or the issue that gives it")
-    body = inputs.read(args.body, "--body") if args.body else None
+    body = None
+    if args.body:
+        body = description.whole(inputs.read(args.body, "--body"), "--body")
     if named := host.mentioned(f"{title}\n{body or ''}"):
         raise SectionError(
             f"the text names {', '.join(dict.fromkeys(named))}, where upstream would "
@@ -292,7 +294,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if mode:
         contribution.refuse(mode, branch, base, host, root, publishing=args.publish)
     if kept and not (found or contents or given is not None) and kept.body.strip():
-        given = kept.body
+        given = description.whole(kept.body, f"{numbers.written(-kept.number)}")
     if not host.uses_pacenotes() and (contents or (given is None and not found)):
         raise SectionError(
             "upstream does not use pacenotes: `--body FILE` gives the whole "
