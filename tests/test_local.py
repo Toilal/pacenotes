@@ -715,6 +715,26 @@ def test_publish_refuses_to_fill_a_description_without_sections(
     assert _written(fork, UP) == _written(fork, FORK) == []
 
 
+@pytest.mark.parametrize("text", ["```sh\nls\n", "<!-- to do\n"])
+def test_a_description_left_open_is_refused(
+    fork: Fork, local: Local, text: str
+) -> None:
+    local.pull(3)
+    local.switch("k3")
+    at = fork.commit(fork.root, "more.txt")
+
+    assert fork.run("--local", "--body", _text(fork, text), command="pr") == 1
+    assert "never closed" in fork.told
+
+    local.pulls[3]["body"] = text
+    local.list()
+    assert _proposes(fork, "7", "--publish") == 1
+    assert "local-3: a code block or a comment is never closed" in fork.told
+
+    assert fork.there("k3") != at
+    assert _written(fork, UP) == _written(fork, FORK) == []
+
+
 @pytest.mark.parametrize("moved", [False, True])
 def test_publish_takes_one_another_is_stacked_on(
     fork: Fork, local: Local, moved: bool
