@@ -411,8 +411,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--accept",
         action="append",
         metavar="N@COMMIT",
-        help="build with someone else's pull request N at that commit, read before "
-        "(repeatable)",
+        help="build with someone else's pull request N at that commit, read before, "
+        "or local-N when it holds their commits (repeatable)",
     )
     step.add_argument(
         "--continue",
@@ -421,7 +421,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="go on once the conflict is resolved and staged",
     )
     step.add_argument(
-        "--skip", type=int, metavar="N", help="leave pull request N out of the build"
+        "--skip",
+        metavar="N",
+        help="leave pull request N, or local-N, out of the build",
     )
     step.add_argument("--abort", action="store_true", help="drop the build")
     step.add_argument(
@@ -537,7 +539,12 @@ def build_parser() -> argparse.ArgumentParser:
         fills,
         of_request,
     )
-    pr.add_argument("number", type=int, help="the issue it closes")
+    pr.add_argument(
+        "number",
+        type=int,
+        nargs="?",
+        help="the issue it closes; needed but with --local and --publish",
+    )
     pr.add_argument("--title", help="the title (default: the issue's)")
     pr.add_argument(
         "--body",
@@ -549,6 +556,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="mark it ready, once the gates `merge` checks are passed: the review and "
         "the criteria; pushes nothing",
+    )
+    held = pr.add_mutually_exclusive_group()
+    held.add_argument(
+        "--local",
+        action="store_true",
+        help="in contribution mode, open it on the fork alone, or update it there: "
+        "`integrate` takes it in, upstream sees nothing of it",
+    )
+    held.add_argument(
+        "--publish",
+        action="store_true",
+        help="propose upstream the branch of a local one, which is then closed",
     )
 
     ac = _add_command(

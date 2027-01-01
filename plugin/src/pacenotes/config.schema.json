@@ -293,11 +293,15 @@
             "null"
           ],
           "items": {
-            "type": "integer",
-            "minimum": 1
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 1,
+            "pattern": "^local-[1-9][0-9]*$"
           },
           "default": [],
-          "description": "The numbers of the pull requests that stay out of the integration branch."
+          "description": "The pull requests that stay out of the integration branch: their numbers, or `local-3` for one of the fork's own repository."
         }
       },
       "additionalProperties": false

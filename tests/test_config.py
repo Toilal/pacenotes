@@ -88,6 +88,25 @@ def test_the_defaults_are_what_pacenotes_does_without_a_file() -> None:
     assert defaults["autonomy"] is False
 
 
+@pytest.mark.parametrize(
+    ("value", "taken"),
+    [
+        ([12, "local-3"], True),
+        ([], True),
+        (["local-0"], False),
+        (["3"], False),
+        ([-3], False),
+        ([True], False),
+        ("local-3", False),
+    ],
+)
+def test_what_exclude_takes(value: object, taken: bool) -> None:
+    key = BY_NAME["contribution.exclude"]
+
+    assert key.valid(value) == taken
+    assert not BY_NAME["contribution.include"].valid(["local-3"])
+
+
 def test_config_shows_each_key_as_default_with_no_file(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

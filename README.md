@@ -27,7 +27,7 @@ was reviewed. Nineteen skills read and write them:
 | `/pacenotes:preview` | starts the application on the issue's branch, opens it where the change shows, lists what to check by hand and records the criteria you confirm |
 | `/pacenotes:update` | brings the branch of an issue, or of a pull request (`--pr 12`), up to date with the default branch: rebase or merge as the history does, the conflicts resolved and their code reviewed, pushed, checks green |
 | `/pacenotes:merge` | lands the pull request: branch up to date through `update`, the acceptance, review and up-to-date gates, merge, cleanup |
-| `/pacenotes:fork-integrate` | on a fork, offers to update those of your open pull requests that conflict with the project, then rebuilds the branch that gathers them all, with those of others you accepted: conflicts resolved once, tests run, then the branch replaced |
+| `/pacenotes:fork-integrate` | on a fork, offers to update those of your open pull requests that conflict with the project, then rebuilds the branch that gathers them all, with those you keep on the fork alone and those of others you accepted: conflicts resolved once, tests run, then the branch replaced |
 | `/pacenotes:fork-follow` | on a fork, lists what waits on you across your pull requests, issues and GitHub Discussions on the project, maintainers first: comments, reviews, failing checks, conflicts; proposes the changes, drafts the replies and posts only those you approve |
 | `/pacenotes:prerelease` | before a release, reviews everything merged since the last one as one change: what could break in production once it runs together, the criteria to check once deployed, whether the changelog tells what ships; opens an issue for each finding you keep and gives a verdict |
 

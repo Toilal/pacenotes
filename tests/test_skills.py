@@ -1459,7 +1459,12 @@ def test_a_new_pull_request_never_starts_from_what_the_fork_keeps(version: str) 
     step = body[start : body.index("Either way, set it up")]
 
     assert "Never the fork's own branch" in step
-    assert "nor the integration branch:" in step
+    assert "nor that of a local pull request (`local-3`)" in step
+    assert "nor the integration branch." in step
+    assert (
+        "`pacenotes pr --publish` proposes that one first, only once the user agreed, "
+        "even under `autonomy`:"
+    ) in step
     for case in (
         "with another open pull request: `upstream/DEFAULT`, nothing asked",
         "needs the code of one of the user's open pull requests: that one's branch",
@@ -1474,6 +1479,30 @@ def test_a_new_pull_request_never_starts_from_what_the_fork_keeps(version: str) 
         "blocked`, stop" in step
     )
     assert "is stopped, left blocked, and the report names that pull" in autopilot
+
+
+@FOLLOW
+def test_what_the_fork_keeps_goes_to_a_local_pull_request_first(version: str) -> None:
+    body = " ".join(_body(PLUGIN / version / "fork-integrate" / "SKILL.md").split())
+
+    assert "`pacenotes pr --local --title TITLE --body FILE`" in body
+    assert (
+        "It comes before the fork's own branch, which is for the fork that takes no "
+        "pull request, or the user who asks for it: create it only once"
+    ) in body
+    assert "is run only once the user agreed to show that one, even under" in body
+    assert "to the pull request it belongs to, else to a local one." in body
+    assert "to the pull request they belong to, else to a local one." in body
+    assert "a local pull request of its own, started from a base branch" in body
+    assert "else to the fork's own branch" not in body
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_no_skill_publishes_a_local_one_unasked(version: str) -> None:
+    for file in (PLUGIN / version).glob("*/SKILL.md"):
+        body = " ".join(file.read_text(encoding="utf-8").split())
+        for place in re.finditer("--publish", body):
+            assert "only once the user agreed" in body[place.start() :][:150], file
 
 
 @FOLLOW
@@ -1515,7 +1544,6 @@ def test_the_fork_s_own_branch_is_the_last_resort(version: str) -> None:
     at_fault = body.index("the one at fault is the user's, and the fix is right there")
     both = "it makes sense only with both, or the one at fault is someone else's"
     assert at_fault < body.index(both)
-    assert "take it to the pull request it belongs to, else to the fork's own" in body
 
 
 @FOLLOW

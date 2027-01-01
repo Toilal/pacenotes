@@ -14,7 +14,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
-from pacenotes import git
+from pacenotes import git, numbers
 from pacenotes.contribution import ORIGIN, UPSTREAM
 from pacenotes.host import ChangeRequest
 
@@ -25,7 +25,7 @@ BUILDING, STOPPED, BUILT = "building", "stopped", "built"
 TREES = ("tree", "tree-2")
 READS = 3
 GITLINK = "160000"
-LEFT_OUT = re.compile(r"^Left-out: [#!](\d+) ([0-9a-f]+)$", re.M)
+LEFT_OUT = re.compile(rf"^Left-out: {numbers.TITLED} ([0-9a-f]+)$", re.M)
 MARKERS = re.compile(rb"^(?:<{7,}|>{7,}) ", re.M)
 LABELS = re.compile(
     rb"^(<{7,}|>{7,}|\|{7,}) (?:HEAD|[0-9a-f]{7,64})(?::[^\r\n]*)?(?=\r?$)", re.M
@@ -38,14 +38,14 @@ Entry = tuple[str, str, str]
 @dataclass(frozen=True)
 class Item:
     """What one merge commit brings in: a change request at a commit, or the fork's own
-    branch, whose number is 0."""
+    branch, whose number is 0. A local one's is negative (`numbers`)."""
 
     name: str
     number: int
     commit: str
 
     def title(self, sign: str, into: str) -> str:
-        told = f" ({sign}{self.number})" if self.number else ""
+        told = f" ({numbers.written(self.number, sign)})" if self.number else ""
         return f"Merge {self.name}{told} into {into}"
 
 
@@ -151,7 +151,7 @@ class Chain:
 def _merges(tip: str, start: str, into: str, cwd: Path) -> list[Merge]:
     """Every commit of the first-parent history, the oldest first, one that is no merge
     of two parents with '' as its second."""
-    title = re.compile(rf"Merge (\S+)(?: \([#!](\d+)\))? into {re.escape(into)}")
+    title = re.compile(rf"Merge (\S+)(?: \({numbers.TITLED}\))? into {re.escape(into)}")
     log = ["log", "-z", "--no-show-signature", "--first-parent", "--reverse"]
     listed = git.run([*log, "--format=%H%x09%P%x09%s", tip, "--not", start], cwd)
     found = []
@@ -160,7 +160,8 @@ def _merges(tip: str, start: str, into: str, cwd: Path) -> list[Merge]:
         first, *others = parents.split() or [""]
         second = others[0] if len(others) == 1 else ""
         told = title.fullmatch(subject) if second else None
-        item = Item(told[1], int(told[2] or 0), second) if told else None
+        number = numbers.of(told[2], told[3] or "0") if told else 0
+        item = Item(told[1], number, second) if told else None
         found.append(Merge(sha, first, second, item))
     return found
 
@@ -176,7 +177,7 @@ def own_side(tip: str, into: str, cwd: Path) -> list[str]:
 def chain(tip: str, start: str, into: str, cwd: Path) -> Chain:
     merges = _merges(tip, start, into, cwd)
     message = git.run(["log", "-1", "--no-show-signature", "--format=%B", tip], cwd)
-    out = {int(number): sha for number, sha in LEFT_OUT.findall(message)}
+    out = {numbers.of(kept, n): sha for kept, n, sha in LEFT_OUT.findall(message)}
     return Chain(
         base=merges[0].first if merges else tip,
         items=[merge.item for merge in merges if merge.item],
@@ -256,7 +257,11 @@ def owners(branches: Sequence[Branch], own: Collection[str]) -> dict[Origin, int
         ]
         yours = origin[1] in own
         found[origin] = min(
-            whole, key=lambda branch: (branch.yours != yours, branch.item.number)
+            whole,
+            key=lambda branch: (
+                branch.yours != yours,
+                numbers.place(branch.item.number),
+            ),
         ).item.number
     return found
 
@@ -305,8 +310,9 @@ def with_stacked(out: Collection[int], under: dict[int, list[int]]) -> set[int]:
 
 
 def ordered(items: Sequence[Item], under: dict[int, list[int]]) -> list[Item]:
-    """The change requests, lowest number first, one stacked on another after it."""
-    kept = sorted(items, key=lambda item: item.number)
+    """The change requests, upstream's then the local ones, lowest number first, one
+    stacked on another after it."""
+    kept = sorted(items, key=lambda item: numbers.place(item.number))
     placed: list[Item] = []
     while kept:
         waiting = {item.number for item in kept}
@@ -314,6 +320,15 @@ def ordered(items: Sequence[Item], under: dict[int, list[int]]) -> list[Item]:
         placed.append((free or kept)[0])
         kept.remove(placed[-1])
     return placed
+
+
+def renumbered(item: Item, now: Collection[Item]) -> int:
+    """The number that what was merged has now: another once its branch, local then,
+    is proposed upstream, or the other way round."""
+    if item.number in {other.number for other in now}:
+        return item.number
+    other = [o.number for o in now if o.name == item.name]
+    return next((n for n in other if n * item.number < 0), item.number)
 
 
 def was_at(ref: str, cwd: Path) -> list[str]:
@@ -373,14 +388,15 @@ def _named(commits: Sequence[str], into: str, own: str, cwd: Path) -> git.GitErr
     return git.GitError(
         f"{into} holds commits found neither upstream, nor in a pull request, nor on "
         f"{own}, which a rebuild would lose:\n{told}\n{into} is as it was: take each "
-        f"(`git cherry-pick`) to the pull request it belongs to, or to {own} when it "
-        f"is never to be proposed, or, when none is of use, delete {into}, here and on "
-        f"{ORIGIN}: the next build starts it again"
+        f"(`git cherry-pick`) to the pull request it belongs to, or to a local one, "
+        f"`pacenotes pr --local`, when it is not to be proposed, or, when none is of "
+        f"use, delete {into}, here and on {ORIGIN}: the next build starts it again"
     )
 
 
 def _refused(item: Item, sign: str, why: str) -> git.GitError:
-    out = f"leave it out with `pacenotes integrate --skip {item.number}`, "
+    out = "leave it out with `pacenotes integrate --skip "
+    out += f"{numbers.written(item.number)}`, "
     return git.GitError(
         f"the merge of {item.title(sign, 'the build')[6:]} was made by hand, and git "
         f"refuses to make it again: {why}\nThe build is as it was: "
@@ -539,12 +555,13 @@ class Build:
             if why := self._merge(merge.second):
                 if merge.item is None:
                     raise _named([merge.sha], self.into, self.own, self.main)
-                if last and merge.item.number in {i.number for i in state.items}:
+                still = renumbered(merge.item, state.items)
+                if last and still in {i.number for i in state.items}:
                     raise _refused(merge.item, self.sign, why)
                 continue
             auto = self._index()
             kept = self._tree_of(merge.sha)
-            number = merge.item.number if merge.item else None
+            number = renumbered(merge.item, state.items) if merge.item else None
             asked = {fix.path for fix in state.fixes if last and fix.number == number}
             for path in sorted({*auto, *kept, *asked}):
                 was, now = auto.get(path, ()), kept.get(path)
@@ -640,7 +657,7 @@ class Build:
         know that it is no change."""
         last = state.merged[-1]
         told = "\n".join(
-            f"Left-out: {self.sign}{number} {sha}"
+            f"Left-out: {numbers.written(number, self.sign)} {sha}"
             for number, sha in sorted(state.skipped.items())
         )
         state.at = git.resolve(f"{state.at}^1", self.main)
@@ -860,7 +877,8 @@ class Build:
         state = self.under_way()
         found = next((i for i in state.items if i.number == number), None)
         if not number or found is None:
-            raise git.GitError(f"{self.sign}{number} is not in the build under way")
+            named = numbers.written(number, self.sign)
+            raise git.GitError(f"{named} is not in the build under way")
         out = with_stacked({number}, state.under)
         gone = [item for item in state.items if item.number in out]
         place = min(map(state.items.index, gone))
@@ -1141,13 +1159,24 @@ def own_tip(name: str, on_origin: str, cwd: Path) -> str:
 
 
 def fetch_heads(refs: dict[int, str], cwd: Path) -> dict[int, str]:
-    """The last commit of each change request, by its number, fetched by the ref
-    upstream keeps it under."""
+    """The last commit of each change request of upstream, by its number, fetched by
+    the ref upstream keeps it under."""
     if not refs:
         return {}
     asked = [f"+{ref}:{PULLS}/{number}" for number, ref in refs.items()]
     git.fetch(asked[0], cwd, UPSTREAM, *asked[1:])
     return {number: git.resolve(f"{PULLS}/{number}", cwd) for number in refs}
+
+
+def fetch_local(names: dict[int, str], cwd: Path) -> dict[int, str]:
+    """The last commit of each local change request, by its number, fetched by its
+    branch on origin."""
+    if not names:
+        return {}
+    kept = {n: f"{PULLS}/{numbers.written(n)}" for n in names}
+    asked = [f"+refs/heads/{name}:{kept[n]}" for n, name in names.items()]
+    git.fetch(asked[0], cwd, ORIGIN, *asked[1:])
+    return {n: git.resolve(ref, cwd) for n, ref in kept.items()}
 
 
 def read(refs: Collection[str], remote: str, cwd: Path) -> dict[str, str]:

@@ -88,7 +88,7 @@ query($owner:String!, $name:String!, $after:String, $states:[IssueState!]) {
 }
 """
 BRANCH_FIELDS = (
-    "number,url,state,isDraft,baseRefName,headRefName,isCrossRepository,body"
+    "number,url,state,isDraft,baseRefName,headRefName,isCrossRepository,body,title"
 )
 METHODS = {
     "squash": "allow_squash_merge",
@@ -373,6 +373,7 @@ def change_request_of(
         ),
         comments=tuple(comment_of(comment) for comment in item.get("comments") or []),
         merge_commit=str((item.get("mergeCommit") or {}).get("oid") or ""),
+        title=str(item.get("title") or ""),
     )
 
 
@@ -597,10 +598,27 @@ class GitHub:
         return self.may_push()
 
     @cached_property
+    def _forked(self) -> Mapping[str, Any]:
+        return dict(json.loads(gh.api("", self.fork)))
+
+    @cached_property
     def _fork_now(self) -> str:
         """The fork's present name: GitHub sends the one it had to it, so the address
         of `origin` may still say that one."""
-        return str(json.loads(gh.api("", self.fork)).get("full_name") or self.fork)
+        return str(self._forked.get("full_name") or self.fork)
+
+    def own_fork(self) -> GitHub | None:
+        if not self.fork or self._forked.get("has_pull_requests") is False:
+            return None
+        return GitHub(self._fork_now)
+
+    def mentioned(self, text: str) -> list[str]:
+        name = re.escape(gh.repo_name(self.repo))
+        named = rf"(?<![\w./-]){name}#\d+|/{name}/(?:issues|pull|discussions)/\d+"
+        return [told.lstrip("/") for told in re.findall(named, text, re.I)]
+
+    def close_change_request(self, number: int) -> None:
+        gh.run(["pr", "close", str(number)], self.repo)
 
     def _is_fork(self, name: str) -> bool:
         lowered = name.lower()

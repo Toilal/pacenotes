@@ -364,7 +364,8 @@ project's code.
   its commits, here or on `origin` as last read, and names them: they are kept off
   upstream. A commit is told by its sha, so that one taken with `git cherry-pick` onto a
   branch from upstream is proposed; those already in an open pull request of yours are
-  not counted.
+  not counted. So is a branch that has a [local pull request](#local-pull-requests), or
+  holds a commit of one.
 - A change that needs the code of an open pull request of yours starts from its branch,
   one that needs several from a [base branch](#a-change-built-on-several-pull-requests).
 - `merge` stops before changing anything when you may not merge there. Once upstream
@@ -383,18 +384,19 @@ project's code.
 ### The integration branch
 
 ```
-pacenotes integrate [--accept N@COMMIT ...]
-pacenotes integrate --continue | --skip N | --abort
+pacenotes integrate [--accept N@COMMIT | --accept local-N@COMMIT ...]
+pacenotes integrate --continue | --skip N | --skip local-N | --abort
 pacenotes integrate --push
 pacenotes integrate --move-default COMMIT
 ```
 
 Rebuilds the branch `contribution.integration` names (`integration`), to use every open
 pull request at once: upstream's default branch, then one merge commit for each pull
-request, `Merge BRANCH (#N) into integration`, lowest number first, a stacked one after
+request, `Merge BRANCH (#N) into integration`, upstream's then the
+[local ones](#local-pull-requests), lowest number first, a stacked one after
 the one it is based on, then the fork's own branch (`contribution.branch`, `fork`) when
-it exists. The branch is generated: never commit to it, the fork's own commits go on its
-own branch, its configuration [with its notes](#the-forks-configuration). The pull requests are yours, drafts included, plus those of
+it exists. The branch is generated: never commit to it, what the fork keeps goes to a
+local pull request, its configuration [with its notes](#the-forks-configuration). The pull requests are yours, drafts included, plus those of
 `contribution.include`, less those of `contribution.exclude`. One merged or closed
 leaves at the next build. Out of contribution mode, the command says so and changes
 nothing.
@@ -448,7 +450,7 @@ or of the first opened of yours: it goes in, and a line says so.
   it since the build started. A checkout of the branch with changes pending is not moved,
   and the command says so.
 - **Nothing is lost**: a commit of the branch found neither upstream, nor in a pull
-  request, nor on the fork's own branch, by its sha or by the same change, stops the
+  request, local or not, nor on the fork's own branch, by its sha or by the same change, stops the
   rebuild and is named. So does a merge made by hand that changes more than what it
   merges.
 - **Nothing changed** since the last build: nothing is built nor pushed. A pull request
@@ -460,6 +462,37 @@ or of the first opened of yours: it goes in, and a line says so.
   then resets it to upstream's.
 
 Without an `upstream` remote, none of this applies.
+
+### Local pull requests
+
+```
+pacenotes pr [NUMBER] --local [--title TITLE] [--body FILE]
+pacenotes pr [NUMBER] --publish [--title TITLE] [--body FILE]
+```
+
+A change kept from upstream, until it is ready or for good, is an open pull request of
+yours in the fork's own repository, from one of its branches. It is as public as the
+fork, but upstream is told nothing of it. It is written `local-3`, as the fork numbers its
+pull requests apart from upstream's.
+
+- **`integrate`** takes each one in as it does those open upstream, by the same rules:
+  `Merge BRANCH (local-3) into integration`, stacked ones after what they are based on,
+  whichever of the two is local; `--accept local-3@COMMIT`, `--skip local-3` and
+  `contribution.exclude: [12, local-3]` name it. A branch open in both places goes in
+  once, as upstream's; one that gathers others, as the integration branch, is none of
+  them. When the fork's pull requests cannot be read, nothing is built.
+- **`--local`** pushes the branch and opens it, as a draft against the fork's default
+  branch, or updates its title and description when given. The title is the issue's
+  when `NUMBER` is given without `--title`. A text that names an issue or a pull
+  request of upstream, as `OWNER/REPO#N` or by its link, is refused, as the host would
+  show the mention there. The fork's default branch is first fast-forwarded to
+  upstream's, so that the diff holds the change alone; one that holds commits upstream
+  lacks is left as it is, and said.
+- **`--publish`** proposes its branch upstream, as `pr NUMBER` does, with the title and
+  the description given, else its own, then closes it. It stays open when upstream's
+  cannot be opened; run again, the command finishes what was cut short. One stacked on
+  another that is still local is refused: publish that one first. A conflict resolved in
+  the integration branch is not asked again.
 
 ### A change built on several pull requests
 
@@ -1010,6 +1043,7 @@ They run in the checkout of the work's branch (its worktree, or the main checkou
 pacenotes pr NUMBER [--title TITLE] [--fill ID=FILE]… [--body FILE]
 pacenotes pr NUMBER --ready
 pacenotes pr NUMBER --pr
+pacenotes pr [NUMBER] --local | --publish
 ```
 
 Pushes the current branch and opens its pull request as a draft
@@ -1056,6 +1090,8 @@ repository, or of another number, does not.
   option goes with it. It runs on the branch of that pull request, and
   is refused as any push above. So is that of a pull request that is someone else's, closed, from another
   repository than `origin`, or from a default branch, the repository's or the fork's.
+- **`--local`** and **`--publish`**, in contribution mode, are for
+  [a pull request kept on the fork](#local-pull-requests).
 
 A text with a code block or a comment never closed is refused before the push: the host
 would take what follows it for code or a comment.

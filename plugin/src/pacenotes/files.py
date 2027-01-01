@@ -669,6 +669,7 @@ class Files(store.Store):
             body=change.body,
             closes=tuple(change.closes),
             comments=self._comments(change.number),
+            title=change.title,
         )
 
     def _closing(self, body: str) -> list[int]:
@@ -774,6 +775,18 @@ class Files(store.Store):
             if change.draft:
                 change.draft = False
                 self._save_change(change, "ready")
+
+    def close_change_request(self, number: int) -> None:
+        with self._locked():
+            change = self._one_change(number)
+            change.state = CLOSED
+            self._save_change(change, "closed")
+
+    def mentioned(self, text: str) -> list[str]:
+        return []
+
+    def own_fork(self) -> None:
+        return None
 
     def _head(self, change: _Change) -> str:
         root = self._root()

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pacenotes import config, git
+from pacenotes import config, git, numbers
 
 if TYPE_CHECKING:
     from pacenotes.host import Host
@@ -22,7 +22,8 @@ STACK = re.compile(r"stack/\d+(-\d+)*")
 class Contribution:
     """The upstream repository and the fork, by their paths on their host, the fork's
     branch that gathers every open change request, the one of its own commits, and the
-    numbers of the change requests that go in the first beside the user's, or not."""
+    numbers of the change requests that go in the first beside the user's, or not, a
+    local one's as `numbers` holds it."""
 
     address: str
     upstream: str
@@ -89,7 +90,7 @@ def at(cwd: Path) -> Contribution | None:
         integration=str(keys.get(config.INTEGRATION)),
         branch=str(keys.get(config.FORK_BRANCH)),
         include=tuple(keys.get(config.INCLUDE)),
-        exclude=tuple(keys.get(config.EXCLUDE)),
+        exclude=tuple(numbers.given(str(one)) or 0 for one in keys.get(config.EXCLUDE)),
     )
 
 
@@ -120,21 +121,37 @@ def base_remote(cwd: Path) -> str:
     return UPSTREAM if at(cwd) else ORIGIN
 
 
-def refuse(mode: Contribution, branch: str, base: str, host: Host, cwd: Path) -> None:
-    """Refuses a branch that would propose more than its own work: what the integration
-    branch gathers, a base branch of several change requests, or a commit of the fork's
-    own branch."""
-    from_base = f"propose a branch made from {UPSTREAM}/{base}"
+def refuse_gathering(mode: Contribution, branch: str, instead: str) -> None:
+    """Refuses a branch made of several change requests."""
     if branch == mode.integration:
         raise git.GitError(
             f"{branch} gathers every open change request: it is never proposed itself, "
-            f"{from_base}"
+            f"{instead}"
         )
     if STACK.fullmatch(branch):
         raise git.GitError(
             f"{branch} gathers the change requests others are built on: it is never "
             f"proposed itself, propose a branch made from it"
         )
+
+
+def refuse(
+    mode: Contribution,
+    branch: str,
+    base: str,
+    host: Host,
+    cwd: Path,
+    *,
+    publishing: bool = False,
+) -> None:
+    """Refuses a branch that would propose more than its own work: what the integration
+    branch gathers, a base branch of several change requests, a commit of the fork's own
+    branch or of a local change request, its own aside when `publishing` it."""
+    # local imports integration, which imports this module.
+    from pacenotes import local
+
+    from_base = f"propose a branch made from {UPSTREAM}/{base}"
+    refuse_gathering(mode, branch, from_base)
     if branch == mode.branch:
         raise git.GitError(
             f"{branch} keeps the fork's own commits: it is never proposed itself, "
@@ -146,7 +163,8 @@ def refuse(mode: Contribution, branch: str, base: str, host: Host, cwd: Path) ->
         f"--onto {UPSTREAM}/{base} LAST {branch}`, LAST the last commit that is not "
         f"its own"
     )
-    _refuse_integration(mode, branch, start, elsewhere, cwd)
+    refuse_integration(mode, branch, start, elsewhere, cwd)
+    local.refuse(mode, branch, start, host, cwd, publishing=publishing)
     kept = _kept_on_the_fork(mode, start, host, cwd)
     if not kept:
         return
@@ -191,7 +209,7 @@ def _without(start: str, tips: list[str], cwd: Path) -> list[str]:
     return git.run(["rev-list", "--no-merges", *tips, f"^{start}"], cwd).split()
 
 
-def _refuse_integration(
+def refuse_integration(
     mode: Contribution, branch: str, start: str, elsewhere: str, cwd: Path
 ) -> None:
     """Refuses a branch made from the integration branch. Its merges are told by its
@@ -207,7 +225,7 @@ def _refuse_integration(
         if git.known(ref, cwd):
             chain = ["rev-list", "--first-parent", "--merges", ref, f"^{start}"]
             built.update(git.run(chain, cwd).split())
-    title = re.compile(rf"Merge .+ \([#!]\d+\) into {re.escape(name)}")
+    title = re.compile(rf"Merge .+ \({numbers.TITLED}\) into {re.escape(name)}")
     for line in held:
         sha, _, subject = line.partition("\t")
         if sha in built or title.fullmatch(subject):

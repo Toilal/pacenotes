@@ -171,6 +171,10 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `contribution.py` — contribution mode: whether the checkout is a fork's, its
       `upstream` remote the project it proposes changes to; the guard that keeps the
       integration branch and the fork's own commits out of a pull request.
+    - `local.py` — the user's open change requests in the fork's own repository, kept
+      from upstream: read, and a branch that holds their commits refused upstream.
+    - `numbers.py` — a change request's number as contribution mode writes it, `#12` or
+      `local-3`, the latter held as -3.
     - `integration.py` — a fork's integration branch: read back from its merges, built
       in a worktree under `.pacenotes/integrate/`, past resolutions replayed, then put in
       the branch's place, here and on origin.

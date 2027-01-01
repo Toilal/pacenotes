@@ -5,6 +5,7 @@ it keeps decisions, is in its own file alone; no key opens a gate it kept."""
 from __future__ import annotations
 
 import os
+import re
 import stat
 import sys
 from collections.abc import Callable, Iterator
@@ -43,6 +44,7 @@ CONTRIBUTING = "contribution.enabled"
 FORK_BRANCH = "contribution.branch"
 INTEGRATION = "contribution.integration"
 INCLUDE, EXCLUDE = "contribution.include", "contribution.exclude"
+LOCAL = re.compile(r"local-[1-9]\d*")
 ONE_FOR_ALL = ("host", "base_branch")
 """The keys `of_repository` reads: where the issues are, whatever the worktree."""
 
@@ -94,6 +96,14 @@ def _name(value: Any) -> bool:
 def _numbers(value: Any) -> bool:
     number = _number(1)
     return isinstance(value, list) and all(number(item) for item in value)
+
+
+def _requests(value: Any) -> bool:
+    """Numbers of change requests, a local one's written `local-3`."""
+    return isinstance(value, list) and all(
+        _number(1)(one) or (isinstance(one, str) and bool(LOCAL.fullmatch(one)))
+        for one in value
+    )
 
 
 def _model(value: Any) -> bool:
@@ -153,7 +163,8 @@ KEYS: tuple[Key, ...] = (
     Key(CONTRIBUTING, True, "true, false", _one_of(True, False)),
     Key(INTEGRATION, "integration", "a branch name", _name),
     Key(FORK_BRANCH, "fork", "a branch name", _name),
-    *(Key(name, [], "a list of numbers", _numbers) for name in (INCLUDE, EXCLUDE)),
+    Key(INCLUDE, [], "a list of numbers", _numbers),
+    Key(EXCLUDE, [], "a list of numbers, or `local-3` for a local one", _requests),
     Key("next.limit", 5, "a number from 1", _number(1)),
     Key("autopilot.parallel", 3, "a number from 1", _number(1)),
     Key("ideate.ideas", 7, "a number from 1", _number(1)),

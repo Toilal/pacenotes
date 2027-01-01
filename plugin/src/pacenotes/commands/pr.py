@@ -3,7 +3,17 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pacenotes import contribution, description, git, inputs, integration
+from pacenotes import (
+    contribution,
+    description,
+    git,
+    inputs,
+    integration,
+    local,
+    numbers,
+)
+from pacenotes.commands import integrate
+from pacenotes.contribution import UPSTREAM
 from pacenotes.description import with_closes
 from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
@@ -78,7 +88,9 @@ def own_request(number: int, host: Host) -> ChangeRequest:
 def _push_alone(args: argparse.Namespace, host: Host) -> int:
     """Pushes the change request of that number, its title and description as they
     are."""
-    if args.title or args.body or args.fill or args.ready:
+    if args.number is None:
+        raise SectionError("--pr pushes the one whose number is given")
+    if any((args.title, args.body, args.fill, args.ready, args.local, args.publish)):
         raise SectionError("--pr pushes alone, with no other option")
     root = Path.cwd()
     pull = own_request(args.number, host)
@@ -94,6 +106,69 @@ def _push_alone(args: argparse.Namespace, host: Host) -> int:
     git.push(branch, integration.may_go_over(branch, root), root)
     print(f"{named} pushed: {pull.url}")
     if mode and (behind := contribution.left_behind(mode, pull.number, root)):
+        print(behind)
+    return 0
+
+
+def _own_fork(host: Host, option: str) -> Host:
+    fork = host.own_fork()
+    if fork is None:
+        raise HostError(
+            f"{option}: no fork whose repository takes {host.words.change_request}s, "
+            f"this is not contribution mode or the fork has them turned off"
+        )
+    return fork
+
+
+def _local_one(host: Host, branch: str) -> ChangeRequest:
+    kept = local.of_branch(_own_fork(host, "--publish"), branch)
+    if kept is None:
+        raise HostError(f"--publish: {branch} has no local {host.words.change_request}")
+    return kept
+
+
+def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
+    """Opens the branch's change request in the fork's own repository, or updates it,
+    with nothing written upstream."""
+    if args.fill:
+        raise SectionError("--local takes its description whole, with --body FILE")
+    fork, mode = _own_fork(host, "--local"), contribution.needed(root)
+    branch, default = git.branch(root), host.settings().default_branch
+    instead = f"keep a branch made from {UPSTREAM}/{default}"
+    contribution.refuse_gathering(mode, branch, instead)
+    start = git.upstream(default, root)
+    held = integration.read_fork([], root)
+    if branch in {default, held.default, mode.branch}:
+        raise git.GitError(f"{branch} is no change of its own: {instead}")
+    contribution.refuse_integration(mode, branch, start, f"Instead, {instead}", root)
+    if shown := _own_requests(host, branch):
+        raise HostError(f"{branch} is proposed upstream already: {shown[0].url}")
+    found = local.of_branch(fork, branch)
+    title = args.title or ""
+    if not (title or found) and args.number is not None:
+        title = host.issue(args.number).title
+    if not (title or found):
+        raise SectionError("--local needs --title, or the issue that gives it")
+    body = inputs.read(args.body, "--body") if args.body else None
+    if named := host.mentioned(f"{title}\n{body or ''}"):
+        raise SectionError(
+            f"the text names {', '.join(dict.fromkeys(named))}, where upstream would "
+            f"show it: a local {host.words.change_request} names nothing of upstream"
+        )
+    for line in integrate.follow_default(held, start, ["HEAD"], root):
+        print(line)
+    git.push(branch, integration.may_go_over(branch, root), root)
+    if found is None:
+        made = fork.open_change_request(held.default, branch, title, body or "")
+        number, told = -made.number, f"opened as a draft on the fork: {made.url}"
+    else:
+        if title or body is not None:
+            fork.edit_change_request(found.number, title=title or None, body=body)
+        names = ["title"] * bool(title) + ["body"] * (body is not None)
+        done = ["pushed"] + [f"{' and '.join(names)} updated"] * bool(names)
+        number, told = -found.number, f"{', '.join(done)}: {found.url}"
+    print(f"{numbers.written(number)} {told}")
+    if behind := contribution.left_behind(mode, number, root):
         print(behind)
     return 0
 
@@ -182,11 +257,17 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if args.change_request:
         return _push_alone(args, host)
     if args.ready:
+        if args.number is None or args.local or args.publish:
+            raise SectionError("--ready takes the issue's number, no other option")
         # merge imports this module.
         from pacenotes.commands import merge
 
         return merge.hand_over(args, host)
     root = Path.cwd()
+    if args.local:
+        return _keep_on_fork(args, host, root)
+    if args.number is None and not args.publish:
+        raise SectionError("pr needs the number of the issue it closes")
     if args.body and args.fill:
         raise SectionError("--body gives the whole description, --fill some sections")
     given = None
@@ -207,8 +288,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
     number = args.number
     base = found[0].base if found else default
     mode = contribution.at(root) if host.fork else None
+    kept = _local_one(host, branch) if args.publish else None
     if mode:
-        contribution.refuse(mode, branch, base, host, root)
+        contribution.refuse(mode, branch, base, host, root, publishing=args.publish)
+    if kept and not (found or contents or given is not None) and kept.body.strip():
+        given = kept.body
     if not host.uses_pacenotes() and (contents or (given is None and not found)):
         raise SectionError(
             "upstream does not use pacenotes: `--body FILE` gives the whole "
@@ -217,7 +301,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
     pull = found[0] if found else None
     issue = None
     bodies = [pull.body if pull else "", *([] if given is None else [given])]
-    if pull is not None and not all(description.closes(b, number) for b in bodies):
+    if number is None:
+        pass
+    elif pull is not None and not all(description.closes(b, number) for b in bodies):
         issue = _closable(host, number, pull)
     elif contents or pull is None:
         issue = host.issue(number)
@@ -228,7 +314,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         body = current.replace("\r\n", "\n") if given is None else given
         if contents or (given is None and not found):
             body = _filled(body, contents, issue, root, host.layout, inherits)
-        body = with_closes(body, number, *addresses)
+        if number is not None:
+            body = with_closes(body, number, *addresses)
         writes = contents or given is not None
         return description.signed(body, git.head(root)) if writes else body
 
@@ -250,16 +337,21 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(
             f"{host.words.of(pull.number)} {', '.join(done) or 'as it was'}: {pull.url}"
         )
-        if changed and not description.closes(current, number, *addresses):
+        if (
+            changed
+            and number is not None
+            and not description.closes(current, number, *addresses)
+        ):
             print(f"{host.words.of(pull.number)} now also closes #{number}")
     else:
-        title = args.title or (issue.title if issue else "")
+        title = args.title or (kept.title if kept else issue.title if issue else "")
         made = host.open_change_request(default, branch, title, body)
-        print(
-            f"{host.words.of(made.number)} opened as a draft, closing #{number}: "
-            f"{made.url}"
-        )
+        closing = f", closing #{number}" if number is not None else ""
+        print(f"{host.words.of(made.number)} opened as a draft{closing}: {made.url}")
         pull = made
+    if kept and (fork := host.own_fork()):
+        fork.close_change_request(kept.number)
+        print(f"{numbers.written(-kept.number)} closed: {kept.url}")
     if mode and (behind := contribution.left_behind(mode, pull.number, root)):
         print(behind)
     if not pushed:

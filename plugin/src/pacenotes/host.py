@@ -66,6 +66,7 @@ class ChangeRequest:
     comments: tuple[Comment, ...] = ()
     merge_commit: str = ""
     head_commit: str | None = None  # None for local Git, empty if the host omitted it.
+    title: str = ""
 
 
 @dataclass(frozen=True)
@@ -403,6 +404,11 @@ class Host(Protocol):
         """The user's own open change requests, drafts included."""
         ...
 
+    def own_fork(self) -> Host | None:
+        """The repository the branches are pushed to, as a host of its own, None out of
+        contribution mode or when it takes no change request."""
+        ...
+
     def head_ref(self, number: int) -> str:
         """The ref the repository keeps the change request's last commit under,
         whatever repository its branch is in."""
@@ -438,6 +444,15 @@ class Host(Protocol):
     ) -> None: ...
 
     def mark_ready(self, number: int) -> None: ...
+
+    def close_change_request(self, number: int) -> None:
+        """Closes it without merging it, its branch left."""
+        ...
+
+    def mentioned(self, text: str) -> list[str]:
+        """What a text written in another repository names of this one's issues and
+        change requests, each of which the host would show there."""
+        ...
 
     def behind(self, number: int) -> int:
         """How many commits of its base the change request's branch lacks, as the host
