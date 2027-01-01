@@ -897,6 +897,30 @@ def test_pr_proposes_a_branch_from_upstream_beside_the_fork_s_own(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
+def test_pr_proposes_a_branch_built_on_several_pull_requests(
+    fork: Path, fake_gh: FakeGh
+) -> None:
+    _kept(fork)
+    base = git.fetched_base("main", fork)
+    parents = ["feat-3-parent", "feat-4-parent"]
+    for name in parents:
+        git.run(["switch", "--quiet", "--no-track", "-c", name, base], fork)
+        _commit(fork, f"{name}.txt")
+        git.run(["push", "--quiet", "origin", name], fork)
+    git.run(["switch", "--quiet", "--no-track", "-c", "stack/3-4", base], fork)
+    for name in parents:
+        git.run(["merge", "--quiet", "--no-ff", f"origin/{name}"], fork)
+    git.run(["switch", "--quiet", "-c", "feat-7-trips"], fork)
+    _commit(fork, "trips.txt")
+
+    assert _proposes(fork, fake_gh) == 0
+
+    assert _on_origin(fork, "feat-7-trips")
+    assert not _on_origin(fork, "stack/3-4")
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
 @pytest.mark.parametrize("theirs", [False, True])
 def test_pr_counts_no_commit_of_an_open_pull_request_as_the_fork_s_own(
     fork: Path, fake_gh: FakeGh, theirs: bool
