@@ -73,13 +73,13 @@ def _named(number: int, host: Host) -> str:
 
 
 def _requests(
-    host: Host, mode: Contribution, default: str
+    host: Host, mode: Contribution, main: Path
 ) -> tuple[Requests, Requests, Requests, list[str]]:
     """The user's own open change requests, the local ones and the excluded ones with
     them, those of others to include, those excluded, and what is said of those left
-    out. `default` is the fork's default branch."""
+    out."""
     mine = {pull.number: pull for pull in host.my_change_requests()}
-    mine |= local.of_fork(host, mode, default)
+    mine |= local.of_fork(host, mode, main)
     others: Requests = {}
     said = []
     for number in dict.fromkeys(mode.include):
@@ -342,7 +342,7 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     _check_names(mode, {default}, main)
     fork = integration.read_fork([into, mode.branch], main)
     _check_names(mode, {default, fork.default}, main)
-    mine, others, excluded, said = _requests(host, mode, fork.default)
+    mine, others, excluded, said = _requests(host, mode, main)
     for number in given:
         if number in excluded or number not in {**mine, **others}:
             raise git.GitError(

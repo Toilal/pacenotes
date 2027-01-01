@@ -15,31 +15,26 @@ from pacenotes.host import OPEN, ChangeRequest, Host
 from pacenotes.numbers import written
 
 
-def of_fork(
-    host: Host, mode: Contribution, default: str = ""
-) -> dict[int, ChangeRequest]:
+def of_fork(host: Host, mode: Contribution, cwd: Path) -> dict[int, ChangeRequest]:
     """The user's open change requests in the fork's repository, from its branches, by
-    their numbers here; the base '' for the fork's default branch, `default`. A branch
-    upstream has an open one of already is not held back any more, and one made of
-    others is no change of its own."""
+    their numbers here; the base '' for the fork's default branch. A branch upstream has
+    an open one of already is not held back any more, and neither a default branch nor
+    one made of others is a change of its own."""
     fork = host.own_fork()
     if fork is None:
         return {}
-    gathers = {mode.integration, mode.branch, default}
-    found = [
-        pull
-        for pull in fork.my_change_requests()
-        if not (pull.from_fork or pull.head in gathers or STACK.fullmatch(pull.head))
-    ]
-    if not found:
+    opened = [pull for pull in fork.my_change_requests() if not pull.from_fork]
+    if not opened:
         return {}
+    default = integration.default_and_held([], cwd)[0]
+    gathers = {mode.integration, mode.branch, default}
     shown = {pull.head for pull in host.my_change_requests() if not pull.from_fork}
     return {
         -pull.number: replace(
             pull, number=-pull.number, base="" if pull.base == default else pull.base
         )
-        for pull in found
-        if pull.head not in shown
+        for pull in opened
+        if not (pull.head in gathers | shown or STACK.fullmatch(pull.head))
     }
 
 
@@ -60,7 +55,7 @@ def refuse(
 ) -> None:
     """Refuses to propose upstream, from `start` on, a branch that holds what is kept on
     the fork, but for its own change request when `publishing` it."""
-    found = of_fork(host, mode).values()
+    found = of_fork(host, mode, cwd).values()
     own = next((pull for pull in found if pull.head == branch), None)
     if own and not publishing:
         raise git.GitError(
