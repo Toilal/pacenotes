@@ -608,6 +608,22 @@ def test_publish_takes_its_review_upstream(
     assert "Commits were made since" in _told(capsys, "review", "7")
 
 
+def test_publish_refuses_an_issue_kept_with_another(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    _opened(fork)
+    git.run(["switch", "--quiet", "-c", "feat-8-other", "upstream/main"], fork)
+    contributing._commit(fork, "other.txt")
+    assert main(["pr", "8", "--local", *_brief(fork)]) == 0
+    here = list(both.here)
+
+    told = _told(capsys, "pr", "7", "--publish", code=1)
+
+    assert f"#7 has PR local-3 already, on {BRANCH}, and this is feat-8-other" in told
+    assert both.writes == []
+    assert both.here == here
+
+
 @pytest.mark.parametrize("cut", ["opened", "closed", "marked"])
 def test_a_publication_cut_short_goes_on(
     fork: Path,
