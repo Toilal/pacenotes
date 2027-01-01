@@ -66,6 +66,7 @@ contribution:
         ("review.native.first", "low", "{ XS: low, L: xhigh }", "low"),
         ("review.native.next", "low", "xhigh }\n", "xhigh }\n    next: low\n"),
         ("contribution.exclude", [], "[1]", "[]"),
+        ("contribution.exclude", [1, "local-3"], "[1]", "[1, local-3]"),
         ("contribution.include", [626, 7], "    - 625  # trips\n", ""),
         ("contribution.include", [625, 626, 7], "- 626\n", "- 626\n    - 7\n"),
         ("contribution.branch", "mine", "[1]\n", "[1]\n  branch: mine\n"),

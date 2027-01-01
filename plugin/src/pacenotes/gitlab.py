@@ -165,6 +165,7 @@ def change_request_of(
         from_fork=item.get("source_project_id") != pushed_to,
         body=_text(item.get("description")),
         merge_commit=_merge_commit(item),
+        title=DRAFT.sub("", str(item.get("title") or "")),
     )
 
 
@@ -275,6 +276,22 @@ class GitLab:
     @property
     def _forked(self) -> GitLab:
         return GitLab(self.fork, self.hostname)
+
+    def own_fork(self) -> GitLab | None:
+        if not self.fork:
+            return None
+        found = self._forked
+        off = found._project.get("merge_requests_access_level") == "disabled"
+        return None if off else found
+
+    def mentioned(self, text: str) -> list[str]:
+        name = re.escape(self.project)
+        kinds = "issues|work_items|merge_requests"
+        named = rf"(?<![\w./-]){name}[#!]\d+|/{name}/(?:-/)?(?:{kinds})/\d+"
+        return [told.lstrip("/") for told in re.findall(named, text, re.I)]
+
+    def close_change_request(self, number: int) -> None:
+        self._send("PUT", f"merge_requests/{number}", {"state_event": "close"})
 
     def may_label(self) -> bool:
         return self._may(REPORTER)

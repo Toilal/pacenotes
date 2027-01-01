@@ -6,9 +6,10 @@ import argparse
 import re
 from collections.abc import Callable, Collection
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
-from pacenotes import contribution, git, integration, store
+from pacenotes import contribution, git, integration, local, numbers, store
 from pacenotes.contribution import ORIGIN, UPSTREAM, Contribution
 from pacenotes.host import OPEN, ChangeRequest, Host
 from pacenotes.integration import (
@@ -22,19 +23,20 @@ from pacenotes.integration import (
 )
 
 FULL = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-ACCEPT = re.compile(rf"#?(\d+)@({FULL.pattern})")
 SHOWN = 10
 
 
 def _accepted(given: list[str]) -> dict[int, str]:
     found = {}
     for one in given:
-        told = ACCEPT.fullmatch(one)
-        if not told:
+        name, _, commit = one.partition("@")
+        number = numbers.given(name)
+        if number is None or not FULL.fullmatch(commit):
             raise git.GitError(
-                f"--accept {one}: N@COMMIT, the commit by its full sha, as shown"
+                f"--accept {one}: N@COMMIT or local-N@COMMIT, the commit by its full "
+                f"sha, as shown"
             )
-        found[int(told[1])] = told[2]
+        found[number] = commit
     return found
 
 
@@ -66,12 +68,18 @@ def _check_names(mode: Contribution, defaults: set[str], cwd: Path) -> None:
 Requests = dict[int, ChangeRequest]
 
 
+def _named(number: int, host: Host) -> str:
+    return numbers.written(number) if number < 0 else host.words.of(number)
+
+
 def _requests(
-    host: Host, mode: Contribution
+    host: Host, mode: Contribution, default: str
 ) -> tuple[Requests, Requests, Requests, list[str]]:
-    """The user's own open change requests, the excluded ones with them, those of others
-    to include, those excluded, and what is said of those left out."""
+    """The user's own open change requests, the local ones and the excluded ones with
+    them, those of others to include, those excluded, and what is said of those left
+    out. `default` is the fork's default branch."""
     mine = {pull.number: pull for pull in host.my_change_requests()}
+    mine |= local.of_fork(host, mode, default)
     others: Requests = {}
     said = []
     for number in dict.fromkeys(mode.include):
@@ -82,7 +90,11 @@ def _requests(
             others[number] = pull
         else:
             said.append(f"{host.words.of(number)}: {pull.state}, left out")
-    excluded = {n: mine.get(n) or host.change_request(n) for n in mode.exclude}
+    excluded = {
+        n: mine.get(n) or host.change_request(n)
+        for n in mode.exclude
+        if n in mine or n > 0
+    }
     excluded = {n: pull for n, pull in excluded.items() if pull.state == OPEN}
     return mine, others, excluded, said
 
@@ -129,14 +141,15 @@ def _plan(
     shares = integration.sharing(branches, owner)
     out = integration.with_stacked(excluded, under)
     said = [
-        f"{host.words.of(n)}: left out with "
-        f"{', '.join(host.words.of(on) for on in under[n] if on in out)}: it targets "
+        f"{_named(n, host)}: left out with "
+        f"{', '.join(_named(on, host) for on in under[n] if on in out)}: it targets "
         f"its branch, or has commits by the same author at the same second, its own or "
         f"made again. `git commit --amend --date=now` tells apart an unrelated one"
         for n in sorted((out & going) - {*excluded})
     ]
     kept = going - out
-    said += _shared(shares, sorted(kept), pulls.keys() - kept, host.words.of)
+    named = partial(_named, host=host)
+    said += _shared(shares, sorted(kept), pulls.keys() - kept, named)
     items = [branch.item for branch in branches if branch.item.number in kept]
     items = integration.ordered(items, under)
     return State(
@@ -164,8 +177,8 @@ def _taken(
         head, chosen = heads[number], given.get(number, "")
         if chosen and not (git.known(chosen, cwd) and git.holds(head, chosen, cwd)):
             raise git.GitError(
-                f"--accept {number}@{chosen}: no commit of {host.words.of(number)}, "
-                f"now at {head}"
+                f"--accept {numbers.written(number)}@{chosen}: no commit of "
+                f"{_named(number, host)}, now at {head}"
             )
         kept = before.get(number, "")
         chosen = chosen or (kept if kept and git.known(kept, cwd) else "")
@@ -197,9 +210,9 @@ def _taken(
         else:
             what = "someone else's, never accepted, left out"
         said.append(
-            f"{host.words.of(number)}: {what}: `git diff {since} {head}`; "
+            f"{_named(number, host)}: {what}: `git diff {since} {head}`; "
             f"once read, there or on {pull.url}, `pacenotes integrate --accept "
-            f"{number}@{head}`"
+            f"{numbers.written(number)}@{head}`"
         )
     return taken, said
 
@@ -209,7 +222,7 @@ def _left_at(up: str, head: str, cwd: Path) -> str:
     return git.run(["merge-base", up, head], cwd, missing_ok=True).strip() or up
 
 
-def _follow_default(fork: Fork, up: str, others: list[str], cwd: Path) -> list[str]:
+def follow_default(fork: Fork, up: str, others: list[str], cwd: Path) -> list[str]:
     """Fast-forwards the fork's default branch to upstream's, on origin and here; what
     was done, or why it was not."""
     name = fork.default
@@ -259,7 +272,8 @@ def _stopped(build: Build, sign: str) -> str:
             "integrate --continue` goes on, `--abort` drops it"
         )
     item = state.current
-    name = f"{item.name} ({sign}{item.number})" if item.number else item.name
+    named = numbers.written(item.number, sign)
+    name = f"{item.name} ({named})" if item.number else item.name
     lines = [f"stopped at {name}, {state.done} of {len(state.items)} merged"]
     if state.reason:
         lines.append(f"git refuses to merge it: {state.reason}")
@@ -271,7 +285,8 @@ def _stopped(build: Build, sign: str) -> str:
         ]
     lines.append("then `pacenotes integrate --continue`")
     if item.number:
-        lines.append(f"or, to leave it out, `pacenotes integrate --skip {item.number}`")
+        skip = f"`pacenotes integrate --skip {numbers.written(item.number)}`"
+        lines.append(f"or, to leave it out, {skip}")
     lines.append("or, to drop the build, `pacenotes integrate --abort`")
     return "\n".join(lines)
 
@@ -284,12 +299,18 @@ def _report(build: Build, mode: Contribution, sign: str) -> int:
         return 1
     print(f"built, {state.at[:12]}: {UPSTREAM} at {state.base[:12]}, then")
     for item in state.merged:
-        name = f"{sign}{item.number} {item.name}" if item.number else item.name
+        named = numbers.written(item.number, sign)
+        name = f"{named} {item.name}" if item.number else item.name
         print(f"  {name} at {item.commit[:12]}")
     for number in sorted(state.skipped):
-        print(f"  {sign}{number} left out by --skip, or stacked on one that is")
+        print(
+            f"  {numbers.written(number, sign)} left out by --skip, or stacked on one "
+            f"that is"
+        )
     kept = [item.number for item in state.merged]
-    for line in _shared(state.shares, kept, state.skipped, lambda n: f"{sign}{n}"):
+    for line in _shared(
+        state.shares, kept, state.skipped, lambda n: numbers.written(n, sign)
+    ):
         print(f"  {line}")
     print(
         f"{mode.integration} is as it was: test the build in {build.tree}, then "
@@ -319,27 +340,31 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     given = _accepted(args.accept or [])
     default = host.settings().default_branch
     _check_names(mode, {default}, main)
-    mine, others, excluded, said = _requests(host, mode)
+    fork = integration.read_fork([into, mode.branch], main)
+    _check_names(mode, {default, fork.default}, main)
+    mine, others, excluded, said = _requests(host, mode, fork.default)
     for number in given:
         if number in excluded or number not in {**mine, **others}:
             raise git.GitError(
-                f"--accept {number}: {host.words.of(number)} is none of the open ones "
-                f"that go in, yours or named by contribution.include"
+                f"--accept {numbers.written(number)}: {_named(number, host)} is none "
+                f"of the open ones that go in, yours or named by contribution.include"
             )
     up = git.upstream(default, main)
-    fork = integration.read_fork([into, mode.branch], main)
-    _check_names(mode, {default, fork.default}, main)
     pulls = {
-        number: pull if pull.base != default else replace(pull, base="")
+        number: pull if number < 0 or pull.base != default else replace(pull, base="")
         for number, pull in {**mine, **others, **excluded}.items()
     }
-    refs = {number: host.head_ref(number) for number in pulls}
-    heads = integration.fetch_heads(refs, main)
+    refs = {number: host.head_ref(number) for number in pulls if number > 0}
+    heads = integration.fetch_heads(refs, main) | integration.fetch_local(
+        {number: pull.head for number, pull in pulls.items() if number < 0}, main
+    )
     lease, here = fork.tips.get(into, ""), git.tip(f"refs/heads/{into}", main)
     before = {}
     if lease or here:
         kept = integration.chain(lease or here, up, into, main)
-        before = {item.number: item.commit for item in kept.items} | kept.left_out
+        now = [Item(pull.head, n, "") for n, pull in pulls.items()]
+        merged = {integration.renumbered(i, now): i.commit for i in kept.items}
+        before = merged | kept.left_out
     if ready:
         before |= {item.number: item.commit for item in ready.items} | ready.skipped
     names = {pull.base for pull in pulls.values() if pull.base}
@@ -348,7 +373,7 @@ def _start(args: argparse.Namespace, host: Host, mode: Contribution, main: Path)
     taken, asked = _taken(host, going, others, heads, before, given, up, main)
     own = integration.own_tip(mode.branch, fork.tips.get(mode.branch, ""), main)
     found = [tip for tip in (lease, here, own) if tip]
-    said = [*_follow_default(fork, up, found, main), *said, *asked]
+    said = [*follow_default(fork, up, found, main), *said, *asked]
     state, told = _plan(host, pulls, mine, excluded, taken, heads, up, targets, main)
     said += told
     if own and not git.holds(up, own, main):
@@ -435,7 +460,7 @@ def _move_default(commit: str, host: Host, mode: Contribution, main: Path) -> in
     if here and not (git.holds(on_origin, here, main) or git.holds(up, here, main)):
         raise git.GitError(
             f"{name} holds commits here that {ORIGIN}'s lacks: left as it is, push "
-            f"them or take them to {mode.branch}"
+            f"them or take them to a branch of their own"
         )
     if not (fork.tips.get(into) or git.tip(f"refs/heads/{into}", main)):
         integration.push_over(into, commit, "", main)
@@ -476,5 +501,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if args.resume:
         build.resume()
     else:
-        build.skip(args.skip)
+        number = numbers.given(args.skip)
+        if number is None:
+            raise git.GitError(f"--skip {args.skip}: N, or local-N")
+        build.skip(number)
     return _report(build, mode, sign)

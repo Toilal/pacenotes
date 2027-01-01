@@ -86,8 +86,13 @@ class FakeGh:
     calls: list[list[str]] = field(default_factory=list)
     body_files: list[str] = field(default_factory=list)
 
-    def on(self, *prefix: str, returns: Any = "", fails: str | None = None) -> None:
-        self.answers[prefix] = gh.GhError(fails) if fails is not None else returns
+    def on(
+        self, *prefix: str, returns: Any = "", fails: str | None = None, repo: str = ""
+    ) -> None:
+        """`repo`, for the calls on that one alone."""
+        of_repo = (f"--repo={repo}",) if repo else ()
+        answer = gh.GhError(fails) if fails is not None else returns
+        self.answers[(*of_repo, *prefix)] = answer
 
     def run(
         self, args: Sequence[str], repo: str | None = None, accept: Any = ()
@@ -137,8 +142,9 @@ class FakeGh:
                         }
                     }
                 )
+        named = [f"--repo={repo}", *args]
         for prefix in sorted(self.answers, key=len, reverse=True):
-            if tuple(args[: len(prefix)]) == prefix:
+            if prefix in (tuple(args[: len(prefix)]), tuple(named[: len(prefix)])):
                 answer = self.answers[prefix]
                 if isinstance(answer, gh.GhError):
                     raise answer

@@ -86,8 +86,10 @@ it; under `autonomy`, it is kept.
    out or a checkout that is itself a worktree: nothing was changed, say why, and ask
    whether to use a worktree instead, the recommended answer; under `autonomy`, use one.
    **In contribution mode**, where a new branch starts from, decided before it is made.
-   Never the fork's own branch (`pacenotes config contribution.branch`), whose commits are
-   not to be proposed, nor the integration branch:
+   Never the fork's own branch (`pacenotes config contribution.branch`) nor that of a local
+   pull request (`local-3`), whose commits are not to be proposed, nor the integration
+   branch. A change that needs the code of a local one is asked about: `pacenotes pr
+   --publish` proposes that one first, only once the user agreed, even under `autonomy`:
    - the change stands alone, or only conflicts in text with another open pull request:
      `upstream/DEFAULT`, nothing asked; the conflict is resolved in the integration branch;
    - it needs the code of one of the user's open pull requests: that one's branch;

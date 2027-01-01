@@ -788,7 +788,10 @@ def test_pr_refuses_what_integration_gathers(
 
 
 @pytest.mark.spawns
-def test_a_branch_brought_up_to_date_by_a_merge_is_no_integration(fork: Path) -> None:
+def test_a_branch_brought_up_to_date_by_a_merge_is_no_integration(
+    fork: Path, fake_gh: FakeGh
+) -> None:
+    fake_gh.on("pr", "list", returns=[])
     mode = contribution.at(fork)
     assert mode is not None
     git.run(["switch", "--quiet", "-c", "feat-7-trips"], fork)

@@ -63,7 +63,7 @@ review:
 | `contribution.integration` | a branch name | `integration` |
 | `contribution.branch` | a branch name | `fork` |
 | `contribution.include` | a list of numbers | `[]` |
-| `contribution.exclude` | a list of numbers | `[]` |
+| `contribution.exclude` | a list of numbers, or `local-3` for a [local one](cli.md#local-pull-requests) | `[]` |
 | `next.limit` | a number | 5 |
 | `autopilot.parallel` | a number | 3 |
 | `ideate.ideas` | a number | 7 |
@@ -154,8 +154,8 @@ review:
   [contribution mode](cli.md#contributing-to-another-project), and
   `contribution.integration` the fork's branch that gathers every open pull request,
   which `pr` never proposes and [`integrate`](cli.md#the-integration-branch) rebuilds.
-  `contribution.branch` is the fork's branch that keeps the commits never proposed
-  upstream, which `pr` refuses in a pull request, never a default one, merged last into
+  `contribution.branch` is the fork's branch that keeps commits never proposed upstream
+  outside any [local pull request](cli.md#local-pull-requests), which `pr` refuses in a pull request, never a default one, merged last into
   it when it exists, `contribution.include` the numbers of other contributors' pull requests that go in
   too, which [`follow`](cli.md#upstreams-discussions) follows with yours, `contribution.exclude` those of the pull requests that do not.
   They are set with the rest of [the fork's configuration](#a-forks-configuration), and

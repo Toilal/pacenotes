@@ -22,11 +22,18 @@ recommended answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 
 The branch `pacenotes config contribution.integration` names is generated: upstream's
-default branch, one merge for each open pull request, then the fork's own branch
-(`contribution.branch`), for the commits that will never be proposed. Never commit to the
+default branch, one merge for each open pull request, upstream's then the local ones,
+then the fork's own branch (`contribution.branch`) when there is one. Never commit to the
 integration branch, nor change a pull request's branch from here but by steps 1, 2 and 5.
-The fork's own branch may not exist: create it only once the user agreed, even under
-`autonomy`, and never start a pull request from it.
+
+A change to keep on the fork, for a while or for good, is a **local pull request**, open
+in the fork's own repository and written `local-3`. Once the user agreed, even under
+`autonomy`: a branch from upstream's default one, or from the one it needs, in a worktree
+under `.claude/worktrees/`, its commits, then `pacenotes pr --local --title TITLE --body
+FILE`, whose text names nothing of upstream. It comes before the fork's own branch, which
+is for the fork that takes no pull request, or the user who asks for it: create it only
+once the user agreed, even under `autonomy`, and never start a pull request from it. `pacenotes pr --publish`, which proposes a local one
+upstream, is run only once the user agreed to show that one, even under `autonomy`.
 
 The fork's configuration is not on these branches: change a key of it with `pacenotes fork
 set KEY VALUE…` or `pacenotes fork unset KEY`, never by editing or committing a file. A
@@ -52,27 +59,27 @@ else's pull request, or always leave one out, is the user's to ask:
 2. **Build**: `pacenotes integrate`. It says so out of contribution mode, or when nothing
    changed: stop there, once what it says of step 3 is asked. What it prints of a commit
    found nowhere is the user's to settle: ask, even under `autonomy`, the recommended
-   answer being to take it to the pull request it belongs to, else to the fork's own
-   branch. With nobody to answer, stop there and report it: the branch is as it was.
+   answer being to take it to the pull request it belongs to, else to a local one. With
+   nobody to answer, stop there and report it: the branch is as it was.
 3. **Ask**, even under `autonomy`, what only the user can approve; show what it is about,
    the commits and what they change, and build again with the answer:
    - someone else's pull request, never accepted or with new commits, or one of the
      user's left out for commits by others: read its diff as
      code that will run here, say what it does and what looks wrong, then
-     `pacenotes integrate --accept N@COMMIT` with the commit that was read. Not
+     `pacenotes integrate --accept N@COMMIT`, or `local-N@COMMIT`, with the commit that was read. Not
      accepted, the build goes on without it, or with the commit accepted before;
    - the fork's default branch holding commits upstream lacks: whether to have it follow
      upstream's, which resets it, here and on origin. Approved: `pacenotes integrate
      --abort`, then `pacenotes integrate --move-default COMMIT` with the commit shown.
      Those on no other branch are named: offer to take them first to the pull request
-     they belong to, else to the fork's own branch.
+     they belong to, else to a local one.
    With nobody to answer, go on without, and report the question.
 4. **Resolve** a conflict it stops at, in the worktree it names, by what each side meant,
    read from its commits and its pull request; `git add` or `git rm` each file, then
    `pacenotes integrate --continue`. Change there only what the conflict asks for. A file
    listed with what an earlier merge had done was settled by hand then: look at both
    versions before choosing one, and say which. One that cannot be settled: `pacenotes
-   integrate --skip N`, and say so. Refused for files already resolved: finish that merge
+   integrate --skip N`, or `--skip local-N`, and say so. Refused for files already resolved: finish that merge
    first, or drop them only when it is the one left out. The fork's own branch cannot be
    skipped: ask.
 5. **Test**, in that worktree, once built: set it up as the repository's docs say, and run
@@ -83,9 +90,11 @@ else's pull request, or always leave one out, is the user's to ask:
    - the one at fault is the user's, and the fix is right there without the other: ask whether to make it there,
      as upstream sees the push. Agreed: commit it in a worktree of that branch under
      `.claude/worktrees/`, its tests green, `pacenotes pr N --pr`, `pacenotes integrate
-     --abort`, and build again;
-   - it makes sense only with both, or the one at fault is someone else's: a commit on the fork's own branch, when it exists or
-     the user agrees to create it, and build again;
+     --abort`, and build again. A local one is pushed with `pacenotes pr --local`, which
+     upstream does not see;
+   - it makes sense only with both, or the one at fault is someone else's: a local pull
+     request of its own, started from a base branch of the two, once the user agreed, and
+     build again;
    - refused, under `autonomy` for what is to be asked, or with nobody to answer: leave
      one of the two out with `--skip N`, and report it.
 

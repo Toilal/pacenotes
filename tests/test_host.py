@@ -170,6 +170,7 @@ class GitHubWorld:
             ("label", "delete"),
             ("pr", "edit"),
             ("pr", "ready"),
+            ("pr", "close"),
             ("pr", "merge"),
             ("api",),
         ):
@@ -481,6 +482,8 @@ class GitHubWorld:
                     )
                     body = next(bodies) if "--body-file" in rest else None
                     found.append(("edit change", int(number), title, body))
+                case ["pr", "close", number, *_]:
+                    found.append(("close change", int(number)))
                 case ["pr", "ready", number, *_]:
                     found.append(("ready", int(number)))
                 case ["pr", "merge", number, method, *rest]:
@@ -902,6 +905,10 @@ class GitLabWorld:
                     "title": self.requests[int(number)]["title"].removeprefix("Draft: ")
                 }:
                     found.append(("ready", int(number)))
+                case "PUT", ["merge_requests", number] if sent == {
+                    "state_event": "close"
+                }:
+                    found.append(("close change", int(number)))
                 case "PUT", ["merge_requests", number]:
                     title = sent.get("title")
                     found.append(
@@ -1133,6 +1140,7 @@ class FilesWorld:
         return {
             "body": [("edit change", number, None, after)],
             "ready": [("ready", number)],
+            "closed": [("close change", number)],
             "comment": [("comment", number, after)],
             "comment edited": [("edit comment", url, after)],
             "comment deleted": [("delete comment", url)],
@@ -1594,6 +1602,19 @@ def test_a_change_request_is_opened_edited_made_ready_and_merged(
         ("merge", 9, "rebase", None),
         ("merge", 9, "squash", "Message"),
     ]
+
+
+def test_a_change_request_is_closed(world: World) -> None:
+    world.change_request(9, head="trips")
+    host = world.host()
+
+    host.close_change_request(9)
+
+    assert world.written() == [("close change", 9)]
+
+
+def test_a_repository_that_is_no_fork_has_none(world: World) -> None:
+    assert world.host().own_fork() is None
 
 
 def test_the_users_comments_on_a_change_request(world: World) -> None:
