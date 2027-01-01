@@ -4,6 +4,7 @@ import argparse
 
 from pacenotes.commands.set import describe, relabel
 from pacenotes.host import Host
+from pacenotes.numbers import named_issue
 from pacenotes.sections import SectionError, checks, tick
 
 
@@ -19,9 +20,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
     done = len(boxes) - len(unticked)
     left = f", unticked: {', '.join(unticked)}" if unticked else ", all ticked"
     if boxes:
-        print(f"#{args.number}: readiness {done}/{len(boxes)}{left}")
+        print(f"{named_issue(args.number)}: readiness {done}/{len(boxes)}{left}")
     else:
-        print(f"#{args.number}: no readiness box in its template")
+        print(f"{named_issue(args.number)}: no readiness box in its template")
     if args.ready:
         print(describe(args.number, relabel(host, args.number, status="ready")))
     return 0

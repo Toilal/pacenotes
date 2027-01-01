@@ -17,6 +17,7 @@ from pacenotes.host import CHANGE_REQUESTS, MERGED, ChangeRequest, Host, HostErr
 from pacenotes.issues import Issue
 from pacenotes.links import review_links
 from pacenotes.models import CLAUDE, check, model, native_review, unresolved
+from pacenotes.numbers import named_issue, slug, typed
 from pacenotes.review import (
     CAP,
     CLEAN,
@@ -246,7 +247,7 @@ def _steps(
     alone = review.mode == NATIVE
     first = _first(review, alone=alone)
     start = _start(review, base, head, root, alone=alone)
-    cli = f"pacenotes review {number}"
+    cli = f"pacenotes review {typed(number)}"
     level = _level(number, first, item, pr, repo, host)
     native = native_review(
         for_checkout(repo),
@@ -292,7 +293,9 @@ def _steps_if_told(
     try:
         return _steps(number, review, item, pr, repo, host, assistant, extra)
     except (HostError, git.GitError) as error:
-        return f" `pacenotes review {number}` gives it once this is solved: {error}"
+        return (
+            f" `pacenotes review {typed(number)}` gives it once this is solved: {error}"
+        )
 
 
 def _behind(last: str, pr: ChangeRequest, root: Path) -> bool:
@@ -336,7 +339,7 @@ def _next(
     assistant: str,
 ) -> str:
     step = review.next_step()
-    cli = f"pacenotes review {number}"
+    cli = f"pacenotes review {typed(number)}"
     if step == OFF:
         return f"none, the review is {TURNED_OFF}"
     if step == CLEAN:
@@ -388,11 +391,12 @@ def _next(
         if not ids:
             return (
                 f"the user decides, as {review.blocking()}: "
-                f"`pacenotes merge {number} --force`, or one more pass:{steps}"
+                f"`pacenotes merge {typed(number)} --force`, or one more pass:{steps}"
             )
         return (
             f"the user decides on the fixes not reviewed again, {ids}: "
-            f"`{cli} dismiss ID --reason WHY`, `pacenotes merge {number} --force`, or "
+            f"`{cli} dismiss ID --reason WHY`, `pacenotes merge {typed(number)} "
+            "--force`, or "
             f"one more pass:{steps}"
         )
     return (
@@ -410,7 +414,7 @@ def _print(
     host: Host,
     assistant: str,
 ) -> None:
-    print(f"#{number} review: {verdict(review).replace('**', '')}")
+    print(f"{named_issue(number)} review: {verdict(review).replace('**', '')}")
     print(f"language: {said(item.body)}")
     if pr:
         print(f"{host.words.change_request}: {pr.url}")
@@ -419,7 +423,8 @@ def _print(
         print(f"{f.id} {f.grade}{where} · {f.title} → {f.outcome}")
     if pr is None and review.next_step() not in (CLEAN, OFF):
         print(
-            f"next: `pacenotes pr {number}` opens the {host.words.change_request} the "
+            f"next: `pacenotes pr {typed(number)}` opens the "
+            f"{host.words.change_request} the "
             f"review is kept "
             f"on, or has the branch's own close the issue"
         )
@@ -450,23 +455,24 @@ def _saved(
     else:
         pr = review_place.move(item, pr, host)
     return (
-        f"#{number}: review comment {review_place.write(pr, MARKER, body, host)}{left}"
+        f"{named_issue(number)}: review comment "
+        f"{review_place.write(pr, MARKER, body, host)}{left}"
     )
 
 
 def _move(number: int, item: Issue, pr: ChangeRequest, host: Host) -> None:
     if review_place.kept_in(item) is None:
-        print(f"#{number}: no review on the issue, nothing to move")
+        print(f"{named_issue(number)}: no review on the issue, nothing to move")
         return
     if review_place.differ(item, pr):
-        raise ReviewError(f"#{number}: {_LEFT.format(pr.url)}")
+        raise ReviewError(f"{named_issue(number)}: {_LEFT.format(pr.url)}")
     review_place.move(item, pr, host)
-    print(f"#{number}: review moved to {pr.url}")
+    print(f"{named_issue(number)}: review moved to {pr.url}")
 
 
 def _specs(numbers: list[int], assistant: str) -> str:
     return " and ".join(
-        f"`{program(assistant)} show {n} --comments none`" for n in numbers
+        f"`{program(assistant)} show {typed(n)} --comments none`" for n in numbers
     )
 
 
@@ -490,7 +496,7 @@ def program(assistant: str = CLAUDE) -> str:
 def answer_file(number: int, brief: str) -> Path:
     """Where the reviewer writes its answer: outside the checkout, a new file each time
     the task is printed, so that a fresh reviewer never finds another's answer."""
-    name = f"pacenotes-review-{number}-{brief}-{secrets.token_hex(4)}.json"
+    name = f"pacenotes-review-{slug(number)}-{brief}-{secrets.token_hex(4)}.json"
     return Path(tempfile.gettempdir()) / name
 
 
@@ -548,7 +554,8 @@ def _decisions(base: str, head: str, root: Path) -> str:
         DECISIONS.rstrip("\n")
         + "\n"
         + "\n".join(
-            f"  - `{decisions.FOLDER / d.name}.md` (#{d.issue}): {d.title}. "
+            f"  - `{decisions.FOLDER / d.name}.md` ({named_issue(d.issue)}): "
+            f"{d.title}. "
             f"{' '.join(d.text.split())}"
             for d in found
         )
@@ -569,7 +576,9 @@ def _brief(
     root = Path.cwd()
     first = _first(review, alone=False)
     file = answer_file(numbers[0], opened.id)
-    record = f"{program(assistant)} review {numbers[0]} pass {shlex.quote(str(file))}"
+    record = (
+        f"{program(assistant)} review {typed(numbers[0])} pass {shlex.quote(str(file))}"
+    )
     fixed = [
         f"{f.id} {f.grade}{f' `{f.where}`' if f.where else ''}: {f.title}. "
         f"{_told(f.problem, f.scenario, f.consequence)} "
@@ -598,7 +607,7 @@ def _brief(
         keeps=KEEPS if first else LATER_KEEPS,
         looks=LOOKS if first else LATER_LOOKS,
         branch=git.branch(root),
-        issues=" and ".join(f"issue #{n}" for n in numbers),
+        issues=" and ".join(f"issue {named_issue(n)}" for n in numbers),
         specs=_specs(numbers, assistant),
         decisions=_decisions(opened.base, opened.head, root),
         root=root,
@@ -727,19 +736,19 @@ def _read_range(
     if not span:
         raise ReviewError(
             f"{args.commit!r} is no review range: give --commit START...SHA "
-            f"from `pacenotes review {number}` and rerun the native review"
+            f"from `pacenotes review {typed(number)}` and rerun the native review"
         )
     base, head = _to_review(host, root, pr)
     read = span[2].lower()
     if read != head:
         raise ReviewError(
             f"the native review read `{read[:7]}`, and the branch is at "
-            f"`{head[:7]}`: run it again, `pacenotes review {number}` gives "
+            f"`{head[:7]}`: run it again, `pacenotes review {typed(number)}` gives "
             f"its args"
         )
     start = _start(review, base, head, root, alone=alone)
     if span[1].lower() != start:
-        gives = f"`pacenotes review {number}` gives its args"
+        gives = f"`pacenotes review {typed(number)}` gives its args"
         if not alone and review.mode != FULL:
             gives = f"on `{start}...{head}`"
         raise ReviewError(
@@ -785,7 +794,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
             )
         if review.opened is None:
             raise ReviewError(
-                f"no pass is under way: `pacenotes review {number}` says what comes "
+                f"no pass is under way: `pacenotes review {typed(number)}` says "
+                "what comes "
                 f"next"
             )
         here = git.branch(Path.cwd())
@@ -827,7 +837,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         if review.mode != NATIVE:
             raise ReviewError(
                 f"{REVIEW_MODE} is {review.mode}: a pass is recorded from the native "
-                f"review alone only when it is {NATIVE}, `pacenotes review {number}` "
+                f"review alone only when it is {NATIVE}, `pacenotes review "
+                f"{typed(number)}` "
                 f"says what comes next"
             )
         base, head, start, _ = _read_range(args, host, review, pr, alone=True)
@@ -840,7 +851,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             if not local.code_host(host, item).has_commit(commit):
                 raise ReviewError(
                     f"{commit[:7]} is not on {host.name} yet, its link would be dead: "
-                    f"`pacenotes pr {number}` pushes it"
+                    f"`pacenotes pr {typed(number)}` pushes it"
                 )
             subject = git.subject(commit, root)
             fixed = review.fix(args.id, commit, subject, args.test or "")
@@ -850,7 +861,11 @@ def run(args: argparse.Namespace, host: Host) -> int:
         review.settle(args.ids, DISMISSED, note=args.reason)
     elif action == "file":
         # A bare number would link to the fork's own in a comment there.
-        other = f"`#{args.issue}`" if item.local else f"#{args.issue}"
+        other = (
+            f"`{named_issue(args.issue)}`"
+            if item.local or args.issue < 0
+            else named_issue(args.issue)
+        )
         review.settle(args.ids, FILED, note=other)
     elif action == "skip":
         review.settle(args.ids, SKIPPED, note=args.reason or "")
@@ -858,5 +873,5 @@ def run(args: argparse.Namespace, host: Host) -> int:
     try:
         _print(number, review, item, pr, repo, host, args.assistant)
     except (HostError, git.GitError) as error:
-        print(f"next: `pacenotes review {number}`, once this is solved: {error}")
+        print(f"next: `pacenotes review {typed(number)}`, once this is solved: {error}")
     return 0

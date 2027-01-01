@@ -47,7 +47,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         sys.stderr.write(
             f"upstream does not use pacenotes: this template is the notes' own, and "
             f"`pacenotes new {args.kind} --body FILE` gives the whole text of an "
-            f"issue, {_theirs(host, root)}\n"
+            f"issue, {_theirs(host, root)}; with --local, --fill gives its sections\n"
         )
     return 0
 

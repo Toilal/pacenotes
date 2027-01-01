@@ -11,6 +11,7 @@ from typing import Any
 from pacenotes.host import Host
 from pacenotes.issues import Issue
 from pacenotes.links import unlinked
+from pacenotes.numbers import named_issue
 from pacenotes.sections import parse, without_hints
 
 
@@ -24,6 +25,7 @@ def _row(issue: Issue, home: str) -> dict[str, Any]:
     state = (issue.status or "open") if issue.state == "open" else issue.closed_as
     return {
         "number": issue.number,
+        **({"name": named_issue(issue.number)} if issue.number < 0 else {}),
         "title": issue.title,
         "state": state,
         "kind": issue.kind,
@@ -36,7 +38,7 @@ def _row(issue: Issue, home: str) -> dict[str, Any]:
 
 def _text(row: dict[str, Any]) -> str:
     facts = [
-        f"#{row['number']} {row['state']}",
+        f"{named_issue(row['number'])} {row['state']}",
         row["kind"],
         row["priority"] and f"priority:{row['priority']}",
         row["size"] and f"size:{row['size']}",
@@ -51,11 +53,12 @@ def run(args: argparse.Namespace, host: Host) -> int:
     opened = [i for i in items if i.state == "open"]
     closed = [i for i in items if i.state != "open"]
     opened.sort(key=lambda i: i.number, reverse=True)
-    closed.sort(key=lambda i: i.closed_at, reverse=True)
+    closed.sort(key=lambda i: (i.number > 0, i.closed_at), reverse=True)
     rows = [_row(item, host.links(item.url).home) for item in [*opened, *closed]]
-    if len(items) >= args.limit:
+    read = sum(item.number > 0 for item in items)
+    if read >= args.limit:
         sys.stderr.write(
-            f"pacenotes: {len(items)} issues read, there may be more: "
+            f"pacenotes: {read} issues read, there may be more: "
             f"--limit {args.limit * 2}\n"
         )
     if args.json:

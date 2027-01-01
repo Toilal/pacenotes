@@ -442,7 +442,7 @@ def test_the_work_goes_on_with_it(fork: Path, both: Both, capsys: Capsys) -> Non
     assert told.startswith(f"{BRANCH}\n")
     assert "its base: main" in told
     assert "PR local-3 closes #7: its work goes on by that issue" in told
-    assert "give it with --pr" in _told(capsys, "branch", "local-3", code=1)
+    assert "take it with --pr" in _told(capsys, "branch", "local-3", code=1)
     both.mine[3]["state"] = "CLOSED"
     assert "it is closed" in _told(capsys, "branch", "local-3", "--pr", code=1)
 
@@ -467,7 +467,7 @@ def test_checks_are_the_fork_s(
     failed = [{"name": "tests", "bucket": "fail", "link": "", "completedAt": ""}]
     both.fake.on("pr", "checks", "3", returns=failed)
     assert "failed left" in _told(capsys, "checks", *asked, code=1)
-    assert "give it with --pr" in _told(capsys, "checks", "local-3", code=1)
+    assert "take it with --pr" in _told(capsys, "checks", "local-3", code=1)
 
 
 # Its review and its gates

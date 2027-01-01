@@ -1,7 +1,8 @@
 """Local change requests, in contribution mode: the user's open ones in the fork's own
 repository, kept from upstream. The fork numbers them apart: one is written `local-3`
 wherever pacenotes reads or writes it, which no host makes a link of, and is -3 where
-the change requests of both are held by their numbers."""
+the change requests of both are held by their numbers. An issue that only the fork's
+notes have is written `local#3`, and is -3 among the issues."""
 
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from pacenotes import contribution, git, integration
 from pacenotes.contribution import ORIGIN, STACK, Contribution
 from pacenotes.host import OPEN, Addresses, ChangeRequest, Host, HostError
 from pacenotes.issues import Issue
-from pacenotes.numbers import written
+from pacenotes.numbers import named_issue, typed, written
 
 if TYPE_CHECKING:
     from pacenotes.upstream import Upstream
@@ -66,14 +67,14 @@ def keep(host: Host, number: int, cwd: Path) -> None:
     words = host.words
     if host.own_fork() is None:
         raise HostError(
-            f"#{number} cannot be kept on the fork: it takes no "
+            f"{named_issue(number)} cannot be kept on the fork: it takes no "
             f"{words.change_request} of its own"
         )
     found = [host.change_request(n) for n in host.issue(number).closed_by if n > 0]
     for pull in found:
         if pull.state == OPEN and not pull.from_fork:
             raise HostError(
-                f"#{number} is shown upstream already, by your open "
+                f"{named_issue(number)} is shown upstream already, by your open "
                 f"{words.named(pull.number)}: {pull.url}"
             )
     noted(host).keep(number)
@@ -82,14 +83,68 @@ def keep(host: Host, number: int, cwd: Path) -> None:
 def show_again(host: Host, number: int, cwd: Path) -> None:
     """Takes that mark off, once the issue has no open local change request."""
     contribution.needed(cwd)
+    if number < 0:
+        raise HostError(
+            f"{named_issue(number)} is an issue of the fork alone, always kept there: "
+            f"`pacenotes pr {typed(number)} --publish` proposes its change upstream, "
+            f"once the user agreed"
+        )
     note = host.issue(number).note
     if note and note.request and host.state(-note.request) == OPEN:
         raise HostError(
-            f"#{number} has an open {host.words.named(-note.request)}: `pacenotes pr "
+            f"{named_issue(number)} has an open {host.words.named(-note.request)}: "
+            "`pacenotes pr "
             f"{number} --publish` proposes it upstream, once the user agreed, or close "
             f"it first"
         )
     noted(host).show_again(number)
+
+
+def own_fork(host: Host, cwd: Path) -> Host:
+    """The fork an issue of its own can be opened on."""
+    contribution.needed(cwd)
+    fork = host.own_fork()
+    if fork is None:
+        raise HostError(
+            f"no issue can be opened on the fork alone: it takes no "
+            f"{host.words.change_request} of its own"
+        )
+    return fork
+
+
+def change_own(
+    host: Host,
+    number: int,
+    *,
+    title: str | None = None,
+    closed_as: str | None = None,
+    reopen: bool = False,
+) -> list[str]:
+    """Changes what an issue of the fork alone has no host for: what was changed."""
+    if number > 0:
+        raise HostError(
+            f"{named_issue(number)} is an issue of the host, where its title is "
+            "changed "
+            f"and it is closed: only one of the fork alone, `local#N`, is changed here"
+        )
+    done = []
+    if title is not None:
+        if not title.strip() or "\n" in title:
+            raise HostError("the title is one line")
+        noted(host).retitle(number, title.strip())
+        done.append("title")
+    if closed_as:
+        noted(host).close_own(number, closed_as)
+        done.append(f"closed, {closed_as}")
+    if reopen:
+        noted(host).reopen(number)
+        done.append("open again")
+    return done
+
+
+def text_host(host: Host, issue: Issue) -> Host:
+    """The host of the commits the issue's text links to."""
+    return (host.own_fork() or host) if issue.number < 0 else host
 
 
 def code_host(host: Host, issue: Issue) -> Host:

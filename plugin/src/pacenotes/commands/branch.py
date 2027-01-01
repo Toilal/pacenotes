@@ -19,6 +19,7 @@ from pacenotes.config import NONE, REVIEW_MODE, TURNED_OFF, for_checkout
 from pacenotes.host import OPEN, ChangeRequest, Host, HostError
 from pacenotes.issues import Issue
 from pacenotes.models import native_review
+from pacenotes.numbers import named_issue, slug, typed
 
 PREFIXES = {"feature": "feat", "bug": "bug", "tech": "tech"}
 # What Claude Code takes for the name of a worktree.
@@ -41,7 +42,7 @@ def words(text: str) -> list[str]:
 
 def name(prefix: str, number: int, batch: bool, description: list[str]) -> str:
     """The name, its description cut between two words to fit."""
-    found = f"{prefix}-{number}" + ("-batch" if batch else "")
+    found = f"{prefix}-{slug(number)}" + ("-batch" if batch else "")
     for word in description:
         if len(found) + 1 + len(word) > LONGEST:
             break
@@ -63,7 +64,7 @@ def named_for(number: int) -> re.Pattern[str]:
     """A branch named for the issue in any kind, with or without the `worktree-`
     Claude Code puts before a worktree's."""
     kinds = "|".join(PREFIXES.values())
-    return re.compile(rf"(worktree-)?({kinds})-{number}(-.*)?")
+    return re.compile(rf"(worktree-)?({kinds})-{slug(number)}(-.*)?")
 
 
 def _unsettled(number: int) -> list[str]:
@@ -88,10 +89,11 @@ def _unsettled(number: int) -> list[str]:
 
 def _closed(pull: ChangeRequest, host: Host) -> int | None:
     """The first open issue whose work goes on with the change request, None when it
-    closes none."""
+    closes none. One of the fork alone is closed once its change request is ready,
+    which is then still worked on."""
     for number in pull.closes:
         issue = host.issue(number)
-        if issue.state != OPEN:
+        if issue.state != OPEN and number > 0:
             continue
         found = _going_on([p for p in _linked(issue, host) if p.state == OPEN])
         if found and found.number == pull.number:
@@ -254,7 +256,9 @@ def _of_request(args: argparse.Namespace, host: Host) -> int:
         said += _against(head, base, root)
     said.append(f"its base: {pull.base}, {base}")
     if issue is not None:
-        said.append(f"{named} closes #{issue}: its work goes on by that issue")
+        said.append(
+            f"{named} closes {named_issue(issue)}: its work goes on by that issue"
+        )
         return _told(head, said)
     said.append(f"{named} closes no open issue of its own: its work goes on by --pr")
     config = for_checkout(None)
@@ -276,11 +280,6 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if args.change_request:
         return _of_request(args, host)
     first = args.numbers[0]
-    if first < 0:
-        raise HostError(
-            f"{numbers.written(first)} is a {host.words.change_request}: give it "
-            f"with --pr"
-        )
     issue = host.issue(first)
     opened = [p for p in _linked(issue, host) if p.state == OPEN]
     pull = _going_on(opened)
@@ -288,35 +287,38 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if pull and not others:
         if pull.from_fork:
             sys.stderr.write(
-                f"pacenotes: #{first}'s {host.words.named(pull.number)} is on a fork's "
+                f"pacenotes: {named_issue(first)}'s "
+                f"{host.words.named(pull.number)} is on a fork's "
                 "branch, not one of this repository\n"
             )
             return 1
         print(pull.head)
         sys.stderr.write(
-            f"the branch of #{first}'s open {host.words.named(pull.number)}: "
+            f"the branch of {named_issue(first)}'s open "
+            f"{host.words.named(pull.number)}: "
             "its work goes on there\n"
         )
         return 0
     for other in sorted(others, key=lambda p: p.number):
         sys.stderr.write(
-            f"#{first} has an open {host.words.change_request} that is not yours: "
+            f"{named_issue(first)} has an open {host.words.change_request} that is "
+            "not yours: "
             f"{host.words.sign}{other.number}, {other.url}\n"
         )
     kind = args.kind or issue.kind
     if kind not in PREFIXES:
         sys.stderr.write(
-            f"pacenotes: #{first} has no kind label: "
-            f"pacenotes set {first} --kind feature|bug|tech, or --kind here\n"
+            f"pacenotes: {named_issue(first)} has no kind label: "
+            f"pacenotes set {typed(first)} --kind feature|bug|tech, or --kind here\n"
         )
         return 1
     unsettled = _unsettled(first)
     if unsettled and not args.new:
         request = host.words.change_request
         none = (
-            f"you have no open {request} for #{first}"
+            f"you have no open {request} for {named_issue(first)}"
             if others
-            else f"#{first} has no open {request}"
+            else f"{named_issue(first)} has no open {request}"
         )
         sys.stderr.write(
             f"pacenotes: {none}, but branches named for it: "

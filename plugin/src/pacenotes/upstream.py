@@ -17,8 +17,10 @@ from pacenotes import config, criteria_there, markdown
 from pacenotes.acceptance import ACCEPTANCE
 from pacenotes.description import signed, without_anchors, written_at
 from pacenotes.host import (
+    CLOSED,
     OPEN,
     WAITS_ON,
+    Addresses,
     ChangeRequest,
     Check,
     Host,
@@ -26,7 +28,8 @@ from pacenotes.host import (
     IncompleteRead,
 )
 from pacenotes.issues import Comment, Issue, Noted
-from pacenotes.notes import KEPT, PULLS, SHOWN, IssueNote, Notes, PullNote
+from pacenotes.notes import KEPT, PULLS, SHOWN, IssueNote, Notes, OwnIssue, PullNote
+from pacenotes.numbers import named_issue, slug, typed
 from pacenotes.schema import LABELS, Label, current_name, group_of
 from pacenotes.sections import parse
 from pacenotes.store import ISSUES, PLACE, now
@@ -126,12 +129,21 @@ class Upstream:
 
     def is_kept(self, number: int) -> bool:
         """Whether nothing of the issue's work is to be shown upstream."""
+        if number < 0:
+            return not self._notes.own(number).published
         note = self._notes.issue(number)
         return note is not None and note.local == KEPT
 
     def keep(self, number: int, request: int = 0) -> None:
         """Marks the issue as kept on the fork, its local change request given once it
         has one."""
+        if number < 0:
+
+            def told(issue: OwnIssue) -> None:
+                issue.request, issue.published = request or issue.request, 0
+
+            self._notes.change_own(number, "its change request", told)
+            return
 
         def change(note: IssueNote) -> None:
             self._take(note)
@@ -148,17 +160,76 @@ class Upstream:
 
         self._notes.change_issue(number, "no longer kept on the fork", change)
 
+    def published_as(self, number: int, request: int) -> None:
+        """Ties an issue of the fork alone to upstream's change request, in place of its
+        local one."""
+
+        def change(issue: OwnIssue) -> None:
+            issue.request, issue.published = 0, request
+
+        self._notes.change_own(number, "published", change)
+
+    def open_own(self, title: str, body: str, labels: Sequence[str]) -> Issue:
+        """Opens an issue that only the fork has: nothing of it is written upstream."""
+        return self._of_fork(self._notes.open_own(title, body, labels))
+
+    def retitle(self, number: int, title: str) -> None:
+        def change(issue: OwnIssue) -> None:
+            issue.title = title
+
+        self._notes.change_own(number, "title", change)
+
+    def close_own(self, number: int, closed_as: str) -> None:
+        """Closes an issue that only the fork has, its status taken off."""
+
+        def change(issue: OwnIssue) -> None:
+            if issue.state == OPEN:
+                issue.closed = now()
+            issue.state, issue.closed_as = CLOSED, closed_as
+            issue.labels = [x for x in issue.labels if group_of(x) != "status"]
+
+        self._notes.change_own(number, f"closed, {closed_as}", change)
+
+    def reopen(self, number: int) -> None:
+        def change(issue: OwnIssue) -> None:
+            issue.state, issue.closed, issue.closed_as = OPEN, "", ""
+
+        self._notes.change_own(number, "opened again", change)
+
+    def _of_fork(self, own: OwnIssue) -> Issue:
+        address = self._notes.address(ISSUES, own.number)
+        waits = [named_issue(n) for n in own.waits_on if self._holds(n)]
+        requests = (own.published, -own.request)
+        return Issue(
+            own.number,
+            own.title,
+            _labels(own.labels),
+            own.created,
+            address,
+            waits_on=tuple(waits),
+            body=own.body,
+            state=own.state,
+            closed_as=own.closed_as,
+            closed_at=own.closed,
+            blockers=tuple(own.waits_on),
+            closed_by=tuple(n for n in requests if n),
+            note=Noted(
+                address, local=not own.published, request=own.request, criteria=NOTE
+            ),
+        )
+
     def local_requests(self) -> tuple[int, ...]:
         """The numbers in the fork of the change requests its kept issues have."""
-        found = self._notes.issues().values()
-        return tuple(sorted({n.request for n in found if n.local == KEPT} - {0}))
+        kept = {n.request for n in self._notes.issues().values() if n.local == KEPT}
+        return tuple(sorted((kept | {own.request for own in self._notes.owns()}) - {0}))
 
     def kept_with(self, request: int) -> tuple[int, ...]:
         """The issues whose work that local change request holds, by its number in the
         fork."""
         found = self._notes.issues().values()
-        kept = (n.number for n in found if n.local == KEPT and n.request == request)
-        return tuple(sorted(kept))
+        kept = [n.number for n in found if n.local == KEPT and n.request == request]
+        own = [n.number for n in self._notes.owns() if n.request == request]
+        return (*sorted(kept), *own)
 
     @cached_property
     def _fork_host(self) -> Host:
@@ -195,16 +266,25 @@ class Upstream:
                 f"would show it: say it without, nothing is written"
             )
 
+    def links(self, url: str | None = None) -> Addresses:
+        """Those into the fork for what only its notes have."""
+        if url and Path(url).is_relative_to(PLACE):
+            return (self._there.own_fork() or self._there).links(None)
+        return self._there.links(url)
+
     # issues
 
     def issue(self, number: int, *, comments: bool = False) -> Issue:
+        if number < 0:
+            return self._of_fork(self._notes.own(number))
         found = self._there.issue(number, comments=comments)
         self._read[number] = found
         laid = self._laid(found, self._notes.issue(number))
         if laid.note and laid.note.criteria == REMOVED:
             self._say_once(
-                f"#{number}: its acceptance criteria are no longer in upstream's "
-                f"issue, where they were: `pacenotes section {number} --fill "
+                f"{named_issue(number)}: its acceptance criteria are no longer in "
+                "upstream's "
+                f"issue, where they were: `pacenotes section {typed(number)} --fill "
                 f"acceptance=FILE` writes some again"
             )
         return laid
@@ -215,8 +295,19 @@ class Upstream:
         try:
             found = self._there.issues(closed=closed, words=words, limit=limit)
         except IncompleteRead as error:
-            raise IncompleteRead(str(error), self._all_laid(error.issues)) from None
-        return self._all_laid(found)
+            read = [*self._all_laid(error.issues), *self._owns(closed, words)]
+            raise IncompleteRead(str(error), read) from None
+        return [*self._all_laid(found), *self._owns(closed, words)]
+
+    def _owns(self, closed: bool, words: str) -> list[Issue]:
+        """The issues that only the fork has, those matching each of `words`."""
+        wanted = words.lower().split()
+        return [
+            self._of_fork(own)
+            for own in self._notes.owns()
+            if (closed or own.state == OPEN)
+            and all(word in f"{own.title}\n{own.body}".lower() for word in wanted)
+        ]
 
     def _all_laid(self, found: Sequence[Issue]) -> list[Issue]:
         self._read |= {issue.number: issue for issue in found}
@@ -234,10 +325,15 @@ class Upstream:
         if number in self._unread:
             return True
         try:
+            if number < 0:
+                return self._notes.own(number).state == OPEN
             return self._raw(number).state == OPEN
         except HostError as error:
             self._unread.add(number)
-            _say(f"#{number}, waited on, is counted open, it cannot be read: {error}")
+            _say(
+                f"{named_issue(number)}, waited on, is counted open, it cannot be "
+                f"read: {error}"
+            )
             return True
 
     def _laid(self, found: Issue, note: IssueNote | None) -> Issue:
@@ -251,11 +347,9 @@ class Upstream:
             if label.name not in (*note.not_labels, *note.labels)
             and group_of(current_name(label)) not in groups
         ]
-        ours = {label.name: label for label in LABELS}
-        own = [ours.get(name, Label(name, "", "")) for name in note.labels]
-        dropped = {f"#{n}" for n in note.not_waits_on}
+        dropped = {named_issue(n) for n in note.not_waits_on}
         waits = [waited for waited in found.waits_on if waited not in dropped]
-        waits += [f"#{n}" for n in note.waits_on if self._holds(n)]
+        waits += [named_issue(n) for n in note.waits_on if self._holds(n)]
         blockers = [n for n in found.blockers if n not in note.not_waits_on]
         local = note.local == KEPT
         request = note.request if local else 0
@@ -264,7 +358,7 @@ class Upstream:
             closed_by = (*closed_by, -request)
         return replace(
             found,
-            host_labels=(*own, *theirs),
+            host_labels=(*_labels(note.labels), *theirs),
             waits_on=tuple(dict.fromkeys(waits)),
             blockers=tuple(dict.fromkeys([*blockers, *note.waits_on])),
             closed_by=closed_by,
@@ -284,7 +378,7 @@ class Upstream:
         try:
             return criteria_there.find(found.body)
         except criteria_there.TornError as error:
-            self._say_once(f"#{found.number}: {error}")
+            self._say_once(f"{named_issue(found.number)}: {error}")
             return None
 
     def _body(self, found: Issue, note: IssueNote | None) -> tuple[str, str]:
@@ -326,12 +420,20 @@ class Upstream:
                 self._note_labels(opened.number, kept, [], [])
             except HostError as error:
                 raise HostError(
-                    f"#{opened.number} is opened, {opened.url}, but its labels "
+                    f"{named_issue(opened.number)} is opened, {opened.url}, but "
+                    "its labels "
                     f"{', '.join(kept)} are not in the notes: {error}"
                 ) from None
         return opened
 
     def edit_body(self, number: int, body: str) -> None:
+        if number < 0:
+
+            def written(issue: OwnIssue) -> None:
+                issue.body = body
+
+            self._notes.change_own(number, "body", written)
+            return
         note = self._notes.issue(number)
         if note and note.local == KEPT:
             self._edit_kept(number, body)
@@ -397,12 +499,14 @@ class Upstream:
                 write = self._criteria_written(read, text, body)
             elif may and in_note:
                 _say(
-                    f"#{number}: its criteria are kept in the fork's notes, upstream's "
+                    f"{named_issue(number)}: its criteria are kept in the fork's "
+                    "notes, upstream's "
                     f"issue has others, changed since these were written: {read.url}"
                 )
             elif may:
                 raise HostError(
-                    f"the criteria of #{number} changed in upstream's issue meanwhile, "
+                    f"the criteria of {named_issue(number)} changed in upstream's "
+                    "issue meanwhile, "
                     f"nothing is written: run the command again"
                 )
         shared = bool(write) or (criteria == was and not in_note)
@@ -435,7 +539,8 @@ class Upstream:
         before = new[: block.start] if block else new
         if not block or block.content != content or markdown.left_open(before):
             raise HostError(
-                f"#{read.number}: upstream's text never closes a code block or a "
+                f"{named_issue(read.number)}: upstream's text never closes a code "
+                "block or a "
                 f"comment, which would hide the criteria written after it: {read.url}"
             )
 
@@ -449,6 +554,15 @@ class Upstream:
     def label(
         self, number: int, *, add: Sequence[str] = (), remove: Sequence[str] = ()
     ) -> None:
+        if number < 0:
+
+            def relabelled(issue: OwnIssue) -> None:
+                kept = [name for name in issue.labels if name not in remove]
+                issue.labels = [*kept, *(name for name in add if name not in kept)]
+
+            told = [*(f"+{name}" for name in add), *(f"-{name}" for name in remove)]
+            self._notes.change_own(number, f"labels {' '.join(told)}", relabelled)
+            return
         read = self._raw(number)
         there = {x.name: group_of(current_name(x)) for x in read.host_labels}
         laid = self._laid(read, self._notes.issue(number))
@@ -504,7 +618,8 @@ class Upstream:
         off = [name for name in add if group_of(name) is None or self.uses_pacenotes()]
         if off and not self.is_kept(number):
             _say(
-                f"#{number}: kept in the fork's notes, not upstream, which lacks them "
+                f"{named_issue(number)}: kept in the fork's notes, not upstream, "
+                "which lacks them "
                 f"or does not let you label: {', '.join(off)}"
             )
 
@@ -513,10 +628,25 @@ class Upstream:
     ) -> None:
         for other in add:
             if other == number:
-                raise HostError(f"#{number} cannot wait on itself")
-            self._raw(other)
+                raise HostError(f"{named_issue(number)} cannot wait on itself")
+            if other < 0:
+                self._notes.own(other)
+            else:
+                self._raw(other)
+        told = " ".join(
+            [*(f"+{slug(n)}" for n in add), *(f"-{slug(n)}" for n in remove)]
+        )
+        if number < 0:
+
+            def waiting(issue: OwnIssue) -> None:
+                kept = [n for n in issue.waits_on if n not in remove]
+                issue.waits_on = [*kept, *(n for n in add if n not in kept)]
+
+            self._notes.change_own(number, f"waits on {told}", waiting)
+            return
         there = self._raw(number).blockers
-        given = [n for n in add if n not in there]
+        own = [n for n in add if n < 0]
+        given = [n for n in add if n > 0 and n not in there]
         taken = [n for n in remove if n in there]
         writes = (
             WAITS_ON not in self._there.lacks
@@ -533,6 +663,7 @@ class Upstream:
                 self._read.pop(number)
 
             upstream, given, taken = write, [], []
+        given += own
         changed = {*add, *remove}
 
         def change(note: IssueNote) -> None:
@@ -542,7 +673,6 @@ class Upstream:
             if note.waits_on or note.not_waits_on:
                 self._take(note)
 
-        told = " ".join([*(f"+{n}" for n in add), *(f"-{n}" for n in remove)])
         self._notes.change_issue(number, f"waits on {told}", change, upstream)
 
     # change requests
@@ -551,6 +681,8 @@ class Upstream:
         if number < 0:
             return self._local_request(number)
         found = self._there.change_request(number)
+        about = [n.number for n in self._notes.owns() if n.published == number]
+        found = replace(found, closes=(*found.closes, *about))
         note = self._notes.pull(number)
         if note is None:
             return found
@@ -677,7 +809,13 @@ def _found(number: int, text: str) -> criteria_there.Block | None:
     try:
         return criteria_there.find(text)
     except criteria_there.TornError as error:
-        raise HostError(f"#{number}: {error}") from None
+        raise HostError(f"{named_issue(number)}: {error}") from None
+
+
+def _labels(names: Sequence[str]) -> tuple[Label, ...]:
+    """Labels of the notes, pacenotes' own with what they mean."""
+    ours = {label.name: label for label in LABELS}
+    return tuple(ours.get(name, Label(name, "", "")) for name in names)
 
 
 def _say(told: str) -> None:

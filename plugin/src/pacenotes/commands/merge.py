@@ -48,6 +48,7 @@ from pacenotes.host import (
     need,
 )
 from pacenotes.issues import Issue
+from pacenotes.numbers import named_issue, typed
 from pacenotes.review import Review, ReviewError, verdict
 from pacenotes.review_comment import MARKER
 from pacenotes.templates import Inherits, blank_description, repo_root
@@ -108,7 +109,7 @@ def _is_closed(host: Host, number: int) -> bool:
 def _closer(body: str, issue: Issue) -> str:
     """What closes the issue once the merge reaches the default branch."""
     if closes(body, issue.number):
-        return f"`Closes #{issue.number}`"
+        return f"`Closes {named_issue(issue.number)}`"
     return (
         "its closing link"
         if closes(body, issue.number, *issue.addresses)
@@ -116,17 +117,30 @@ def _closer(body: str, issue: Issue) -> str:
     )
 
 
+def _end_own(host: Host, issues: list[Issue]) -> None:
+    """Closes as done those that only the fork has: no host does."""
+    for issue in issues:
+        if issue.number < 0 and issue.state == OPEN:
+            local.noted(host).close_own(issue.number, "done")
+            print(f"{named_issue(issue.number)} closed")
+
+
 def _close(host: Host, issues: list[Issue], body: str) -> None:
+    _end_own(host, issues)
+    issues = [issue for issue in issues if issue.number > 0]
     closed = _closed(host, [issue.number for issue in issues])
     for issue in issues:
         number = issue.number
         if number in closed:
             changes = relabel(host, number, status="none")
-            print(f"#{number} closed{', ' + ' '.join(changes) if changes else ''}")
+            print(
+                f"{named_issue(number)} "
+                f"closed{', ' + ' '.join(changes) if changes else ''}"
+            )
         else:
             closer = _closer(body, issue)
             print(
-                f"#{number} is still open: {closer} closes it only "
+                f"{named_issue(number)} is still open: {closer} closes it only "
                 f"once merged into the default branch; its status is kept"
             )
 
@@ -172,11 +186,12 @@ def _reviewing(number: int, review: Review, pr: ChangeRequest) -> str:
         capped = len(review.passes) >= review.max_passes
         extra = " --extra" if capped else ""
         return (
-            f"`pacenotes review {number} brief FILE --commit START...SHA{extra}` opens "
+            f"`pacenotes review {typed(number)} brief FILE --commit "
+            f"START...SHA{extra}` opens "
             f"{'one more pass, if the user wants it,' if capped else 'a pass'} "
             f"with one, whatever {REVIEW_MODE} says on {pr.head}"
         )
-    return f"pacenotes review {number}, run on its branch {pr.head}"
+    return f"pacenotes review {typed(number)}, run on its branch {pr.head}"
 
 
 def _unreviewed(
@@ -187,7 +202,8 @@ def _unreviewed(
     a pass made by it would hold the merge again."""
     why = "no pass"
     way = (
-        f"the `pacenotes:review` skill or `pacenotes review {number}`, run on its "
+        f"the `pacenotes:review` skill or `pacenotes review {typed(number)}`, run "
+        "on its "
         f"branch {pr.head}, makes the first pass"
     )
     source = host.own_fork() if pr.number < 0 else None
@@ -213,7 +229,7 @@ def _accepted(
         for issue in issues:
             _, criteria, _ = of_issue(issue.body)
             stand = f" ({summary(criteria)})" if criteria else ""
-            print(f"#{issue.number} acceptance: {TURNED_OFF}{stand}")
+            print(f"{named_issue(issue.number)} acceptance: {TURNED_OFF}{stand}")
         return
     holding: list[str] = []
     for issue in issues:
@@ -222,11 +238,16 @@ def _accepted(
         held = blocking(present, criteria, malformed, seal)
         if held and not forced:
             way = _way(issue, present, criteria, malformed, seal)
-            holding.append(f"#{issue.number} is not accepted: {held} ({way}")
+            holding.append(
+                f"{named_issue(issue.number)} is not accepted: {held} ({way}"
+            )
         elif criteria:
-            print(f"#{issue.number} {summary(criteria)}{' (forced)' if held else ''}")
+            print(
+                f"{named_issue(issue.number)} "
+                f"{summary(criteria)}{' (forced)' if held else ''}"
+            )
         elif held:
-            print(f"#{issue.number}: {held} (forced)")
+            print(f"{named_issue(issue.number)}: {held} (forced)")
     if holding:
         raise AcceptanceError(f"{'); '.join(holding)}{way_out})")
 
@@ -242,16 +263,17 @@ def _way(
     if not present:
         return adding_it(issue.number, issue.body, issue.labels)
     if malformed or not criteria:
-        return f"pacenotes ac {issue.number} --format"
+        return f"pacenotes ac {typed(issue.number)} --format"
     ways = []
     if any(c.status == PENDING for c in criteria):
         ways.append(
-            f"pacenotes ac {issue.number}; AC-… --proof TEXT once verified, "
+            f"pacenotes ac {typed(issue.number)}; AC-… --proof TEXT once verified, "
             f"--defer HOW for one checkable only once deployed"
         )
     if changed(seal, criteria):
         ways.append(
-            f"`pacenotes seal {issue.number}` once the criteria changed are approved"
+            f"`pacenotes seal {typed(issue.number)}` once the criteria changed are "
+            "approved"
         )
     return "; ".join(ways)
 
@@ -392,7 +414,7 @@ def _drop_prototypes(root: Path, closing: list[Issue]) -> Path | None:
     try:
         main = git.main_checkout(root)
     except git.GitError as error:
-        kept = ", ".join(f"#{issue.number}" for issue in closing)
+        kept = ", ".join(named_issue(issue.number) for issue in closing)
         print(f"prototype of {kept}: not looked for nor removed ({error})")
         return None
     for each in closing:
@@ -460,11 +482,15 @@ def _delete_local(here: Path, head: str, merged: str | None) -> None:
 
 def _closed_by(host: Host, number: int, pr: ChangeRequest) -> Issue:
     issue = host.issue(number, comments=True)
-    told = pr.number < 0 and number in pr.closes
+    told = min(pr.number, number) < 0 and number in pr.closes
+    if number < 0 and not told:
+        raise HostError(
+            f"{host.words.of(pr.number)} is not the one of {named_issue(number)}"
+        )
     if not (told or closes(pr.body, number, *issue.addresses)):
         raise HostError(
-            f"{host.words.of(pr.number)} does not close #{number}: "
-            f"`pacenotes pr {number}` adds `Closes #{number}`"
+            f"{host.words.of(pr.number)} does not close {named_issue(number)}: "
+            f"`pacenotes pr {typed(number)}` adds `Closes {named_issue(number)}`"
         )
     return issue
 
@@ -494,12 +520,12 @@ def _gates(
         unclean, way = _unreviewed(args.number, reviewed, pr, host)
     if unclean and held:
         raise ReviewError(
-            f"#{args.number} is not reviewed clean: {unclean}, "
+            f"{named_issue(args.number)} is not reviewed clean: {unclean}, "
             f"on {host.words.of(pr.number)} ({way}{way_out})"
         )
     holding = bool(unclean) or reviewed.never_run()
     print(
-        f"#{args.number} review: {stands.replace('**', '')}"
+        f"{named_issue(args.number)} review: {stands.replace('**', '')}"
         f"{' (forced)' if forced and not merged and holding else ''}"
     )
     closing = [issue, *_others(host, args.number, pr)]
@@ -521,8 +547,9 @@ def _kept(number: int, host: Host) -> ChangeRequest | None:
     found = review_place.pull_request(number, host.issue(number), host)
     if found is None:
         raise HostError(
-            f"#{number} is kept on the fork and has no open {words.change_request} "
-            f"there: `pacenotes pr {number}` opens it"
+            f"{named_issue(number)} is kept on the fork and has no open "
+            f"{words.change_request} "
+            f"there: `pacenotes pr {typed(number)}` opens it"
         )
     here = git.branch(Path.cwd())
     if here != found.head:
@@ -544,9 +571,10 @@ def hand_over(args: argparse.Namespace, host: Host) -> int:
     if pr.state != OPEN:
         raise HostError(f"{name} is {pr.state}: {pr.url}")
     issue = _closed_by(host, args.number, pr)
-    _gates(args, host, pr, issue, forced=False, way_out="")
+    _, closing = _gates(args, host, pr, issue, forced=False, way_out="")
     if pr.draft:
         host.mark_ready(pr.number)
+    _end_own(host, closing)
     print(f"{name} {'marked' if pr.draft else 'already'} ready, not merged: {pr.url}")
     return 0
 
@@ -555,8 +583,10 @@ def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "merge")
     if local.is_kept(host, args.number):
         raise HostError(
-            f"#{args.number} is kept on the fork: it is not merged, `pacenotes "
-            f"integrate` takes it in, `pacenotes pr {args.number} --publish` proposes "
+            f"{named_issue(args.number)} is kept on the fork: it is not merged, "
+            "`pacenotes "
+            f"integrate` takes it in, `pacenotes pr {typed(args.number)} "
+            "--publish` proposes "
             f"it upstream, once the user agreed; nothing was changed"
         )
     root = Path.cwd()

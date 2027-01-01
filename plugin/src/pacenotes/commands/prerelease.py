@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -130,7 +130,8 @@ def _merged(host: Host, shipped: Range, root: Path) -> list[ChangeRequest]:
                 )
             if included:
                 kept.append(request)
-    return sorted(kept, key=lambda r: r.number)
+    shown = [replace(r, closes=tuple(n for n in r.closes if n > 0)) for r in kept]
+    return sorted(shown, key=lambda r: r.number)
 
 
 def _when(stamp: str) -> datetime:

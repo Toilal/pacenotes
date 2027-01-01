@@ -9,6 +9,7 @@ from pathlib import Path
 from pacenotes import comments, git, local, review_place
 from pacenotes.host import Host
 from pacenotes.links import UNLINKED_SECTIONS, for_issue, review_links
+from pacenotes.numbers import named_issue
 from pacenotes.review_comment import MARKER, render
 from pacenotes.sections import fill, parse
 from pacenotes.templates import language_of
@@ -20,7 +21,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     addresses = host.links(item.url)
     body = item.body
     _, sections = parse(body)
-    links, commit = for_issue(addresses, host, repo, cwd)
+    links, commit = for_issue(addresses, local.text_host(host, item), repo, cwd)
     if not commit:
         raise git.GitError(
             f"no link without a checkout of {repo or 'the repository'} and a commit "
@@ -46,14 +47,17 @@ def run(args: argparse.Namespace, host: Host) -> int:
     }
     if changed:
         host.edit_body(number, fill(body, changed))
-        print(f"#{number}: links in {', '.join(changed)}")
+        print(f"{named_issue(number)}: links in {', '.join(changed)}")
     else:
-        print(f"#{number}: no link to add in the issue")
+        print(f"{named_issue(number)}: no link to add in the issue")
     if not text:
         return 0
     existing = comments.own(review_place.comments_of(place), MARKER)
     if existing and existing.body.rstrip("\n") == text.rstrip("\n"):
-        print(f"#{number}: no link to add in the review")
+        print(f"{named_issue(number)}: no link to add in the review")
         return 0
-    print(f"#{number}: review comment {review_place.write(place, MARKER, text, host)}")
+    print(
+        f"{named_issue(number)}: review comment "
+        f"{review_place.write(place, MARKER, text, host)}"
+    )
     return 0

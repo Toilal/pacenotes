@@ -8,6 +8,7 @@ from pacenotes import criteria_there
 from pacenotes.commands.labels import of_template
 from pacenotes.host import Host, HostError
 from pacenotes.issues import Issue
+from pacenotes.numbers import named_issue, typed
 from pacenotes.schema import (
     KIND_LABELS,
     PRIORITY_LABELS,
@@ -51,13 +52,13 @@ def step(
         labels += [x for x in (given or {}).get(number, []) if x not in labels]
         own, held = criteria_there.split(body) if host.fork else (body, None)
         if marked(body) or parse(own)[1]:
-            print(f"= #{number} already on a template: {title}")
+            print(f"= {named_issue(number)} already on a template: {title}")
             continue
         chosen = kind or kind_of(labels)
         if chosen is None:
             print(
-                f"? #{number} has no kind label, skipped "
-                f"(pacenotes set {number} --kind …): {title}"
+                f"? {named_issue(number)} has no kind label, skipped "
+                f"(pacenotes set {typed(number)} --kind …): {title}"
             )
             continue
         todo += 1
@@ -65,7 +66,9 @@ def step(
             chosen, lang, Path.cwd(), repo, host.layout, inherits
         )
         language = said(template, "a language it does not say")
-        print(f"+ #{number} on the {chosen} template, in {language}: {title}")
+        print(
+            f"+ {named_issue(number)} on the {chosen} template, in {language}: {title}"
+        )
         if not apply:
             continue
         new_body = fill(template, {"context": quoted(own)}) if own.strip() else template

@@ -196,17 +196,17 @@ def _proposed(root: Path) -> None:
     assert main(["pr", "7", "--body", text]) == 0
 
 
-def _passed(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def _passed(root: Path, capsys: pytest.CaptureFixture[str], number: str = "7") -> None:
     """A review pass that finds nothing."""
     start = git.run(["merge-base", "HEAD", "upstream/main"], root).strip()
     found = _file(root, "native.json", "[]")
     capsys.readouterr()
     span = f"{start}...{git.head(root)}"
-    assert main(["review", "7", "brief", found, "--commit", span]) == 0
+    assert main(["review", number, "brief", found, "--commit", span]) == 0
     brief = capsys.readouterr().out.split('{"brief": "')[1].split('"')[0]
     answer = {"brief": brief, "findings": [], "dismissed": {}, "known": {}}
     given = _file(root, "answer.json", json.dumps({**answer, "reopened": {}}))
-    assert main(["review", "7", "pass", given]) == 0
+    assert main(["review", number, "pass", given]) == 0
 
 
 # An upstream that does not use pacenotes

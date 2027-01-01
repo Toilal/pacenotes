@@ -30,6 +30,7 @@ from pacenotes.config import ACCEPTANCE as GATE
 from pacenotes.config import TURNED_OFF, for_checkout
 from pacenotes.host import Addresses, Host
 from pacenotes.issues import Issue
+from pacenotes.numbers import named_issue, typed
 from pacenotes.sections import find, parse, replace, without_hints
 from pacenotes.templates import Inherits, repo_root, said, sections_of
 
@@ -55,7 +56,7 @@ def _locate(host: Host, issue: Issue, addresses: Addresses) -> proof.Locate:
         if url and not pushed():
             raise NotPushedError(
                 f"{commit[:7]} is not on {host.name} yet, the link to {name} would be "
-                f"dead: `pacenotes pr {issue.number}` pushes it"
+                f"dead: `pacenotes pr {typed(issue.number)}` pushes it"
             )
         return url
 
@@ -95,11 +96,13 @@ def run(args: argparse.Namespace, host: Host) -> int:
     needed = bool(for_checkout(args.repo).get(GATE))
     without = not (present or needed or given or args.format)
     if without and not args.json:
-        print(f"#{args.number}: no criteria, acceptance is {TURNED_OFF}")
+        print(f"{named_issue(args.number)}: no criteria, acceptance is {TURNED_OFF}")
         return 0
     if not (present or without):
         way = adding_it(args.number, body, issue.labels)
-        raise AcceptanceError(f"#{args.number} has no acceptance section: {way}")
+        raise AcceptanceError(
+            f"{named_issue(args.number)} has no acceptance section: {way}"
+        )
     if args.format and (malformed or any(c.note and not c.shown for c in criteria)):
         _, sections = parse(body)
         content = without_hints(find(sections, ACCEPTANCE).content)
@@ -118,7 +121,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if args.ids and malformed:
         raise AcceptanceError(
             f"{len(malformed)} line(s) out of format would be lost: "
-            f"`pacenotes ac {args.number} --format` first"
+            f"`pacenotes ac {typed(args.number)} --format` first"
         )
     if args.ids:
         [(status, note)] = given.items()
@@ -146,7 +149,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
             )
         )
         return 0
-    print(f"#{args.number} {summary(criteria)}")
+    print(f"{named_issue(args.number)} {summary(criteria)}")
     print(f"language: {said(body)}")
     if not needed:
         print(f"acceptance is {TURNED_OFF}: they hold nothing")
@@ -160,7 +163,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"out of format: {line}")
     if malformed:
         print(
-            f"pacenotes ac {args.number} --format puts each line in format, "
+            f"pacenotes ac {typed(args.number)} --format puts each line in format, "
             "one criterion a line"
         )
     return 0

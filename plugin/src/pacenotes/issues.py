@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from pacenotes.numbers import named_issue, place
 from pacenotes.schema import (
     PRIORITIES,
     PRIORITY_PREFIX,
@@ -53,7 +54,9 @@ class Issue:
     repository, open or closed; `closed_by`: the change requests of its repository
     that close it; `other_url`: its other address, on a host that gives an issue two;
     `closed_as`: `done`, `turned down` or `duplicate` once closed;
-    `note`: the fork's, in contribution mode."""
+    `note`: the fork's, in contribution mode. One that only the fork has is numbered
+    below zero, `local#3` being -3, as the change requests of the fork's own repository
+    are in `closed_by`."""
 
     number: int
     title: str
@@ -111,6 +114,7 @@ class Issue:
     def as_json(self) -> dict[str, Any]:
         return {
             "number": self.number,
+            **({"name": named_issue(self.number)} if self.number < 0 else {}),
             "title": self.title,
             "status": self.status,
             "priority": self.priority,
@@ -137,7 +141,7 @@ def ranked(issues: Iterable[Issue]) -> list[Issue]:
             issue.kind != "bug",
             _rank_of(issue.size, SIZES),
             issue.created_at,
-            issue.number,
+            place(issue.number),
         ),
     )
 
@@ -146,12 +150,12 @@ def held(issues: Iterable[Issue]) -> list[Issue]:
     """The issues that cannot be taken: blocked, or waiting on another issue."""
     return sorted(
         (issue for issue in issues if issue.status == "blocked" or issue.waits_on),
-        key=lambda issue: issue.number,
+        key=lambda issue: place(issue.number),
     )
 
 
 def with_status(issues: Iterable[Issue], status: str) -> list[Issue]:
     return sorted(
         (issue for issue in issues if issue.status == status),
-        key=lambda issue: issue.number,
+        key=lambda issue: place(issue.number),
     )

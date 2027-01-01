@@ -13,13 +13,14 @@ from pathlib import Path
 
 from pacenotes import git
 from pacenotes.host import Host
+from pacenotes.numbers import slug
 
 FOLDER = Path(".pacenotes") / "prototype"
 IGNORED = f"/{FOLDER.as_posix()}/"
 
 
 def folder(main: Path, number: int) -> Path:
-    return main / FOLDER / str(number)
+    return main / FOLDER / slug(number)
 
 
 def remove(main: Path, number: int) -> bool:

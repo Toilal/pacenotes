@@ -11,6 +11,7 @@ from pacenotes.commands.branch import named_for
 from pacenotes.config import for_checkout
 from pacenotes.host import OPEN, Host, HostError, IncompleteRead
 from pacenotes.issues import Issue, held, ranked, with_status
+from pacenotes.numbers import issue_given, named_issue
 from pacenotes.sessions import CANNOT_TELL, Hold, Holders
 
 
@@ -50,7 +51,7 @@ NOW, AFTER, LEFT = "now", "after", "left"
 
 def _line(issue: Issue) -> str:
     columns = (
-        f"#{issue.number}",
+        named_issue(issue.number),
         issue.status or "-",
         f"priority:{issue.priority}" if issue.priority else "-",
         issue.kind or "-",
@@ -71,11 +72,8 @@ def _starts(series: list[Issue]) -> list[tuple[str, list[int], str]]:
     starts: dict[int, tuple[str, list[int], str]] = {}
     waiting: dict[int, list[int]] = {}
     for issue in series:
-        inside = [int(w[1:]) for w in issue.waits_on if w[1:].isdigit()]
-        inside = [n for n in inside if n in numbers]
-        outside = [
-            w for w in issue.waits_on if not (w[1:].isdigit() and int(w[1:]) in numbers)
-        ]
+        inside = [n for w in issue.waits_on if (n := issue_given(w)) in numbers and n]
+        outside = [w for w in issue.waits_on if issue_given(w) not in numbers]
         if issue.state == "closed":
             starts[issue.number] = (LEFT, [], "closed")
         elif issue.status == "blocked":
@@ -90,7 +88,7 @@ def _starts(series: list[Issue]) -> list[tuple[str, list[int], str]]:
     for number in list(waiting):
         cycle = _cycle(number, waiting)
         if cycle:
-            shown = ", ".join(f"#{n}" for n in sorted(cycle))
+            shown = ", ".join(named_issue(n) for n in sorted(cycle))
             starts[number] = (LEFT, [], f"waits on each other: {shown}")
     waiting = {n: inside for n, inside in waiting.items() if n not in starts}
     _settle(starts, waiting)
@@ -108,7 +106,7 @@ def _settle(
         for number, inside in list(waiting.items()):
             left = [n for n in inside if starts.get(n, ("",))[0] == LEFT]
             if left:
-                shown = ", ".join(f"#{n}" for n in left)
+                shown = ", ".join(named_issue(n) for n in left)
                 starts[number] = (LEFT, [], f"after {shown}, left")
             elif all(n in starts for n in inside):
                 starts[number] = (AFTER, inside, "")
@@ -158,7 +156,7 @@ def _series(args: argparse.Namespace, host: Host) -> int:
     print(f"Series of {len(series)}, up to {parallel} at once (autopilot.parallel):")
     for issue, (start, after, why) in zip(series, starts, strict=True):
         if start == AFTER:
-            when = f"after {', '.join(f'#{n}' for n in after)}"
+            when = f"after {', '.join(named_issue(n) for n in after)}"
         else:
             when = f"{start}, {why}" if why else start
         print(f"{_line(issue)} → {when}")

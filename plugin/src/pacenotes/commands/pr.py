@@ -18,6 +18,7 @@ from pacenotes.contribution import ORIGIN, UPSTREAM
 from pacenotes.description import with_closes
 from pacenotes.host import CHANGE_REQUESTS, OPEN, ChangeRequest, Host, HostError, need
 from pacenotes.issues import Issue
+from pacenotes.numbers import named_issue, typed
 from pacenotes.sections import SectionError, read_fills
 from pacenotes.templates import (
     PR,
@@ -161,7 +162,8 @@ def _issue_to_keep(
         other = host.change_request(-request)
         if other.state == OPEN:
             raise HostError(
-                f"#{number} has {host.words.of(-request)} already, on {other.head}, "
+                f"{named_issue(number)} has {host.words.of(-request)} already, on "
+                f"{other.head}, "
                 f"and this is {branch}: {other.url}"
             )
     return issue
@@ -197,7 +199,8 @@ def _local_body(
         return body
     if closing := description.closed_by_a_host(body):
         raise SectionError(
-            f"the description closes #{closing}, which the fork would take for its "
+            f"the description closes {named_issue(closing)}, which the fork would "
+            "take for its "
             f"own: leave it out, `--publish` adds what upstream's closes"
         )
     written = contents or args.body
@@ -243,7 +246,7 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
             )
     if issue and not issue.local:
         local.keep(host, issue.number, root)
-        print(f"#{issue.number}: kept on the fork")
+        print(f"{named_issue(issue.number)}: kept on the fork")
     for line in integrate.follow_default(held, start, ["HEAD"], root):
         print(line)
     git.push(branch, integration.may_go_over(branch, root), root)
@@ -268,10 +271,13 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
     return 0
 
 
-def _end_local(kept: ChangeRequest, pull: ChangeRequest, host: Host) -> None:
+def _end_local(
+    kept: ChangeRequest, pull: ChangeRequest, host: Host, *, replaced: bool
+) -> None:
     """Ends a local change request that upstream now has as `pull`: its review goes
     there, it is closed, then its issues are kept on the fork no more, each step left
-    alone once done."""
+    alone once done. Those of the fork alone go on with `pull`, or are closed when
+    `replaced` by an issue of upstream."""
     # review_place imports this module.
     from pacenotes import review_place
 
@@ -282,8 +288,28 @@ def _end_local(kept: ChangeRequest, pull: ChangeRequest, host: Host) -> None:
         host.close_change_request(kept.number)
         print(f"{named} closed: {kept.url}")
     for number in kept.closes:
-        local.noted(host).show_again(number)
-        print(f"#{number}: no longer kept on the fork")
+        named = named_issue(number)
+        if number > 0:
+            local.noted(host).show_again(number)
+            print(f"{named}: no longer kept on the fork")
+        elif replaced:
+            local.noted(host).close_own(number, "done")
+            print(f"{named} closed, upstream's issue takes its place")
+        else:
+            local.noted(host).published_as(number, pull.number)
+            print(f"{named}: its work goes on with {host.words.of(pull.number)}")
+
+
+def _refuse_ended(number: int, pull: ChangeRequest | None, host: Host) -> None:
+    """Refuses to propose upstream by itself a change of the fork alone that was
+    published once, its change request there closed or another one's branch."""
+    if pull and number in host.change_request(pull.number).closes:
+        return
+    raise HostError(
+        f"{named_issue(number)} has no open {host.words.change_request} upstream from "
+        f"this branch any more: `pacenotes pr {typed(number)} --local` keeps its "
+        f"change on the fork again"
+    )
 
 
 def _closable(host: Host, number: int, pull: ChangeRequest) -> Issue:
@@ -292,8 +318,9 @@ def _closable(host: Host, number: int, pull: ChangeRequest) -> Issue:
         return host.issue(number)
     except HostError as error:
         raise HostError(
-            f"#{number} cannot be read, {host.words.of(pull.number)} is left without "
-            f"`Closes #{number}`: {error}"
+            f"{named_issue(number)} cannot be read, {host.words.of(pull.number)} "
+            "is left without "
+            f"`Closes {named_issue(number)}`: {error}"
         ) from None
 
 
@@ -409,7 +436,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         contribution.refuse(mode, branch, base, host, root, publishing=args.publish)
     others: list[int] = []
     if kept:
-        number = number or next(iter(kept.closes), None)
+        number = number or next(iter(sorted(kept.closes, reverse=True)), None)
         others = [n for n in kept.closes if n != number]
     signs = True
     if kept and not (found or contents or given is not None) and kept.body.strip():
@@ -421,11 +448,14 @@ def run(args: argparse.Namespace, host: Host) -> int:
             "description, on upstream's own template when it has one"
         )
     pull = found[0] if found else None
+    if number is not None and number < 0 and not kept:
+        _refuse_ended(number, pull, host)
+    upstreams = [n for n in (number, *others) if n is not None and n > 0]
     issue = None
     bodies = [pull.body if pull else "", *([] if given is None else [given])]
     if number is None:
         pass
-    elif pull is not None and not all(description.closes(b, number) for b in bodies):
+    elif number > 0 and pull and not all(description.closes(b, number) for b in bodies):
         issue = _closable(host, number, pull)
     elif contents or pull is None:
         issue = host.issue(number)
@@ -436,10 +466,8 @@ def run(args: argparse.Namespace, host: Host) -> int:
         body = current.replace("\r\n", "\n") if given is None else given
         if contents or (given is None and not found):
             body = _filled(body, contents, issue, root, host.layout, inherits)
-        if number is not None:
-            body = with_closes(body, number, *addresses)
-        for other in others:
-            body = with_closes(body, other)
+        for each in upstreams:
+            body = with_closes(body, each, *(addresses if each == number else ()))
         writes = contents or (given is not None and signs)
         return description.signed(body, git.head(root)) if writes else body
 
@@ -466,18 +494,22 @@ def run(args: argparse.Namespace, host: Host) -> int:
         )
         if (
             changed
+            and number in upstreams
             and number is not None
             and not description.closes(current, number, *addresses)
         ):
-            print(f"{host.words.of(pull.number)} now also closes #{number}")
+            print(f"{host.words.of(pull.number)} now also closes {named_issue(number)}")
     else:
         title = args.title or (kept.title if kept else issue.title if issue else "")
         made = host.open_change_request(default, branch, title, body)
-        closing = f", closing #{number}" if number is not None else ""
+        closing = (
+            f", closing {named_issue(number)}" if number in upstreams and number else ""
+        )
         print(f"{host.words.of(made.number)} opened as a draft{closing}: {made.url}")
         pull = made
     if kept:
-        _end_local(kept, pull, host)
+        named = args.number is not None and args.number > 0
+        _end_local(kept, pull, host, replaced=named)
     if mode and (behind := contribution.left_behind(mode, pull.number, root)):
         print(behind)
     if not pushed:

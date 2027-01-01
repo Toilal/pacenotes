@@ -13,6 +13,7 @@ STATUS_CHOICES = ("refine", "ready", "doing", "blocked", "none")
 TEMPLATE_KINDS = ("feature", "bug", "tech")
 PRIORITY_CHOICES = ("high", "medium", "low")
 SIZE_CHOICES = ("XS", "S", "M", "L", "XL")
+CLOSE_CHOICES = ("done", "turned-down", "duplicate")
 HOOK_EVENTS = ("session-start", "stop")
 
 
@@ -29,14 +30,45 @@ def _add_command(
     return parser
 
 
-def _request(text: str) -> int:
-    """An issue's number, or a pull request's, `local-3` for one of the fork's."""
+def _issue(text: str) -> int:
+    """An issue's number, `local#3` for one that only the fork has."""
     from pacenotes import numbers
 
-    found = numbers.given(text)
+    found = numbers.issue_given(text)
     if found is None:
-        raise argparse.ArgumentTypeError(f"{text!r} is no number, nor local-N")
+        raise argparse.ArgumentTypeError(numbers.no_issue(text))
     return found
+
+
+def _told(args: argparse.Namespace) -> None:
+    """Reads the numbers that are an issue's or, with --pr, a pull request's."""
+    from pacenotes import numbers
+    from pacenotes.host import HostError
+
+    def read(text: str) -> int:
+        request = args.change_request
+        found = (numbers.given if request else numbers.issue_given)(text)
+        if found is None:
+            raise HostError(
+                numbers.no_request(text) if request else numbers.no_issue(text)
+            )
+        return found
+
+    if args.command == "branch":
+        args.numbers = [read(text) for text in args.numbers]
+    elif args.number is not None:
+        args.number = read(args.number)
+
+
+def _of_the_fork(args: argparse.Namespace) -> list[int]:
+    """The issues given that only a fork has, to a command that reads them there."""
+    if args.command in ("prototype", "decisions", "reply"):
+        return []
+    asked = vars(args)
+    given = [*(asked.get("blocked_by") or []), *(asked.get("not_blocked_by") or [])]
+    if not asked.get("change_request"):
+        given += [asked.get("number"), *(asked.get("numbers") or [])]
+    return [n for n in [*given, asked.get("issue")] if isinstance(n, int) and n < 0]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -151,7 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
         lang,
         apply,
     )
-    adopt.add_argument("numbers", nargs="*", type=int, help="the issues")
+    adopt.add_argument("numbers", nargs="*", type=_issue, help="the issues")
     adopt.add_argument("--all", action="store_true", help="every open issue")
     adopt.add_argument(
         "--kind", choices=TEMPLATE_KINDS, help="the template (default: from the labels)"
@@ -167,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
     next_.add_argument(
         "numbers",
         nargs="*",
-        type=int,
+        type=_issue,
         metavar="N",
         help="the issues of a series, in their order: when each starts",
     )
@@ -205,8 +237,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--label", action="append", help="another label, an area… (repeatable)"
     )
     new.add_argument(
+        "--local",
+        action="store_true",
+        help="in contribution mode, open it on the fork alone, as local#N, nothing "
+        "written upstream",
+    )
+    new.add_argument(
         "--blocked-by",
-        type=int,
+        type=_issue,
         nargs="+",
         metavar="NUMBER",
         help="the issues it waits on",
@@ -227,7 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
         "Set an issue's kind, priority, size, status or the issues it waits on.",
         repo,
     )
-    set_.add_argument("number", type=int, help="the issue's number")
+    set_.add_argument("number", type=_issue, help="the issue's number")
     set_.add_argument("--kind", choices=TEMPLATE_KINDS)
     set_.add_argument("--priority", choices=PRIORITY_CHOICES)
     set_.add_argument("--size", choices=SIZE_CHOICES)
@@ -237,16 +275,26 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="set ready even with readiness boxes unticked",
     )
+    set_.add_argument("--title", help="the title of an issue of the fork alone")
+    ends = set_.add_mutually_exclusive_group()
+    ends.add_argument(
+        "--close",
+        choices=CLOSE_CHOICES,
+        help="close an issue of the fork alone, and say why",
+    )
+    ends.add_argument(
+        "--reopen", action="store_true", help="open an issue of the fork alone again"
+    )
     set_.add_argument(
         "--blocked-by",
-        type=int,
+        type=_issue,
         nargs="+",
         metavar="NUMBER",
         help="issues it waits on, linked on GitHub",
     )
     set_.add_argument(
         "--not-blocked-by",
-        type=int,
+        type=_issue,
         nargs="+",
         metavar="NUMBER",
         help="issues it no longer waits on",
@@ -264,10 +312,10 @@ def build_parser() -> argparse.ArgumentParser:
         "Put the links to the code in what an issue and its review already say.",
         repo,
     )
-    link.add_argument("number", type=int, help="the issue's number")
+    link.add_argument("number", type=_issue, help="the issue's number")
 
     check = _add_command(sub, "check", "Tick an issue's readiness boxes.", repo)
-    check.add_argument("number", type=int, help="the issue's number")
+    check.add_argument("number", type=_issue, help="the issue's number")
     check.add_argument("items", nargs="*", help="the boxes: context, acceptance…")
     check.add_argument("--all", action="store_true", help="every box")
     check.add_argument("--uncheck", action="store_true", help="untick them instead")
@@ -284,7 +332,7 @@ def build_parser() -> argparse.ArgumentParser:
         "it from being merged until sealed again.",
         repo,
     )
-    seal.add_argument("number", type=int, help="the issue's number")
+    seal.add_argument("number", type=_issue, help="the issue's number")
 
     section = _add_command(
         sub,
@@ -293,7 +341,7 @@ def build_parser() -> argparse.ArgumentParser:
         repo,
         fills,
     )
-    section.add_argument("number", type=int, help="the issue's number")
+    section.add_argument("number", type=_issue, help="the issue's number")
     section.add_argument("id", nargs="?", help="the section to print")
 
     show = _add_command(
@@ -304,7 +352,7 @@ def build_parser() -> argparse.ArgumentParser:
         "comments.",
         repo,
     )
-    show.add_argument("number", type=int, help="the issue's number")
+    show.add_argument("number", type=_issue, help="the issue's number")
     show.add_argument(
         "--comments",
         choices=("all", "none"),
@@ -355,7 +403,7 @@ def build_parser() -> argparse.ArgumentParser:
     decided.add_argument("--all", action="store_true", help="those replaced since too")
     decided.add_argument("--json", action="store_true", help="print JSON")
     adding = decided.add_argument_group("add")
-    adding.add_argument("--issue", type=int, help="the issue it was taken on")
+    adding.add_argument("--issue", type=_issue, help="the issue it was taken on")
     adding.add_argument("--title", help="the decision itself, as one sentence")
     adding.add_argument("--why", metavar="FILE", help="why, from FILE")
     adding.add_argument(
@@ -371,7 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
         "The folder of an issue's throwaway prototype, .pacenotes/prototype/N/ of "
         "the main checkout: made, kept out of git, its path printed.",
     )
-    prototype.add_argument("number", type=int, metavar="NUMBER", help="the issue")
+    prototype.add_argument("number", type=_issue, metavar="NUMBER", help="the issue")
     prototype.add_argument(
         "--remove", action="store_true", help="delete that folder, and nothing else"
     )
@@ -384,9 +432,7 @@ def build_parser() -> argparse.ArgumentParser:
         repo,
         of_request,
     )
-    branch.add_argument(
-        "numbers", type=_request, nargs="+", metavar="NUMBER", help="the issues"
-    )
+    branch.add_argument("numbers", nargs="+", metavar="NUMBER", help="the issues")
     branch.add_argument(
         "--desc",
         metavar="WORDS",
@@ -557,7 +603,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pr.add_argument(
         "number",
-        type=int,
         nargs="?",
         help="the issue it closes; needed but with --local and --publish",
     )
@@ -594,7 +639,7 @@ def build_parser() -> argparse.ArgumentParser:
         "pending again (--reset).",
         repo,
     )
-    ac.add_argument("number", type=int, help="the issue")
+    ac.add_argument("number", type=_issue, help="the issue")
     ac.add_argument("ids", nargs="*", metavar="AC", help="the criteria: AC-1…")
     ac.add_argument(
         "--proof",
@@ -623,7 +668,7 @@ def build_parser() -> argparse.ArgumentParser:
         "what comes next.",
         repo,
     )
-    review.add_argument("number", type=int, help="the issue")
+    review.add_argument("number", type=_issue, help="the issue")
     review.add_argument("--json", action="store_true", help="print JSON")
     actions = review.add_subparsers(dest="action", metavar="ACTION")
     # An action's own --repo, suppressed when absent so the review's stays.
@@ -711,7 +756,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="findings left to another issue: minor, or there before the change",
     )
     filed.add_argument("ids", nargs="+", metavar="ID")
-    filed.add_argument("--issue", type=int, required=True, help="that issue")
+    filed.add_argument("--issue", type=_issue, required=True, help="that issue")
     skip = actions.add_parser(
         "skip", parents=[late_repo], help="minor findings left as they are"
     )
@@ -768,7 +813,7 @@ def build_parser() -> argparse.ArgumentParser:
         repo,
         of_request,
     )
-    checks.add_argument("number", type=_request, help="the issue it closes")
+    checks.add_argument("number", help="the issue it closes")
     checks.add_argument(
         "--watch", action="store_true", help="wait until none is pending"
     )
@@ -779,7 +824,7 @@ def build_parser() -> argparse.ArgumentParser:
         "delete the branch on origin and pull the main checkout.",
         repo,
     )
-    merge.add_argument("number", type=int, help="the issue it closes")
+    merge.add_argument("number", type=_issue, help="the issue it closes")
     merge.add_argument(
         "--pr", type=int, help="the pull request (default: the current branch's)"
     )
@@ -836,6 +881,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not getattr(args, "command", None):
         parser.print_help()
         return 2
+    from pacenotes import numbers
     from pacenotes.acceptance import AcceptanceError
     from pacenotes.config import ConfigError
     from pacenotes.decisions import DecisionError
@@ -854,7 +900,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         if getattr(args, "repo", None) and _writes(args):
             refuse_other(args.repo, Path.cwd())
             args.repo = None
-        return int(module.run(args, when_needed(getattr(args, "repo", None))))
+        if "change_request" in args and args.command in ("branch", "checks", "pr"):
+            _told(args)
+        host = when_needed(getattr(args, "repo", None))
+        own = _of_the_fork(args)
+        if own and not host.fork:
+            raise HostError(
+                f"{numbers.named_issue(own[0])} is an issue of a fork alone, and this "
+                f"is not contribution mode"
+            )
+        return int(module.run(args, host))
     except (
         AcceptanceError,
         ConfigError,

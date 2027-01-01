@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import time
 
-from pacenotes import numbers, review_place
+from pacenotes import review_place
 from pacenotes.host import (
     BLOCKED,
     CHANGE_REQUESTS,
@@ -15,6 +15,7 @@ from pacenotes.host import (
     HostError,
     need,
 )
+from pacenotes.numbers import named_issue
 
 WAIT = 15
 FIRST_TRIES = 20
@@ -30,18 +31,15 @@ def _shown(checks: list[Check]) -> str:
 
 def run(args: argparse.Namespace, host: Host) -> int:
     need(host, CHANGE_REQUESTS, "checks")
-    if args.number < 0 and not args.change_request:
-        raise HostError(
-            f"{numbers.written(args.number)} is a {host.words.change_request}: "
-            f"give it with --pr"
-        )
     pull = (
         host.change_request(args.number)
         if args.change_request
         else review_place.pull_request(args.number, host.issue(args.number), host)
     )
     if pull is None:
-        raise HostError(f"#{args.number} has no {host.words.change_request}")
+        raise HostError(
+            f"{named_issue(args.number)} has no {host.words.change_request}"
+        )
     if CHECKS in host.lacks:
         print(
             f"{host.words.of(pull.number)}: {host.name} runs no {CHECKS}: run the "
