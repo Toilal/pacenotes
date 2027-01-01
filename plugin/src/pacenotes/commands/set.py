@@ -152,29 +152,29 @@ def run(args: argparse.Namespace, host: Host) -> int:
     linked = bool(args.blocked_by or args.not_blocked_by)
     if linked:
         need(host, WAITS_ON, "--blocked-by")
-    changes = []
+    changes: list[str] = []
     if args.local:
         local.keep(host, args.number, Path.cwd())
         changes.append("kept on the fork")
-    if any(labelled) or not (linked or args.local is not None):
-        changes = relabel(
-            host,
-            args.number,
-            kind=args.kind,
-            priority=args.priority,
-            size=args.size,
-            status=args.status,
-            force=args.force,
-        )
-    if linked:
-        add, remove = args.blocked_by or [], args.not_blocked_by or []
-        try:
+    try:
+        if any(labelled) or not (linked or args.local is not None):
+            changes += relabel(
+                host,
+                args.number,
+                kind=args.kind,
+                priority=args.priority,
+                size=args.size,
+                status=args.status,
+                force=args.force,
+            )
+        if linked:
+            add, remove = args.blocked_by or [], args.not_blocked_by or []
             relink(host, args.number, add, remove, changes)
-        except HostError as error:
-            if changes:
-                done = " ".join(changes)
-                raise HostError(f"{error} (done on #{args.number}: {done})") from None
-            raise
+    except HostError as error:
+        if changes:
+            done = " ".join(changes)
+            raise HostError(f"{error} (done on #{args.number}: {done})") from None
+        raise
     if args.local is False:
         local.show_again(host, args.number, Path.cwd())
         changes.append("no longer kept on the fork")
