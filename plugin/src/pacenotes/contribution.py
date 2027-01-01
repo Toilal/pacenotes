@@ -14,8 +14,8 @@ if TYPE_CHECKING:
     from pacenotes.host import Host
 
 ORIGIN, UPSTREAM = "origin", "upstream"
-# A base branch of several change requests, named by their numbers.
-STACK = re.compile(r"stack/\d+(-\d+)+")
+# A base branch of change requests, named by the numbers of those still open.
+STACK = re.compile(r"stack/\d+(-\d+)*")
 
 
 @dataclass(frozen=True)

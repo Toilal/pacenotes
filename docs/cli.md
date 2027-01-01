@@ -477,12 +477,13 @@ git switch --no-track -c feat-15-share
 - It is only local, and several changes can share it. `pr` refuses to propose it.
 - Until upstream merges the parents, it shows their commits in the new pull request too.
   `integrate` merges that one after them.
-- **A parent changed**: note the commit the base branch is at, `OLD`, build it again, then
-  `git rebase --onto stack/12-13 OLD feat-15-share`.
-- **Upstream merged them all**: `git rebase --onto upstream/main stack/12-13
-  feat-15-share`, then `git branch -D stack/12-13`.
-- **Upstream merged only some**: the same rebase, onto the branch of the one left,
-  `origin/feat-13-export`, or onto a base branch of those left, `stack/13-14`.
+- **A parent changed, or upstream merged it**: build one the same way for the parents
+  still open, `stack/13` when only that one is left, then `git rebase --onto stack/13 OLD
+  feat-15-share`, `OLD` the last merge of its former base branch in `git log
+  --first-parent feat-15-share`. Not onto the branch of the one left, nor onto a base
+  branch built before: only the up-to-date `upstream/main` has the code of those merged.
+- **Upstream merged them all**: `git rebase --onto upstream/main OLD feat-15-share`.
+- Delete a base branch, `git branch -D stack/12-13`, once no change is built on it.
 
 Never start from the integration branch nor from the fork's own one: both hold commits
 that are not to be proposed.

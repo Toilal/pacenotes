@@ -850,7 +850,7 @@ def test_pr_refuses_a_commit_of_the_fork_s_own_branch(
 
 @pytest.mark.spawns
 @pytest.mark.real_host
-@pytest.mark.parametrize("name", ["fork", "fork of merges", "stack/12-13"])
+@pytest.mark.parametrize("name", ["fork", "fork of merges", "stack/12-13", "stack/13"])
 def test_pr_never_proposes_the_branches_others_start_from(
     fork: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
