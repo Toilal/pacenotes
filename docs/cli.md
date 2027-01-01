@@ -364,8 +364,8 @@ project's code.
   its commits, here or on `origin` as last read, and names them: they are kept off
   upstream. A commit is told by its sha, so that one taken with `git cherry-pick` onto a
   branch from upstream is proposed; those already in an open pull request of yours are
-  not counted. So is a branch that has a [local pull request](#local-pull-requests), or
-  holds a commit of one.
+  not counted. A branch that has a [local pull request](#local-pull-requests), or holds a
+  commit of one, is refused too.
 - A change that needs the code of an open pull request of yours starts from its branch,
   one that needs several from a [base branch](#a-change-built-on-several-pull-requests).
 - `merge` stops before changing anything when you may not merge there. Once upstream
