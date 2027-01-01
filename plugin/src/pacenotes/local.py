@@ -87,14 +87,15 @@ def _held(
     cwd: Path,
 ) -> list[ChangeRequest]:
     """Those of `others` that HEAD, on `branch`, has commits of. A commit in an open
-    change request of upstream's is shown there already. One built on HEAD has its
-    commits without being under it: told by what each targets, by their commits, else,
-    the one under having moved since, by the first opened."""
+    change request of upstream's, this branch's included, is shown there already. One
+    built on this branch, which has a change request of its own, has its commits without
+    being under it: told by what each targets, by their commits, else, the one under
+    having moved since, by the first opened."""
     if not others:
         return []
     refs = {f"refs/heads/{pull.head}": pull for pull in others}
     mine = [p.head for p in host.my_change_requests() if not p.from_fork]
-    asked = {*refs, *(f"refs/heads/{name}" for name in mine if name != branch)}
+    asked = {*refs, *(f"refs/heads/{name}" for name in mine)}
     tips = integration.read(asked, ORIGIN, cwd)
     shown = [start, *(sha for ref, sha in tips.items() if ref not in refs)]
     here = _commits("HEAD", shown, cwd)
@@ -104,9 +105,11 @@ def _held(
             return True
         if pull.base == branch or not (tip and here & _commits(tip, shown, cwd)):
             return False
-        if own is None or git.holds("HEAD", tip, cwd):
+        if git.holds("HEAD", tip, cwd) or not (own or branch in mine):
             return True
-        return not git.holds(tip, "HEAD", cwd) and -pull.number < -own.number
+        if git.holds(tip, "HEAD", cwd):
+            return False
+        return own is None or -pull.number < -own.number
 
     return [pull for ref, pull in refs.items() if under(pull, tips.get(ref, ""))]
 

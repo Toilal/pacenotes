@@ -624,6 +624,47 @@ def test_publish_refuses_one_stacked_on_another_opened_after_it(
     assert "local-4 (k4)" in fork.told
 
 
+@pytest.mark.parametrize("pushed", [True, False])
+@pytest.mark.parametrize("how", ["pr 7", "publish again"])
+def test_one_open_upstream_is_pushed_with_a_local_one_on_it(
+    fork: Fork, local: Local, how: str, pushed: bool
+) -> None:
+    local.pull(3)
+    local.pull(4, on="k3")
+    local.switch("k3")
+    fork.pull(20)
+    fork.pulls[20] |= {"headRefName": "k3", "body": "Closes #7"}
+    if how == "pr 7":
+        local.close(3)
+    if not pushed:
+        fork.commit(fork.root, "more.txt")
+        made = fork.commit(fork.root, "again.txt")
+        git.run(["fetch", "--quiet", str(fork.root), made], fork.seed)
+        local.pull(4, on=made)
+        local.at("k4", git.tip("refs/heads/k4", fork.seed))
+
+    args = ["7"] if how == "pr 7" else ["--publish"]
+    assert _proposes(fork, *args) == 0, fork.told
+
+    assert fork.there("k3") == git.head(fork.root)
+
+
+def test_one_open_upstream_still_refuses_what_it_takes_of_a_local_one(
+    fork: Fork, local: Local
+) -> None:
+    local.pull(4)
+    local.at("b12", git.tip("refs/heads/main", fork.seed))
+    local.switch("b12")
+    fork.commit(fork.root, "mine.txt")
+    git.run(["push", "--quiet", "origin", "b12"], fork.root)
+    fork.pull(12)
+    git.run(["merge", "--quiet", "origin/k4"], fork.root)
+
+    assert _proposes(fork, "7") == 1
+
+    assert "local-4 (k4)" in fork.told
+
+
 @pytest.mark.parametrize("moved", [False, True])
 def test_publish_takes_one_another_is_stacked_on(
     fork: Fork, local: Local, moved: bool
