@@ -23,8 +23,10 @@ recommended answers and ask only about a decision that blocks.
 
 The branch `pacenotes config contribution.integration` names is generated: upstream's
 default branch, one merge for each open pull request, then the fork's own branch
-(`contribution.branch`), where the user's own commits live. Never commit to it, nor
-change a pull request's branch from here but by step 1.
+(`contribution.branch`), for the commits that will never be proposed. Never commit to the
+integration branch, nor change a pull request's branch from here but by steps 1, 2 and 5.
+The fork's own branch may not exist: create it only once the user agreed, even under
+`autonomy`, and never start a pull request from it.
 
 The fork's configuration is not on these branches: change a key of it with `pacenotes fork
 set KEY VALUE…` or `pacenotes fork unset KEY`, never by editing or committing a file. A
@@ -49,8 +51,9 @@ else's pull request, or always leave one out, is the user's to ask:
      name in the report those that conflict.
 2. **Build**: `pacenotes integrate`. It says so out of contribution mode, or when nothing
    changed: stop there, once what it says of step 3 is asked. What it prints of a commit
-   found nowhere is the user's to settle: ask, the recommended answer being to take it to
-   the fork's own branch.
+   found nowhere is the user's to settle: ask, even under `autonomy`, the recommended
+   answer being to take it to the pull request it belongs to, else to the fork's own
+   branch. With nobody to answer, stop there and report it: the branch is as it was.
 3. **Ask**, even under `autonomy`, what only the user can approve; show what it is about,
    the commits and what they change, and build again with the answer:
    - someone else's pull request, never accepted or with new commits, or one of the
@@ -61,8 +64,8 @@ else's pull request, or always leave one out, is the user's to ask:
    - the fork's default branch holding commits upstream lacks: whether to have it follow
      upstream's, which resets it, here and on origin. Approved: `pacenotes integrate
      --abort`, then `pacenotes integrate --move-default COMMIT` with the commit shown.
-     Those on no other branch are named: offer to take them to the fork's own branch
-     first.
+     Those on no other branch are named: offer to take them first to the pull request
+     they belong to, else to the fork's own branch.
    With nobody to answer, go on without, and report the question.
 4. **Resolve** a conflict it stops at, in the worktree it names, by what each side meant,
    read from its commits and its pull request; `git add` or `git rm` each file, then
@@ -75,9 +78,18 @@ else's pull request, or always leave one out, is the user's to ask:
 5. **Test**, in that worktree, once built: set it up as the repository's docs say, and run
    the tests its `CLAUDE.md`, `CONTRIBUTING.md` or `README.md` name, never against real
    data or services. A failure: find where it comes from. A conflict resolved wrong in this build:
-   `pacenotes integrate --abort`, then build and resolve again. A pull request: leave it
-   out with `pacenotes integrate --skip N`, or fix what two of them break together by a commit
-   on the fork's own branch, and build again. When no test is named, say so.
+   `pacenotes integrate --abort`, then build and resolve again. A pull request
+   alone: leave it out with `pacenotes integrate --skip N`. What two of them break together:
+   - the fix is right in the one at fault without the other: ask whether to make it there,
+     as upstream sees the push. Agreed: commit it in a worktree of that branch under
+     `.claude/worktrees/`, its tests green, `pacenotes pr N --pr`, `pacenotes integrate
+     --abort`, and build again;
+   - it makes sense only with both: a commit on the fork's own branch, when it exists or
+     the user agrees to create it, and build again;
+   - refused, under `autonomy` for what is to be asked, or with nobody to answer: leave
+     one of the two out with `--skip N`, and report it.
+
+   When no test is named, say so.
 6. **Replace**: `pacenotes integrate --push`, only with the tests green, or with none to
    run. Refused because the branch moved meanwhile: start again from step 2. A build another
    session made is not yours to push nor to abort: ask, or leave it and say so. Never push it

@@ -170,7 +170,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       that is not the checkout's only remote (`refuse_other`).
     - `contribution.py` — contribution mode: whether the checkout is a fork's, its
       `upstream` remote the project it proposes changes to; the guard that keeps the
-      integration branch out of a pull request.
+      integration branch and the fork's own commits out of a pull request.
     - `integration.py` — a fork's integration branch: read back from its merges, built
       in a worktree under `.pacenotes/integrate/`, past resolutions replayed, then put in
       the branch's place, here and on origin.

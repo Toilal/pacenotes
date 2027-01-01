@@ -85,6 +85,32 @@ it; under `autonomy`, it is kept.
    worktree, where its work goes on. Refused for changes pending, another branch checked
    out or a checkout that is itself a worktree: nothing was changed, say why, and ask
    whether to use a worktree instead, the recommended answer; under `autonomy`, use one.
+   **In contribution mode**, where a new branch starts from, decided before it is made.
+   Never the fork's own branch (`pacenotes config contribution.branch`), whose commits are
+   not to be proposed, nor the integration branch:
+   - the change stands alone, or only conflicts in text with another open pull request:
+     `upstream/DEFAULT`, nothing asked; the conflict is resolved in the integration branch;
+   - it needs the code of one of the user's open pull requests: that one's branch;
+   - it needs several of theirs: the last one's branch when they are already stacked on
+     one another, else a base branch that gathers them;
+   - it only completes one of theirs: commits on that one's branch, and no new pull
+     request: `pacenotes pr <N>` has it close this issue too;
+   - it needs someone else's: it waits until upstream merges that one.
+
+   Any but the first and the last is asked first, saying what it costs: until the parents
+   are merged, upstream shows their commits in the new pull request too, and it is then
+   rebased by hand. Refused, under `autonomy`, or when it waits: `pacenotes set <N> --status
+   blocked`, stop, and the report names the pull requests it waits on. Agreed: with the new
+   branch made as above, still empty, `git reset --hard` puts it on the parent's branch,
+   and the description names the parents, to be merged first.
+   **The base branch** of several is named by their numbers, lowest first: `stack/12-13`.
+   It is only local, never pushed nor proposed. One that holds the last commit of each is
+   used as it is. Else `git switch --no-track -C stack/12-13 upstream/DEFAULT`, `git merge
+   --no-ff` the branch of each, its conflicts resolved by what each side meant, then `git
+   switch` back. A parent changed since: note the commit it was at, `OLD`, build it again,
+   then `git rebase --onto stack/12-13 OLD NAME` for each branch made from it. All merged
+   upstream: `git rebase --onto upstream/DEFAULT stack/12-13 NAME`, then delete it.
+
    Either way, set it up as the repository's docs say<!-- assistant:codex -->, and run every command of the issue in its folder from then on<!-- /assistant:codex -->. Never run the
    application against real data or services from there.
 3. **Build** every point of the spec, by the repository's <!-- assistant:codex -->`AGENTS.md`, <!-- /assistant:codex -->`CLAUDE.md` files and
