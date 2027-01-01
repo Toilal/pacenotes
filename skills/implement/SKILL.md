@@ -101,12 +101,14 @@ it; under `autonomy`, it is kept.
    are merged, upstream shows their commits in the new pull request too, and it is then
    rebased by hand. Refused, under `autonomy`, or when it waits: `pacenotes set <N> --status
    blocked`, stop, and the report names the pull requests it waits on. Agreed: with the new
-   branch made as above, still empty, `git reset --hard` puts it on the parent's branch,
-   and the description names the parents, to be merged first.
+   branch made as above, still empty, `git reset --hard origin/PARENT` puts it on the
+   parent's branch, or `git reset --hard stack/12-13` on a base branch, and the
+   description names the parents, to be merged first. A parent is always taken as origin
+   has it, never by its branch here, which may be behind or gone.
    **The base branch** of several is named by their numbers, lowest first: `stack/12-13`.
    It is only local, never pushed nor proposed. One that holds the last commit of each is
    used as it is. Else `git switch --no-track -C stack/12-13 upstream/DEFAULT`, `git merge
-   --no-ff` the branch of each, its conflicts resolved by what each side meant, then `git
+   --no-ff origin/PARENT` for each, the conflicts resolved by what each side meant, then `git
    switch` back. A parent changed since: note the commit it was at, `OLD`, build it again,
    then `git rebase --onto stack/12-13 OLD NAME` for each branch made from it. All merged
    upstream: `git rebase --onto upstream/DEFAULT stack/12-13 NAME`, then delete it.
