@@ -735,6 +735,16 @@ def test_a_description_left_open_is_refused(
     assert _written(fork, UP) == _written(fork, FORK) == []
 
 
+def test_one_from_the_fork_s_default_branch_holds_nothing_up(
+    fork: Fork, local: Local
+) -> None:
+    local.pull(3)
+    local.add(5, "main", "production")
+    local.switch("k3")
+
+    assert _proposes(fork, "--publish") == 0, fork.told
+
+
 @pytest.mark.parametrize("moved", [False, True])
 def test_publish_takes_one_another_is_stacked_on(
     fork: Fork, local: Local, moved: bool
