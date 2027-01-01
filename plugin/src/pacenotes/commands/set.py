@@ -156,6 +156,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if args.local:
         local.keep(host, args.number, Path.cwd())
         changes.append("kept on the fork")
+    elif args.local is False:
+        local.show_again(host, args.number, Path.cwd())
+        changes.append("no longer kept on the fork")
     try:
         if any(labelled) or not (linked or args.local is not None):
             changes += relabel(
@@ -175,8 +178,5 @@ def run(args: argparse.Namespace, host: Host) -> int:
             done = " ".join(changes)
             raise HostError(f"{error} (done on #{args.number}: {done})") from None
         raise
-    if args.local is False:
-        local.show_again(host, args.number, Path.cwd())
-        changes.append("no longer kept on the fork")
     print(describe(args.number, changes))
     return 0
