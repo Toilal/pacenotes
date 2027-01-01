@@ -527,6 +527,43 @@ off. The labels and the text stay in the note until their next change, which goe
 usually does. `set NUMBER --no-local` takes the mark off an issue whose local pull request
 is not open.
 
+#### An issue of the fork alone
+
+```
+pacenotes new {feature,bug,tech} --local --title TITLE [--fill ID=FILE]…
+pacenotes set local#3 [--title TITLE] [--close {done,turned-down,duplicate} | --reopen]
+```
+
+`new --local` opens an issue that only the fork has, for a change no issue of upstream is
+about: a difference the fork keeps, or a change not to be shown yet. It is a file of the
+[notes](#the-forks-notes), `issues/local-3.md`, and is written `local#3`, with the `#` of
+an issue, where the pull request `local-3` has a dash: nothing ties the two, and a command
+given one for the other refuses it. The names of its branch, its prototype and its
+decisions take the dash, `feat-local-3-words`.
+
+- The commands that take an issue take it, and `next`, `issues` and `search` list it with
+  upstream's, after them in the last two, `--limit` aside. In JSON, its `number` is -3 and
+  its `name` `local#3`.
+- It is [kept on the fork](#an-issue-kept-on-the-fork) without a mark, and always:
+  `--no-local` is refused. Its sections are pacenotes' even on an upstream that does not
+  use it, its labels any you give, and its links go to the fork.
+- It may wait on an issue of upstream, and the reverse: the notes alone say so.
+- Its number is the one after the highest ever given. When another machine pushed the same
+  one meanwhile, it takes the next before it is printed. Opened while `origin` cannot be
+  reached, it is kept here: if another machine gives its number too, the commands say so,
+  as for any [note changed on two machines](#the-forks-notes), and neither is overwritten.
+- `pr local#3` opens its local pull request, or takes the one its branch has already.
+- `pr local#3 --ready` closes it as done once the gates are passed: nothing merges its pull
+  request, which stays open for `integrate`, and `pr` goes on pushing it. `set` closes it
+  by hand, opens it again and changes its title, which an issue of upstream has its host for.
+- `pr local#3 --publish` proposes its change alone, without an issue: upstream's pull
+  request never names it, but for the name of its branch. The issue goes on with that one,
+  for its criteria, its review and `pr local#3 --ready`, and `merge local#3` cleans up once
+  upstream merged it. Should upstream close it, `pr local#3 --local` keeps the change on
+  the fork again.
+- `pr 45 --publish`, on its branch, proposes the change for issue 45 of upstream, opened
+  for it, and closes `local#3` as done. The criteria are then those of issue 45.
+
 ### A change built on several pull requests
 
 A change that needs the code of pull requests 12 and 13, not stacked on one another,
@@ -630,7 +667,7 @@ What upstream does not take is kept on the branch `pacenotes` of the fork, which
 shares no history with its code: an issue's labels, its refined text, its criteria where
 you may not edit the issue, the issues it waits on, and a pull request's review. Titles,
 states and comments stay upstream's. The commands read and write as anywhere else; `show`
-names the note.
+names the note. An [issue of the fork alone](#an-issue-of-the-fork-alone) is there whole.
 
 - The branch is checked out at `.pacenotes/store/` of the main checkout, left out of git
   by the repository's `info/exclude`, never by a file it tracks. It is made with the
@@ -893,7 +930,7 @@ upstream's own issue templates are.
 ```
 pacenotes new {feature,bug,tech} --title TITLE [--lang LANG] [--priority {high,medium,low}]
               [--size {XS,S,M,L,XL}] [--label LABEL]… [--fill ID=FILE]…
-              [--body FILE] [--blocked-by NUMBER…] [--json]
+              [--body FILE] [--blocked-by NUMBER…] [--local] [--json]
 ```
 
 Opens an issue from that template, the sections named filled with the files'
@@ -904,11 +941,13 @@ repository, as for `adopt`. Templates and project settings require the full name
 and, for a URL, a matching host. Personal settings still apply across repositories.
 `--body FILE` gives the whole text instead, only and always on an upstream
 [that does not use pacenotes](#the-forks-notes), where `--fill` takes only `acceptance`,
-the criteria, titled in `LANG`.
+the criteria, titled in `LANG`. `--local` opens it
+[on the fork alone](#an-issue-of-the-fork-alone).
 
 ```
 pacenotes set NUMBER [--kind KIND] [--priority PRIORITY] [--size S] [--status STATUS] [--force]
               [--blocked-by NUMBER…] [--not-blocked-by NUMBER…]
+pacenotes set local#N [--title TITLE] [--close {done,turned-down,duplicate} | --reopen]
 ```
 
 `--blocked-by` links the issue as blocked by those given, on GitHub, `--not-blocked-by`
@@ -1022,7 +1061,7 @@ With [`decisions: false`](configuration.md#keys) in the repository's configurati
 `decisions` lists none, whatever the folder holds, and says they are turned off (on
 stderr with `--json`, which gives `[]`); `decisions add` refuses.
 
-`decisions add` writes one and commits nothing: `<issue>-` then the title's words, cut
+`decisions add` writes one and commits nothing: `<issue>-`, `local-3-` for `local#3`, then the title's words, cut
 to 64 characters, refused when taken. It refuses links in the folder path and
 creates a new file only, even when a dangling link takes its name.
 
@@ -1056,7 +1095,7 @@ pacenotes prototype NUMBER [--remove]
 ```
 
 The folder where the `prototype` skill tries, with throwaway code, what reading the
-code does not settle: `.pacenotes/prototype/NUMBER/` at the root of the main checkout,
+code does not settle: `.pacenotes/prototype/NUMBER/` (`local-3/` for `local#3`) at the root of the main checkout,
 whichever worktree it runs from, so that the code there can import the project's. It
 makes the folder and prints its path. `setup` adds `/.pacenotes/prototype/` to
 `.gitignore` and commits it (see `setup`); until then, `prototype` adds the line
@@ -1567,7 +1606,7 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
 | `autopilot` | `next`, `show`, `set`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `fork-integrate` |
 | `deliver` | `show`, `set`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `fork-integrate` |
-| `fork-integrate` | `integrate`, `follow`, `config`, `fork`, `pr` | `deliver`, `update` |
+| `fork-integrate` | `integrate`, `follow`, `config`, `fork`, `pr` | `deliver`, `new`, `update` |
 | `fork-follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `new`, `fork-integrate` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |

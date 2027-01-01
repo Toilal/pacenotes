@@ -1,7 +1,7 @@
 ---
 name: new
 description: "Open an issue in this repository from a bug, an idea or the conversation, on its template and with pacenotes' labels: 'open an issue for this', 'file this bug', 'make a ticket of it', 'note this for later'."
-argument-hint: "[what the issue is about] [autonomy]"
+argument-hint: "[what the issue is about] [local] [autonomy]"
 allowed-tools: ["Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes labels)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes template:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes search:*)", "Bash(uv run -q --script ${CLAUDE_PLUGIN_ROOT}/scripts/pacenotes config:*)"]
 ---
 
@@ -27,6 +27,9 @@ Arguments: `$ARGUMENTS`: what the issue is about (by default, what the conversat
 about), then `autonomy` to take the recommended answers and ask only about a decision
 that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
+`local` among them, in contribution mode, opens the issue on the fork alone, `local#3`,
+for a change no issue of upstream is about: nothing of it is shown there, and every skill
+takes `local#3` as an issue's number.
 In contribution mode (pacenotes prints a `contribution mode:` line), read upstream's `CONTRIBUTING.md`, its templates
 and what it says of AI-assisted contributions, and follow them. A rule that forbids or
 restricts these is told to the user, quoted, before anything is proposed there; one that
@@ -56,7 +59,10 @@ forbids them is a decision that blocks, under `autonomy` too.
 pacenotes new KIND --title TITLE --priority medium --size M --label LABEL --fill ID=FILE --fill ID=FILE
 ```
 
-   When step 4 says that upstream does not use pacenotes, the issue is opened as
+   With `local`, that command and `--local`, its sections filled whether upstream uses
+   pacenotes or not.
+
+   Without it, when step 4 says that upstream does not use pacenotes, the issue is opened as
    upstream writes its own: the whole text in one file, on upstream's own template when
    that step names one, without a section nor a word of pacenotes. Its criteria alone go
    in a file of their own, in place of that template's section for them, left empty. Show

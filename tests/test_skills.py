@@ -1507,7 +1507,7 @@ def test_what_the_fork_keeps_goes_to_a_local_pull_request_first(version: str) ->
 def test_an_issue_kept_on_the_fork_is_marked_first(version: str) -> None:
     bodies = {
         name: " ".join(_body(PLUGIN / version / name / "SKILL.md").split())
-        for name in ("implement", "deliver", "autopilot", "review", "merge")
+        for name in ("implement", "deliver", "autopilot", "review", "merge", "new")
     }
 
     for name, later in (
@@ -1518,12 +1518,32 @@ def test_an_issue_kept_on_the_fork_is_marked_first(version: str) -> None:
         mark = bodies[name].index("`pacenotes set <N> --local`")
         assert "before anything else" in bodies[name][mark:][:120]
         assert mark < bodies[name].index(later)
-    assert "opened only once the user agreed, even under `autonomy`" in bodies["review"]
     assert "One kept on the fork is never merged" in bodies["merge"]
+
+
+@pytest.mark.parametrize("version", ["skills", "codex-skills"])
+def test_a_change_no_issue_of_upstream_is_about_gets_one_on_the_fork(
+    version: str,
+) -> None:
+    files = {
+        name: PLUGIN / version / name / "SKILL.md"
+        for name in ("new", "autopilot", "review", "fork-integrate")
+    }
+    bodies = {name: " ".join(_body(file).split()) for name, file in files.items()}
+
+    assert "opens the issue on the fork alone, `local#3`" in bodies["new"]
+    assert "With `local`, that command and `--local`" in bodies["new"]
+    autopilot = bodies["autopilot"]
+    told = autopilot[autopilot.index("With a description, the") :][:200]
+    assert "is given `local` too, and opens the issue on the fork alone" in told
+    assert "agreed" not in told
     assert (
-        "it is opened only once the user agreed to its title and its text, even under "
-        "`autonomy`; on a no, stop."
-    ) in bodies["autopilot"]
+        "give that skill `local`: the other one is the fork's alone, `local#4`, unless "
+        "the user wants it upstream"
+    ) in bodies["review"]
+    integrate = bodies["fork-integrate"]
+    assert "the `pacenotes:new` skill with `local` opens an issue" in integrate
+    assert "ask at the same time whether upstream is to have an issue too" in integrate
 
 
 @pytest.mark.parametrize("version", ["skills", "codex-skills"])

@@ -31,13 +31,19 @@ integration branch, nor change a pull request's branch from here but by steps 1,
 
 A change to keep on the fork, for a while or for good, is a **local pull request**, open
 in the fork's own repository and written `local-3`. One an issue of upstream is about goes
-through the `pacenotes:deliver` skill with args `<N> local`, which reviews and proves it. Another, once the user agreed, even under
-`autonomy`: a branch from upstream's default one, or from the one it needs, in a worktree
+through the `pacenotes:deliver` skill with args `<N> local`, which reviews and proves it.
+One that none is about: the `pacenotes:new` skill with `local` opens an issue that only
+the fork has, `local#3`, then `pacenotes:deliver` takes it. One that needs neither an
+issue nor a review, once the user agreed, even under `autonomy`: a branch from upstream's default one, or from the one it needs, in a worktree
 under `.claude/worktrees/`, its commits, then `pacenotes pr --local --title TITLE --body
 FILE`, whose text names nothing of upstream. It comes before the fork's own branch, which
 is for the fork that takes no pull request, or the user who asks for it: create it only
 once the user agreed, even under `autonomy`, and never start a pull request from it. `pacenotes pr --publish`, which proposes a local one
-upstream, is run only once the user agreed to show that one, even under `autonomy`.
+upstream, is run only once the user agreed to show that one, even under `autonomy`. For
+the change of `local#3`, ask at the same time whether upstream is to have an issue too:
+the pull request alone is the recommended answer, the command as it is; for an issue, the
+`pacenotes:new` skill opens it, its text approved by the user, even under `autonomy`,
+then `pacenotes pr OTHER --publish`, run only once the user agreed, closes `local#3`.
 
 The fork's configuration is not on these branches: change a key of it with `pacenotes fork
 set KEY VALUE…` or `pacenotes fork unset KEY`, never by editing or committing a file. A

@@ -31,8 +31,8 @@ Arguments: `$ARGUMENTS`, the issues to take:
 
 `local` beside them keeps the changes on the fork, shown nowhere upstream: `pacenotes set
 <N> --local` on each issue comes before anything else, its refinement included. With a
-description, the issue itself would be shown there: it is opened only once the user agreed
-to its title and its text, even under `autonomy`; on a no, stop.
+description, the `pacenotes:new` skill is given `local` too, and opens the issue on the
+fork alone, `local#3`, which needs no mark.
 
 `pacenotes next N OTHER`, with their numbers in that order, gives the series: how many
 run at once, and when each issue starts, `now`, `after` issues of the series, or `left`
