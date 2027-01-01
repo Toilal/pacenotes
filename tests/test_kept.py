@@ -624,6 +624,27 @@ def test_publish_refuses_an_issue_kept_with_another(
     assert both.here == here
 
 
+@pytest.mark.parametrize("cut", [False, True])
+def test_publish_shows_an_issue_its_pull_request_was_not_opened_for(
+    fork: Path, both: Both, capsys: Capsys, cut: bool
+) -> None:
+    _started(fork)
+    assert main(["pr", "--local", "--title", "Trips", *_brief(fork)]) == 0
+    assert main(["set", "7", "--local"]) == 0
+    if cut:
+        with pytest.MonkeyPatch.context() as fails:
+            fails.setattr("pacenotes.upstream.Upstream.show_again", _fails)
+            _told(capsys, "pr", "7", "--publish", code=1)
+        assert both.mine[3]["state"] == "CLOSED"
+
+    _told(capsys, "pr", "7", "--publish")
+
+    assert "Closes #7" in both.pull["body"]
+    assert both.mine[3]["state"] == "CLOSED"
+    assert "kept on the fork" not in _told(capsys, "show", "7")
+    assert "#9 pushed" in _told(capsys, "pr", "7")
+
+
 @pytest.mark.parametrize("cut", ["opened", "closed", "marked"])
 def test_a_publication_cut_short_goes_on(
     fork: Path,
