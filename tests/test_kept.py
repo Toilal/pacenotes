@@ -531,6 +531,20 @@ def test_a_review_that_names_upstream_is_refused(
     assert both.writes == []
 
 
+def test_an_issue_a_finding_is_filed_as_links_to_none_of_the_fork(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    _opened(fork)
+    _finds(fork, capsys, "It skips one")
+
+    _told(capsys, "review", "7", "file", "F1", "--issue", "45")
+
+    [comment] = both.mine[3]["comments"]
+    shown = comment["body"].partition("pacenotes:review-state")[0]
+    assert "#45" in shown
+    assert shown.count("#45") == shown.count("`#45`") + shown.count("<code>#45</code>")
+
+
 def test_a_fix_links_to_the_fork(fork: Path, both: Both, capsys: Capsys) -> None:
     _opened(fork)
     _finds(fork, capsys, "It skips one")
