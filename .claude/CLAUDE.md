@@ -154,7 +154,7 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
       `.pacenotes/store/` of the main checkout, for `files.py` or `notes.py`: which of
       the two it holds (`store.yaml`), its lock, its commits.
     - `notes.py` — a fork's notes, on that branch of the fork: one file per issue
-      and per change request, and the fork's configuration, `config.yaml`, pushed to
+      and per change request, one for each issue that only the fork has, and the fork's configuration, `config.yaml`, pushed to
       `origin` at each change, merged with those of another machine.
     - `fork_config.py` — the text of that configuration, one key set or removed at a
       time, the comments and the layout left as they are, for `pacenotes fork`.
@@ -175,8 +175,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `local.py` — the user's open change requests in the fork's own repository, kept
       from upstream: read, and a branch that holds their commits refused upstream; the
       issues kept on the fork, marked in their note.
-    - `numbers.py` — a change request's number as contribution mode writes it, `#12` or
-      `local-3`, the latter held as -3.
+    - `numbers.py` — the numbers as contribution mode writes them: a change request's,
+      `#12` or `local-3`, an issue's, `#12` or `local#3` for one that only the fork has,
+      the local ones held as -3. Every message names an issue through it.
     - `integration.py` — a fork's integration branch: read back from its merges, built
       in a worktree under `.pacenotes/integrate/`, past resolutions replayed, then put in
       the branch's place, here and on origin.

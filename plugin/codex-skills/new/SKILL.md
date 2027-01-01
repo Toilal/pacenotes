@@ -23,6 +23,9 @@ Arguments: what it was given: the args of the skill that runs it, else the user'
 about), then `autonomy` to take the recommended answers and ask only about a decision
 that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
+`local` among them, in contribution mode, opens the issue on the fork alone, `local#3`,
+for a change no issue of upstream is about: nothing of it is shown there, and every skill
+takes `local#3` as an issue's number.
 In contribution mode (pacenotes prints a `contribution mode:` line), read upstream's `CONTRIBUTING.md`, its templates
 and what it says of AI-assisted contributions, and follow them. A rule that forbids or
 restricts these is told to the user, quoted, before anything is proposed there; one that
@@ -52,7 +55,10 @@ forbids them is a decision that blocks, under `autonomy` too.
 pacenotes new KIND --title TITLE --priority medium --size M --label LABEL --fill ID=FILE --fill ID=FILE
 ```
 
-   When step 4 says that upstream does not use pacenotes, the issue is opened as
+   With `local`, that command and `--local`, its sections filled whether upstream uses
+   pacenotes or not.
+
+   Without it, when step 4 says that upstream does not use pacenotes, the issue is opened as
    upstream writes its own: the whole text in one file, on upstream's own template when
    that step names one, without a section nor a word of pacenotes. Its criteria alone go
    in a file of their own, in place of that template's section for them, left empty. Show

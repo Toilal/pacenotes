@@ -25,7 +25,8 @@ answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 `local` among them keeps the change on the fork, shown nowhere upstream: `pacenotes set
 <N> --local` comes before anything else. It marks the issue, and every command follows
-the mark: one marked already, `kept on the fork:` in `pacenotes show <N>`, needs no argument.
+the mark: one marked already, `kept on the fork:` in `pacenotes show <N>`, needs no argument,
+nor does `local#3`, an issue that only the fork has.
 <!-- assistant:claude -->
 When Claude Code's advisor is available and `pacenotes config advisor` prints `true`,
 consult it at each moment named below, once each time: write in a few lines what you

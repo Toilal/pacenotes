@@ -21,7 +21,8 @@ answers and ask only about a decision that blocks.
 `pacenotes config autonomy` printing `true` counts as `autonomy` given.
 `local` among them keeps the change on the fork, shown nowhere upstream: `pacenotes set
 <N> --local` comes before anything else. It marks the issue, and every command follows
-the mark: one marked already, `kept on the fork:` in `pacenotes show <N>`, needs no argument.
+the mark: one marked already, `kept on the fork:` in `pacenotes show <N>`, needs no argument,
+nor does `local#3`, an issue that only the fork has.
 
 In contribution mode (pacenotes prints a `contribution mode:` line), read upstream's `CONTRIBUTING.md`, its templates
 and what it says of AI-assisted contributions, and follow them. A rule that forbids or
