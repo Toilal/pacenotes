@@ -475,6 +475,22 @@ def test_local_refuses_a_text_that_names_upstream(
     assert _written(fork, FORK) == []
 
 
+def test_local_refuses_a_commit_message_that_names_upstream(
+    fork: Fork, local: Local
+) -> None:
+    _work(fork)
+    amend = ["commit", "--quiet", "--amend", "-m"]
+    git.run([*amend, f"fix: trips\n\nSee {UP}#7."], fork.root)
+    _opens(fork, FORK, 3)
+
+    assert fork.run("--local", "--title", "Keep it", command="pr") == 1
+    assert f"names {UP}#7" in fork.told
+    assert fork.there("keep") == ""
+
+    git.run([*amend, "fix: trips, see #7"], fork.root)
+    assert fork.run("--local", "--title", "Keep it", command="pr") == 0, fork.told
+
+
 @pytest.mark.parametrize(
     "text", ["See #7.", f"See {FORK}#7.", f"See x{UP}#7.", f"The code of {UP}."]
 )
