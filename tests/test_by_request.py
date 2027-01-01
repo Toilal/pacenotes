@@ -285,6 +285,25 @@ def test_what_integration_gathers_is_not_pushed(
     assert "holds a merge of integration" in capsys.readouterr().err
 
 
+@pytest.mark.spawns
+@pytest.mark.real_host
+def test_what_the_fork_keeps_is_not_pushed(
+    fork: Path, pull: Shown, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _on_fork(fork)
+    git.run(["switch", "--quiet", "-c", "fork"], fork)
+    _commit(fork, "kept.txt")
+    git.run(["switch", "--quiet", HEAD], fork)
+    git.run(["merge", "--quiet", "--no-ff", "-m", "Merge fork", "fork"], fork)
+
+    assert main(["pr", "9", "--pr"]) == 1
+
+    assert _on_fork(fork) == before
+    err = capsys.readouterr().err
+    assert "feat: kept.txt" in err
+    assert "typo.txt" not in err
+
+
 @pytest.mark.parametrize(
     "more", [["--title", "T"], ["--body", "f"], ["--fill", "a=f"], ["--ready"]]
 )

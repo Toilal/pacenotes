@@ -311,6 +311,23 @@ def test_one_left_out_takes_with_it_those_stacked_on_it(
     assert "nothing changed" in fork.told
 
 
+def test_one_built_on_several_comes_after_them(fork: Fork) -> None:
+    fork.pull(2)
+    fork.pull(3)
+    git.run(["switch", "--quiet", "-c", "stack/2-3", "main"], fork.seed)
+    for parent in ("b2", "b3"):
+        merge = ["merge", "--quiet", "--no-ff", "-m", f"Merge branch '{parent}'"]
+        git.run([*merge, parent], fork.seed)
+    fork.pull(1, on="stack/2-3")
+
+    fork.rebuild()
+
+    assert fork.merges() == [
+        f"Merge b{number} (#{number}) into integration" for number in (2, 3, 1)
+    ]
+    assert fork.run("--skip", "2") == 1
+
+
 def test_one_stacked_on_commits_not_accepted_waits_for_them(fork: Fork) -> None:
     old = fork.pull(1, mine=False)
     fork.configure("include: [1]")

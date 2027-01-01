@@ -359,7 +359,14 @@ project's code.
   pull request from that fork is taken for the branch's.
 - `pr` refuses, before it pushes, the integration branch
   (`contribution.integration`), which gathers every open pull request, and a branch
-  that holds one of its merges: it would propose the others' work with its own.
+  that holds one of its merges: it would propose the others' work with its own. It
+  refuses too the fork's own branch (`contribution.branch`) and a branch that holds one of
+  its commits, here or on `origin` as last read, and names them: they are kept off
+  upstream. A commit is told by its sha, so that one taken with `git cherry-pick` onto a
+  branch from upstream is proposed; those already in an open pull request of yours are
+  not counted.
+- A change that needs the code of an open pull request of yours starts from its branch,
+  one that needs several from a [base branch](#a-change-built-on-several-pull-requests).
 - `merge` stops before changing anything when you may not merge there. Once upstream
   has merged the pull request, it cleans up as usual.
 - `pr NUMBER --ready` marks the pull request ready once it passes the
@@ -453,6 +460,29 @@ or of the first opened of yours: it goes in, and a line says so.
   then resets it to upstream's.
 
 Without an `upstream` remote, none of this applies.
+
+### A change built on several pull requests
+
+A change that needs the code of pull requests 12 and 13, not stacked on one another,
+starts from a base branch that gathers them, named by their numbers, lowest first:
+
+```sh
+git switch --no-track -C stack/12-13 upstream/main
+git merge --no-ff feat-12-trips
+git merge --no-ff feat-13-export
+git switch --no-track -c feat-15-share
+```
+
+- It is only local, and several changes can share it. `pr` refuses to propose it.
+- Until upstream merges the parents, it shows their commits in the new pull request too.
+  `integrate` merges that one after them.
+- **A parent changed**: note the commit the base branch is at, `OLD`, build it again, then
+  `git rebase --onto stack/12-13 OLD feat-15-share`.
+- **Upstream merged them all**: `git rebase --onto upstream/main stack/12-13
+  feat-15-share`, then `git branch -D stack/12-13`.
+
+Never start from the integration branch nor from the fork's own one: both hold commits
+that are not to be proposed.
 
 ### Upstream's discussions
 
@@ -1463,7 +1493,7 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `prototype` | `show`, `prototype`, `config` | `new`, `refine` |
 | `autopilot` | `next`, `show`, `branch`, `base` | `new`, `refine`, `deliver`, `merge`, `fork-integrate` |
 | `deliver` | `show`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `fork-integrate` |
-| `fork-integrate` | `integrate`, `follow`, `config`, `fork` | `update` |
+| `fork-integrate` | `integrate`, `follow`, `config`, `fork`, `pr` | `update` |
 | `fork-follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `new`, `fork-integrate` |
 | `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |

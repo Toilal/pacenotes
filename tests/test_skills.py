@@ -1450,6 +1450,59 @@ def test_a_conflicting_pull_request_is_offered_for_an_update_before_a_new_build(
 
 
 @FOLLOW
+def test_a_new_pull_request_never_starts_from_what_the_fork_keeps(version: str) -> None:
+    body, autopilot = (
+        " ".join(_body(PLUGIN / version / name / "SKILL.md").split())
+        for name in ("implement", "autopilot")
+    )
+    start = body.index("**In contribution mode**, where a new branch starts from")
+    step = body[start : body.index("Either way, set it up")]
+
+    assert "Never the fork's own branch" in step
+    assert "nor the integration branch:" in step
+    for case in (
+        "with another open pull request: `upstream/DEFAULT`, nothing asked",
+        "needs the code of one of the user's open pull requests: that one's branch",
+        "needs several of theirs: the last one's branch when they are already stacked",
+        "only completes one of theirs: commits on that one's branch",
+        "needs someone else's: it waits until upstream merges that one",
+    ):
+        assert case in step
+    assert "Any but the first and the last is asked first" in step
+    assert (
+        "Refused, under `autonomy`, or when it waits: `pacenotes set <N> --status "
+        "blocked`, stop" in step
+    )
+    assert "is stopped, left blocked, and the report names that pull" in autopilot
+
+
+@FOLLOW
+def test_the_base_branch_of_several_pull_requests_is_named_built_and_left(
+    version: str,
+) -> None:
+    body = " ".join(_body(PLUGIN / version / "implement" / "SKILL.md").split())
+
+    assert "named by their numbers, lowest first: `stack/12-13`" in body
+    assert "never pushed nor proposed" in body
+    assert "`git switch --no-track -C stack/12-13 upstream/DEFAULT`" in body
+    assert "`git rebase --onto stack/12-13 OLD NAME`" in body
+    assert "`git rebase --onto upstream/DEFAULT stack/12-13 NAME`" in body
+
+
+@FOLLOW
+def test_the_fork_s_own_branch_is_the_last_resort(version: str) -> None:
+    body = " ".join(_body(PLUGIN / version / "fork-integrate" / "SKILL.md").split())
+
+    assert (
+        "create it only once the user agreed, even under `autonomy`, and never start "
+        "a pull request from it." in body
+    )
+    at_fault = body.index("the fix is right in the one at fault without the other")
+    assert at_fault < body.index("it makes sense only with both")
+    assert "take it to the pull request it belongs to, else to the fork's own" in body
+
+
+@FOLLOW
 def test_a_pull_request_that_closes_no_issue_is_updated_by_its_number(
     version: str,
 ) -> None:

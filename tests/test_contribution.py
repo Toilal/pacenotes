@@ -800,7 +800,112 @@ def test_a_branch_brought_up_to_date_by_a_merge_is_no_integration(fork: Path) ->
     git.run(["merge", "--quiet", "--no-ff", "-m", title, "feat-7-trips"], fork)
     git.run(["switch", "--quiet", "feat-7-trips"], fork)
 
-    contribution.refuse_integration(mode, "feat-7-trips", "main", fork)
+    contribution.refuse(mode, "feat-7-trips", "main", github.GitHub(UP, FORK), fork)
+
+
+def _kept(root: Path, where: str = "here") -> str:
+    """The fork's own branch, with a commit never proposed; the checkout on it."""
+    base = git.fetched_base("main", root)
+    git.run(["switch", "--quiet", "--no-track", "-c", "fork", base], root)
+    made = _commit(root, "kept.txt")
+    if where == "on origin":
+        git.run(["push", "--quiet", "origin", "fork"], root)
+        git.run(["switch", "--quiet", "--detach"], root)
+        git.run(["branch", "--quiet", "-D", "fork"], root)
+    return made
+
+
+def _proposes(root: Path, fake: FakeGh, *pulls: dict[str, Any]) -> int:
+    fake.on("issue", "view", "7", returns=_item(state="OPEN"))
+    fake.on("pr", "list", returns=list(pulls))
+    fake.on(
+        *("api", f"repos/{UP}/pulls"),
+        returns={"number": 9, "html_url": f"{PULL_URL}/9"},
+    )
+    fake.on("pr", "view", returns=_pull(9, FORK))
+    text = root.parent / "text.md"
+    text.write_text("What it does.\n", encoding="utf-8")
+    return main(["pr", "7", "--body", str(text)])
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("where", ["here", "on origin"])
+def test_pr_refuses_a_commit_of_the_fork_s_own_branch(
+    fork: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], where: str
+) -> None:
+    kept = _kept(fork, where)
+    git.run(["switch", "--quiet", "-c", "feat-7-trips"], fork)
+    _commit(fork, "trips.txt")
+
+    assert _proposes(fork, fake_gh) == 1
+
+    err = capsys.readouterr().err
+    assert f"  {kept[:7]}" in err
+    assert "feat: kept.txt" in err
+    assert "feat: trips.txt" not in err
+    assert "git rebase --onto upstream/main LAST feat-7-trips" in err
+    assert not _on_origin(fork, "feat-7-trips")
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("name", ["fork", "stack/12-13"])
+def test_pr_never_proposes_the_branches_others_start_from(
+    fork: Path, fake_gh: FakeGh, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    _kept(fork)
+    if name != "fork":
+        base = git.fetched_base("main", fork)
+        git.run(["switch", "--quiet", "--no-track", "-c", name, base], fork)
+
+    assert _proposes(fork, fake_gh) == 1
+
+    assert "never proposed itself" in capsys.readouterr().err
+    assert not _on_origin(fork, name)
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("picked", [False, True])
+def test_pr_proposes_a_branch_from_upstream_beside_the_fork_s_own(
+    fork: Path, fake_gh: FakeGh, monkeypatch: pytest.MonkeyPatch, picked: bool
+) -> None:
+    kept = _kept(fork)
+    assert main(["start", "feat-7-trips"]) == 1
+    base = git.fetched_base("main", fork)
+    git.run(["switch", "--quiet", "--no-track", "-c", "feat-7-trips", base], fork)
+    if picked:
+        monkeypatch.setenv("GIT_COMMITTER_DATE", "2030-01-01T00:00:00Z")
+        git.run(["cherry-pick", kept], fork)
+    else:
+        _commit(fork, "trips.txt")
+
+    assert _proposes(fork, fake_gh) == 0
+
+    assert _on_origin(fork, "feat-7-trips")
+
+
+@pytest.mark.spawns
+@pytest.mark.real_host
+@pytest.mark.parametrize("theirs", [False, True])
+def test_pr_counts_no_commit_of_an_open_pull_request_as_the_fork_s_own(
+    fork: Path, fake_gh: FakeGh, theirs: bool
+) -> None:
+    base = git.fetched_base("main", fork)
+    git.run(["switch", "--quiet", "--no-track", "-c", "feat-3-parent", base], fork)
+    _commit(fork, "parent.txt")
+    git.run(["push", "--quiet", "origin", "feat-3-parent"], fork)
+    git.run(["branch", "--quiet", "fork"], fork)
+    git.run(["switch", "--quiet", "-c", "feat-7-trips"], fork)
+    _commit(fork, "trips.txt")
+    source = "someone/r" if theirs else FORK
+    parent = _pull(3, source, headRefName="feat-3-parent")
+    fake_gh.on("pr", "list", "--head", returns=[])
+
+    assert _proposes(fork, fake_gh, parent) == int(theirs)
+
+    assert _on_origin(fork, "feat-7-trips") is not theirs
 
 
 @pytest.mark.spawns

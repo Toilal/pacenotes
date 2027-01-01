@@ -6,10 +6,16 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pacenotes import config, git
 
+if TYPE_CHECKING:
+    from pacenotes.host import Host
+
 ORIGIN, UPSTREAM = "origin", "upstream"
+# A base branch of several change requests, named by their numbers.
+STACK = re.compile(r"stack/\d+(-\d+)+")
 
 
 @dataclass(frozen=True)
@@ -114,17 +120,84 @@ def base_remote(cwd: Path) -> str:
     return UPSTREAM if at(cwd) else ORIGIN
 
 
-def refuse_integration(mode: Contribution, branch: str, base: str, cwd: Path) -> None:
-    """Refuses a branch that would propose what the integration branch gathers: that
-    branch, or one made from it. Its merges are told by its own history, and those of
-    an earlier build, which it no longer holds, by their titles."""
-    name = mode.integration
-    if branch == name:
+def refuse(mode: Contribution, branch: str, base: str, host: Host, cwd: Path) -> None:
+    """Refuses a branch that would propose more than its own work: what the integration
+    branch gathers, a base branch of several change requests, or a commit of the fork's
+    own branch."""
+    from_base = f"propose a branch made from {UPSTREAM}/{base}"
+    if branch == mode.integration:
         raise git.GitError(
             f"{branch} gathers every open change request: it is never proposed itself, "
-            f"propose a branch made from {UPSTREAM}/{base}"
+            f"{from_base}"
+        )
+    if STACK.fullmatch(branch):
+        raise git.GitError(
+            f"{branch} gathers the change requests others are built on: it is never "
+            f"proposed itself, propose a branch made from it"
         )
     start = git.upstream(base, cwd)
+    elsewhere = (
+        f"Take its own commits to a branch made from {UPSTREAM}/{base}: `git rebase "
+        f"--onto {UPSTREAM}/{base} LAST {branch}`, LAST the last commit that is not "
+        f"its own"
+    )
+    _refuse_integration(mode, branch, start, elsewhere, cwd)
+    kept = _kept_on_the_fork(mode, start, host, cwd)
+    if not kept:
+        return
+    if branch == mode.branch:
+        raise git.GitError(
+            f"{branch} keeps the fork's own commits: it is never proposed itself, "
+            f"{from_base}, with `git cherry-pick` for the commits to propose after all"
+        )
+    shown = git.run(
+        ["log", "--no-walk=unsorted", "--no-show-signature", "--format=%h %s", *kept],
+        cwd,
+    )
+    listed = "\n".join(f"  {line}" for line in shown.splitlines())
+    raise git.GitError(
+        f"{branch} holds commits of {mode.branch}, which keeps what is not proposed:\n"
+        f"{listed}\n{elsewhere}"
+    )
+
+
+def _kept_on_the_fork(
+    mode: Contribution, start: str, host: Host, cwd: Path
+) -> list[str]:
+    """The commits of HEAD, the newest first, that the fork's own branch has too, here
+    or on origin as last read, by their sha: one cherry-picked is proposed on purpose.
+    Those of the user's open change requests are not counted, upstream sees them."""
+    refs = (f"refs/heads/{mode.branch}", git.tracking(mode.branch, cwd))
+    own = _without(start, [ref for ref in refs if git.known(ref, cwd)], cwd)
+    if not own:
+        return []
+    shared = [sha for sha in _without(start, ["HEAD"], cwd) if sha in {*own}]
+    if not shared:
+        return []
+    heads = [
+        git.tracking(pull.head, cwd)
+        for pull in host.my_change_requests()
+        if not pull.from_fork
+    ]
+    seen = {*_without(start, [ref for ref in heads if git.known(ref, cwd)], cwd)}
+    return [sha for sha in shared if sha not in seen]
+
+
+def _without(start: str, tips: list[str], cwd: Path) -> list[str]:
+    """The commits those tips hold and `start` does not, merges aside, the newest
+    first."""
+    if not tips:
+        return []
+    return git.run(["rev-list", "--no-merges", *tips, f"^{start}"], cwd).split()
+
+
+def _refuse_integration(
+    mode: Contribution, branch: str, start: str, elsewhere: str, cwd: Path
+) -> None:
+    """Refuses a branch made from the integration branch. Its merges are told by its
+    own history, and those of an earlier build, which it no longer holds, by their
+    titles."""
+    name = mode.integration
     log = ["log", "--no-show-signature", "--merges", "--format=%H%x09%s"]
     held = git.run([*log, "HEAD", f"^{start}"], cwd).splitlines()
     if not held:
@@ -140,10 +213,7 @@ def refuse_integration(mode: Contribution, branch: str, base: str, cwd: Path) ->
         if sha in built or title.fullmatch(subject):
             raise git.GitError(
                 f"{branch} holds a merge of {name}, {sha[:7]} ({subject}): it would "
-                f"propose other change requests with its own. Take its own commits to "
-                f"a branch made from {UPSTREAM}/{base}: `git rebase --onto "
-                f"{UPSTREAM}/{base} LAST {branch}`, LAST the last commit that is not "
-                f"its own"
+                f"propose other change requests with its own. {elsewhere}"
             )
 
 

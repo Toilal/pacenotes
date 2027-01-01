@@ -154,8 +154,9 @@ review:
   [contribution mode](cli.md#contributing-to-another-project), and
   `contribution.integration` the fork's branch that gathers every open pull request,
   which `pr` never proposes and [`integrate`](cli.md#the-integration-branch) rebuilds.
-  `contribution.branch` is the fork's branch that keeps its own commits, never a default
-  one, merged last into it, `contribution.include` the numbers of other contributors' pull requests that go in
+  `contribution.branch` is the fork's branch that keeps the commits never proposed
+  upstream, which `pr` refuses in a pull request, never a default one, merged last into
+  it when it exists, `contribution.include` the numbers of other contributors' pull requests that go in
   too, which [`follow`](cli.md#upstreams-discussions) follows with yours, `contribution.exclude` those of the pull requests that do not.
   They are set with the rest of [the fork's configuration](#a-forks-configuration), and
   are the fork's even where upstream has a file of its own.

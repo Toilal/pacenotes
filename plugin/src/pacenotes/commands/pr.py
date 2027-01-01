@@ -87,7 +87,7 @@ def _push_alone(args: argparse.Namespace, host: Host) -> int:
         raise git.GitError(f"on {branch}, not on {pull.head}, the branch of {named}")
     mode = contribution.at(root) if host.fork else None
     if mode:
-        contribution.refuse_integration(mode, branch, pull.base, root)
+        contribution.refuse(mode, branch, pull.base, host, root)
     if not git.has_remote(root):
         print(f"{branch}: not pushed, the repository has no remote")
         return 0
@@ -208,7 +208,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     base = found[0].base if found else default
     mode = contribution.at(root) if host.fork else None
     if mode:
-        contribution.refuse_integration(mode, branch, base, root)
+        contribution.refuse(mode, branch, base, host, root)
     if not host.uses_pacenotes() and (contents or (given is None and not found)):
         raise SectionError(
             "upstream does not use pacenotes: `--body FILE` gives the whole "

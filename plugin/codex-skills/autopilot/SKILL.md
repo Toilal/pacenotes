@@ -83,7 +83,8 @@ the series starts after it; the others go on.
 once: each run is the `pacenotes:deliver` skill, up to the PR marked ready, and its line
 is `READY #N`. Its `pacenotes:fork-integrate` is left out of those run at once, which
 share one build: run it here, once, after them all. An issue the series starts after
-another is left until upstream has merged that one.
+another is left until upstream has merged that one. One that needs the code of an open
+pull request is stopped, left blocked, and the report names that pull request.
 
 Report one table, a row per issue: its PR, the review (passes, findings fixed), the
 criteria (proved, deferred), "turned off" for the one the configuration turns off, the
