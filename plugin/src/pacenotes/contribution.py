@@ -135,6 +135,11 @@ def refuse(mode: Contribution, branch: str, base: str, host: Host, cwd: Path) ->
             f"{branch} gathers the change requests others are built on: it is never "
             f"proposed itself, propose a branch made from it"
         )
+    if branch == mode.branch:
+        raise git.GitError(
+            f"{branch} keeps the fork's own commits: it is never proposed itself, "
+            f"{from_base}, with `git cherry-pick` for the commits to propose after all"
+        )
     start = git.upstream(base, cwd)
     elsewhere = (
         f"Take its own commits to a branch made from {UPSTREAM}/{base}: `git rebase "
@@ -145,11 +150,6 @@ def refuse(mode: Contribution, branch: str, base: str, host: Host, cwd: Path) ->
     kept = _kept_on_the_fork(mode, start, host, cwd)
     if not kept:
         return
-    if branch == mode.branch:
-        raise git.GitError(
-            f"{branch} keeps the fork's own commits: it is never proposed itself, "
-            f"{from_base}, with `git cherry-pick` for the commits to propose after all"
-        )
     shown = git.run(
         ["log", "--no-walk=unsorted", "--no-show-signature", "--format=%h %s", *kept],
         cwd,
