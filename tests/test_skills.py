@@ -1519,6 +1519,10 @@ def test_an_issue_kept_on_the_fork_is_marked_first(version: str) -> None:
         assert mark < bodies[name].index(later)
     assert "opened only once the user agreed, even under `autonomy`" in bodies["review"]
     assert "One kept on the fork is never merged" in bodies["merge"]
+    assert (
+        "it is opened only once the user agreed to its title and its text, even under "
+        "`autonomy`; on a no, stop."
+    ) in bodies["autopilot"]
 
 
 @pytest.mark.parametrize("version", ["skills", "codex-skills"])
