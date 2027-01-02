@@ -10,7 +10,8 @@ import pytest
 
 from pacenotes import decisions, git, glab, hosts, notes, numbers, store
 from pacenotes.cli import main
-from pacenotes.host import HostError
+from pacenotes.github import GitHub
+from pacenotes.host import Addresses, HostError
 
 from . import test_contribution as contributing
 from .test_contribution import FORK, UP
@@ -817,3 +818,25 @@ def test_opened_it_is_named_whatever_the_push_does(
 
     assert told.startswith("local#2 ")
     assert "not pushed to origin" in told
+
+
+def test_its_links_are_asked_of_the_host_once(
+    fork: Path, both: Both, capsys: Capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for _ in range(3):
+        _new(fork, capsys)
+    asked = []
+    links = GitHub.links
+
+    def counted(host: GitHub, url: str | None = None) -> Addresses:
+        asked.append(url)
+        return links(host, url)
+
+    monkeypatch.setattr(GitHub, "links", counted)
+    both.fake.on("issue", "list", returns=[])
+
+    _told(capsys, "issues")
+    assert asked == [None]
+    asked.clear()
+    _told(capsys, "show", "local#1")
+    assert len(asked) == 1
