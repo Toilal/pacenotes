@@ -200,31 +200,56 @@ def known(items: Sequence[Item], up: str, default: str, cwd: Path) -> Known:
     return Known([up, *(item.commit for item in items)], [*before, *others])
 
 
+@dataclass(frozen=True)
+class Change:
+    """A branch made from a base branch that was replaced: `old`, its last merge into
+    that one, after which the commits are its own."""
+
+    name: str
+    old: str
+
+
+def made_from(
+    asked: Asked, commit: str, apart: Collection[str], up: str, cwd: Path
+) -> list[Change]:
+    """The branches here made from an earlier build of the base, now at `commit`."""
+    log = ["log", "--no-show-signature", "--first-parent", "--merges"]
+    found = []
+    for name, tip in heads(cwd).items():
+        if name in apart or STACK.fullmatch(name) or git.holds(tip, commit, cwd):
+            continue
+        for line in git.run([*log, "--format=%H %s", tip, f"^{up}"], cwd).splitlines():
+            sha, subject = line.split(" ", 1)
+            into = INTO.fullmatch(subject)
+            if into is None:
+                continue
+            if into[1] == asked.base or asked.was(into[1]):
+                found.append(Change(name, sha))
+            break
+    return found
+
+
 def to_move(
-    asked: Asked, onto: str, commit: str, apart: Collection[str], up: str, cwd: Path
-) -> list[str]:
-    """The commands that take each branch made from an earlier build onto the base, now
-    at `commit`: its own commits are those after its last merge into a base branch."""
+    changes: Sequence[Change], onto: str, cwd: Path
+) -> tuple[list[str], list[str]]:
+    """The commands that take each change onto the base with its own commits alone, and
+    what is said of those left to the user: a merge made since brought in others'
+    commits, which a rebase would make again."""
     folders = {
         entry[2].removeprefix("branch refs/heads/"): entry[0].removeprefix("worktree ")
         for entry in git.worktrees(cwd)
         if len(entry) > 2 and entry[2].startswith("branch ")
     }
-    log = ["log", "--no-show-signature", "--first-parent", "--merges"]
-    found = []
-    for name in heads(cwd):
-        if name in apart or STACK.fullmatch(name):
+    commands, by_hand = [], []
+    for change in changes:
+        name, old = change.name, change.old
+        if git.run(["rev-list", "--merges", f"refs/heads/{name}", f"^{old}"], cwd):
+            by_hand.append(
+                f"{name}: merges made since its base, {old[:12]}, brought in commits "
+                f"that are not its own"
+            )
             continue
-        listed = git.run([*log, "--format=%H %s", f"refs/heads/{name}", f"^{up}"], cwd)
-        for line in listed.splitlines():
-            sha, subject = line.split(" ", 1)
-            into = INTO.fullmatch(subject)
-            if into is None:
-                continue
-            if sha != commit and (into[1] == asked.base or asked.was(into[1])):
-                there = folders.get(name)
-                at = ["-C", there] if there and Path(there) != git.top(cwd) else []
-                rebase = ["git", *at, "rebase", "--onto", onto, sha, name]
-                found.append(shlex.join(rebase))
-            break
-    return found
+        there = folders.get(name)
+        at = ["-C", there] if there and Path(there) != git.top(cwd) else []
+        commands.append(shlex.join(["git", *at, "rebase", "--onto", onto, old, name]))
+    return commands, by_hand

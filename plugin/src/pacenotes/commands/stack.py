@@ -22,6 +22,7 @@ from pacenotes.stack import (
     heads,
     known,
     listed,
+    made_from,
     to_move,
     up_to_date,
 )
@@ -195,7 +196,8 @@ def _told(
     """Prints the base, and what to run for the changes made from an earlier one."""
     here = heads(main)
     apart = {mode.integration, mode.branch}
-    moves = to_move(asked, base, here.get(base, up), apart, up, Path.cwd())
+    changes = made_from(asked, here.get(base, up), apart, up, main)
+    moves, by_hand = to_move(changes, base, Path.cwd())
     found = known(items, up, default, main)
     only = {name: alone(name, found, up, main) for name in asked.former(main)}
     drops = [f"git branch -D {name}" for name, held in only.items() if not held]
@@ -203,8 +205,12 @@ def _told(
         _say("made from an earlier build, each yours to move:")
     for line in moves:
         _say(f"  {line}")
+    if by_hand:
+        _say(f"made from an earlier build too, to take onto {base} by hand:")
+    for line in by_hand:
+        _say(f"  {line}")
     if drops:
-        _say(f"no longer used{', once these are moved' if moves else ''}:")
+        _say(f"no longer used{', once these are moved' if changes else ''}:")
     for line in drops:
         _say(f"  {line}")
     for name, held in only.items():
