@@ -345,6 +345,48 @@ def test_a_change_in_a_worktree_is_moved_there(base: Stack) -> None:
     assert base.own("feat-7-trips", tip) == ["feat: own.txt"]
 
 
+@pytest.mark.parametrize("merged", ["upstream", "another change"])
+def test_a_change_with_merges_of_its_own_is_left_to_the_user(
+    base: Stack, merged: str
+) -> None:
+    root = base.fork.root
+    base.pull(1)
+    former = base.built("1")
+    base.change("feat-7-trips", "stack/1")
+    if merged == "upstream":
+        base.fork.upstream(FILE, LINES)
+        git.run(["fetch", "--quiet", "upstream"], root)
+        name = "upstream/main"
+    else:
+        name = "other"
+        base.change(name, "main", "other.txt")
+    git.run(["switch", "--quiet", "feat-7-trips"], root)
+    git.run(["merge", "--quiet", "--no-edit", name], root)
+    git.run(["switch", "--quiet", "main"], root)
+    base.pull(1, "more.txt")
+
+    base.built("1")
+
+    assert base.moves() == []
+    assert f"feat-7-trips: merges made since its base, {former[:12]}," in base.told
+
+
+def test_a_change_the_base_was_merged_into_is_up_to_date(base: Stack) -> None:
+    root = base.fork.root
+    base.pull(1)
+    base.built("1")
+    base.change("feat-7-trips", "stack/1")
+    base.pull(1, "more.txt")
+    base.built("1")
+    git.run(["switch", "--quiet", "feat-7-trips"], root)
+    git.run(["merge", "--quiet", "--no-edit", "stack/1"], root)
+    git.run(["switch", "--quiet", "main"], root)
+
+    assert base.run("1") == 0
+
+    assert "feat-7-trips" not in base.told
+
+
 @pytest.mark.parametrize("other", [("1", "3"), ("1", "2", "3"), ("2",)])
 def test_what_is_made_from_another_base_is_not_named(
     base: Stack, other: tuple[str, ...]
