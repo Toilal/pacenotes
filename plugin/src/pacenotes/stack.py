@@ -94,8 +94,8 @@ class BaseBuild(Build):
             self.into = named({item.number for item in self.state.items})
 
     def survey(self, state: State, known: Known) -> tuple[list[Merge], list[list[str]]]:
-        """The merges of the base branches replaced, then of this one, and their commits
-        that are not `known`."""
+        """The merges of the base branches replaced, then of this one, and the commits
+        of this one, which alone is overwritten, that are not `known`."""
         here = heads(self.main)
         names = [*self.former, *([self.into] * bool(state.here))]
         merges = [
@@ -103,7 +103,7 @@ class BaseBuild(Build):
             for name in names
             for merge in integration.merges_of(here[name], state.base, name, self.main)
         ]
-        tips = [here[name] for name in names]
+        tips = [state.here] * bool(state.here)
         return merges, integration.unfound(tips, known, merges, self.main)
 
     def _learn(
@@ -127,20 +127,9 @@ class BaseBuild(Build):
         state.fixes = [*turned, *state.fixes]
 
     def _lost(self, commits: Sequence[str]) -> git.GitError:
-        names = [*self.former, self.into]
-        here = heads(self.main)
-        told = "\n".join(
-            f"  {sha[:12]} {git.subject(sha, self.main)}" for sha in commits
-        )
-        holding = [
-            name
-            for name in names
-            if name in here
-            and any(git.holds(here[name], sha, self.main) for sha in commits)
-        ]
-        which = ", ".join(holding) or self.into
+        told = "\n".join(f"  {line}" for line in listed(commits, self.main))
         return git.GitError(
-            f"{which} holds commits found nowhere else, which a rebuild would "
+            f"{self.into} holds commits found nowhere else, which a rebuild would "
             f"lose:\n{told}\nNothing was changed: take each (`git cherry-pick`) to the "
             f"pull request or the change it belongs to, or, when none is of use, "
             f"`git branch -D` what holds them"
@@ -174,6 +163,18 @@ def _swapped(marked: bytes) -> bytes:
     return CONFLICT.sub(rb"\1\5\3\4\2", marked)
 
 
+def listed(commits: Sequence[str], cwd: Path) -> list[str]:
+    return [f"{sha[:12]} {git.subject(sha, cwd)}" for sha in commits]
+
+
+def alone(name: str, found: Known, up: str, cwd: Path) -> list[str]:
+    """The commits that only this base branch has."""
+    tip = git.tip(f"refs/heads/{name}", cwd)
+    merges = integration.merges_of(tip, up, name, cwd)
+    left = integration.unfound([tip], found, merges, cwd)
+    return [line[0] for line in left if len(line) != 3]
+
+
 def up_to_date(here: str, name: str, state: State, cwd: Path) -> bool:
     """Whether the base branch, at `here`, is what that build would make."""
     if not here:
@@ -184,7 +185,7 @@ def up_to_date(here: str, name: str, state: State, cwd: Path) -> bool:
 
 def known(items: Sequence[Item], up: str, default: str, cwd: Path) -> Known:
     """Where the commits of a base branch may be found: upstream, the change requests,
-    what their branches were at, and any other branch here."""
+    what their branches were at, and any other branch, here or on origin."""
     before = [
         sha
         for ref in (
@@ -194,6 +195,8 @@ def known(items: Sequence[Item], up: str, default: str, cwd: Path) -> Known:
         for sha in integration.was_at(ref, cwd)
     ]
     others = [sha for name, sha in heads(cwd).items() if not STACK.fullmatch(name)]
+    asked = ["for-each-ref", "--format=%(objectname)", f"refs/remotes/{ORIGIN}"]
+    others += git.run(asked, cwd).split()
     return Known([up, *(item.commit for item in items)], [*before, *others])
 
 
