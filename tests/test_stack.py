@@ -363,6 +363,36 @@ def test_what_is_made_from_another_base_is_not_named(
     assert "git branch -D" not in base.told
 
 
+def test_one_no_longer_needed_leaves_the_base_with_the_change(base: Stack) -> None:
+    base.conflict()
+    base.resolve(LINES.replace("five", "both"))
+    former = base.built("--continue")
+    base.change("feat-7-trips", "stack/1-2")
+    base.fork.close(2)
+    assert base.run("1", "2") == 1
+    assert "give only those still needed" in base.told
+
+    tip = base.built("1")
+
+    assert base.named == "stack/1"
+    assert base.moves() == [f"git rebase --onto stack/1 {former} feat-7-trips"]
+    assert "git branch -D stack/1-2" in base.told
+    git.run(shlex.split(base.moves()[0])[1:], base.fork.root)
+    assert base.own("feat-7-trips", tip) == ["feat: own.txt"]
+
+
+def test_a_base_of_one_no_host_knows_is_left(base: Stack) -> None:
+    base.pull(1)
+    base.built("1")
+    git.run(["branch", "stack/1-99", "stack/1"], base.fork.root)
+    base.fork.gh.on("pr", "view", "99", fails="no such pull request")
+    base.pull(1, "more.txt")
+
+    base.built("1")
+
+    assert "stack/1-99" not in base.told
+
+
 @pytest.mark.parametrize("rewritten", [False, True])
 def test_a_base_branch_made_by_hand_is_taken_over(base: Stack, rewritten: bool) -> None:
     root = base.fork.root
@@ -598,6 +628,41 @@ def test_a_local_one_is_taken_with_one_of_upstream(base: Stack, local: Local) ->
     assert base.named == "stack/12-local-3"
     assert _holds(base, tip, kept, shown)
     assert base.fork.merges(tip)[1] == "Merge k3 (local-3) into stack/12-local-3"
+
+
+@pytest.mark.parametrize("taken_back", [False, True])
+def test_one_numbered_again_keeps_its_base(
+    base: Stack, local: Local, taken_back: bool
+) -> None:
+    base.fork.upstream(FILE, LINES)
+    base.pull(12, FILE, LINES.replace("five", "FIVE"))
+    local.pull(3, FILE, LINES.replace("five", "cinq"))
+    both = LINES.replace("five", "both")
+    shown = {**base.fork.pulls[12], "number": 15, "headRefName": "k3"}
+
+    def proposed(state: str) -> None:
+        base.fork.pulls[15] = {**shown, "state": state}
+        if state == "OPEN":
+            local.close(3)
+        else:
+            local.pulls[3]["state"] = "OPEN"
+            local.list()
+
+    if taken_back:
+        proposed("OPEN")
+    first, then = ("15", "local-3") if taken_back else ("local-3", "15")
+    assert base.run("12", first) == 1
+    base.resolve(both)
+    former = base.built("--continue")
+    assert base.named == f"stack/12-{first}"
+    base.change("feat-7-trips", base.named)
+    proposed("CLOSED" if taken_back else "OPEN")
+
+    tip = base.built("12", then)
+
+    assert base.named == f"stack/12-{then}"
+    assert base.fork.show(FILE, tip) == both
+    assert base.moves() == [f"git rebase --onto stack/12-{then} {former} feat-7-trips"]
 
 
 @pytest.mark.parametrize("state", ["CLOSED", "MERGED"])

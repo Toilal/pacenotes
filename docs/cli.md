@@ -595,7 +595,8 @@ nothing changed, it says so and leaves the branch at the same commit.
   base it was made from, then the `git branch -D` of the base branches no longer used.
 - **Refused**, nothing changed: someone else's pull request, one closed without being
   merged, one merged into another branch. Take it out of the numbers when the change
-  does not need it any more.
+  does not need it any more: a base branch is replaced by the one of the same pull
+  requests still open, and one proposed from the fork since goes by its new number.
 - **[Local pull requests](#local-pull-requests)** are taken too, `stack 12 local-3`,
   after upstream's in the name, `stack/12-local-3`, for an [issue kept on the
   fork](#an-issue-kept-on-the-fork): `pr` refuses to propose upstream what is made from

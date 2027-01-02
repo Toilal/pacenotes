@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 import shlex
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -49,10 +49,13 @@ def heads(cwd: Path) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class Asked:
-    """The change requests a change needs, `given`, and those of them still `opened`."""
+    """The change requests a change needs, `given`, those of them still `opened`, and
+    what tells the number any of them has `now`: another once proposed upstream or taken
+    back to the fork, None once it is merged or closed."""
 
     given: frozenset[int]
     opened: frozenset[int]
+    now: Callable[[int], int | None]
 
     @property
     def base(self) -> str:
@@ -61,10 +64,13 @@ class Asked:
 
     def was(self, name: str) -> bool:
         """Whether that base branch is the one of this change, as it was named before
-        some of them were merged."""
+        some of its change requests were merged, closed or numbered again: those of it
+        still open are the same."""
         if name == self.base or not STACK.fullmatch(name):
             return False
-        return self.opened <= gathered(name) <= self.given
+        named_by = gathered(name)
+        left = {n if n in self.opened else self.now(n) for n in named_by} - {None}
+        return left == self.opened and bool((named_by | left) & self.given)
 
     def former(self, cwd: Path) -> list[str]:
         """The base branches here that this one replaces."""
@@ -79,19 +85,19 @@ class BaseBuild(Build):
     command = COMMAND
     refs = "refs/pacenotes/stack"
 
-    def __init__(self, main: Path, asked: Asked | None, sign: str) -> None:
-        super().__init__(main, "", "a branch of their own", sign)
-        if asked is None and self.state:
-            opened = frozenset(item.number for item in self.state.items)
-            asked = Asked(frozenset(self.state.given), opened)
-        self.asked = asked or Asked(frozenset(), frozenset())
-        self.into = self.asked.base
+    def __init__(
+        self, main: Path, sign: str, base: str = "", former: Sequence[str] = ()
+    ) -> None:
+        super().__init__(main, base, "a branch of their own", sign)
+        self.former = former
+        if self.state:
+            self.into = named({item.number for item in self.state.items})
 
     def survey(self, state: State, known: Known) -> tuple[list[Merge], list[list[str]]]:
         """The merges of the base branches replaced, then of this one, and their commits
         that are not `known`."""
         here = heads(self.main)
-        names = [*self.asked.former(self.main), *([self.into] * bool(state.here))]
+        names = [*self.former, *([self.into] * bool(state.here))]
         merges = [
             merge
             for name in names
@@ -121,7 +127,7 @@ class BaseBuild(Build):
         state.fixes = [*turned, *state.fixes]
 
     def _lost(self, commits: Sequence[str]) -> git.GitError:
-        names = [*self.asked.former(self.main), self.into]
+        names = [*self.former, self.into]
         here = heads(self.main)
         told = "\n".join(
             f"  {sha[:12]} {git.subject(sha, self.main)}" for sha in commits

@@ -5,16 +5,19 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 
 from pacenotes import contribution, git, integration, local, numbers
 from pacenotes.contribution import ORIGIN, UPSTREAM, Contribution
-from pacenotes.host import MERGED, OPEN, ChangeRequest, Host
+from pacenotes.host import MERGED, OPEN, ChangeRequest, Host, HostError
 from pacenotes.integration import BUILT, STOPPED, Item, State
 from pacenotes.stack import (
     COMMAND,
     Asked,
     BaseBuild,
+    gathered,
     heads,
     known,
     to_move,
@@ -80,6 +83,35 @@ def _opened(
     return found
 
 
+def _now(host: Host, mode: Contribution, main: Path) -> Callable[[int], int | None]:
+    """What tells the number a change request has now, None once it is over. One the
+    host does not know is left as it is."""
+
+    @cache
+    def mine() -> dict[int, ChangeRequest]:
+        shown = {pull.number: pull for pull in host.my_change_requests()}
+        return shown | local.of_fork(host, mode, main)
+
+    @cache
+    def now(number: int) -> int | None:
+        if number in mine():
+            return number
+        try:
+            pull = host.change_request(number)
+        except HostError:
+            return number
+        again = (
+            other.number
+            for other in mine().values()
+            if other.number * number < 0 and other.head == pull.head
+        )
+        if pull.state != MERGED and (found := next(again, None)):
+            return found
+        return number if pull.state == OPEN else None
+
+    return now
+
+
 def _items(pulls: dict[int, ChangeRequest], host: Host, main: Path) -> list[Item]:
     """Each at the last commit of its branch on origin."""
     refs = {number: f"refs/heads/{pull.head}" for number, pull in pulls.items()}
@@ -121,7 +153,12 @@ def _stopped(build: BaseBuild, sign: str) -> str:
 
 
 def _finished(
-    build: BaseBuild, host: Host, mode: Contribution, up: str, default: str
+    build: BaseBuild,
+    asked: Asked,
+    host: Host,
+    mode: Contribution,
+    up: str,
+    default: str,
 ) -> int:
     """Puts a finished build in place, or says what it is stopped at."""
     sign, main = host.words.sign, build.main
@@ -141,7 +178,7 @@ def _finished(
     for item in state.items:
         named = numbers.written(item.number, sign)
         _say(f"  {named} {item.name} at {item.commit[:12]}")
-    return _told(build.asked, build.into, mode, up, default, main)
+    return _told(asked, build.into, mode, up, default, main)
 
 
 def _told(
@@ -166,12 +203,13 @@ def _told(
 
 def _start(given: list[int], host: Host, mode: Contribution, main: Path) -> int:
     sign, default = host.words.sign, host.settings().default_branch
-    under_way = BaseBuild(main, None, sign)
+    under_way = BaseBuild(main, sign)
     if under_way.started:
         raise git.GitError(f"a build is under way\n{_stopped(under_way, sign)}")
     pulls = _opened(given, default, host, mode, main)
     up = git.upstream(default, main)
-    asked = Asked(frozenset(given), frozenset(pulls))
+    now = _now(host, mode, main)
+    asked = Asked(frozenset(given), frozenset(pulls), now)
     if not pulls:
         return _told(asked, f"{UPSTREAM}/{default}", mode, up, default, main)
     items = _items(pulls, host, main)
@@ -180,9 +218,12 @@ def _start(given: list[int], host: Host, mode: Contribution, main: Path) -> int:
     if up_to_date(here, asked.base, state, main):
         _say(f"{asked.base}: up to date, at {here}")
         return _told(asked, asked.base, mode, up, default, main)
-    build = BaseBuild(main, asked, sign)
+    former = asked.former(main)
+    parents = {number for name in former for number in gathered(name)}
+    state.moved = {n: to for n in parents if (to := now(n)) not in (None, n)}
+    build = BaseBuild(main, sign, asked.base, former)
     build.start(state, known(items, up, default, main))
-    return _finished(build, host, mode, up, default)
+    return _finished(build, asked, host, mode, up, default)
 
 
 def run(args: argparse.Namespace, host: Host) -> int:
@@ -196,7 +237,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         )
     if given:
         return _start(given, host, mode, main)
-    build = BaseBuild(main, None, host.words.sign)
+    build = BaseBuild(main, host.words.sign)
     if args.abort:
         build.drop()
         _say("no build is kept, the base branch is as it was")
@@ -205,4 +246,6 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if state.status != BUILT:
         build.resume()
     default = host.settings().default_branch
-    return _finished(build, host, mode, state.base, default)
+    opened = frozenset(item.number for item in state.items)
+    asked = Asked(frozenset(state.given), opened, _now(host, mode, main))
+    return _finished(build, asked, host, mode, state.base, default)
