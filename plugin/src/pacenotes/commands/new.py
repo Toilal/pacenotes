@@ -64,6 +64,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if args.blocked_by:
         need(host, WAITS_ON, "--blocked-by")
     fork = local.own_fork(host, Path.cwd()) if args.local else None
+    title = local.one_line(args.title) if fork else args.title
     if fork or host.uses_pacenotes():
         if args.body:
             raise SectionError(
@@ -90,9 +91,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
     ]
     unique = list(dict.fromkeys(wanted))
     if fork:
-        opened = local.noted(host).open_own(args.title, body, unique)
+        opened = local.noted(host).open_own(title, body, unique)
     else:
-        opened = host.open_issue(args.title, body, unique)
+        opened = host.open_issue(title, body, unique)
     number, url = opened.number, opened.url
     if args.json:
         name = {"name": named_issue(number)} if number < 0 else {}

@@ -840,3 +840,13 @@ def test_its_links_are_asked_of_the_host_once(
     asked.clear()
     _told(capsys, "show", "local#1")
     assert len(asked) == 1
+
+
+@pytest.mark.parametrize("title", ["", "  ", "Two\nlines"])
+def test_its_title_is_one_line(
+    fork: Path, both: Both, capsys: Capsys, title: str
+) -> None:
+    told = _told(capsys, "new", "bug", "--local", "--title", title, code=1)
+
+    assert "the title is one line" in told
+    assert notes.Notes.at(fork).owns() == []

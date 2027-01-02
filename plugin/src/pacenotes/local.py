@@ -112,6 +112,13 @@ def own_fork(host: Host, cwd: Path) -> Host:
     return fork
 
 
+def one_line(title: str) -> str:
+    """The title of an issue that no host checks."""
+    if not title.strip() or "\n" in title.strip():
+        raise HostError("the title is one line")
+    return title.strip()
+
+
 def change_own(
     host: Host,
     number: int,
