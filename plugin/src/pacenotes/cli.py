@@ -500,6 +500,29 @@ def build_parser() -> argparse.ArgumentParser:
         "integration branch is created from it when there is none",
     )
 
+    stack = _add_command(
+        sub,
+        "stack",
+        "In contribution mode, build the local branch a change that needs the code of "
+        "several of your pull requests starts from, `stack/12-13`: upstream's default "
+        "branch and each of those still open. Prints its name.",
+    )
+    stack.add_argument(
+        "numbers",
+        nargs="*",
+        metavar="NUMBER",
+        help="the pull requests the change needs, N or local-N, always the same ones, "
+        "merged since or not",
+    )
+    step = stack.add_mutually_exclusive_group()
+    step.add_argument(
+        "--continue",
+        dest="resume",
+        action="store_true",
+        help="go on once the conflict is resolved and staged",
+    )
+    step.add_argument("--abort", action="store_true", help="drop the build")
+
     follow = _add_command(
         sub,
         "follow",
@@ -858,7 +881,7 @@ def _writes(args: argparse.Namespace) -> bool:
         args.command
         in (
             *("set", "check", "seal", "start", "pr", "merge", "link", "integrate"),
-            *("reply", "fork"),
+            *("reply", "fork", "stack"),
         )
         or (args.command == "section" and bool(args.fill))
         or (args.command == "ac" and bool(args.ids or args.format))

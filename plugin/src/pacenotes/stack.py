@@ -1,0 +1,184 @@
+"""The base branches of a fork, `stack/12-13`: upstream's default branch and one merge
+commit for each change request a change needs, built as the integration branch is
+(`integration`), but only here."""
+
+from __future__ import annotations
+
+import re
+import shlex
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from pacenotes import git, integration, numbers
+from pacenotes.contribution import ORIGIN, STACK, UPSTREAM
+from pacenotes.integration import Build, Item, Known, Merge, State
+
+PREFIX = "stack/"
+FOLDER = Path(".pacenotes") / "stack"
+COMMAND = "pacenotes stack"
+INTO = re.compile(rf"Merge .+ into ({STACK.pattern})")
+
+
+def named(given: Collection[int]) -> str:
+    """The base branch of those change requests: upstream's first, lowest first."""
+    return PREFIX + "-".join(
+        numbers.written(n) for n in sorted(given, key=numbers.place)
+    )
+
+
+def gathered(name: str) -> set[int]:
+    """The change requests a base branch is named by."""
+    found = re.findall(rf"({numbers.LOCAL})?(\d+)", name.removeprefix(PREFIX))
+    return {numbers.of(local, number) for local, number in found}
+
+
+def heads(cwd: Path) -> dict[str, str]:
+    """The branches here and the commit each is at."""
+    listed = git.run(
+        ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads"], cwd
+    )
+    told = (line.split(" ", 1) for line in listed.splitlines())
+    return {ref.removeprefix("refs/heads/"): sha for sha, ref in told}
+
+
+@dataclass(frozen=True)
+class Asked:
+    """The change requests a change needs, `given`, and those of them still `opened`."""
+
+    given: frozenset[int]
+    opened: frozenset[int]
+
+    @property
+    def base(self) -> str:
+        """The base branch, '' when upstream has the code of them all."""
+        return named(self.opened) if self.opened else ""
+
+    def was(self, name: str) -> bool:
+        """Whether that base branch is the one of this change, as it was named before
+        some of them were merged."""
+        if name == self.base or not STACK.fullmatch(name):
+            return False
+        return self.opened <= gathered(name) <= self.given
+
+    def former(self, cwd: Path) -> list[str]:
+        """The base branches here that this one replaces."""
+        return [name for name in heads(cwd) if self.was(name)]
+
+
+class BaseBuild(Build):
+    """The build of a base branch, in the main checkout's `.pacenotes/stack/`, which
+    knows what was settled in those it replaces too."""
+
+    place = FOLDER
+    command = COMMAND
+    refs = "refs/pacenotes/stack"
+
+    def __init__(self, main: Path, asked: Asked | None, sign: str) -> None:
+        super().__init__(main, "", "a branch of their own", sign)
+        if asked is None and self.state:
+            opened = frozenset(item.number for item in self.state.items)
+            asked = Asked(frozenset(self.state.given), opened)
+        self.asked = asked or Asked(frozenset(), frozenset())
+        self.into = self.asked.base
+
+    def survey(self, state: State, known: Known) -> tuple[list[Merge], list[list[str]]]:
+        """The merges of the base branches replaced, then of this one, and their commits
+        that are not `known`."""
+        here = heads(self.main)
+        names = [*self.asked.former(self.main), *([self.into] * bool(state.here))]
+        merges = [
+            merge
+            for name in names
+            for merge in integration.merges_of(here[name], state.base, name, self.main)
+        ]
+        tips = [here[name] for name in names]
+        return merges, integration.unfound(tips, known, merges, self.main)
+
+    def _lost(self, commits: Sequence[str]) -> git.GitError:
+        names = [*self.asked.former(self.main), self.into]
+        here = heads(self.main)
+        told = "\n".join(
+            f"  {sha[:12]} {git.subject(sha, self.main)}" for sha in commits
+        )
+        holding = [
+            name
+            for name in names
+            if name in here
+            and any(git.holds(here[name], sha, self.main) for sha in commits)
+        ]
+        which = ", ".join(holding) or self.into
+        return git.GitError(
+            f"{which} holds commits found nowhere else, which a rebuild would "
+            f"lose:\n{told}\nNothing was changed: take each (`git cherry-pick`) to the "
+            f"pull request or the change it belongs to, or, when none is of use, "
+            f"`git branch -D` what holds them"
+        )
+
+    def put(self) -> str:
+        """Puts what was built in the branch's place, here alone; why it was not, ''
+        when it was."""
+        state = self.under_way()
+        self.untouched()
+        if git.tip(f"refs/heads/{self.into}", self.main) != state.here:
+            raise git.GitError(
+                f"{self.into} moved since the build started: `{COMMAND} --abort`, then "
+                f"build it again"
+            )
+        why = integration.move(self.into, state.at, self.main, tracked=False)
+        if not why:
+            self.drop()
+        return why
+
+
+def up_to_date(here: str, name: str, state: State, cwd: Path) -> bool:
+    """Whether the base branch, at `here`, is what that build would make."""
+    if not here:
+        return False
+    built = integration.chain(here, state.base, name, cwd)
+    return built.whole and (built.base, built.items) == (state.base, state.items)
+
+
+def known(items: Sequence[Item], up: str, default: str, cwd: Path) -> Known:
+    """Where the commits of a base branch may be found: upstream, the change requests,
+    what their branches were at, and any other branch here."""
+    before = [
+        sha
+        for ref in (
+            f"refs/remotes/{UPSTREAM}/{default}",
+            *(f"refs/remotes/{ORIGIN}/{item.name}" for item in items),
+        )
+        for sha in integration.was_at(ref, cwd)
+    ]
+    others = [sha for name, sha in heads(cwd).items() if not STACK.fullmatch(name)]
+    return Known([up, *(item.commit for item in items)], [*before, *others])
+
+
+def to_move(
+    asked: Asked, onto: str, commit: str, apart: Collection[str], up: str, cwd: Path
+) -> list[str]:
+    """The commands that take each branch made from an earlier build onto the base, now
+    at `commit`: its own commits are those after its last merge into a base branch."""
+    folders = {
+        entry[2].removeprefix("branch refs/heads/"): entry[0].removeprefix("worktree ")
+        for entry in git.worktrees(cwd)
+        if len(entry) > 2 and entry[2].startswith("branch ")
+    }
+    log = ["log", "--no-show-signature", "--first-parent", "--merges"]
+    found = []
+    for name in heads(cwd):
+        if name in apart or STACK.fullmatch(name):
+            continue
+        listed = git.run([*log, "--format=%H %s", f"refs/heads/{name}", f"^{up}"], cwd)
+        for line in listed.splitlines():
+            sha, subject = line.split(" ", 1)
+            into = INTO.fullmatch(subject)
+            if into is None:
+                continue
+            if sha != commit and (into[1] == asked.base or asked.was(into[1])):
+                there = folders.get(name)
+                at = ["-C", there] if there and Path(there) != git.top(cwd) else []
+                rebase = ["git", *at, "rebase", "--onto", onto, sha, name]
+                found.append(shlex.join(rebase))
+            break
+    return found

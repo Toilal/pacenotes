@@ -51,7 +51,9 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   checks (`checks`), and, in a fork's checkout, builds the branch that gathers its open
   pull requests in a worktree under `.pacenotes/integrate/`, replaces that branch by a
   forced push to the fork, never over a push it has not seen, and fast-forwards the fork's
-  default branch, or resets it when given the commit to leave (`integrate`), changes the fork's
+  default branch, or resets it when given the commit to leave (`integrate`), builds in the same way, under
+  `.pacenotes/stack/`, the local branch a change that needs several of them starts from
+  (`stack`), changes the fork's
   configuration, a file beside its notes, by a commit it pushes to the fork (`fork`), reads what others
   wrote on the issues, pull requests and Discussions you take part in upstream (`follow`), and posts
   there a reply whose text you approved (`reply`).
@@ -74,7 +76,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   the main checkout, adding it to the repository's `info/exclude` when `.gitignore`
   lacks it; `set`, `check`, `section`, `ac`, `seal` and `review`, which change one
   issue's labels, readiness boxes, sections, acceptance criteria and their seal, or the
-  review comment of its pull request. `start`, `pr`, `merge`, `integrate`, `fork` and `reply` always ask. Any command reads a file it is given only in
+  review comment of its pull request. `start`, `pr`, `merge`, `integrate`, `stack`, `fork` and `reply` always ask. Any command reads a file it is given only in
   the checkout or the temporary folder, and writes to no other repository than the
   checkout's, but `new`, which always asks. A fork's checkout has two: its issues and
   pull requests are those of its `upstream` remote, its branches go to `origin`. There,
@@ -106,7 +108,7 @@ See the [project's README](https://github.com/Toilal/pacenotes/blob/main/README.
   of the main checkout, which `.gitignore` or `info/exclude` keeps out of git, until it
   removes it or
   `merge` does. A build of `integrate` is in `.pacenotes/integrate/` until it is pushed or
-  dropped.
+  dropped, one of `stack` in `.pacenotes/stack/` until it is finished or dropped.
 - **Hooks** (`hooks/hooks.json`), in a repository set up with pacenotes (its
   `.pacenotes/config.yaml`, an issue template carrying pacenotes' marker, or the
   line `setup` adds to its `CLAUDE.md` or `AGENTS.md`): at session

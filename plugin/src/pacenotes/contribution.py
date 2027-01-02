@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 ORIGIN, UPSTREAM = "origin", "upstream"
 # A base branch of change requests, named by the numbers of those still open.
-STACK = re.compile(r"stack/\d+(-\d+)*")
+STACK = re.compile(r"stack/(?:local-)?\d+(?:-(?:local-)?\d+)*")
 
 
 @dataclass(frozen=True)

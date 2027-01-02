@@ -19,7 +19,6 @@ from pacenotes.contribution import ORIGIN, UPSTREAM
 from pacenotes.host import ChangeRequest
 
 FOLDER = Path(".pacenotes") / "integrate"
-IGNORED = f"/{FOLDER.as_posix()}/"
 PULLS = "refs/pacenotes/integrate"
 BUILDING, STOPPED, BUILT = "building", "stopped", "built"
 TREES = ("tree", "tree-2")
@@ -87,7 +86,8 @@ class State:
     worktree; `settled`, the files resolved by hand in it. Of the merge it is stopped
     at: `files`, those to resolve; `earlier`, what an earlier merge had done to one git
     merges alone; `left`, the tree of the worktree as it was left to resolve;
-    `reason`, why git refused to merge."""
+    `reason`, why git refused to merge. `given`, the numbers asked, for a base branch
+    (`stack`)."""
 
     base: str
     lease: str
@@ -107,6 +107,7 @@ class State:
     earlier: dict[str, str] = field(default_factory=dict)
     left: str = ""
     reason: str = ""
+    given: list[int] = field(default_factory=list)
 
     @property
     def current(self) -> Item:
@@ -151,7 +152,7 @@ class Chain:
     whole: bool
 
 
-def _merges(tip: str, start: str, into: str, cwd: Path) -> list[Merge]:
+def merges_of(tip: str, start: str, into: str, cwd: Path) -> list[Merge]:
     """Every commit of the first-parent history, the oldest first, one that is no merge
     of two parents with '' as its second."""
     title = re.compile(rf"Merge (\S+)(?: \({numbers.TITLED}\))? into {re.escape(into)}")
@@ -172,13 +173,13 @@ def _merges(tip: str, start: str, into: str, cwd: Path) -> list[Merge]:
 def own_side(tip: str, into: str, cwd: Path) -> list[str]:
     """What is the fork's own in the branch at `tip`: its own branch as a build merged
     it, none when the build had none, the whole when no build made it."""
-    merges = _merges(tip, f"--remotes={UPSTREAM}", into, cwd)
+    merges = merges_of(tip, f"--remotes={UPSTREAM}", into, cwd)
     items = [merge.item for merge in merges if merge.item]
     return [item.commit for item in items if not item.number] if items else [tip]
 
 
 def chain(tip: str, start: str, into: str, cwd: Path) -> Chain:
-    merges = _merges(tip, start, into, cwd)
+    merges = merges_of(tip, start, into, cwd)
     message = git.run(["log", "-1", "--no-show-signature", "--format=%B", tip], cwd)
     out = {numbers.of(kept, n): sha for kept, n, sha in LEFT_OUT.findall(message)}
     return Chain(
@@ -367,7 +368,7 @@ class Known:
     before: list[str]
 
 
-def _unfound(
+def unfound(
     tips: Collection[str], known: Known, merges: Sequence[Merge], cwd: Path
 ) -> list[list[str]]:
     """The commits of the tips that are neither in those known, by themselves or by the
@@ -420,15 +421,21 @@ def _refused(item: Item, sign: str, why: str) -> git.GitError:
 
 class Build:
     """The build of the integration branch `into`, in the main checkout's
-    `.pacenotes/integrate/`; `own`, the fork's own branch.
+    `.pacenotes/integrate/`; `own`, where the commits made on it go, the fork's own
+    branch. Another branch of merges is built the same way, with a folder, a command
+    and refs of its own.
 
     The build is the one `state.json` tells, saved only once it is stopped or finished:
     one that replaces it is made in the other of `TREES`, and takes its place when
     saved. Until then, whatever fails leaves the first as it was."""
 
+    place = FOLDER
+    command = "pacenotes integrate"
+    refs = PULLS
+
     def __init__(self, main: Path, into: str, own: str, sign: str) -> None:
         self.main, self.into, self.own, self.sign = main, into, own, sign
-        self.folder = main / FOLDER
+        self.folder = main / self.place
         self.file = self.folder / "state.json"
         try:
             for name in TREES:
@@ -452,7 +459,7 @@ class Build:
 
     def under_way(self) -> State:
         if self.state is None:
-            raise git.GitError("no build is under way: run `pacenotes integrate`")
+            raise git.GitError(f"no build is under way: run `{self.command}`")
         return self.state
 
     def _save(self) -> None:
@@ -476,16 +483,20 @@ class Build:
         merges = [
             merge
             for tip in tips
-            for merge in _merges(tip, state.base, self.into, self.main)
+            for merge in merges_of(tip, state.base, self.into, self.main)
         ]
-        return merges, _unfound(tips, known, merges, self.main)
+        return merges, unfound(tips, known, merges, self.main)
+
+    def _lost(self, commits: Sequence[str]) -> git.GitError:
+        """What refuses a rebuild that would lose those commits."""
+        return _named(commits, self.into, self.own, self.main)
 
     def start(self, state: State, known: Known) -> None:
         """Builds the branch, once sure that all the current one holds is `known`."""
         merges, left = self.survey(state, known)
         lost = [line[0] for line in left if len(line) != 3]
         if lost:
-            raise _named(lost, self.into, self.own, self.main)
+            raise self._lost(lost)
         self._replace(state, merges, left)
 
     def _replace(
@@ -499,11 +510,11 @@ class Build:
             self.untouched()
             state.tree = next(name for name in TREES if name != before.tree)
         else:
-            self._claim(self.folder, "`pacenotes integrate --abort` drops it")
+            self._claim(self.folder, f"`{self.command} --abort` drops it")
         tree = self.folder / state.tree
         self._claim(tree, "delete that folder")
         try:
-            git.ignore(git.exclude_file(self.main), IGNORED)
+            git.ignore(git.exclude_file(self.main), f"/{self.place.as_posix()}/")
             add = ["worktree", "add", "--quiet", "--force", "--detach"]
             git.run([*add, str(tree), state.base], self.main, hooks=False)
             self.state = state
@@ -511,7 +522,7 @@ class Build:
             others = [Merge(sha, a, b) for sha, a, b in left if sha not in named]
             self._learn([*others, *merges], state)
             if before:
-                built = _merges(before.at, before.base, self.into, self.main)
+                built = merges_of(before.at, before.base, self.into, self.main)
                 state.fixes += before.fixes
                 state.settled = [*before.settled]
                 self._learn(built, state, last=True)
@@ -521,7 +532,7 @@ class Build:
                 if fix.merge in {line[0] for line in left} and not fix.conflicted
             ]
             if lost:
-                raise _named([*dict.fromkeys(lost)], self.into, self.own, self.main)
+                raise self._lost([*dict.fromkeys(lost)])
             self._go_on()
             self.state = before
             self.untouched()
@@ -564,7 +575,7 @@ class Build:
             self._git("reset", "--quiet", "--hard", merge.first)
             if why := self._merge(merge.second):
                 if merge.item is None:
-                    raise _named([merge.sha], self.into, self.own, self.main)
+                    raise self._lost([merge.sha])
                 still = state.moved.get(merge.item.number, merge.item.number)
                 if last and still in {i.number for i in state.items}:
                     raise _refused(merge.item, self.sign, why)
@@ -923,7 +934,7 @@ class Build:
                 raise git.GitError(
                     f"{self.tree} holds what was resolved in the merge of "
                     f"{state.current.name}, which would be lost: {', '.join(held)}. "
-                    f"Resolve the rest and `pacenotes integrate --continue` to keep "
+                    f"Resolve the rest and `{self.command} --continue` to keep "
                     f"it, or drop it with {back}, new files deleted"
                 )
             return
@@ -963,7 +974,7 @@ class Build:
         if self.folder.exists():
             shutil.rmtree(self.folder)
         git.run(["worktree", "prune"], self.main)
-        listed = git.run(["for-each-ref", "--format=%(refname)", PULLS], self.main)
+        listed = git.run(["for-each-ref", "--format=%(refname)", self.refs], self.main)
         for ref in listed.split():
             git.run(["update-ref", "-d", ref], self.main)
         self.state = None
@@ -1093,9 +1104,9 @@ def push_over(name: str, commit: str, lease: str, cwd: Path) -> None:
     git.run(["update-ref", f"refs/remotes/{ORIGIN}/{name}", commit], cwd)
 
 
-def move(name: str, commit: str, cwd: Path) -> str:
-    """Moves the branch of this clone to the commit, made when there is none; why it was
-    left where it is, '' when it was not."""
+def move(name: str, commit: str, cwd: Path, *, tracked: bool = True) -> str:
+    """Moves the branch of this clone to the commit, made when there is none, to follow
+    origin's when `tracked`; why it was left where it is, '' when it was not."""
     ref = f"refs/heads/{name}"
     here = git.tip(ref, cwd)
     if here == commit:
@@ -1108,7 +1119,7 @@ def move(name: str, commit: str, cwd: Path) -> str:
     try:
         if not places:
             git.run(["branch", "--quiet", "--no-track", "--force", name, commit], cwd)
-            if not here:
+            if tracked and not here:
                 git.run(["config", f"branch.{name}.remote", ORIGIN], cwd)
                 git.run(["config", f"branch.{name}.merge", ref], cwd)
             return ""

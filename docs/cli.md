@@ -567,27 +567,48 @@ decisions take the dash, `feat-local-3-words`.
 
 ### A change built on several pull requests
 
+```
+pacenotes stack NUMBER...
+pacenotes stack --continue | --abort
+```
+
 A change that needs the code of pull requests 12 and 13, not stacked on one another,
 starts from a base branch that gathers them, named by their numbers, lowest first:
 
 ```sh
-git fetch --all
-git switch --no-track -C stack/12-13 upstream/main
-git merge --no-ff origin/feat-12-trips
-git merge --no-ff origin/feat-13-export
-git switch --no-track -c feat-15-share
+git switch --no-track -c feat-15-share $(pacenotes stack 12 13)
 ```
+
+`stack` fetches, builds `stack/12-13`, upstream's default branch then a merge for the last
+commit of each on `origin`, and prints its name alone on stdout, the rest on stderr. When
+nothing changed, it says so and leaves the branch at the same commit.
 
 - It is only local, and several changes can share it. `pr` refuses to propose it.
 - Until upstream merges the parents, it shows their commits in the new pull request too.
   `integrate` merges that one after them.
-- **A parent changed, or upstream merged it**: build one the same way for the parents
-  still open, `stack/13` when only that one is left, then `git rebase --onto stack/13 OLD
-  feat-15-share`, `OLD` the last merge of its former base branch in `git log
-  --first-parent feat-15-share`. Not onto the branch of the one left, nor onto a base
-  branch built before: only the up-to-date `upstream/main` has the code of those merged.
-- **Upstream merged them all**: `git rebase --onto upstream/main OLD feat-15-share`.
-- Delete a base branch, `git branch -D stack/12-13`, once no change is built on it.
+- **A parent changed, or upstream merged it**: run it again with the same numbers. One
+  merged into upstream's default branch is left out, `stack/13`, and with none left the
+  base printed is `upstream/main`. The branch is built again, and the commit it was at
+  printed.
+- **The changes made from it** are yours to move: it prints, for each of your local
+  branches, `git rebase --onto stack/13 OLD feat-15-share`, `OLD` the last merge of the
+  base it was made from, then the `git branch -D` of the base branches no longer used.
+- **Refused**, nothing changed: someone else's pull request, one closed without being
+  merged, one merged into another branch. Take it out of the numbers when the change
+  does not need it any more.
+- **[Local pull requests](#local-pull-requests)** are taken too, `stack 12 local-3`,
+  after upstream's in the name, `stack/12-local-3`, for an [issue kept on the
+  fork](#an-issue-kept-on-the-fork): `pr` refuses to propose upstream what is made from
+  one. One merged in the fork's repository is refused: upstream lacks its code.
+- **The build** is that of [`integrate`](#the-integration-branch), in a worktree of its own
+  under `.pacenotes/stack/`, one at a time: neither touches the other's, nor the checkout.
+  At a conflict, it prints the files and exits with 1: resolve them there, `git add` or
+  `git rm` them, then `--continue`, or `--abort` to drop the build, the base branch left
+  as it was. A conflict resolved once is not asked again, in the base that replaces it
+  either.
+- **Nothing is lost**: a base branch that holds commits found nowhere else is not
+  replaced, and they are named. One checked out with changes pending is not moved:
+  `--continue` moves it once they are settled.
 
 Never start from the integration branch nor from the fork's own one: both hold commits
 that are not to be proposed.
@@ -1609,7 +1630,7 @@ repository, with `status_block: false` in the configuration, or on any error.
 | `deliver` | `show`, `set`, `pr`, `config`, `base` | `refine`, `autopilot`, `implement`, `review`, `verify`, `merge`, `fork-integrate` |
 | `fork-integrate` | `integrate`, `follow`, `config`, `fork`, `pr` | `deliver`, `new`, `update` |
 | `fork-follow` | `follow`, `reply`, `config` | `implement`, `review`, `update`, `new`, `fork-integrate` |
-| `implement` | `show`, `set`, `branch`, `base`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
+| `implement` | `show`, `set`, `branch`, `base`, `stack`, `start`, `pr`, `template`, `config`, `decisions` | `refine` |
 | `review` | `review`, `show`, `pr`, `config` | `new` |
 | `verify` | `ac`, `section`, `seal`, `pr`, `config` | `preview`, `review` |
 | `preview` | `show`, `ac`, `main-checkout` | `review` |

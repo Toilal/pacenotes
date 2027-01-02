@@ -2322,7 +2322,7 @@ def test_the_notes_of_the_fork_are_left_alone(fork: Fork) -> None:
     assert git.holds(fork.there(store.BRANCH), at, fork.root)
     assert notes.Notes.at(fork.root).pull(1)
     ignored = git.exclude_file(fork.root).read_text().splitlines()
-    assert {store.IGNORED, integration.IGNORED} <= {*ignored}
+    assert {store.IGNORED, f"/{integration.FOLDER.as_posix()}/"} <= {*ignored}
     assert git.run(["status", "--porcelain"], fork.root) == ""
 
 
