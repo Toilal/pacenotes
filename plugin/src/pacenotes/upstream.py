@@ -130,7 +130,8 @@ class Upstream:
     def is_kept(self, number: int) -> bool:
         """Whether nothing of the issue's work is to be shown upstream."""
         if number < 0:
-            return not self._notes.own(number).published
+            own = self._notes.own(number)
+            return not (own.published or own.replaced)
         note = self._notes.issue(number)
         return note is not None and note.local == KEPT
 
@@ -140,7 +141,8 @@ class Upstream:
         if number < 0:
 
             def told(issue: OwnIssue) -> None:
-                issue.request, issue.published = request or issue.request, 0
+                issue.request = request or issue.request
+                issue.published = issue.replaced = 0
 
             self._notes.change_own(number, "its change request", told)
             return
@@ -179,20 +181,24 @@ class Upstream:
 
         self._notes.change_own(number, "title", change)
 
-    def close_own(self, number: int, closed_as: str) -> None:
-        """Closes an issue that only the fork has, its status taken off."""
+    def close_own(self, number: int, closed_as: str, *, replaced: int = 0) -> None:
+        """Closes an issue that only the fork has, its status taken off, and no longer
+        kept there when one of upstream took its place, `replaced`."""
 
         def change(issue: OwnIssue) -> None:
             if issue.state == OPEN:
                 issue.closed = now()
             issue.state, issue.closed_as = CLOSED, closed_as
             issue.labels = [x for x in issue.labels if group_of(x) != "status"]
+            if replaced:
+                issue.request, issue.replaced = 0, replaced
 
         self._notes.change_own(number, f"closed, {closed_as}", change)
 
     def reopen(self, number: int) -> None:
         def change(issue: OwnIssue) -> None:
             issue.state, issue.closed, issue.closed_as = OPEN, "", ""
+            issue.replaced = 0
 
         self._notes.change_own(number, "opened again", change)
 
@@ -214,7 +220,10 @@ class Upstream:
             blockers=tuple(own.waits_on),
             closed_by=tuple(n for n in requests if n),
             note=Noted(
-                address, local=not own.published, request=own.request, criteria=NOTE
+                address,
+                local=not (own.published or own.replaced),
+                request=own.request,
+                criteria=NOTE,
             ),
         )
 

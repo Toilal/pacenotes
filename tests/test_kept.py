@@ -491,12 +491,14 @@ def test_its_review_is_a_comment_there(
     assert "next: none, the review is clean" in _told(capsys, "review", "7")
 
 
-def _finds(root: Path, capsys: Capsys, title: str, code: int = 0) -> str:
+def _finds(
+    root: Path, capsys: Capsys, title: str, code: int = 0, number: str = "7"
+) -> str:
     """A pass whose reviewer keeps one minor finding of that title."""
     start = git.run(["merge-base", "HEAD", "upstream/main"], root).strip()
     span = f"{start}...{git.head(root)}"
     found = _file(root, "native.json", "[]")
-    told = _told(capsys, "review", "7", "brief", found, "--commit", span)
+    told = _told(capsys, "review", number, "brief", found, "--commit", span)
     finding = {
         "title": title,
         "file": "trips.txt",
@@ -515,7 +517,7 @@ def _finds(root: Path, capsys: Capsys, title: str, code: int = 0) -> str:
         "reopened": {},
     }
     given = _file(root, "answer.json", json.dumps(answer))
-    return _told(capsys, "review", "7", "pass", given, code=code)
+    return _told(capsys, "review", number, "pass", given, code=code)
 
 
 def test_a_review_that_names_upstream_is_refused(
