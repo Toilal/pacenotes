@@ -317,15 +317,17 @@ class Notes(store.Store):
                         break
                     tip = self._fetched(tip)
                     name = self._name(self._path(ISSUES, opened.number))
-                    if git.file_at(tip, name, self.folder) is not None:
-                        back = ["reset", "--quiet", "--keep", before]
-                        git.run(back, self.folder, hooks=False)
-                        self._take(tip)
-                        opened = self._write_own(title, body, labels)
-                    elif self._take(tip)[0]:
-                        break
+                    if git.file_at(tip, name, self.folder) is None:
+                        if self._take(tip)[0]:
+                            break
+                        continue
+                    back = ["reset", "--quiet", "--keep", before]
+                    git.run(back, self.folder, hooks=False)
                 except (git.GitError, HostError):
                     break
+                # The issue is in the notes no more: what fails here is the command's.
+                self._take(tip)
+                opened = self._write_own(title, body, labels)
             self._push()
         return opened
 
