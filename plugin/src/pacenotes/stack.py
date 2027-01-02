@@ -120,7 +120,8 @@ class BaseBuild(Build):
         when it was."""
         state = self.under_way()
         self.untouched()
-        if git.tip(f"refs/heads/{self.into}", self.main) != state.here:
+        here = git.tip(f"refs/heads/{self.into}", self.main)
+        if here not in (state.here, state.at):
             raise git.GitError(
                 f"{self.into} moved since the build started: `{COMMAND} --abort`, then "
                 f"build it again"

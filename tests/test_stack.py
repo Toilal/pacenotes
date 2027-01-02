@@ -515,23 +515,27 @@ def test_moved_since_the_build_started_it_is_left(base: Stack) -> None:
     assert "stack/1-2 moved since the build started" in base.told
 
 
-def test_a_build_cut_short_goes_on(base: Stack) -> None:
+@pytest.mark.parametrize("cut", ["move", "drop"])
+def test_a_build_cut_short_goes_on(
+    base: Stack, monkeypatch: pytest.MonkeyPatch, cut: str
+) -> None:
+    def interrupted(*_args: object, **_kwargs: object) -> str:
+        raise KeyboardInterrupt
+
     base.conflict()
     base.resolve(LINES.replace("five", "both"))
-    file = base.fork.root / stack.FOLDER / "state.json"
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(integration, "move", _interrupted)
+    where = integration if cut == "move" else stack.BaseBuild
+    with monkeypatch.context() as patch:
+        patch.setattr(where, cut, interrupted)
         with pytest.raises(KeyboardInterrupt):
             base.run("--continue")
-    assert json.loads(file.read_text("utf-8"))["status"] == "built"
+    assert bool(base.fork.here("stack/1-2")) == (cut == "drop")
 
-    base.built("--continue")
+    tip = base.built("--continue")
 
     assert base.named == "stack/1-2"
-
-
-def _interrupted(*_args: object, **_kwargs: object) -> str:
-    raise KeyboardInterrupt
+    assert base.fork.show(FILE, tip) == LINES.replace("five", "both")
+    assert not (base.fork.root / stack.FOLDER).exists()
 
 
 # Beside the integration branch
