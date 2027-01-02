@@ -272,12 +272,13 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
 
 
 def _end_local(
-    kept: ChangeRequest, pull: ChangeRequest, host: Host, *, replaced: bool
+    kept: ChangeRequest, pull: ChangeRequest, body: str, number: int | None, host: Host
 ) -> None:
     """Ends a local change request that upstream now has as `pull`: its review goes
     there, it is closed, then its issues are kept on the fork no more, each step left
-    alone once done. Those of the fork alone go on with `pull`, or are closed when
-    `replaced` by an issue of upstream."""
+    alone once done. Those of the fork alone go on with `pull`, or are closed when it is
+    for an issue of upstream that the local one did not hold, told by its `body` or by
+    `number`."""
     # review_place imports this module.
     from pacenotes import review_place
 
@@ -287,16 +288,22 @@ def _end_local(
     if kept.state == OPEN:
         host.close_change_request(kept.number)
         print(f"{named} closed: {kept.url}")
-    for number in kept.closes:
-        named = named_issue(number)
-        if number > 0:
-            local.noted(host).show_again(number)
+    closed = {
+        n for n in description.closing_numbers(body) if description.closes(body, n)
+    }
+    added = {n for n in (*closed, number or 0) if n > 0} - {*kept.closes}
+    marked = [n for n in added if local.is_kept(host, n)]
+    # Those of the local one are last: by them a publication cut short finds it again.
+    for each in [*marked, *sorted(kept.closes, key=numbers.place)]:
+        named = named_issue(each)
+        if each > 0:
+            local.noted(host).show_again(each)
             print(f"{named}: no longer kept on the fork")
-        elif replaced:
-            local.noted(host).close_own(number, "done")
+        elif added:
+            local.noted(host).close_own(each, "done", replaced=min(added))
             print(f"{named} closed, upstream's issue takes its place")
         else:
-            local.noted(host).published_as(number, pull.number)
+            local.noted(host).published_as(each, pull.number)
             print(f"{named}: its work goes on with {host.words.of(pull.number)}")
 
 
@@ -472,9 +479,9 @@ def run(args: argparse.Namespace, host: Host) -> int:
         return description.signed(body, git.head(root)) if writes else body
 
     body = written(found[0].body if found else kept.body if kept else "")
-    if kept and number is not None and kept_there and number not in kept.closes:
+    if kept and number is not None and kept_there and not kept.closes:
         local.noted(host).keep(number, -kept.number)
-        kept = replace(kept, closes=(*kept.closes, number))
+        kept = replace(kept, closes=(number,))
     pushed = git.has_remote(root)
     if pushed:
         git.push(branch, integration.may_go_over(branch, root), root)
@@ -508,8 +515,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         print(f"{host.words.of(made.number)} opened as a draft{closing}: {made.url}")
         pull = made
     if kept:
-        named = args.number is not None and args.number > 0
-        _end_local(kept, pull, host, replaced=named)
+        _end_local(kept, pull, body, number, host)
     if mode and (behind := contribution.left_behind(mode, pull.number, root)):
         print(behind)
     if not pushed:

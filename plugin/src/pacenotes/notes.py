@@ -60,7 +60,8 @@ class OwnIssue:
     """An issue that only the fork has, its number negative here: what its host would
     hold of another, `closed_as` being `done`, `turned down` or `duplicate`; `request`,
     the number of its change request in the fork's own repository, and `published` that
-    of upstream's once its change is proposed there, 0 for none."""
+    of upstream's once its change is proposed there, 0 for none; `replaced`, the issue
+    of upstream its change was proposed for instead, 0 for none."""
 
     number: int
     title: str
@@ -72,6 +73,7 @@ class OwnIssue:
     waits_on: list[int] = field(default_factory=list)
     request: int = 0
     published: int = 0
+    replaced: int = 0
     body: str = ""
 
 
@@ -228,6 +230,7 @@ class Notes(store.Store):
             _listed(data, "waits_on", int, path),
             _request(data, "request", path),
             _request(data, "published", path),
+            _request(data, "replaced", path),
             body,
         )
 
@@ -716,6 +719,8 @@ def _own_text(issue: OwnIssue) -> str:
         data["request"] = issue.request
     if issue.published:
         data["published"] = issue.published
+    if issue.replaced:
+        data["replaced"] = issue.replaced
     return _text(data, issue.body)
 
 

@@ -598,7 +598,7 @@ def test_a_publication_cut_short_goes_on(
     assert both.mine[3]["state"] == "CLOSED"
 
 
-def _fails(*_: object) -> None:
+def _fails(*_: object, **__: object) -> None:
     raise HostError("the notes cannot be written")
 
 
@@ -683,3 +683,57 @@ def test_gitlab_s_goes_from_its_opening_to_its_publication(
     assert "MR !1 opened as a draft" in told
     assert "local#" not in lab.up.requests[1]["description"]
     assert "the review is clean" in _told(capsys, "review", "local#1")
+
+
+# What its publication leaves
+
+
+@pytest.mark.parametrize("kept_too", [True, False])
+@pytest.mark.parametrize("cut", ["no", "closed", "marked"])
+def test_once_replaced_it_is_no_longer_kept(
+    fork: Path, both: Both, capsys: Capsys, cut: str, kept_too: bool
+) -> None:
+    _built(fork, capsys)
+    if kept_too:
+        _told(capsys, "set", "7", "--local")
+    if cut != "no":
+        both.closes = cut != "closed"
+        with pytest.MonkeyPatch.context() as fails:
+            if cut == "marked":
+                fails.setattr("pacenotes.upstream.Upstream.close_own", _fails)
+            _told(capsys, "pr", "7", "--publish", code=1)
+        both.closes = True
+
+    _told(capsys, "pr", *(["7"] if cut != "closed" else []), "--publish")
+
+    own = _own(fork)
+    assert (own.state, own.request, own.published) == ("closed", 0, 0)
+    assert "kept on the fork" not in _told(capsys, "show", "local#1")
+    assert "kept on the fork" not in _told(capsys, "show", "7")
+    told = _told(capsys, "pr", "--publish", code=1)
+    assert "has no local pull request" in told
+    assert _own(fork) == own
+    _told(capsys, "set", "local#1", "--reopen")
+    assert "kept on the fork: not opened yet" in _told(capsys, "show", "local#1")
+
+
+@pytest.mark.parametrize("given", [["7"], ["local#1"], []])
+def test_one_held_with_an_upstream_issue_is_not_replaced_by_it(
+    fork: Path, both: Both, capsys: Capsys, given: list[str]
+) -> None:
+    _told(capsys, "set", "7", "--local")
+    _told(capsys, "start", "feat-7-trips")
+    contributing._commit(fork, "trips.txt")
+    _told(capsys, "pr", "7", *_brief(fork))
+    _new(fork, capsys)
+    _told(capsys, "pr", "local#1")
+
+    _told(capsys, "pr", *given, "--publish")
+
+    own = _own(fork)
+    assert (own.state, own.request, own.published) == ("open", 0, 9)
+    assert "Closes #7" in both.pull["body"]
+    assert "kept on the fork" not in _told(capsys, "show", "7")
+
+
+# What it says
