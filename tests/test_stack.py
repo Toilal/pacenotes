@@ -424,20 +424,48 @@ def test_a_conflict_resolved_once_is_not_asked_again(base: Stack) -> None:
     assert base.fork.show(FILE, tip) == LINES.replace("five", "both")
 
 
+@pytest.mark.parametrize("style", ["merge", "diff3"])
+@pytest.mark.parametrize("since", [False, True])
+@pytest.mark.parametrize("first", [1, 2])
 def test_a_conflict_resolved_in_the_base_it_replaces_is_not_asked_again(
-    base: Stack,
+    base: Stack, first: int, since: bool, style: str
 ) -> None:
+    git.run(["config", "merge.conflictStyle", style], base.fork.root)
     base.conflict()
-    base.resolve(LINES.replace("five", "both"))
+    both = LINES.replace("five", "both")
+    base.resolve(both)
     former = base.built("--continue")
     base.change("feat-7-trips", "stack/1-2")
-    base.merge(1)
+    base.merge(first)
+    if since:
+        now = git.run(["show", f"main:{FILE}"], base.fork.seed)
+        base.fork.upstream(FILE, now.replace("one", "ONE"))
+        both = both.replace("one", "ONE")
 
     tip = base.built("1", "2")
 
-    assert base.named == "stack/2"
-    assert base.fork.show(FILE, tip) == LINES.replace("five", "both")
-    assert base.moves() == [f"git rebase --onto stack/2 {former} feat-7-trips"]
+    assert base.named == f"stack/{3 - first}"
+    assert base.fork.show(FILE, tip) == both
+    assert base.moves() == [
+        f"git rebase --onto stack/{3 - first} {former} feat-7-trips"
+    ]
+
+
+@pytest.mark.parametrize("first", [1, 2])
+def test_a_file_deleted_on_one_side_is_not_asked_again(base: Stack, first: int) -> None:
+    base.fork.upstream(FILE, LINES)
+    base.pull(1, FILE, LINES.replace("five", "FIVE"))
+    git.run(["switch", "--quiet", "--detach", "main"], base.fork.seed)
+    git.run(["rm", "--quiet", FILE], base.fork.seed)
+    git.run(["commit", "--quiet", "-m", "feat: no text"], base.fork.seed)
+    git.run(["branch", "--quiet", "gone"], base.fork.seed)
+    base.pull(2, on="gone")
+    assert base.run("1", "2") == 1
+    git.run(["rm", "--quiet", FILE], base.tree)
+    base.built("--continue")
+    base.merge(first)
+
+    assert base.fork.show(FILE, base.built("1", "2")) is None
 
 
 def test_abort_drops_the_build_alone(base: Stack) -> None:
