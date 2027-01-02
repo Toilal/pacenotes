@@ -576,7 +576,7 @@ A change that needs the code of pull requests 12 and 13, not stacked on one anot
 starts from a base branch that gathers them, named by their numbers, lowest first:
 
 ```sh
-git switch --no-track -c feat-15-share $(pacenotes stack 12 13)
+base=$(pacenotes stack 12 13) && git switch --no-track -c feat-15-share "$base"
 ```
 
 `stack` fetches, builds `stack/12-13`, upstream's default branch then a merge for the last
