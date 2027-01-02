@@ -795,3 +795,25 @@ def test_its_decisions_are_not_proposed_upstream(
 
 
 # What it says
+
+
+@pytest.mark.parametrize("at", ["_fetched", "_on_origin"])
+def test_opened_it_is_named_whatever_the_push_does(
+    fork: Path, both: Both, capsys: Capsys, monkeypatch: pytest.MonkeyPatch, at: str
+) -> None:
+    _new(fork, capsys)
+    there = notes.Notes.at(_clone(fork))
+    sent = notes.Notes._sent
+
+    def refused(mine: notes.Notes) -> str:
+        monkeypatch.setattr(notes.Notes, "_sent", sent)
+        there.open_own("Theirs", "", [])
+        monkeypatch.setattr(notes.Notes, at, _fails)
+        return sent(mine)
+
+    monkeypatch.setattr(notes.Notes, "_sent", refused)
+
+    told = _new(fork, capsys, title="Mine")
+
+    assert told.startswith("local#2 ")
+    assert "not pushed to origin" in told
