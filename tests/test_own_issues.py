@@ -718,9 +718,56 @@ def test_once_replaced_it_is_no_longer_kept(
     assert "kept on the fork: not opened yet" in _told(capsys, "show", "local#1")
 
 
+@pytest.mark.parametrize("numbered", [True, False])
+@pytest.mark.parametrize(
+    ("line", "replaced"),
+    [
+        ("Closes #7", True),
+        (f"Closes {HOME}/issues/7", True),
+        ("Closes https://github.com/other/r/issues/7", False),
+        ("Closes https://github.com/other/r/issues/99", False),
+        ("See #7", False),
+    ],
+)
+def test_one_is_replaced_by_the_issue_the_text_closes(
+    fork: Path, both: Both, capsys: Capsys, line: str, replaced: bool, numbered: bool
+) -> None:
+    both.fake.on("issue", "view", "99", fails="not found")
+    _built(fork, capsys)
+    text = _file(fork, "up.md", f"What it does.\n\n{line}\n")
+    if numbered:
+        both.closes = False
+        _told(capsys, "pr", "7", "--publish", "--body", text, code=1)
+        both.closes = True
+        _told(capsys, "pr", "--publish")
+    else:
+        _told(capsys, "pr", "--publish", "--body", text)
+
+    state = "closed" if replaced or numbered else "open"
+    assert _own(fork).state == state
+
+
+def test_one_held_with_an_upstream_issue_is_replaced_by_another(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    both.fake.on("issue", "view", "8", returns=both.issue | {"number": 8})
+    _told(capsys, "set", "7", "--local")
+    _told(capsys, "start", "feat-7-trips")
+    contributing._commit(fork, "trips.txt")
+    _told(capsys, "pr", "7", *_brief(fork))
+    _new(fork, capsys)
+    _told(capsys, "pr", "local#1")
+
+    _told(capsys, "pr", "8", "--publish")
+
+    assert _own(fork).state == "closed"
+    assert "kept on the fork" not in _told(capsys, "show", "7")
+
+
+@pytest.mark.parametrize("cut", ["", "published_as", "show_again"])
 @pytest.mark.parametrize("given", [["7"], ["local#1"], []])
 def test_one_held_with_an_upstream_issue_is_not_replaced_by_it(
-    fork: Path, both: Both, capsys: Capsys, given: list[str]
+    fork: Path, both: Both, capsys: Capsys, given: list[str], cut: str
 ) -> None:
     _told(capsys, "set", "7", "--local")
     _told(capsys, "start", "feat-7-trips")
@@ -728,6 +775,11 @@ def test_one_held_with_an_upstream_issue_is_not_replaced_by_it(
     _told(capsys, "pr", "7", *_brief(fork))
     _new(fork, capsys)
     _told(capsys, "pr", "local#1")
+    if cut:
+        with pytest.MonkeyPatch.context() as fails:
+            fails.setattr(f"pacenotes.upstream.Upstream.{cut}", _fails)
+            _told(capsys, "pr", *given, "--publish", code=1)
+        given = [name for name in given if name != "local#1"]
 
     _told(capsys, "pr", *given, "--publish")
 
