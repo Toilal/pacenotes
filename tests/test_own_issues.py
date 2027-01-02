@@ -820,6 +820,29 @@ def test_opened_it_is_named_whatever_the_push_does(
     assert "not pushed to origin" in told
 
 
+def test_one_that_cannot_be_written_again_is_not_said_opened(
+    fork: Path, both: Both, capsys: Capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    there = notes.Notes.at(_clone(fork))
+    _new(fork, capsys)
+    sent = notes.Notes._sent
+
+    def raced(mine: notes.Notes) -> str:
+        monkeypatch.setattr(notes.Notes, "_sent", sent)
+        there.open_own("Theirs", "", [])
+        monkeypatch.setattr(notes.Notes, "_write_own", _fails)
+        return sent(mine)
+
+    monkeypatch.setattr(notes.Notes, "_sent", raced)
+
+    given = ("new", "feature", "--local", "--title", "Mine")
+    told = _told(capsys, *given, code=1)
+
+    assert "the notes cannot be written" in told
+    assert "local#2" not in told
+    assert _own(fork, 2).title == "Theirs"
+
+
 def test_its_links_are_asked_of_the_host_once(
     fork: Path, both: Both, capsys: Capsys, monkeypatch: pytest.MonkeyPatch
 ) -> None:
