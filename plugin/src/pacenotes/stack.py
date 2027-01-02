@@ -8,6 +8,7 @@ import re
 import shlex
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
+from itertools import chain
 from pathlib import Path
 
 from pacenotes import git, integration, numbers
@@ -230,26 +231,68 @@ def made_from(
 
 
 def to_move(
-    changes: Sequence[Change], onto: str, cwd: Path
+    changes: Sequence[Change], onto: str, apart: Collection[str], up: str, cwd: Path
 ) -> tuple[list[str], list[str]]:
-    """The commands that take each change onto the base with its own commits alone, and
-    what is said of those left to the user: a merge made since brought in others'
-    commits, which a rebase would make again."""
+    """The commands that take each change onto the base with its own commits alone, one
+    built on another onto that one, to run in that order; and what is said of those
+    left to the user: a merge made since brought in others' commits, which a rebase
+    would make again, as it would those shared with a branch nothing tells the place
+    of."""
+    here = {
+        name: sha
+        for name, sha in heads(cwd).items()
+        if name not in apart and not STACK.fullmatch(name)
+    }
     folders = {
         entry[2].removeprefix("branch refs/heads/"): entry[0].removeprefix("worktree ")
         for entry in git.worktrees(cwd)
         if len(entry) > 2 and entry[2].startswith("branch ")
     }
-    commands, by_hand = [], []
-    for change in changes:
+    own = {c.name: _commits(here[c.name], c.old, cwd) for c in changes}
+    every = {name: _commits(tip, up, cwd) for name, tip in here.items()}
+    written = git.written({*chain(*own.values(), *every.values())}, cwd)
+    origins = {
+        name: {written[sha][:2] for sha in commits} for name, commits in every.items()
+    }
+    commands: list[str] = []
+    by_hand: dict[str, str] = {}
+    placed: list[str] = []
+    for change in sorted(changes, key=lambda c: (len(own[c.name]), c.name)):
         name, old = change.name, change.old
-        if git.run(["rev-list", "--merges", f"refs/heads/{name}", f"^{old}"], cwd):
-            by_hand.append(
-                f"{name}: merges made since its base, {old[:12]}, brought in commits "
-                f"that are not its own"
+        tip = here[name]
+        below = [n for n in placed if here[n] in own[name] or here[n] == tip]
+        on = below[-1] if below else ""
+        placed.append(name)
+        mine = {written[sha][:2] for sha in own[name]}
+        sharing = [
+            other
+            for other in here
+            if mine & origins[other]
+            and tip not in every[other]
+            and here[other] not in own[name]
+        ]
+        if git.run(["rev-list", "--merges", tip, f"^{old}"], cwd):
+            by_hand[name] = (
+                f"merges made since its base, {old[:12]}, brought in commits that are "
+                f"not its own"
             )
-            continue
-        there = folders.get(name)
-        at = ["-C", there] if there and Path(there) != git.top(cwd) else []
-        commands.append(shlex.join(["git", *at, "rebase", "--onto", onto, old, name]))
-    return commands, by_hand
+        elif sharing:
+            by_hand[name] = (
+                f"it shares commits with {', '.join(sharing)}, and nothing sure tells "
+                f"which is built on the other"
+            )
+        elif on in by_hand:
+            by_hand[name] = f"it is built on {on}, to move first"
+        else:
+            there = folders.get(name)
+            at = ["-C", there] if there and Path(there) != git.top(cwd) else []
+            to, start = (on, here[on]) if on else (onto, old)
+            commands.append(
+                shlex.join(["git", *at, "rebase", "--onto", to, start, name])
+            )
+    return commands, [f"{name}: {why}" for name, why in by_hand.items()]
+
+
+def _commits(tip: str, start: str, cwd: Path) -> set[str]:
+    """Merges aside."""
+    return {*git.run(["rev-list", "--no-merges", tip, f"^{start}"], cwd).split()}
