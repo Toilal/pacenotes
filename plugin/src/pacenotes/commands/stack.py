@@ -17,9 +17,11 @@ from pacenotes.stack import (
     COMMAND,
     Asked,
     BaseBuild,
+    alone,
     gathered,
     heads,
     known,
+    listed,
     to_move,
     up_to_date,
 )
@@ -178,17 +180,25 @@ def _finished(
     for item in state.items:
         named = numbers.written(item.number, sign)
         _say(f"  {named} {item.name} at {item.commit[:12]}")
-    return _told(asked, build.into, mode, up, default, main)
+    return _told(asked, state.items, build.into, mode, up, default, main)
 
 
 def _told(
-    asked: Asked, base: str, mode: Contribution, up: str, default: str, main: Path
+    asked: Asked,
+    items: list[Item],
+    base: str,
+    mode: Contribution,
+    up: str,
+    default: str,
+    main: Path,
 ) -> int:
     """Prints the base, and what to run for the changes made from an earlier one."""
     here = heads(main)
     apart = {mode.integration, mode.branch}
     moves = to_move(asked, base, here.get(base, up), apart, up, Path.cwd())
-    drops = [f"git branch -D {name}" for name in asked.former(main)]
+    found = known(items, up, default, main)
+    only = {name: alone(name, found, up, main) for name in asked.former(main)}
+    drops = [f"git branch -D {name}" for name, held in only.items() if not held]
     if moves:
         _say("made from an earlier build, each yours to move:")
     for line in moves:
@@ -197,6 +207,11 @@ def _told(
         _say(f"no longer used{', once these are moved' if moves else ''}:")
     for line in drops:
         _say(f"  {line}")
+    for name, held in only.items():
+        if held:
+            _say(f"{name}: no longer used, but it holds commits found nowhere else:")
+            for line in listed(held, main):
+                _say(f"  {line}")
     print(base)
     return 0
 
@@ -211,13 +226,13 @@ def _start(given: list[int], host: Host, mode: Contribution, main: Path) -> int:
     now = _now(host, mode, main)
     asked = Asked(frozenset(given), frozenset(pulls), now)
     if not pulls:
-        return _told(asked, f"{UPSTREAM}/{default}", mode, up, default, main)
+        return _told(asked, [], f"{UPSTREAM}/{default}", mode, up, default, main)
     items = _items(pulls, host, main)
     here = git.tip(f"refs/heads/{asked.base}", main)
     state = State(base=up, lease="", here=here, items=items, given=given)
     if up_to_date(here, asked.base, state, main):
         _say(f"{asked.base}: up to date, at {here}")
-        return _told(asked, asked.base, mode, up, default, main)
+        return _told(asked, items, asked.base, mode, up, default, main)
     former = asked.former(main)
     parents = {number for name in former for number in gathered(name)}
     state.moved = {n: to for n in parents if (to := now(n)) not in (None, n)}

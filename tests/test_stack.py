@@ -517,8 +517,8 @@ def test_abort_drops_the_build_alone(base: Stack) -> None:
 # What it may not lose
 
 
-@pytest.mark.parametrize("where", ["the branch", "the one it replaces"])
-def test_a_commit_found_nowhere_else_is_not_lost(base: Stack, where: str) -> None:
+def _only_here(base: Stack) -> str:
+    """A commit made on `stack/1-2` itself."""
     root = base.fork.root
     base.pull(1)
     base.pull(2)
@@ -526,21 +526,47 @@ def test_a_commit_found_nowhere_else_is_not_lost(base: Stack, where: str) -> Non
     git.run(["switch", "--quiet", "stack/1-2"], root)
     made = base.fork.commit(root, "only-here.txt")
     git.run(["switch", "--quiet", "main"], root)
-    if where == "the branch":
-        base.pull(1, "more.txt")
-    else:
-        base.merge(1)
+    return made
+
+
+@pytest.mark.parametrize("kept", ["here", "on origin"])
+def test_a_commit_found_nowhere_else_is_not_lost(base: Stack, kept: str) -> None:
+    root = base.fork.root
+    made = _only_here(base)
+    base.pull(1, "more.txt")
 
     assert base.run("1", "2") == 1
 
     assert "stack/1-2 holds commits found nowhere else" in base.told
     assert f"{made[:12]} feat: only-here.txt" in base.told
     assert base.fork.here("stack/1-2") == made
-    assert base.fork.here("stack/2") == ""
     assert not (root / stack.FOLDER).exists()
 
-    git.run(["branch", "--quiet", "kept", made], root)
+    if kept == "here":
+        git.run(["branch", "--quiet", "kept", made], root)
+    else:
+        git.run(["push", "--quiet", "origin", f"{made}:refs/heads/kept"], root)
     base.built("1", "2")
+
+
+@pytest.mark.parametrize("merged", [(1,), (1, 2)])
+def test_a_base_no_longer_used_is_deleted_only_when_nothing_is_lost(
+    base: Stack, merged: tuple[int, ...]
+) -> None:
+    made = _only_here(base)
+    for number in merged:
+        base.merge(number)
+
+    for _ in range(2):
+        assert base.run("1", "2") == 0
+        assert base.named == ("stack/2" if merged == (1,) else "upstream/main")
+        assert "git branch -D" not in base.told
+        assert "stack/1-2: no longer used, but it holds commits found" in base.told
+        assert f"  {made[:12]} feat: only-here.txt" in base.told
+
+    git.run(["branch", "--quiet", "kept", made], base.fork.root)
+    assert base.run("1", "2") == 0
+    assert "git branch -D stack/1-2" in base.told
 
 
 def test_checked_out_with_changes_pending_it_is_left(base: Stack) -> None:

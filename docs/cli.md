@@ -608,7 +608,7 @@ nothing changed, it says so and leaves the branch at the same commit.
   as it was. A conflict resolved once is not asked again, in the base that replaces it
   either.
 - **Nothing is lost**: a base branch that holds commits found nowhere else is not
-  replaced, and they are named. One checked out with changes pending is not moved:
+  replaced, nor said to be deleted, and they are named. One checked out with changes pending is not moved:
   `--continue` moves it once they are settled.
 
 Never start from the integration branch nor from the fork's own one: both hold commits
