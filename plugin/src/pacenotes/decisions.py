@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from pacenotes import git
-from pacenotes.numbers import OWN, issue_given, slug, typed
+from pacenotes.numbers import LOCAL, OWN, issue_given, slug, typed
 from pacenotes.status_block import INSTRUCTIONS
 from pacenotes.templates import glance, locale, locale_for, repo_root
 
@@ -82,6 +82,14 @@ def why_off(root: Path | None) -> str:
     if git.run(asked, root).strip():
         return ""
     return "kept only where the branch already has some, in contribution mode"
+
+
+def of_the_fork(start: str, cwd: Path) -> list[str]:
+    """The files of the decisions on issues that only the fork has, which HEAD adds
+    since it left `start`."""
+    asked = ["diff", "--name-only", "--diff-filter=d", f"{start}...HEAD", "--"]
+    found = git.run([*asked, f":/{FOLDER.as_posix()}/{LOCAL}*"], cwd)
+    return found.splitlines()
 
 
 class DecisionError(Exception):

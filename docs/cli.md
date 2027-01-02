@@ -557,7 +557,8 @@ decisions take the dash, `feat-local-3-words`.
   request, which stays open for `integrate`, and `pr` goes on pushing it. `set` closes it
   by hand, opens it again and changes its title, which an issue of upstream has its host for.
 - `pr local#3 --publish` proposes its change alone, without an issue: upstream's pull
-  request never names it, but for the name of its branch. The issue goes on with that one,
+  request never names it, but for the name of its branch; a decision taken on it is
+  refused there until it is taken out or given the number of an issue of upstream. The issue goes on with that one,
   for its criteria, its review and `pr local#3 --ready`, and `merge local#3` cleans up once
   upstream merged it. Should upstream close it, `pr local#3 --local` keeps the change on
   the fork again.

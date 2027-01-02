@@ -774,4 +774,24 @@ def test_the_review_shown_upstream_names_no_issue_of_the_fork(
     assert "`fork`" in _told(capsys, "review", "local#1")
 
 
+def test_its_decisions_are_not_proposed_upstream(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    _built(fork, capsys)
+    kept = fork / ".pacenotes/decisions/local-1-trips.md"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("---\nissue: local#1\n---\n# Trips\n\n**Why**: So.\n")
+    git.run(["add", "."], fork)
+    git.run(["commit", "--quiet", "-m", "A decision"], fork)
+    assert "local-3 pushed" in _told(capsys, "pr", "local#1")
+
+    told = _told(capsys, "pr", "--publish", code=1)
+
+    assert ".pacenotes/decisions/local-1-trips.md" in told
+    assert both.writes == []
+    git.run(["rm", "--quiet", str(kept)], fork)
+    git.run(["commit", "--quiet", "-m", "Without it"], fork)
+    assert "PR #9 opened" in _told(capsys, "pr", "--publish")
+
+
 # What it says

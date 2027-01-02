@@ -146,9 +146,10 @@ def refuse(
 ) -> None:
     """Refuses a branch that would propose more than its own work: what the integration
     branch gathers, a base branch of several change requests, a commit of the fork's own
-    branch or of a local change request, its own aside when `publishing` it."""
+    branch or of a local change request, its own aside when `publishing` it, a decision
+    on an issue that only the fork has."""
     # local imports integration, which imports this module.
-    from pacenotes import local
+    from pacenotes import decisions, local
 
     from_base = f"propose a branch made from {UPSTREAM}/{base}"
     refuse_gathering(mode, branch, from_base)
@@ -165,6 +166,12 @@ def refuse(
     )
     refuse_integration(mode, branch, start, elsewhere, cwd)
     local.refuse(mode, branch, start, host, cwd, publishing=publishing)
+    if named := decisions.of_the_fork(start, cwd):
+        raise git.GitError(
+            f"{branch} adds {', '.join(named)}, on an issue that only the fork has, "
+            f"which upstream would be shown: take it out, or give it, in its name "
+            f"and its `issue:`, the number of the issue of upstream it is about"
+        )
     kept = _kept_on_the_fork(mode, start, host, cwd)
     if not kept:
         return
