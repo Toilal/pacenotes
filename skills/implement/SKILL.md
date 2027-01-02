@@ -112,16 +112,14 @@ it; under `autonomy`, it is kept.
    parent's branch, or `git reset --hard stack/12-13` on a base branch, and the
    description names the parents, to be merged first. A parent is always taken as origin
    has it, never by its branch here, which may be behind or gone.
-   **The base branch** of several is named by their numbers, lowest first: `stack/12-13`.
-   It is only local, never pushed nor proposed. One that holds the last commit of each
-   and the up-to-date `upstream/DEFAULT` is used as it is. Else `git switch --no-track -C stack/12-13 upstream/DEFAULT`, `git merge
-   --no-ff origin/PARENT` for each, the conflicts resolved by what each side meant, then `git
-   switch` back. A parent changed or merged since: one the same way for
-   the parents still open, `stack/13` when one is left: only the up-to-date
-   `upstream/DEFAULT` has the code of those merged. Then `git rebase --onto stack/13 OLD
-   NAME` for each branch to move, or onto `upstream/DEFAULT` with none left, `OLD` the
-   last merge of its former base branch in `git log --first-parent NAME`, and delete a
-   base branch no longer used. A parent closed without being merged: ask.
+   **The base branch** of several is `pacenotes stack 12 13`, all those the change needs,
+   which prints its name, `stack/12-13`: upstream's default branch and the last commit of
+   each. It is only local, never pushed nor proposed. Stopped at a conflict: resolve it
+   where it says, by what each side meant, `git add`, then `pacenotes stack --continue`.
+   A parent changed or merged since: the same command, with the same numbers, leaves out
+   those merged, prints the base to start from then and the `git rebase` that moves each
+   change made from the former one: run them only once the user agreed. One it refuses,
+   closed without being merged or someone else's: ask.
 
    Either way, set it up as the repository's docs say<!-- assistant:codex -->, and run every command of the issue in its folder from then on<!-- /assistant:codex -->. Never run the
    application against real data or services from there.

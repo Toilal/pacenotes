@@ -181,6 +181,9 @@ live in `docs/` (`labels.md`, `templates.md`, `cli.md`, `configuration.md`, `dev
     - `integration.py` — a fork's integration branch: read back from its merges, built
       in a worktree under `.pacenotes/integrate/`, past resolutions replayed, then put in
       the branch's place, here and on origin.
+    - `stack.py` — the base branch of a change that needs several change requests,
+      `stack/12-13`: its name, its build, `integration.py`'s under `.pacenotes/stack/`,
+      what takes the changes made from it onto the next one.
     - `following.py` — what waits on the user in the discussions they follow upstream,
       worked out from what the host holds: whose the last word is, the order.
     - `git.py` — the checkout: `setup` commits the templates it writes, `pr` pushes

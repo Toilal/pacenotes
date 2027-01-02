@@ -356,7 +356,10 @@ def test_the_plugin_says_what_it_does_to_the_main_checkout() -> None:
         "pulls the main checkout, taken back to the default branch and its merged "
         "branch deleted when it was on it (`merge`)" in told
     )
-    assert "`start`, `pr`, `merge`, `integrate`, `fork` and `reply` always ask." in told
+    assert (
+        "`start`, `pr`, `merge`, `integrate`, `stack`, `fork` and `reply` always ask."
+        in told
+    )
 
 
 def test_the_skills_show_command_lines_to_check() -> None:
@@ -1570,26 +1573,18 @@ def test_the_base_branch_of_several_pull_requests_is_named_built_and_left(
 ) -> None:
     body = " ".join(_body(PLUGIN / version / "implement" / "SKILL.md").split())
 
-    assert "named by their numbers, lowest first: `stack/12-13`" in body
+    assert "**The base branch** of several is `pacenotes stack 12 13`" in body
     assert "never pushed nor proposed" in body
-    assert "`git switch --no-track -C stack/12-13 upstream/DEFAULT`" in body
+    assert "`git reset --hard stack/12-13` on a base branch" in body
     assert "`git reset --hard origin/PARENT`" in body
-    assert "`git merge --no-ff origin/PARENT` for each" in body
     assert "A parent is always taken as origin has it" in body
-    assert "A parent changed or merged since" in body
+    assert "`git add`, then `pacenotes stack --continue`" in body
     assert (
-        "one the same way for the parents still open, `stack/13` when one is left: "
-        "only the up-to-date `upstream/DEFAULT` has the code of those merged."
+        "A parent changed or merged since: the same command, with the same numbers"
     ) in body
-    assert (
-        "One that holds the last commit of each and the up-to-date `upstream/DEFAULT` "
-        "is used as it is."
-    ) in body
-    assert "`git rebase --onto stack/13 OLD NAME`" in body
-    assert "last merge of its former base branch in `git log --first-parent NAME`" in (
-        body
-    )
-    assert "or onto `upstream/DEFAULT` with none left" in body
+    assert "run them only once the user agreed" in body
+    for by_hand in ("git merge --no-ff", "-C stack/", "rebase --onto"):
+        assert by_hand not in body
 
 
 @FOLLOW
@@ -1749,7 +1744,7 @@ def test_a_pull_request_tied_to_another_is_left_as_it_is(version: str) -> None:
 def test_no_skill_pre_approves_a_push() -> None:
     for path in SKILLS:
         approved = {re.split(r"[ :]", rule)[0] for rule in _pre_approved(path)}
-        assert not approved & {"pr", "integrate", "merge"}, path
+        assert not approved & {"pr", "integrate", "merge", "stack"}, path
 
 
 @in_both
