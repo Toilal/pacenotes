@@ -197,12 +197,12 @@ def _told(
     here = heads(main)
     apart = {mode.integration, mode.branch}
     changes = made_from(asked, here.get(base, up), apart, up, main)
-    moves, by_hand = to_move(changes, base, Path.cwd())
+    moves, by_hand = to_move(changes, base, apart, up, Path.cwd())
     found = known(items, up, default, main)
     only = {name: alone(name, found, up, main) for name in asked.former(main)}
     drops = [f"git branch -D {name}" for name, held in only.items() if not held]
     if moves:
-        _say("made from an earlier build, each yours to move:")
+        _say("made from an earlier build, yours to move, in this order:")
     for line in moves:
         _say(f"  {line}")
     if by_hand:

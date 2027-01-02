@@ -345,6 +345,62 @@ def test_a_change_in_a_worktree_is_moved_there(base: Stack) -> None:
     assert base.own("feat-7-trips", tip) == ["feat: own.txt"]
 
 
+def test_changes_built_on_one_another_stay_so(base: Stack) -> None:
+    root = base.fork.root
+    base.pull(1)
+    former = base.built("1")
+    seven = base.change("feat-7-trips", "stack/1")
+    nine = base.change("feat-9-share", "feat-7-trips", "share.txt")
+    base.change("feat-8-list", "feat-9-share", "list.txt")
+    git.run(["branch", "feat-9-too", "feat-9-share"], root)
+    base.pull(1, "more.txt")
+
+    tip = base.built("1")
+
+    assert base.moves() == [
+        f"git rebase --onto stack/1 {former} feat-7-trips",
+        f"git rebase --onto feat-7-trips {seven} feat-9-share",
+        f"git rebase --onto feat-9-share {nine} feat-9-too",
+        f"git rebase --onto feat-9-too {nine} feat-8-list",
+    ]
+    for line in base.moves():
+        git.run(shlex.split(line)[1:], root)
+    assert base.own("feat-8-list", tip) == [
+        "feat: list.txt",
+        "feat: share.txt",
+        "feat: own.txt",
+    ]
+    assert base.own("feat-9-share", base.fork.here("feat-7-trips")) == [
+        "feat: share.txt"
+    ]
+    assert base.fork.here("feat-9-too") == base.fork.here("feat-9-share")
+    assert base.run("1") == 0
+    assert "made from an earlier build" not in base.told
+
+
+@pytest.mark.parametrize("case", ["moved alone", "both went on"])
+def test_changes_that_share_commits_are_left_to_the_user(
+    base: Stack, case: str
+) -> None:
+    root = base.fork.root
+    base.pull(1)
+    base.built("1")
+    base.change("feat-7-trips", "stack/1")
+    base.change("feat-8-list", "feat-7-trips", "list.txt")
+    if case == "both went on":
+        git.run(["switch", "--quiet", "feat-7-trips"], root)
+        base.fork.commit(root, "on.txt")
+        git.run(["switch", "--quiet", "main"], root)
+    base.pull(1, "more.txt")
+    base.built("1")
+    if case == "moved alone":
+        git.run(shlex.split(base.moves()[0])[1:], root)
+        assert base.run("1") == 0
+
+    assert base.moves() == []
+    assert "feat-8-list: it shares commits with feat-7-trips" in base.told
+
+
 @pytest.mark.parametrize("merged", ["upstream", "another change"])
 def test_a_change_with_merges_of_its_own_is_left_to_the_user(
     base: Stack, merged: str
@@ -363,6 +419,7 @@ def test_a_change_with_merges_of_its_own_is_left_to_the_user(
     git.run(["switch", "--quiet", "feat-7-trips"], root)
     git.run(["merge", "--quiet", "--no-edit", name], root)
     git.run(["switch", "--quiet", "main"], root)
+    base.change("feat-8-list", "feat-7-trips", "list.txt")
     base.pull(1, "more.txt")
 
     base.built("1")

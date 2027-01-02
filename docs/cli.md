@@ -593,8 +593,10 @@ nothing changed, it says so and leaves the branch at the same commit.
 - **The changes made from it** are yours to move: it prints, for each of your local
   branches, `git rebase --onto stack/13 OLD feat-15-share`, `OLD` the last merge of the
   base it was made from, then the `git branch -D` of the base branches no longer used.
-  One with merges made since, of upstream for instance, is named without a command: a
-  rebase would make again the commits they brought.
+  One built on another is taken onto that one, after it: run them in the order given. Two
+  are named without a command, to take there by hand: one with merges made since, of
+  upstream for instance, whose commits a rebase would make again, and one that shares
+  commits with another branch when neither holds the other.
 - **Refused**, nothing changed: someone else's pull request, one closed without being
   merged, one merged into another branch. Take it out of the numbers when the change
   does not need it any more: a base branch is replaced by the one of the same pull
