@@ -275,10 +275,14 @@ class Upstream:
                 f"would show it: say it without, nothing is written"
             )
 
+    @cached_property
+    def _links_of_fork(self) -> Addresses:
+        return (self._there.own_fork() or self._there).links(None)
+
     def links(self, url: str | None = None) -> Addresses:
         """Those into the fork for what only its notes have."""
         if url and Path(url).is_relative_to(PLACE):
-            return (self._there.own_fork() or self._there).links(None)
+            return self._links_of_fork
         return self._there.links(url)
 
     # issues
