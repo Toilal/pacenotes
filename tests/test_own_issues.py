@@ -736,4 +736,22 @@ def test_one_held_with_an_upstream_issue_is_not_replaced_by_it(
     assert "kept on the fork" not in _told(capsys, "show", "7")
 
 
+def test_the_lowest_issue_of_upstream_is_the_main_one(
+    fork: Path, both: Both, capsys: Capsys
+) -> None:
+    both.fake.on("issue", "view", "8", returns=both.issue | {"number": 8})
+    _told(capsys, "set", "7", "--local")
+    _told(capsys, "set", "8", "--local")
+    _told(capsys, "start", "feat-7-trips")
+    contributing._commit(fork, "trips.txt")
+    _told(capsys, "pr", "7", *_brief(fork))
+    _told(capsys, "pr", "8")
+
+    told = _told(capsys, "pr", "--publish")
+
+    assert "closing #7" in told
+    body = both.pull["body"]
+    assert body.index("Closes #7") < body.index("Closes #8")
+
+
 # What it says

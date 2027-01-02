@@ -443,7 +443,7 @@ def run(args: argparse.Namespace, host: Host) -> int:
         contribution.refuse(mode, branch, base, host, root, publishing=args.publish)
     others: list[int] = []
     if kept:
-        number = number or next(iter(sorted(kept.closes, reverse=True)), None)
+        number = number or min(kept.closes, key=numbers.place, default=None)
         others = [n for n in kept.closes if n != number]
     signs = True
     if kept and not (found or contents or given is not None) and kept.body.strip():
