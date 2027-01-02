@@ -754,4 +754,24 @@ def test_the_lowest_issue_of_upstream_is_the_main_one(
     assert body.index("Closes #7") < body.index("Closes #8")
 
 
+@pytest.mark.parametrize("before", [True, False])
+def test_the_review_shown_upstream_names_no_issue_of_the_fork(
+    fork: Path, both: Both, capsys: Capsys, before: bool
+) -> None:
+    _built(fork, capsys)
+    _new(fork, capsys, title="Other")
+    _finds(fork, capsys, "It skips one", number="local#1")
+    file = ("review", "local#1", "file", "F1", "--issue", "local#2")
+    if before:
+        _told(capsys, *file)
+        assert "local#2" in both.mine[3]["comments"][0]["body"]
+    _told(capsys, "pr", "--publish")
+    if not before:
+        _told(capsys, *file)
+
+    [comment] = both.pull["comments"]
+    assert "local#" not in comment["body"] + "".join(both.texts)
+    assert "`fork`" in _told(capsys, "review", "local#1")
+
+
 # What it says

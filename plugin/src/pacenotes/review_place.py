@@ -3,13 +3,15 @@ still on the issue is read there, and taken off it once the change request has i
 
 from __future__ import annotations
 
+import re
+
 from pacenotes import comments, git
 from pacenotes.commands import pr
 from pacenotes.config import REVIEW_MODE, for_checkout
 from pacenotes.description import closes
 from pacenotes.host import CHANGE_REQUESTS, CLOSED, MERGED, OPEN, ChangeRequest, Host
 from pacenotes.issues import Comment, Issue
-from pacenotes.numbers import named_issue, typed
+from pacenotes.numbers import OWN_ISSUE, named_issue, typed
 from pacenotes.review import Review, ReviewError
 from pacenotes.review_comment import MARKER, of_comment
 
@@ -67,7 +69,16 @@ def kept_in(place: Place | None) -> Review | None:
 def write(place: Place, anchor: str, body: str, host: Host) -> str:
     """Writes `body` into the user's comment of the place carrying `anchor`, or posts
     it: its address."""
-    return comments.upsert(host, place.number, place.comments, anchor, body)
+    shown = _shown(body, place.number, host)
+    return comments.upsert(host, place.number, place.comments, anchor, shown)
+
+
+def _shown(body: str, number: int, host: Host) -> str:
+    """The review as change request `number` shows it: on upstream's, an issue that only
+    the fork has is not named."""
+    if not host.fork or number < 0:
+        return body
+    return re.sub(rf"(`?)\b{OWN_ISSUE.pattern}\b\1", "`fork`", body)
 
 
 def carry(kept: ChangeRequest, pull: ChangeRequest, host: Host) -> bool:
@@ -76,7 +87,7 @@ def carry(kept: ChangeRequest, pull: ChangeRequest, host: Host) -> bool:
     old = comments.own(kept.comments, MARKER)
     if old is None or kept_in(host.change_request(pull.number)) is not None:
         return False
-    host.comment(pull.number, old.body)
+    host.comment(pull.number, _shown(old.body, pull.number, host))
     return True
 
 
