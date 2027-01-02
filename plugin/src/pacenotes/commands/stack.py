@@ -98,6 +98,11 @@ def _stopped(build: BaseBuild, sign: str) -> str:
     drop = f"`{COMMAND} --abort` drops the build"
     if state is None:
         return f"still running, or cut short: {drop}"
+    if state.status == BUILT:
+        return (
+            f"{build.into}: finished, not moved yet: `{COMMAND} --continue` moves it, "
+            f"or says what holds it; {drop}"
+        )
     if state.status != STOPPED:
         return f"still running, or cut short: once sure, `{COMMAND} --continue`; {drop}"
     item = state.current

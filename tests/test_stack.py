@@ -497,6 +497,9 @@ def test_checked_out_with_changes_pending_it_is_left(base: Stack) -> None:
 
     assert "changes pending" in base.told
     assert base.fork.here("stack/1") == before
+    assert base.run("1") == 1
+    assert "stack/1: finished, not moved yet" in base.told
+    assert "still running" not in base.told
     git.run(["restore", "code.txt"], root)
     assert base.built("--continue") != before
     assert (root / "more.txt").is_file()
