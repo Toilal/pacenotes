@@ -850,3 +850,17 @@ def test_its_title_is_one_line(
 
     assert "the title is one line" in told
     assert notes.Notes.at(fork).owns() == []
+
+
+def test_a_change_refused_midway_says_what_was_done(
+    fork: Path, both: Both, capsys: Capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _new(fork, capsys)
+    given = ("set", "local#1", "--title", "Other")
+
+    told = _told(capsys, *given, "--no-local", code=1)
+    assert "always kept there" in told
+    assert "(done on local#1: title)" in told
+    monkeypatch.setattr("pacenotes.upstream.Upstream.close_own", _fails)
+    told = _told(capsys, *given, "--close", "done", code=1)
+    assert "(done on local#1: title)" in told

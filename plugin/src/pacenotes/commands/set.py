@@ -163,21 +163,22 @@ def run(args: argparse.Namespace, host: Host) -> int:
     if linked:
         need(host, WAITS_ON, "--blocked-by")
     changes: list[str] = []
-    if args.title is not None or args.close or args.reopen:
-        changes += local.change_own(
-            host,
-            args.number,
-            title=args.title,
-            closed_as=(args.close or "").replace("-", " ") or None,
-            reopen=args.reopen,
-        )
-    if args.local:
-        local.keep(host, args.number, Path.cwd())
-        changes.append("kept on the fork")
-    elif args.local is False:
-        local.show_again(host, args.number, Path.cwd())
-        changes.append("no longer kept on the fork")
     try:
+        if args.title is not None or args.close or args.reopen:
+            local.change_own(
+                host,
+                args.number,
+                changes,
+                title=args.title,
+                closed_as=(args.close or "").replace("-", " ") or None,
+                reopen=args.reopen,
+            )
+        if args.local:
+            local.keep(host, args.number, Path.cwd())
+            changes.append("kept on the fork")
+        elif args.local is False:
+            local.show_again(host, args.number, Path.cwd())
+            changes.append("no longer kept on the fork")
         if any(labelled) or not (linked or changes):
             changes += relabel(
                 host,

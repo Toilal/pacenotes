@@ -122,31 +122,29 @@ def one_line(title: str) -> str:
 def change_own(
     host: Host,
     number: int,
+    changes: list[str],
     *,
     title: str | None = None,
     closed_as: str | None = None,
     reopen: bool = False,
-) -> list[str]:
-    """Changes what an issue of the fork alone has no host for: what was changed."""
+) -> None:
+    """Changes what an issue of the fork alone has no host for, each change appended to
+    `changes` once made."""
     if number > 0:
         raise HostError(
             f"{named_issue(number)} is an issue of the host, where its title is "
             "changed "
             f"and it is closed: only one of the fork alone, `local#N`, is changed here"
         )
-    done = []
     if title is not None:
-        if not title.strip() or "\n" in title:
-            raise HostError("the title is one line")
-        noted(host).retitle(number, title.strip())
-        done.append("title")
+        noted(host).retitle(number, one_line(title))
+        changes.append("title")
     if closed_as:
         noted(host).close_own(number, closed_as)
-        done.append(f"closed, {closed_as}")
+        changes.append(f"closed, {closed_as}")
     if reopen:
         noted(host).reopen(number)
-        done.append("open again")
-    return done
+        changes.append("open again")
 
 
 def text_host(host: Host, issue: Issue) -> Host:
