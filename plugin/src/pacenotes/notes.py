@@ -311,10 +311,10 @@ class Notes(store.Store):
             for _ in range(PUSHES):
                 if not self._sent():
                     return opened
-                tip = self._on_origin()
-                if not tip or git.holds(git.head(self.folder), tip, self.folder):
-                    break
                 try:
+                    tip = self._on_origin()
+                    if not tip or git.holds(git.head(self.folder), tip, self.folder):
+                        break
                     tip = self._fetched(tip)
                     name = self._name(self._path(ISSUES, opened.number))
                     if git.file_at(tip, name, self.folder) is not None:
@@ -324,7 +324,7 @@ class Notes(store.Store):
                         opened = self._write_own(title, body, labels)
                     elif self._take(tip)[0]:
                         break
-                except git.GitError:
+                except (git.GitError, HostError):
                     break
             self._push()
         return opened
