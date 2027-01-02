@@ -7,16 +7,21 @@ from __future__ import annotations
 import re
 import shlex
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from pacenotes import git, integration, numbers
 from pacenotes.contribution import ORIGIN, STACK, UPSTREAM
-from pacenotes.integration import Build, Item, Known, Merge, State
+from pacenotes.integration import Build, Entry, Item, Known, Merge, State
 
 PREFIX = "stack/"
 FOLDER = Path(".pacenotes") / "stack"
 COMMAND = "pacenotes stack"
+CONFLICT = re.compile(
+    rb"^(<{7,} [^\n]*\n)(.*?)(^\|{7,} [^\n]*\n.*?)?(^={7,}\r?\n)(.*?)(?=^>{7,} )",
+    re.M | re.S,
+)
+SIDES = {"2": "3", "3": "2"}
 INTO = re.compile(rf"Merge .+ into ({STACK.pattern})")
 
 
@@ -95,6 +100,26 @@ class BaseBuild(Build):
         tips = [here[name] for name in names]
         return merges, integration.unfound(tips, known, merges, self.main)
 
+    def _learn(
+        self, merges: Sequence[Merge], state: State, *, last: bool = False
+    ) -> None:
+        """A change request upstream merged is then on the first side of a conflict,
+        wherever it was before: each one settled is known from both sides."""
+        super()._learn(merges, state, last=last)
+        turned = [
+            replace(
+                fix,
+                number=None,
+                was=_turned(fix.was),
+                text=self._blob(_swapped(git.blob(fix.text, self.tree)))
+                if fix.text
+                else "",
+            )
+            for fix in state.fixes
+            if fix.conflicted
+        ]
+        state.fixes = [*turned, *state.fixes]
+
     def _lost(self, commits: Sequence[str]) -> git.GitError:
         names = [*self.asked.former(self.main), self.into]
         here = heads(self.main)
@@ -130,6 +155,17 @@ class BaseBuild(Build):
         if not why:
             self.drop()
         return why
+
+
+def _turned(entries: tuple[Entry, ...]) -> tuple[Entry, ...]:
+    """A path in conflict, as git's index has it with its two sides the other way."""
+    sides = [(mode, blob, SIDES.get(stage, stage)) for mode, blob, stage in entries]
+    return tuple(sorted(sides, key=lambda entry: entry[2]))
+
+
+def _swapped(marked: bytes) -> bytes:
+    """A file with its conflicts marked, their two sides the other way."""
+    return CONFLICT.sub(rb"\1\5\3\4\2", marked)
 
 
 def up_to_date(here: str, name: str, state: State, cwd: Path) -> bool:
