@@ -271,6 +271,17 @@ def _keep_on_fork(args: argparse.Namespace, host: Host, root: Path) -> int:
     return 0
 
 
+def _closes(body: str, number: int, host: Host) -> bool:
+    """Whether the description closes that issue of upstream, by its number or its
+    link: one into another repository may be to a number upstream lacks."""
+    if description.closes(body, number):
+        return True
+    try:
+        return description.closes(body, number, *host.issue(number).addresses)
+    except HostError:
+        return False
+
+
 def _end_local(
     kept: ChangeRequest, pull: ChangeRequest, body: str, number: int | None, host: Host
 ) -> None:
@@ -288,13 +299,14 @@ def _end_local(
     if kept.state == OPEN:
         host.close_change_request(kept.number)
         print(f"{named} closed: {kept.url}")
-    closed = {
-        n for n in description.closing_numbers(body) if description.closes(body, n)
-    }
-    added = {n for n in (*closed, number or 0) if n > 0} - {*kept.closes}
+    told = {*description.closing_numbers(body)} - {*kept.closes, number}
+    added = {n for n in told if _closes(body, n, host)}
+    if number is not None and number > 0 and number not in kept.closes:
+        added.add(number)
     marked = [n for n in added if local.is_kept(host, n)]
-    # Those of the local one are last: by them a publication cut short finds it again.
-    for each in [*marked, *sorted(kept.closes, key=numbers.place)]:
+    # A publication cut short goes on by what the local one still holds: those added are
+    # first, and those of the fork alone before upstream's, which tell what is added.
+    for each in [*marked, *sorted(kept.closes)]:
         named = named_issue(each)
         if each > 0:
             local.noted(host).show_again(each)
