@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -265,6 +266,21 @@ def test_out_of_contribution_mode_it_is_refused(base: Stack) -> None:
     assert base.run("1") == 1
 
     assert "not in contribution mode" in base.told
+
+
+def test_the_documented_line_makes_no_branch_when_it_fails(base: Stack) -> None:
+    docs = Path(__file__).parents[1] / "docs" / "cli.md"
+    found = [
+        line
+        for line in docs.read_text(encoding="utf-8").splitlines()
+        if "pacenotes stack 12 13)" in line
+    ]
+    assert found
+    for line in found:
+        for does, made in (("false", False), ("echo main", True)):
+            run = line.replace("pacenotes stack 12 13", does)
+            subprocess.run(["sh", "-c", run], cwd=base.fork.root, check=False)
+            assert bool(base.fork.here("feat-15-share")) == made
 
 
 # The changes made from it
